@@ -34,11 +34,12 @@ const related = meta?.related ?? [];
 
     <header class="detail-header">
       <div class="detail-meta-row">
-        <span class="badge badge-skill">开源 Skill</span>
-        <span class="tag-pill">{entry.data.scene}</span>
-        <span class="tag-pill mono">{entry.data.license}</span>
+        <span class="kicker">OPEN SKILL</span>
+        <span class="detail-meta-sep">/</span>
+        <span class="meta-tag">{entry.data.scene}</span>
+        <span class="meta-tag mono">{entry.data.license}</span>
         {entry.data.platforms.map((plat) => (
-          <span class="tag-pill">{plat}</span>
+          <span class="meta-tag">{plat}</span>
         ))}
       </div>
       <h1 class="detail-title">{entry.data.title}</h1>
@@ -62,24 +63,24 @@ const related = meta?.related ?? [];
     <section class="skill-spec panel">
       <div class="io-grid">
         <div class="io-box">
-          <div class="io-label mono">INPUT · 输入数据</div>
+          <div class="io-label kicker">INPUT · 输入数据</div>
           <div class="io-value">{entry.data.flowIn}</div>
         </div>
         <div class="io-arrow mono" aria-hidden="true">→</div>
         <div class="io-box">
-          <div class="io-label mono">OUTPUT · 交付产物</div>
+          <div class="io-label kicker">OUTPUT · 交付产物</div>
           <div class="io-value">{entry.data.flowOut}</div>
         </div>
       </div>
 
       <div class="agents-row">
-        <span class="agents-label">适配 AI Agent：</span>
+        <span class="agents-label">适配 AI Agent</span>
         {entry.data.agents.map((agent) => (
-          <span class="tag-pill mono">{agent}</span>
+          <span class="meta-tag mono">{agent}</span>
         ))}
       </div>
 
-      <CopyCommand command={entry.data.installCmd} label="一键安装命令" toastMessage="已复制 Skill 安装命令" />
+      <CopyCommand command={entry.data.installCmd} label="ONE-LINE INSTALL · 一键安装命令" toastMessage="已复制 Skill 安装命令" />
     </section>
 
     <article class="prose detail-body">
@@ -93,55 +94,56 @@ const related = meta?.related ?? [];
 
 <style>
   .skill-spec {
-    padding: 18px;
+    padding: 22px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    margin-bottom: 28px;
+    gap: 16px;
+    margin-bottom: 34px;
   }
 
   .io-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
+    align-items: stretch;
     gap: 12px;
   }
 
   .io-box {
-    padding: 12px 14px;
-    border-radius: var(--r-md);
+    padding: 14px 16px;
+    border-radius: var(--r-sm);
     background: var(--bg);
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
   }
 
   .io-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--skill-fg);
-    margin-bottom: 4px;
+    color: var(--clay-accent);
+    margin-bottom: 6px;
   }
 
   .io-value {
     font-size: 13.5px;
-    line-height: 1.5;
-    color: var(--text);
+    line-height: 1.55;
+    color: var(--ink);
   }
 
   .io-arrow {
-    color: var(--text-muted);
-    font-size: 16px;
+    display: flex;
+    align-items: center;
+    color: var(--ink-3);
+    font-size: 15px;
   }
 
   .agents-row {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: 8px;
   }
 
   .agents-label {
     font-size: 12.5px;
-    color: var(--text-secondary);
+    color: var(--ink-3);
+    margin-right: 4px;
   }
 
   .detail-body {
@@ -149,12 +151,16 @@ const related = meta?.related ?? [];
   }
 
   @media (max-width: 680px) {
+    .skill-spec {
+      padding: 16px;
+    }
+
     .io-grid {
       grid-template-columns: 1fr;
     }
 
     .io-arrow {
-      text-align: center;
+      justify-content: center;
       transform: rotate(90deg);
     }
   }

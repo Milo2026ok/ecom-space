@@ -1,11 +1,11 @@
 /* ==========================================================================
-   Markdown Editorial Prose Styles (for Detail Pages)
+   Markdown Editorial Prose Styles — anthropic-editorial-web
    ========================================================================== */
 
 .prose {
   font-size: 15px;
   line-height: 1.78;
-  color: var(--text);
+  color: var(--ink);
 }
 
 .prose > :first-child {
@@ -13,53 +13,62 @@
 }
 
 .prose h2 {
-  margin: 32px 0 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
-  font-size: 19px;
-  font-weight: 620;
-  letter-spacing: -0.015em;
-  line-height: 1.35;
+  margin: 38px 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.28;
+  color: var(--ink);
 }
 
 .prose h3 {
-  margin: 24px 0 10px;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.4;
+  margin: 26px 0 10px;
+  font-family: var(--font-serif);
+  font-size: 17.5px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.35;
+  color: var(--ink);
 }
 
 .prose p {
-  margin: 0 0 14px;
-  color: var(--text);
+  margin: 0 0 16px;
+  color: var(--ink);
 }
 
 .prose ul,
 .prose ol {
-  margin: 0 0 16px;
+  margin: 0 0 18px;
   padding-left: 20px;
 }
 
 .prose li {
-  margin: 6px 0;
+  margin: 7px 0;
+  color: var(--ink);
 }
 
 .prose li::marker {
-  color: var(--text-muted);
+  color: var(--ink-3);
 }
 
 .prose strong {
-  font-weight: 620;
-  color: var(--text);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .prose blockquote {
-  margin: 18px 0;
-  padding: 12px 16px;
-  border-left: 3px solid var(--border-strong);
-  background: var(--surface-subtle);
-  border-radius: 0 var(--r-md) var(--r-md) 0;
-  color: var(--text-secondary);
+  margin: 22px 0;
+  padding: 14px 18px;
+  border-left: 2px solid var(--clay-accent);
+  background: var(--surface);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  line-height: 1.7;
+  color: var(--ink);
 }
 
 .prose blockquote p:last-child {
@@ -69,20 +78,21 @@
 .prose code {
   font-size: 0.88em;
   padding: 2px 5px;
-  border-radius: var(--r-sm);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
 }
 
 .prose pre {
-  margin: 16px 0;
-  padding: 14px 16px;
+  margin: 18px 0;
+  padding: 16px 18px;
   border-radius: var(--r-md);
-  border: 1px solid var(--border);
-  background: var(--surface-subtle) !important;
+  border: 1px solid var(--line);
+  background: var(--surface) !important;
   overflow-x: auto;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.62;
 }
 
 .prose pre code {
@@ -95,26 +105,26 @@
 .prose table {
   width: 100%;
   border-collapse: collapse;
-  margin: 18px 0;
+  margin: 22px 0;
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  overflow: hidden;
+  border-top: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
 }
 
 .prose th,
 .prose td {
-  padding: 9px 12px;
+  padding: 10px 12px;
   text-align: left;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
 }
 
 .prose th {
-  background: var(--surface-subtle);
-  font-weight: 600;
-  color: var(--text-secondary);
-  font-size: 12.5px;
+  background: var(--surface);
+  font-weight: 500;
+  color: var(--ink-2);
+  font-size: 12px;
+  letter-spacing: 0.02em;
 }
 
 .prose tr:last-child td {
@@ -123,17 +133,18 @@
 
 .prose hr {
   border: none;
-  border-top: 1px solid var(--border);
-  margin: 28px 0;
+  border-top: 1px solid var(--line);
+  margin: 32px 0;
 }
 
 .prose a {
-  color: var(--skill-fg);
+  color: var(--clay-accent);
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: var(--skill-border);
+  text-decoration-color: var(--line-strong);
+  transition: text-decoration-color var(--t-fast);
 }
 
 .prose a:hover {
-  text-decoration-color: var(--skill-fg);
+  text-decoration-color: var(--clay-accent);
 }

@@ -8,10 +8,17 @@ export interface PreviewCell {
   tone: 'normal' | 'good' | 'warn' | 'muted';
 }
 
+export interface InlineMetric {
+  label: string;
+  value: string;
+  tone: 'normal' | 'good' | 'warn' | 'muted';
+}
+
 export interface RelatedRef {
   key: string;
   type: ResourceType;
   typeLabel: string;
+  typeKicker: string;
   title: string;
   scene: Scene;
   href: string;
@@ -22,6 +29,8 @@ export interface CatalogItem {
   slug: string;
   type: ResourceType;
   typeLabel: string;
+  typeKicker: string;
+  shortTypeLabel: string;
   title: string;
   summary: string;
   scene: Scene;
@@ -43,6 +52,7 @@ export interface CatalogItem {
   formats?: string[];
   previewColumns?: string[];
   previewRows?: PreviewCell[][];
+  inlineMetrics?: InlineMetric[];
   formulaNotes?: string[];
   downloadUrl?: string;
   feishuUrl?: string;
@@ -78,10 +88,49 @@ export function getTypeLabel(type: ResourceType): string {
     case 'skill':
       return '开源 Skill';
     case 'sheet':
-      return '表格模板';
+      return '表格模型';
     case 'article':
-      return '精选文章';
+      return '深度文章';
   }
+}
+
+export function getTypeKicker(type: ResourceType): string {
+  switch (type) {
+    case 'skill':
+      return 'OPEN SKILL';
+    case 'sheet':
+      return 'FINANCIAL SHEET';
+    case 'article':
+      return 'FIELD NOTE';
+  }
+}
+
+export function getShortTypeLabel(type: ResourceType): string {
+  switch (type) {
+    case 'skill':
+      return 'Skill';
+    case 'sheet':
+      return '表格';
+    case 'article':
+      return '文章';
+  }
+}
+
+function buildInlineMetrics(columns: string[], rows: PreviewCell[][]): InlineMetric[] {
+  const firstRow = rows[0];
+  if (!firstRow) return [];
+  const metrics: InlineMetric[] = [];
+  for (let i = 0; i < Math.min(columns.length, firstRow.length, 4); i += 1) {
+    const col = columns[i];
+    const cell = firstRow[i];
+    if (!col || !cell) continue;
+    metrics.push({
+      label: col,
+      value: cell.value,
+      tone: cell.tone,
+    });
+  }
+  return metrics;
 }
 
 export async function getAllCatalogItems(): Promise<CatalogItem[]> {
@@ -92,46 +141,53 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
   ]);
 
   const skillItems: CatalogItem[] = skills.map((entry) => ({
-      key: `skills/${entry.id}`,
-      slug: entry.id,
-      type: 'skill' as const,
-      typeLabel: '开源 Skill',
-      title: entry.data.title,
-      summary: entry.data.summary,
-      scene: entry.data.scene,
-      platforms: entry.data.platforms,
-      href: withBase(`/skills/${entry.id}`),
-      goodFit: entry.data.goodFit,
-      notFor: entry.data.notFor,
-      relatedIds: entry.data.relatedIds,
-      tags: entry.data.tags,
-      agents: entry.data.agents,
-      flowIn: entry.data.flowIn,
-      flowOut: entry.data.flowOut,
-      installCmd: entry.data.installCmd,
-      repoUrl: entry.data.repoUrl,
-      license: entry.data.license,
-      searchText: [
-        entry.data.title,
-        entry.data.summary,
-        entry.data.scene,
-        ...entry.data.platforms,
-        ...entry.data.agents,
-        entry.data.flowIn,
-        entry.data.flowOut,
-        ...entry.data.tags,
-        '开源 Skill',
-      ]
-        .join(' ')
-        .toLowerCase(),
-      related: [],
-    }));
+    key: `skills/${entry.id}`,
+    slug: entry.id,
+    type: 'skill' as const,
+    typeLabel: getTypeLabel('skill'),
+    typeKicker: getTypeKicker('skill'),
+    shortTypeLabel: getShortTypeLabel('skill'),
+    title: entry.data.title,
+    summary: entry.data.summary,
+    scene: entry.data.scene,
+    platforms: entry.data.platforms,
+    href: withBase(`/skills/${entry.id}`),
+    goodFit: entry.data.goodFit,
+    notFor: entry.data.notFor,
+    relatedIds: entry.data.relatedIds,
+    tags: entry.data.tags,
+    agents: entry.data.agents,
+    flowIn: entry.data.flowIn,
+    flowOut: entry.data.flowOut,
+    installCmd: entry.data.installCmd,
+    repoUrl: entry.data.repoUrl,
+    license: entry.data.license,
+    searchText: [
+      entry.data.title,
+      entry.data.summary,
+      entry.data.scene,
+      ...entry.data.platforms,
+      ...entry.data.agents,
+      entry.data.flowIn,
+      entry.data.flowOut,
+      ...entry.data.tags,
+      '开源 Skill',
+      'open skill',
+    ]
+      .join(' ')
+      .toLowerCase(),
+    related: [],
+  }));
 
-  const sheetItems: CatalogItem[] = sheets.map((entry) => ({
+  const sheetItems: CatalogItem[] = sheets.map((entry) => {
+    const normalizedRows = normalizePreviewRows(entry.data.previewRows);
+    return {
       key: `sheets/${entry.id}`,
       slug: entry.id,
       type: 'sheet' as const,
-      typeLabel: '表格模板',
+      typeLabel: getTypeLabel('sheet'),
+      typeKicker: getTypeKicker('sheet'),
+      shortTypeLabel: getShortTypeLabel('sheet'),
       title: entry.data.title,
       summary: entry.data.summary,
       scene: entry.data.scene,
@@ -143,7 +199,8 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
       tags: entry.data.tags,
       formats: entry.data.formats,
       previewColumns: entry.data.previewColumns,
-      previewRows: normalizePreviewRows(entry.data.previewRows),
+      previewRows: normalizedRows,
+      inlineMetrics: buildInlineMetrics(entry.data.previewColumns, normalizedRows),
       formulaNotes: entry.data.formulaNotes,
       downloadUrl: entry.data.downloadUrl,
       feishuUrl: entry.data.feishuUrl,
@@ -154,47 +211,54 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
         ...entry.data.platforms,
         ...entry.data.formats,
         ...entry.data.tags,
+        '表格模型',
         '表格模板',
+        'financial sheet',
       ]
         .join(' ')
         .toLowerCase(),
       related: [],
-    }));
+    };
+  });
 
   const articleItems: CatalogItem[] = articles.map((entry) => ({
-      key: `articles/${entry.id}`,
-      slug: entry.id,
-      type: 'article' as const,
-      typeLabel: '精选文章',
-      title: entry.data.title,
-      summary: entry.data.summary,
-      scene: entry.data.scene,
-      platforms: entry.data.platforms,
-      href: withBase(`/articles/${entry.id}`),
-      goodFit: entry.data.goodFit,
-      notFor: entry.data.notFor,
-      relatedIds: entry.data.relatedIds,
-      tags: entry.data.tags,
-      takeaway: entry.data.takeaway,
-      readingTime: entry.data.readingTime,
-      sourceName: entry.data.sourceName,
-      sourceUrl: entry.data.sourceUrl,
-      searchText: [
-        entry.data.title,
-        entry.data.summary,
-        entry.data.takeaway,
-        entry.data.scene,
-        ...entry.data.platforms,
-        entry.data.sourceName,
-        ...entry.data.tags,
-        '精选文章',
-      ]
-        .join(' ')
-        .toLowerCase(),
-      related: [],
-    }));
+    key: `articles/${entry.id}`,
+    slug: entry.id,
+    type: 'article' as const,
+    typeLabel: getTypeLabel('article'),
+    typeKicker: getTypeKicker('article'),
+    shortTypeLabel: getShortTypeLabel('article'),
+    title: entry.data.title,
+    summary: entry.data.summary,
+    scene: entry.data.scene,
+    platforms: entry.data.platforms,
+    href: withBase(`/articles/${entry.id}`),
+    goodFit: entry.data.goodFit,
+    notFor: entry.data.notFor,
+    relatedIds: entry.data.relatedIds,
+    tags: entry.data.tags,
+    takeaway: entry.data.takeaway,
+    readingTime: entry.data.readingTime,
+    sourceName: entry.data.sourceName,
+    sourceUrl: entry.data.sourceUrl,
+    searchText: [
+      entry.data.title,
+      entry.data.summary,
+      entry.data.takeaway,
+      entry.data.scene,
+      ...entry.data.platforms,
+      entry.data.sourceName,
+      ...entry.data.tags,
+      '深度文章',
+      '精选文章',
+      'field note',
+    ]
+      .join(' ')
+      .toLowerCase(),
+    related: [],
+  }));
 
-  // Interleave Skill / Sheet / Article so the default "全部" square showcases all 3 card types above the fold
+  // Interleave Skill / Sheet / Article so the default "全部" index presents a balanced research catalog
   const rawItems: CatalogItem[] = [];
   const maxLen = Math.max(skillItems.length, sheetItems.length, articleItems.length);
   for (let i = 0; i < maxLen; i += 1) {
@@ -222,6 +286,7 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
       key: rel.key,
       type: rel.type,
       typeLabel: rel.typeLabel,
+      typeKicker: rel.typeKicker,
       title: rel.title,
       scene: rel.scene,
       href: rel.href,

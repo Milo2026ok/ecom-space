@@ -35,32 +35,36 @@ const resolvedSteps = entry.data.steps.map((step) => ({
 
     <header class="detail-header">
       <div class="detail-meta-row">
-        <span class="badge badge-neutral">场景实战包 Playbook</span>
-        <span class="tag-pill">{entry.data.scene}</span>
-        <span class="tag-pill mono">{entry.data.duration}</span>
+        <span class="kicker">PLAYBOOK</span>
+        <span class="detail-meta-sep">/</span>
+        <span class="meta-tag">{entry.data.scene}</span>
+        <span class="meta-tag tabular-nums">{entry.data.duration}</span>
         {entry.data.platforms.map((plat) => (
-          <span class="tag-pill">{plat}</span>
+          <span class="meta-tag">{plat}</span>
         ))}
       </div>
       <h1 class="detail-title">{entry.data.title}</h1>
       <p class="detail-summary">{entry.data.summary}</p>
       <div class="pb-goal-banner">
-        <strong>实战目标：</strong>{entry.data.goal}
+        <span class="kicker pb-goal-kicker">OBJECTIVE</span>
+        <span class="pb-goal-text">{entry.data.goal}</span>
       </div>
     </header>
 
-    <!-- 3-Step Closed Loop -->
+    <!-- 3-Step Hairline Closed Loop -->
     <section class="loop-section" aria-label="三步闭环资源清单">
-      <h2 class="loop-heading">三步闭环：学方法 → 建标准 → 交给 AI 执行</h2>
+      <div class="loop-head">
+        <span class="kicker">EXECUTION LOOP</span>
+        <h2 class="loop-heading">三步闭环：学方法 → 建标准 → 交给 AI 执行</h2>
+      </div>
+
       <div class="loop-list">
         {resolvedSteps.map((step) => (
-          <div class="loop-card panel">
-            <div class="loop-card-top">
-              <span class="loop-phase mono">{step.phase}</span>
+          <div class="loop-row">
+            <div class="loop-row-top">
+              <span class="loop-phase mono tabular-nums">{step.phase}</span>
               {step.resource && (
-                <span class:list={['badge', `badge-${step.resource.type}`]}>
-                  {step.resource.typeLabel}
-                </span>
+                <span class="kicker">{step.resource.typeKicker}</span>
               )}
             </div>
             <p class="loop-action">{step.action}</p>
@@ -102,67 +106,86 @@ const resolvedSteps = entry.data.steps.map((step) => ({
 
 <style>
   .pb-goal-banner {
-    margin-top: 16px;
-    padding: 11px 14px;
+    margin-top: 20px;
+    padding: 14px 18px;
     border-radius: var(--r-md);
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-    font-size: 13.5px;
-    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .pb-goal-kicker {
+    color: var(--clay-accent);
+    flex-shrink: 0;
+  }
+
+  .pb-goal-text {
+    font-size: 14px;
+    color: var(--ink);
+    line-height: 1.6;
   }
 
   .loop-section {
-    margin-bottom: 30px;
+    margin-bottom: 38px;
+  }
+
+  .loop-head {
+    margin-bottom: 18px;
   }
 
   .loop-heading {
-    margin: 0 0 14px;
-    font-size: 17px;
-    font-weight: 620;
+    margin: 6px 0 0;
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.28;
   }
 
   .loop-list {
+    border-top: 1px solid var(--line);
+  }
+
+  .loop-row {
+    padding: 22px 0;
+    border-bottom: 1px solid var(--line);
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
 
-  .loop-card {
-    padding: 16px 18px;
+  .loop-row-top {
     display: flex;
-    flex-direction: column;
+    align-items: baseline;
+    justify-content: space-between;
     gap: 10px;
   }
 
-  .loop-card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
   .loop-phase {
-    font-size: 12px;
-    font-weight: 650;
-    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--clay-accent);
   }
 
   .loop-action {
     margin: 0;
-    font-size: 14px;
-    color: var(--text);
-    line-height: 1.55;
+    font-size: 14.5px;
+    color: var(--ink);
+    line-height: 1.62;
   }
 
   .loop-resource-bar {
-    padding: 12px 14px;
+    padding: 16px 18px;
     border-radius: var(--r-md);
-    background: var(--bg);
-    border: 1px solid var(--border);
+    background: var(--surface);
+    border: 1px solid var(--line);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 16px;
     flex-wrap: wrap;
   }
 
@@ -172,15 +195,17 @@ const resolvedSteps = entry.data.steps.map((step) => ({
   }
 
   .loop-res-title {
-    font-size: 14.5px;
-    font-weight: 600;
-    margin-bottom: 3px;
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    font-weight: 500;
+    margin-bottom: 4px;
+    color: var(--ink);
   }
 
   .loop-res-sub {
-    font-size: 12.5px;
-    color: var(--text-secondary);
-    line-height: 1.5;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.55;
   }
 
   .loop-res-actions {

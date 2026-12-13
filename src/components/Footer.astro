@@ -1,90 +1,105 @@
 ---
-import { GITHUB_REPO_URL, SITE_EN, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site';
+import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site';
 ---
 
 <footer class="site-footer">
   <div class="container footer-inner">
     <div class="footer-brand">
       <div class="footer-title-row">
-        <strong>{SITE_NAME}</strong>
-        <span class="mono footer-slug">{SITE_EN}</span>
+        <span class="footer-name">{SITE_NAME}</span>
+        <span class="footer-slug">ECOM-SPACE</span>
       </div>
-      <p class="footer-desc">{SITE_TAGLINE}。所有内容均以 Markdown 与开源配置维护，欢迎 PR 共建。</p>
+      <p class="footer-desc">{SITE_TAGLINE}。所有条目均以纯文本 Markdown 与开源配置维护，欢迎通过 PR 共建。</p>
     </div>
 
-    <div class="footer-links">
-      <a href={withBase('/#square')}>实战广场</a>
+    <nav class="footer-links" aria-label="页脚导航">
+      <a href={withBase('/#square')}>资源目录</a>
       <a href={withBase('/#playbooks')}>场景实战包</a>
-      <a href={withBase('/wiki')}>飞书常青精选</a>
-      <a href={withBase('/submit')}>提交与维护</a>
+      <a href={withBase('/wiki')}>飞书精选</a>
+      <a href={withBase('/submit')}>投稿共建</a>
       <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
-    </div>
+    </nav>
   </div>
+
   <div class="container footer-bottom">
-    <span>MIT License · 面向国内电商操盘手与 AI Agent 工作流</span>
+    <span>MIT License — 面向国内电商操盘手与 AI Agent 工作流</span>
     <span class="mono">github.com/Milo2026ok/ecom-space</span>
   </div>
 </footer>
 
 <style>
   .site-footer {
-    margin-top: 64px;
-    border-top: 1px solid var(--border);
-    background: var(--surface-subtle);
+    margin-top: var(--section-gap);
+    border-top: 1px solid var(--line);
+    background: var(--bg);
   }
 
   .footer-inner {
-    padding-top: 32px;
-    padding-bottom: 24px;
+    padding-top: 40px;
+    padding-bottom: 28px;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 24px;
+    gap: 28px;
     flex-wrap: wrap;
   }
 
   .footer-title-row {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 15px;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .footer-name {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    color: var(--ink);
   }
 
   .footer-slug {
-    font-size: 12px;
-    color: var(--text-muted);
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    color: var(--ink-3);
   }
 
   .footer-desc {
-    margin: 6px 0 0;
-    font-size: 13px;
-    color: var(--text-secondary);
-    max-width: 50ch;
+    margin: 10px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    max-width: 48ch;
+    line-height: 1.65;
   }
 
   .footer-links {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 16px;
-    font-size: 13px;
-    color: var(--text-secondary);
+    gap: 22px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    padding-top: 2px;
+  }
+
+  .footer-links a {
+    transition: color var(--t-fast);
   }
 
   .footer-links a:hover {
-    color: var(--text);
+    color: var(--ink);
   }
 
   .footer-bottom {
-    padding-top: 14px;
-    padding-bottom: 24px;
-    border-top: 1px solid var(--border);
+    padding-top: 18px;
+    padding-bottom: 32px;
+    border-top: 1px solid var(--line);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
     font-size: 12px;
-    color: var(--text-muted);
+    color: var(--ink-3);
   }
 </style>

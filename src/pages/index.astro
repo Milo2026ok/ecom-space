@@ -1,7 +1,6 @@
 ---
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import MicroTable from '../components/MicroTable.astro';
 import ResourceDrawer from '../components/ResourceDrawer.astro';
 import { getAllCatalogItems } from '../lib/catalog';
 import { PLATFORMS, SCENES, withBase } from '../lib/site';
@@ -22,93 +21,184 @@ const feishuItems = getEnabledFeishuItems();
 const skillCount = catalogItems.filter((i) => i.type === 'skill').length;
 const sheetCount = catalogItems.filter((i) => i.type === 'sheet').length;
 const articleCount = catalogItems.filter((i) => i.type === 'article').length;
+
+// Featured entries for the asymmetric 3-color editorial hero collage
+const featuredSkill =
+  catalogMap.get('skills/qianchuan-daily-diagnose') ??
+  catalogItems.find((i) => i.type === 'skill')!;
+const featuredSheet =
+  catalogMap.get('sheets/breakeven-roi-calculator') ??
+  catalogItems.find((i) => i.type === 'sheet')!;
+const featuredArticle =
+  catalogMap.get('articles/high-return-profit-stop-bleeding') ??
+  catalogItems.find((i) => i.type === 'article')!;
+
+const sagePreviewRows = (() => {
+  const rows = featuredSheet.previewRows ?? [];
+  if (rows.length >= 3) return [rows[0], rows[2]];
+  return rows.slice(0, 2);
+})();
 ---
 
 <BaseLayout activeNav="square">
-  <!-- Compact Hero -->
+  <!-- Left-Aligned Editorial Manifesto + Asymmetric 3-Color Matte Focus Collage -->
   <section class="hero">
-    <div class="container hero-inner">
-      <div class="hero-top">
-        <div class="hero-eyebrow">
-          <span class="badge badge-neutral">开源实战工作台</span>
-          <span class="hero-stats mono tabular-nums">
-            {skillCount} Skills · {sheetCount} 表格模板 · {articleCount} 深度文章 · {playbooks.length} 实战包
-          </span>
-        </div>
-        <h1 class="hero-title">把国内电商的实战方法、表格标准与 AI Skill 装进同一张书桌</h1>
+    <div class="container">
+      <div class="hero-copy">
+        <span class="kicker hero-kicker tabular-nums">
+          OPEN ECOMMERCE RESEARCH DESK · {skillCount} SKILLS · {sheetCount} SHEETS · {articleCount} NOTES
+        </span>
+        <h1 class="hero-title">
+          把国内电商实战方法、测算模型与 AI Skill，<br class="hero-br" />整理成可直接复用的开源工作台
+        </h1>
         <p class="hero-subtitle">
-          面向国内电商操盘手与 AI Agent，覆盖抖店/千川、淘天、小红书、拼多多与视频号私域，即查即用、开源共建。
+          面向国内电商操盘手与 AI Agent，覆盖抖店/千川、淘天、小红书、拼多多与视频号私域，所有测算底稿、复盘口径与技能指令均以纯文本开源维护。
         </p>
       </div>
 
-      <!-- Global Search -->
-      <div class="search-wrap">
-        <div class="search-box">
-          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <div class="bento-grid" aria-label="核心编辑精选">
+        <!-- Clay Card: Featured Open Skill -->
+        <a href={featuredSkill.href} class="bento-card bento-clay">
+          <div class="bento-top">
+            <span class="bento-kicker">OPEN SKILL · {featuredSkill.scene}</span>
+            <span class="bento-meta mono">{featuredSkill.license ?? 'MIT'}</span>
+          </div>
+          <h2 class="bento-title">{featuredSkill.title}</h2>
+          <p class="bento-desc">{featuredSkill.summary}</p>
+          <div class="clay-flow">
+            <div class="clay-flow-row">
+              <span class="clay-flow-k mono">IN</span>
+              <span class="clay-flow-v">{featuredSkill.flowIn}</span>
+            </div>
+            <div class="clay-flow-row">
+              <span class="clay-flow-k mono">OUT</span>
+              <span class="clay-flow-v">{featuredSkill.flowOut}</span>
+            </div>
+          </div>
+          <div class="bento-foot">
+            <span class="bento-cta">查看详情 →</span>
+          </div>
+        </a>
+
+        <!-- Sage Card: Featured Financial Sheet -->
+        <a href={featuredSheet.href} class="bento-card bento-sage">
+          <div class="bento-top">
+            <span class="bento-kicker">FINANCIAL SHEET · {featuredSheet.scene}</span>
+          </div>
+          <h2 class="bento-title">{featuredSheet.title}</h2>
+          <div class="sage-table-wrap tabular-nums" aria-label="模型核心数据预览">
+            <div class="sage-row sage-row-head">
+              <span>{featuredSheet.previewColumns?.[0] ?? 'SKU'}</span>
+              <span class="is-num">{featuredSheet.previewColumns?.[3] ?? '保本ROI'}</span>
+              <span class="is-num">{featuredSheet.previewColumns?.[4] ?? '净利率'}</span>
+            </div>
+            {sagePreviewRows.map((row) => (
+              <div class="sage-row">
+                <span class="sage-sku">{row[0]?.value}</span>
+                <span class="is-num mono">{row[3]?.value ?? row[1]?.value}</span>
+                <span
+                  class:list={[
+                    'is-num mono',
+                    {
+                      'sage-good': row[4]?.tone === 'good',
+                      'sage-warn': row[4]?.tone === 'warn',
+                    },
+                  ]}
+                >
+                  {row[4]?.value ?? row[2]?.value}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div class="bento-foot">
+            <span class="bento-cta">查看模型 →</span>
+          </div>
+        </a>
+
+        <!-- Oat Card: Featured Field Note & Evergreen Wiki -->
+        <a href={withBase('/wiki')} class="bento-card bento-oat">
+          <div class="bento-top">
+            <span class="bento-kicker">FIELD NOTE · EVERGREEN WIKI</span>
+          </div>
+          <h2 class="bento-title">深度复盘与飞书常青精华</h2>
+          <p class="bento-desc">
+            精选 {articleCount} 篇一线经营复盘（含《{featuredArticle.title}》）与 {feishuItems.length} 项飞书资料库 3.0 跨周期底层摘录，已过滤老旧平台玩法。
+          </p>
+          <div class="bento-foot">
+            <span class="bento-cta">浏览索引 →</span>
+          </div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Core Resource Directory: Anthropic Hairline Index Rows -->
+  <section id="square" class="index-section">
+    <div class="container">
+      <div class="index-toolbar">
+        <div class="type-tabs" role="tablist" aria-label="资源类型切换">
+          <button type="button" role="tab" aria-selected="true" class="type-tab is-active" data-type="all">
+            全部 <span class="tab-count tabular-nums" data-count-for="all">{catalogItems.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="skill">
+            开源 Skill <span class="tab-count tabular-nums" data-count-for="skill">{skillCount}</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="sheet">
+            表格模型 <span class="tab-count tabular-nums" data-count-for="sheet">{sheetCount}</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="article">
+            深度文章 <span class="tab-count tabular-nums" data-count-for="article">{articleCount}</span>
+          </button>
+        </div>
+
+        <div class="search-line">
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="11" cy="11" r="8"></circle>
             <path d="m21 21-4.3-4.3"></path>
           </svg>
           <input
             id="global-search"
             type="search"
-            placeholder="搜索保本 ROI、千川复盘、退货止血、小红书达人、补货预警..."
+            placeholder="搜索保本 ROI、千川复盘、退货止血..."
             autocomplete="off"
             aria-label="搜索实战资源"
           />
           <button type="button" id="search-clear" class="search-clear" hidden aria-label="清空搜索">清空</button>
           <kbd class="search-kbd mono" aria-hidden="true">⌘K</kbd>
         </div>
+      </div>
 
-        <!-- Scene Capsules -->
-        <div class="scene-bar" role="group" aria-label="按业务场景快速筛选">
-          <button type="button" class="scene-pill is-active" data-scene="all">全部场景</button>
+      <!-- Monochrome Hairline Filters -->
+      <div class="filter-strip">
+        <div class="filter-group" role="group" aria-label="按业务场景筛选">
+          <span class="filter-label">场景</span>
+          <button type="button" class="filter-chip is-active" data-scene="all">全部</button>
           {SCENES.map((scene) => (
-            <button type="button" class="scene-pill" data-scene={scene}>{scene}</button>
+            <button type="button" class="filter-chip" data-scene={scene}>{scene}</button>
           ))}
         </div>
-      </div>
-    </div>
-  </section>
 
-  <!-- Embedded Resource Square -->
-  <section id="square" class="square-section">
-    <div class="container">
-      <div class="square-controls">
-        <div class="type-tabs" role="tablist" aria-label="资源类型切换">
-          <button type="button" role="tab" aria-selected="true" class="type-tab is-active" data-type="all">
-            全部 <span class="tab-count mono tabular-nums" data-count-for="all">{catalogItems.length}</span>
-          </button>
-          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="skill">
-            <span class="dot dot-skill"></span>开源 Skill <span class="tab-count mono tabular-nums" data-count-for="skill">{skillCount}</span>
-          </button>
-          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="sheet">
-            <span class="dot dot-sheet"></span>表格模板 <span class="tab-count mono tabular-nums" data-count-for="sheet">{sheetCount}</span>
-          </button>
-          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="article">
-            <span class="dot dot-article"></span>精选文章 <span class="tab-count mono tabular-nums" data-count-for="article">{articleCount}</span>
-          </button>
-        </div>
-
-        <div class="platform-bar" role="group" aria-label="按国内电商平台筛选">
-          <button type="button" class="plat-pill is-active" data-platform="all">全部平台</button>
+        <div class="filter-group" role="group" aria-label="按国内电商平台筛选">
+          <span class="filter-label">平台</span>
+          <button type="button" class="filter-chip is-active" data-platform="all">全部</button>
           {PLATFORMS.map((platform) => (
-            <button type="button" class="plat-pill" data-platform={platform}>{platform}</button>
+            <button type="button" class="filter-chip" data-platform={platform}>{platform}</button>
           ))}
         </div>
       </div>
 
-      <div class="square-meta-bar">
+      <div class="index-meta-bar">
         <span id="result-summary" class="result-summary tabular-nums">
-          当前展示 <strong>{catalogItems.length}</strong> 项实战资源 · 点击任意卡片可右侧快速预览
+          索引共 <strong>{catalogItems.length}</strong> 项 · 点击任意一行可在右侧展开编辑部预览
         </span>
-        <button type="button" id="reset-filters" class="btn btn-sm btn-subtle" hidden>重置筛选条件</button>
+        <button type="button" id="reset-filters" class="btn btn-sm" hidden>重置筛选</button>
       </div>
 
-      <!-- Resource Grid -->
-      <div id="resource-grid" class="resource-grid">
+      <!-- Hairline Index List -->
+      <div id="resource-grid" class="index-list">
         {catalogItems.map((item) => (
           <article
-            class:list={['res-card', `res-card-${item.type}`]}
+            class="index-row"
             data-key={item.key}
             data-type={item.type}
             data-scene={item.scene}
@@ -118,86 +208,96 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
             role="button"
             aria-label={`预览 ${item.title}`}
           >
-            <div class="card-top">
-              <div class="card-badges">
-                <span class:list={['badge', `badge-${item.type}`]}>{item.typeLabel}</span>
-                <span class="tag-pill">{item.scene}</span>
-              </div>
-              <a
-                href={item.href}
-                class="card-direct-link"
-                data-stop-drawer
-                title="直接打开独立详情页"
-              >
-                详情 ↗
-              </a>
+            <!-- Col 1: Kicker + Scene (132px) -->
+            <div class="row-col-type">
+              <span class="kicker">{item.typeKicker}</span>
+              <span class="row-scene">{item.scene}</span>
             </div>
 
-            <h3 class="card-title">{item.title}</h3>
-            <p class="card-summary">{item.summary}</p>
+            <!-- Col 2: Serif Title + Summary + Minimal Inline Micro-Preview (1fr) -->
+            <div class="row-col-main">
+              <h3 class="row-title">{item.title}</h3>
+              <p class="row-summary">{item.summary}</p>
 
-            {/* Skill Tailored Preview */}
-            {item.type === 'skill' && (
-              <div class="card-preview skill-preview">
-                <div class="mini-flow">
-                  <div class="mini-flow-row">
-                    <span class="mini-flow-k mono">IN</span>
-                    <span class="mini-flow-v">{item.flowIn}</span>
-                  </div>
-                  <div class="mini-flow-row">
-                    <span class="mini-flow-k mono">OUT</span>
-                    <span class="mini-flow-v">{item.flowOut}</span>
-                  </div>
+              {item.type === 'skill' && (
+                <div class="row-micro row-micro-skill mono">
+                  <span class="micro-label">输入</span>
+                  <span class="micro-text">{item.flowIn}</span>
+                  <span class="micro-arrow" aria-hidden="true">→</span>
+                  <span class="micro-label">输出</span>
+                  <span class="micro-text">{item.flowOut}</span>
                 </div>
-                <div class="mini-cmd">
-                  <code class="mini-cmd-text mono">{item.installCmd}</code>
-                  <button
-                    type="button"
-                    class="mini-copy-btn"
-                    data-copy-text={item.installCmd}
-                    data-copy-msg={`已复制 ${item.slug} 安装命令`}
-                    title="复制安装命令"
-                  >
-                    复制
-                  </button>
+              )}
+
+              {item.type === 'sheet' && item.inlineMetrics && item.inlineMetrics.length > 0 && (
+                <div class="row-micro row-micro-sheet tabular-nums">
+                  {item.inlineMetrics.map((m, idx) => (
+                    <>
+                      {idx > 0 && <span class="micro-dot" aria-hidden="true">·</span>}
+                      <span class="micro-metric">
+                        <span class="micro-metric-k">{m.label}</span>
+                        <span
+                          class:list={[
+                            'micro-metric-v mono',
+                            {
+                              'is-good': m.tone === 'good',
+                              'is-warn': m.tone === 'warn',
+                            },
+                          ]}
+                        >
+                          {m.value}
+                        </span>
+                      </span>
+                    </>
+                  ))}
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Sheet Tailored Preview */}
-            {item.type === 'sheet' && item.previewColumns && item.previewRows && (
-              <div class="card-preview sheet-preview">
-                <MicroTable columns={item.previewColumns} rows={item.previewRows.slice(0, 3)} compact />
-              </div>
-            )}
+              {item.type === 'article' && item.takeaway && (
+                <div class="row-micro row-micro-article">
+                  <span class="micro-dash" aria-hidden="true">—</span>
+                  <span class="micro-quote">“{item.takeaway}”</span>
+                </div>
+              )}
+            </div>
 
-            {/* Article Tailored Preview */}
-            {item.type === 'article' && (
-              <div class="card-preview article-preview">
-                <blockquote class="mini-takeaway">“{item.takeaway}”</blockquote>
-              </div>
-            )}
+            <!-- Col 3: Platform & Format (150px) -->
+            <div class="row-col-plat">
+              <span class="row-plat-main">{item.platforms.slice(0, 2).join(' · ')}</span>
+              {item.type === 'skill' && item.agents && (
+                <span class="row-plat-sub mono">{item.agents.slice(0, 2).join(' / ')}</span>
+              )}
+              {item.type === 'sheet' && item.formats && (
+                <span class="row-plat-sub">{item.formats.slice(0, 2).join(' / ')}</span>
+              )}
+              {item.type === 'article' && (
+                <span class="row-plat-sub tabular-nums">
+                  {item.readingTime}阅读
+                </span>
+              )}
+            </div>
 
-            <div class="card-foot">
-              <div class="card-platforms">
-                {item.platforms.slice(0, 3).map((plat) => (
-                  <span class="plat-mini">{plat}</span>
-                ))}
-              </div>
-              <div class="card-foot-right">
-                {item.type === 'skill' && item.agents && (
-                  <span class="foot-hint mono">{item.agents.slice(0, 2).join(' · ')}</span>
-                )}
-                {item.type === 'sheet' && item.formats && (
-                  <span class="foot-hint">{item.formats.slice(0, 2).join(' / ')}</span>
-                )}
-                {item.type === 'article' && (
-                  <span class="foot-hint">
-                    {item.readingTime}
-                    {item.related.length > 0 ? ` · 含 ${item.related.length} 个配套` : ''}
-                  </span>
-                )}
-              </div>
+            <!-- Col 4: Right Action (96px) -->
+            <div class="row-col-action">
+              {item.type === 'skill' && item.installCmd ? (
+                <button
+                  type="button"
+                  class="row-copy-btn"
+                  data-copy-text={item.installCmd}
+                  data-copy-msg={`已复制 ${item.slug} 安装命令`}
+                  title="复制安装命令"
+                >
+                  复制命令
+                </button>
+              ) : (
+                <a
+                  href={item.href}
+                  class="row-read-link"
+                  data-stop-drawer
+                >
+                  查阅 →
+                </a>
+              )}
             </div>
           </article>
         ))}
@@ -205,20 +305,23 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
 
       <!-- Empty State -->
       <div id="empty-state" class="empty-state" hidden>
-        <p class="empty-title">没有找到匹配当前条件的实战资源</p>
-        <p class="empty-sub">可以尝试缩短关键词，或重置场景与平台筛选。</p>
-        <button type="button" id="empty-reset-btn" class="btn">查看全部 {catalogItems.length} 项资源</button>
+        <p class="empty-title">未检索到匹配当前条件的条目</p>
+        <p class="empty-sub">可以尝试缩短关键词，或重置场景与平台筛选条件。</p>
+        <button type="button" id="empty-reset-btn" class="btn">查看全部 {catalogItems.length} 项索引</button>
       </div>
     </div>
   </section>
 
-  <!-- Playbooks Section -->
+  <!-- Playbooks Section: 3-Column Matte Paper Cards -->
   <section id="playbooks" class="playbooks-section">
     <div class="container">
       <div class="section-head">
         <div>
-          <h2 class="section-title">场景实战包（Playbooks）</h2>
-          <p class="section-desc">按高频业务难题打包「1 篇方法论 + 1 张标准表格 + 1 个 AI Skill」，形成“学方法 → 建标准 → 交给 AI 执行”闭环。</p>
+          <span class="kicker section-kicker">PLAYBOOKS</span>
+          <h2 class="section-title">场景实战包</h2>
+          <p class="section-desc">
+            围绕高频经营难题，将一篇方法论、一张标准测算表与一个开源 Skill 串联为可落地的执行闭环。
+          </p>
         </div>
       </div>
 
@@ -226,24 +329,22 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
         {playbookCards.map((pb) => (
           <a href={withBase(`/playbooks/${pb.id}`)} class="pb-card">
             <div class="pb-top">
-              <span class="tag-pill">{pb.data.scene}</span>
-              <span class="pb-duration mono">{pb.data.duration}</span>
+              <span class="kicker">{pb.data.scene}</span>
+              <span class="pb-duration tabular-nums">{pb.data.duration}</span>
             </div>
             <h3 class="pb-title">{pb.data.title}</h3>
             <p class="pb-summary">{pb.data.summary}</p>
 
-            <div class="pb-loop">
+            <div class="pb-steps">
               {pb.linked.map((item, idx) => (
                 <div class="pb-step">
-                  <span class="pb-step-num mono">0{idx + 1}</span>
-                  <span class:list={['badge', `badge-${item.type}`]}>{item.typeLabel}</span>
+                  <span class="pb-step-index mono tabular-nums">0{idx + 1} {item.shortTypeLabel}</span>
                   <span class="pb-step-name">{item.title}</span>
                 </div>
               ))}
             </div>
 
             <div class="pb-foot">
-              <span class="pb-goal">目标：{pb.data.goal}</span>
               <span class="pb-go">进入实战包 →</span>
             </div>
           </a>
@@ -252,36 +353,41 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
     </div>
   </section>
 
-  <!-- Curated Feishu Evergreen Excerpts -->
+  <!-- Curated Feishu 3.0 Evergreen Excerpts: Hairline Index Section -->
   <section id="feishu" class="feishu-section">
     <div class="container">
       <div class="section-head">
         <div>
-          <div class="feishu-title-line">
-            <h2 class="section-title">飞书资料库 · 常青精华摘录</h2>
-            <span class="badge badge-feishu">仅精选部分常青模块 · 已过滤过时内容</span>
-          </div>
-          <p class="section-desc">{FEISHU_CURATED_META.subtitle}（来源：{FEISHU_CURATED_META.sourceTitle}）</p>
+          <span class="kicker section-kicker">EVERGREEN WIKI</span>
+          <h2 class="section-title">飞书资料库 3.0 · 常青精选摘录</h2>
+          <p class="section-desc">
+            {FEISHU_CURATED_META.subtitle}（来源：{FEISHU_CURATED_META.sourceTitle}）。
+          </p>
         </div>
         <a href={withBase('/wiki')} class="btn">
-          进入飞书精选专页 →
+          浏览全部常青精选 →
         </a>
       </div>
 
-      <div class="feishu-grid">
-        {feishuItems.slice(0, 4).map((item) => (
-          <div class="feishu-card">
-            <div class="feishu-card-top">
-              <span class="badge badge-feishu">{item.category}</span>
-              <span class="tag-pill">{item.access === 'public' ? '公开可读' : '成员可读'}</span>
+      <div class="feishu-list">
+        {feishuItems.map((item) => (
+          <a href={withBase('/wiki')} class="feishu-row">
+            <div class="feishu-col-kicker">
+              <span class="kicker">EVERGREEN WIKI</span>
+              <span class="feishu-cat">{item.category}</span>
             </div>
-            <h3 class="feishu-card-title">{item.title}</h3>
-            <p class="feishu-card-reason">{item.reason}</p>
-            <div class="feishu-card-foot">
-              <span class="feishu-note">{item.scene}</span>
-              <a href={withBase('/wiki')} class="feishu-link">查看摘录与预览 →</a>
+            <div class="feishu-col-main">
+              <h3 class="feishu-title">{item.title}</h3>
+              <p class="feishu-reason">{item.reason}</p>
             </div>
-          </div>
+            <div class="feishu-col-meta">
+              <span>{item.scene}</span>
+              <span class="feishu-access">{item.access === 'public' ? '公开可读' : '成员可读'}</span>
+            </div>
+            <div class="feishu-col-action">
+              <span>查看摘录 →</span>
+            </div>
+          </a>
         ))}
       </div>
     </div>
@@ -291,676 +397,893 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
 </BaseLayout>
 
 <style>
-  /* Compact Hero */
+  /* Hero Manifesto + Asymmetric 3-Color Collage */
   .hero {
-    padding: 30px 0 22px;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg);
+    padding: 48px 0 var(--section-gap);
   }
 
-  .hero-inner {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
+  .hero-copy {
+    max-width: 920px;
+    margin-bottom: 34px;
   }
 
-  .hero-eyebrow {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 10px;
-  }
-
-  .hero-stats {
-    font-size: 12px;
-    color: var(--text-muted);
+  .hero-kicker {
+    display: inline-block;
+    margin-bottom: 14px;
   }
 
   .hero-title {
     margin: 0;
-    font-size: clamp(24px, 3.2vw, 34px);
-    font-weight: 660;
-    letter-spacing: -0.028em;
-    line-height: 1.22;
-    max-width: 28ch;
+    font-family: var(--font-serif);
+    font-size: clamp(29px, 3.3vw, 41px);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    color: var(--ink);
   }
 
   .hero-subtitle {
-    margin: 8px 0 0;
-    font-size: 14.5px;
-    color: var(--text-secondary);
+    margin: 16px 0 0;
+    font-size: 15px;
+    line-height: 1.68;
+    color: var(--ink-2);
     max-width: 66ch;
   }
 
-  .search-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+  .bento-grid {
+    display: grid;
+    grid-template-columns: 1.38fr 1fr 1fr;
+    gap: 16px;
   }
 
-  .search-box {
-    position: relative;
+  .bento-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--r-lg);
+    padding: 26px;
+    min-height: 256px;
+    box-shadow: none;
+    transition: opacity var(--t-fast), transform var(--t-fast);
+  }
+
+  .bento-card:hover {
+    transform: translateY(-1px);
+  }
+
+  .bento-clay {
+    background: var(--clay-card);
+    color: var(--clay-ink);
+  }
+
+  .bento-sage {
+    background: var(--sage-card);
+    color: var(--sage-ink);
+  }
+
+  .bento-oat {
+    background: var(--oat-card);
+    color: var(--oat-ink);
+  }
+
+  .bento-top {
     display: flex;
     align-items: center;
-    max-width: 680px;
-    height: 44px;
-    padding: 0 12px 0 14px;
-    border-radius: var(--r-lg);
-    border: 1px solid var(--border-strong);
-    background: var(--surface);
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .bento-kicker {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.78;
+  }
+
+  .bento-meta {
+    font-size: 11px;
+    opacity: 0.7;
+  }
+
+  .bento-title {
+    margin: 0 0 10px;
+    font-family: var(--font-serif);
+    font-size: 21px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.28;
+    color: inherit;
+  }
+
+  .bento-clay .bento-title {
+    font-size: 23px;
+  }
+
+  .bento-desc {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.62;
+  }
+
+  .bento-clay .bento-desc {
+    color: var(--clay-ink-muted);
+  }
+
+  .bento-oat .bento-desc {
+    color: var(--oat-ink-muted);
+  }
+
+  /* Clay card minimal INPUT -> OUTPUT structure strip */
+  .clay-flow {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--clay-line);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .clay-flow-row {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .clay-flow-k {
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    opacity: 0.72;
+  }
+
+  .clay-flow-v {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Sage card borderless hairline tabular-nums preview */
+  .sage-table-wrap {
+    margin-top: 14px;
+    border-top: 1px solid var(--sage-line);
+  }
+
+  .sage-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) 0.7fr 0.7fr;
+    align-items: baseline;
+    gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--sage-line);
+    font-size: 12.5px;
+  }
+
+  .sage-row-head {
+    font-size: 11px;
+    color: var(--sage-ink-muted);
+    padding: 7px 0;
+  }
+
+  .sage-row .is-num {
+    text-align: right;
+  }
+
+  .sage-sku {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sage-good {
+    color: var(--positive);
+    font-weight: 600;
+  }
+
+  .sage-warn {
+    color: var(--warn);
+    font-weight: 600;
+  }
+
+  .bento-foot {
+    margin-top: auto;
+    padding-top: 18px;
+  }
+
+  .bento-cta {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* Core Resource Directory */
+  .index-section {
+    padding: 0 0 var(--section-gap);
+    scroll-margin-top: calc(var(--header-h) + 16px);
+  }
+
+  .index-toolbar {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .type-tabs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 24px;
+  }
+
+  .type-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 12px 0 13px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 450;
+    transition: color var(--t-fast), border-color var(--t-fast);
+  }
+
+  .type-tab:hover {
+    color: var(--ink);
+  }
+
+  .type-tab.is-active {
+    color: var(--ink);
+    font-weight: 500;
+    border-bottom-color: var(--ink);
+  }
+
+  .tab-count {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .type-tab.is-active .tab-count {
+    color: var(--ink-2);
+  }
+
+  /* Bottom-line minimal search input */
+  .search-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: min(340px, 100%);
+    padding: 8px 0 10px;
+    border-bottom: 1px solid var(--line-strong);
+    margin-bottom: -1px;
     transition: border-color var(--t-fast);
   }
 
-  .search-box:focus-within {
-    border-color: var(--text);
+  .search-line:focus-within {
+    border-bottom-color: var(--ink);
   }
 
   .search-icon {
-    color: var(--text-muted);
+    color: var(--ink-3);
     flex-shrink: 0;
-    margin-right: 10px;
   }
 
-  .search-box input {
+  .search-line input {
     flex: 1 1 auto;
     min-width: 0;
-    height: 100%;
     border: none;
     background: transparent;
-    font-size: 14px;
+    font-size: 13.5px;
+    color: var(--ink);
     outline: none;
   }
 
-  .search-box input::placeholder {
-    color: var(--text-muted);
+  .search-line input::placeholder {
+    color: var(--ink-3);
   }
 
   .search-clear {
     border: none;
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
+    background: transparent;
+    color: var(--ink-2);
     font-size: 12px;
-    padding: 3px 8px;
-    border-radius: var(--r-sm);
-    margin-right: 8px;
+    padding: 0 4px;
   }
 
   .search-clear:hover {
-    color: var(--text);
-    background: var(--surface-active);
+    color: var(--ink);
   }
 
   .search-kbd {
-    font-size: 11.5px;
-    color: var(--text-muted);
-    padding: 2px 6px;
-    border-radius: var(--r-sm);
-    border: 1px solid var(--border);
-    background: var(--surface-subtle);
+    font-size: 11px;
+    color: var(--ink-3);
     flex-shrink: 0;
   }
 
-  .scene-bar {
+  /* Monochrome hairline scene & platform filters */
+  .filter-strip {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .filter-group {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: 6px;
   }
 
-  .scene-pill {
-    height: 30px;
-    padding: 0 12px;
+  .filter-label {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    margin-right: 6px;
+  }
+
+  .filter-chip {
+    height: 28px;
+    padding: 0 11px;
     border-radius: var(--r-pill);
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-secondary);
-    font-size: 13px;
-    font-weight: 480;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 450;
     transition: border-color var(--t-fast), background-color var(--t-fast), color var(--t-fast);
   }
 
-  .scene-pill:hover {
-    border-color: var(--border-strong);
-    color: var(--text);
+  .filter-chip:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
   }
 
-  .scene-pill.is-active {
-    background: var(--text);
-    color: var(--text-inverse);
-    border-color: var(--text);
-    font-weight: 540;
+  .filter-chip.is-active {
+    background: var(--ink);
+    color: var(--ink-inverse);
+    border-color: var(--ink);
   }
 
-  /* Square Section */
-  .square-section {
-    padding: 26px 0 42px;
-    scroll-margin-top: calc(var(--header-h) + 12px);
-  }
-
-  .square-controls {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    flex-wrap: wrap;
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .type-tabs {
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 3px;
-    border-radius: var(--r-md);
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-  }
-
-  .type-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 32px;
-    padding: 0 11px;
-    border-radius: var(--r-sm);
-    border: none;
-    background: transparent;
-    color: var(--text-secondary);
-    font-size: 13px;
-    font-weight: 500;
-    transition: background-color var(--t-fast), color var(--t-fast);
-  }
-
-  .type-tab:hover {
-    color: var(--text);
-  }
-
-  .type-tab.is-active {
-    background: var(--surface);
-    color: var(--text);
-    font-weight: 600;
-  }
-
-  .tab-count {
-    font-size: 11px;
-    color: var(--text-muted);
-  }
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 99px;
-  }
-  .dot-skill { background: var(--skill-fg); }
-  .dot-sheet { background: var(--sheet-fg); }
-  .dot-article { background: var(--article-fg); }
-
-  .platform-bar {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .plat-pill {
-    height: 28px;
-    padding: 0 10px;
-    border-radius: var(--r-sm);
-    border: 1px solid transparent;
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
-    font-size: 12.5px;
-    transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
-  }
-
-  .plat-pill:hover {
-    color: var(--text);
-    border-color: var(--border);
-  }
-
-  .plat-pill.is-active {
-    background: var(--surface-active);
-    border-color: var(--border-strong);
-    color: var(--text);
-    font-weight: 560;
-  }
-
-  .square-meta-bar {
+  .index-meta-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin: 14px 0 16px;
-    min-height: 30px;
+    padding: 14px 0 10px;
+    min-height: 44px;
   }
 
   .result-summary {
     font-size: 12.5px;
-    color: var(--text-muted);
+    color: var(--ink-3);
   }
 
   .result-summary strong {
-    color: var(--text);
+    color: var(--ink);
+    font-weight: 500;
   }
 
-  /* Resource Grid & Cards */
-  .resource-grid {
+  /* Hairline Index Rows */
+  .index-list {
+    border-top: 1px solid var(--line);
+  }
+
+  .index-row {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-  }
-
-  .res-card {
-    display: flex;
-    flex-direction: column;
-    gap: 11px;
-    padding: 16px;
-    border-radius: var(--r-lg);
-    border: 1px solid var(--border);
-    background: var(--surface);
+    grid-template-columns: 132px minmax(0, 1fr) 150px 96px;
+    align-items: start;
+    gap: 20px;
+    padding: 22px 12px;
+    border-bottom: 1px solid var(--line);
     cursor: pointer;
-    transition: border-color var(--t-fast), background-color var(--t-fast);
+    transition: background-color var(--t-fast);
   }
 
-  .res-card:hover {
-    border-color: var(--border-strong);
+  .index-row:hover {
+    background: var(--surface);
   }
 
-  .res-card[hidden] {
+  .index-row[hidden] {
     display: none;
   }
 
-  .card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .card-badges {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .card-direct-link {
-    font-size: 12px;
-    color: var(--text-muted);
-    padding: 2px 6px;
-    border-radius: var(--r-sm);
-    transition: color var(--t-fast), background-color var(--t-fast);
-  }
-
-  .card-direct-link:hover {
-    color: var(--text);
-    background: var(--surface-subtle);
-  }
-
-  .card-title {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 620;
-    letter-spacing: -0.015em;
-    line-height: 1.35;
-  }
-
-  .card-summary {
-    margin: 0;
-    font-size: 13px;
-    color: var(--text-secondary);
-    line-height: 1.6;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .card-preview {
-    margin-top: 2px;
-  }
-
-  /* Skill card preview */
-  .mini-flow {
+  .row-col-type {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 10px;
-    border-radius: var(--r-md);
-    background: var(--bg);
-    border: 1px solid var(--border);
+    gap: 4px;
+    padding-top: 3px;
   }
 
-  .mini-flow-row {
-    display: grid;
-    grid-template-columns: 32px minmax(0, 1fr);
+  .row-scene {
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .row-col-main {
+    min-width: 0;
+  }
+
+  .row-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 19px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    line-height: 1.32;
+    color: var(--ink);
+  }
+
+  .row-summary {
+    margin: 6px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.62;
+    max-width: 66ch;
+  }
+
+  /* Inline micro-previews */
+  .row-micro {
+    margin-top: 10px;
+    font-size: 12.5px;
+    color: var(--ink-3);
+    line-height: 1.5;
+  }
+
+  .row-micro-skill {
+    display: flex;
     align-items: baseline;
     gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .micro-label {
+    color: var(--ink-3);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .micro-text {
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .micro-arrow {
+    color: var(--clay-accent);
+    flex-shrink: 0;
+  }
+
+  .row-micro-sheet {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .micro-metric {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+
+  .micro-metric-k {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .micro-metric-v {
     font-size: 12px;
+    color: var(--ink);
+  }
+
+  .micro-metric-v.is-good {
+    color: var(--positive);
+    font-weight: 600;
+  }
+
+  .micro-metric-v.is-warn {
+    color: var(--warn);
+    font-weight: 600;
+  }
+
+  .micro-dot {
+    color: var(--line-strong);
+  }
+
+  .row-micro-article {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .micro-dash {
+    color: var(--clay-accent);
+    flex-shrink: 0;
+  }
+
+  .micro-quote {
+    font-family: var(--font-serif);
+    font-size: 13px;
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row-col-plat {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 3px;
+    font-size: 12.5px;
+  }
+
+  .row-plat-main {
+    color: var(--ink-2);
     line-height: 1.45;
   }
 
-  .mini-flow-k {
-    font-size: 10.5px;
-    font-weight: 650;
-    color: var(--skill-fg);
+  .row-plat-sub {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    line-height: 1.45;
   }
 
-  .mini-flow-v {
-    color: var(--text-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .mini-cmd {
-    margin-top: 8px;
+  .row-col-action {
     display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 6px 6px 10px;
+    justify-content: flex-end;
+    padding-top: 2px;
+  }
+
+  .row-copy-btn {
+    height: 30px;
+    padding: 0 11px;
     border-radius: var(--r-sm);
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
-  }
-
-  .mini-cmd-text {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
     white-space: nowrap;
-    font-size: 11.5px;
-    color: var(--text-secondary);
-  }
-
-  .mini-copy-btn {
-    flex-shrink: 0;
-    height: 24px;
-    padding: 0 8px;
-    border-radius: 5px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text);
-    font-size: 11.5px;
-    font-weight: 520;
     transition: border-color var(--t-fast), background-color var(--t-fast);
   }
 
-  .mini-copy-btn:hover {
-    border-color: var(--border-strong);
-    background: var(--surface-active);
+  .row-copy-btn:hover {
+    border-color: var(--ink);
+    background: var(--bg);
   }
 
-  /* Article card preview */
-  .mini-takeaway {
-    margin: 0;
-    padding: 10px 12px;
-    border-left: 2.5px solid var(--article-fg);
-    background: var(--article-bg);
-    border-radius: 0 var(--r-sm) var(--r-sm) 0;
-    font-size: 12.5px;
-    line-height: 1.58;
-    color: var(--text);
+  .row-read-link {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-2);
+    padding: 4px 0;
+    white-space: nowrap;
+    transition: color var(--t-fast);
   }
 
-  .card-foot {
-    margin-top: auto;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .card-platforms {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
-  .plat-mini {
-    font-size: 11px;
-    color: var(--text-muted);
-    padding: 1.5px 6px;
-    border-radius: 4px;
-    background: var(--surface-subtle);
-  }
-
-  .foot-hint {
-    font-size: 11.5px;
-    color: var(--text-muted);
+  .index-row:hover .row-read-link,
+  .row-read-link:hover {
+    color: var(--ink);
   }
 
   /* Empty state */
   .empty-state {
-    text-align: center;
-    padding: 48px 20px;
-    border: 1px dashed var(--border-strong);
-    border-radius: var(--r-lg);
-    background: var(--surface);
+    text-align: left;
+    padding: 40px 0;
+    border-bottom: 1px solid var(--line);
   }
 
   .empty-title {
     margin: 0 0 6px;
-    font-size: 15.5px;
-    font-weight: 600;
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 500;
   }
 
   .empty-sub {
-    margin: 0 0 16px;
-    font-size: 13.5px;
-    color: var(--text-secondary);
+    margin: 0 0 18px;
+    font-size: 14px;
+    color: var(--ink-2);
   }
 
-  /* Playbooks */
+  /* Playbooks Section */
   .playbooks-section {
-    padding: 36px 0;
-    border-top: 1px solid var(--border);
+    padding: var(--section-gap) 0;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: calc(var(--header-h) + 16px);
   }
 
   .playbook-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
+    gap: 18px;
   }
 
   .pb-card {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 18px;
+    padding: 26px;
     border-radius: var(--r-lg);
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     background: var(--surface);
+    box-shadow: none;
     transition: border-color var(--t-fast);
   }
 
   .pb-card:hover {
-    border-color: var(--border-strong);
+    border-color: var(--line-strong);
   }
 
   .pb-top {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
+    margin-bottom: 14px;
   }
 
   .pb-duration {
     font-size: 11.5px;
-    color: var(--text-muted);
+    color: var(--ink-3);
   }
 
   .pb-title {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 630;
-    letter-spacing: -0.015em;
+    margin: 0 0 10px;
+    font-family: var(--font-serif);
+    font-size: 20px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+    color: var(--ink);
   }
 
   .pb-summary {
-    margin: 0;
-    font-size: 13px;
-    color: var(--text-secondary);
-    line-height: 1.6;
+    margin: 0 0 18px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.62;
   }
 
-  .pb-loop {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-    padding: 11px;
-    border-radius: var(--r-md);
-    background: var(--bg);
-    border: 1px solid var(--border);
+  .pb-steps {
+    border-top: 1px solid var(--line);
   }
 
   .pb-step {
     display: flex;
-    align-items: center;
-    gap: 7px;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
     min-width: 0;
-    font-size: 12.5px;
   }
 
-  .pb-step-num {
-    font-size: 11px;
-    color: var(--text-muted);
+  .pb-step-index {
+    font-size: 11.5px;
+    color: var(--ink-3);
     flex-shrink: 0;
+    width: 54px;
   }
 
   .pb-step-name {
+    font-size: 13px;
+    color: var(--ink);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--text);
-    font-weight: 500;
   }
 
   .pb-foot {
     margin-top: auto;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    font-size: 12px;
-  }
-
-  .pb-goal {
-    color: var(--text-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    padding-top: 18px;
   }
 
   .pb-go {
-    flex-shrink: 0;
-    font-weight: 560;
-    color: var(--text);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
   }
 
-  /* Feishu Evergreen Curated */
+  /* Feishu Evergreen Hairline Section */
   .feishu-section {
-    padding: 36px 0 8px;
-    border-top: 1px solid var(--border);
+    padding: var(--section-gap) 0 12px;
+    border-top: 1px solid var(--line);
   }
 
-  .feishu-title-line {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
+  .feishu-list {
+    border-top: 1px solid var(--line);
   }
 
-  .feishu-grid {
+  .feishu-row {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
+    grid-template-columns: 140px minmax(0, 1fr) 136px 96px;
+    align-items: start;
+    gap: 20px;
+    padding: 20px 12px;
+    border-bottom: 1px solid var(--line);
+    transition: background-color var(--t-fast);
   }
 
-  .feishu-card {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-    padding: 16px 18px;
-    border-radius: var(--r-lg);
-    border: 1px solid var(--border);
+  .feishu-row:hover {
     background: var(--surface);
   }
 
-  .feishu-card-top {
+  .feishu-col-kicker {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 2px;
   }
 
-  .feishu-card-title {
-    margin: 0;
-    font-size: 15.5px;
-    font-weight: 600;
+  .feishu-cat {
+    font-size: 12.5px;
+    color: var(--ink-2);
   }
 
-  .feishu-card-reason {
+  .feishu-col-main {
+    min-width: 0;
+  }
+
+  .feishu-title {
     margin: 0;
-    font-size: 13px;
-    color: var(--text-secondary);
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    line-height: 1.32;
+    color: var(--ink);
+  }
+
+  .feishu-reason {
+    margin: 6px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
     line-height: 1.6;
   }
 
-  .feishu-card-foot {
-    margin-top: auto;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
+  .feishu-col-meta {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
+    flex-direction: column;
+    gap: 3px;
+    padding-top: 2px;
     font-size: 12.5px;
+    color: var(--ink-2);
   }
 
-  .feishu-note {
-    color: var(--text-muted);
+  .feishu-access {
+    font-size: 11.5px;
+    color: var(--ink-3);
   }
 
-  .feishu-link {
-    color: var(--feishu-fg);
-    font-weight: 550;
+  .feishu-col-action {
+    text-align: right;
+    padding-top: 2px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-2);
+    white-space: nowrap;
   }
 
-  .feishu-link:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+  .feishu-row:hover .feishu-col-action {
+    color: var(--ink);
   }
 
-  @media (max-width: 1024px) {
-    .resource-grid,
+  /* Responsive */
+  @media (max-width: 980px) {
+    .bento-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .bento-clay {
+      grid-column: 1 / -1;
+    }
+
     .playbook-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .index-row {
+      grid-template-columns: 120px minmax(0, 1fr) 96px;
+    }
+
+    .row-col-plat {
+      display: none;
+    }
+
+    .feishu-row {
+      grid-template-columns: 128px minmax(0, 1fr) 96px;
+    }
+
+    .feishu-col-meta {
+      display: none;
     }
   }
 
   @media (max-width: 680px) {
     .hero {
-      padding: 22px 0 18px;
+      padding: 34px 0 44px;
     }
 
-    .resource-grid,
-    .playbook-grid,
-    .feishu-grid {
+    .hero-br {
+      display: none;
+    }
+
+    .hero-copy {
+      margin-bottom: 24px;
+    }
+
+    .bento-grid,
+    .playbook-grid {
       grid-template-columns: 1fr;
+    }
+
+    .bento-card {
+      min-height: 0;
+      padding: 22px;
+    }
+
+    .index-toolbar {
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    .type-tabs {
+      gap: 16px;
+    }
+
+    .search-line {
+      width: 100%;
+      margin-bottom: 0;
+      border-bottom: none;
+      padding: 10px 0 12px;
     }
 
     .search-kbd {
       display: none;
+    }
+
+    .index-row,
+    .feishu-row {
+      grid-template-columns: 1fr;
+      gap: 10px;
+      padding: 18px 4px;
+    }
+
+    .row-col-type,
+    .feishu-col-kicker {
+      flex-direction: row;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .row-col-plat,
+    .feishu-col-meta {
+      display: flex;
+      flex-direction: row;
+      gap: 10px;
+    }
+
+    .row-col-action,
+    .feishu-col-action {
+      justify-content: flex-start;
+      text-align: left;
     }
   }
 </style>
@@ -976,10 +1299,10 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
     var grid = document.getElementById('resource-grid');
     if (!grid) return;
 
-    var cards = Array.prototype.slice.call(grid.querySelectorAll('.res-card'));
+    var rows = Array.prototype.slice.call(grid.querySelectorAll('.index-row'));
     var typeTabs = Array.prototype.slice.call(document.querySelectorAll('.type-tab'));
-    var scenePills = Array.prototype.slice.call(document.querySelectorAll('.scene-pill'));
-    var platPills = Array.prototype.slice.call(document.querySelectorAll('.plat-pill'));
+    var sceneChips = Array.prototype.slice.call(document.querySelectorAll('.filter-chip[data-scene]'));
+    var platChips = Array.prototype.slice.call(document.querySelectorAll('.filter-chip[data-platform]'));
 
     var state = {
       type: 'all',
@@ -988,10 +1311,10 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
       query: '',
     };
 
-    function matchesWithoutType(card) {
-      var scene = card.getAttribute('data-scene') || '';
-      var platforms = (card.getAttribute('data-platforms') || '').split('|');
-      var search = card.getAttribute('data-search') || '';
+    function matchesWithoutType(row) {
+      var scene = row.getAttribute('data-scene') || '';
+      var platforms = (row.getAttribute('data-platforms') || '').split('|');
+      var search = row.getAttribute('data-search') || '';
 
       if (state.scene !== 'all' && scene !== state.scene) return false;
       if (state.platform !== 'all' && platforms.indexOf(state.platform) === -1) return false;
@@ -1008,15 +1331,15 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
       var counts = { all: 0, skill: 0, sheet: 0, article: 0 };
       var visible = 0;
 
-      cards.forEach(function (card) {
-        var cardType = card.getAttribute('data-type') || '';
-        var baseOk = matchesWithoutType(card);
+      rows.forEach(function (row) {
+        var rowType = row.getAttribute('data-type') || '';
+        var baseOk = matchesWithoutType(row);
         if (baseOk) {
           counts.all += 1;
-          if (counts[cardType] !== undefined) counts[cardType] += 1;
+          if (counts[rowType] !== undefined) counts[rowType] += 1;
         }
-        var show = baseOk && (state.type === 'all' || cardType === state.type);
-        card.hidden = !show;
+        var show = baseOk && (state.type === 'all' || rowType === state.type);
+        row.hidden = !show;
         if (show) visible += 1;
       });
 
@@ -1031,12 +1354,12 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
         tab.setAttribute('aria-selected', String(active));
       });
 
-      scenePills.forEach(function (pill) {
-        pill.classList.toggle('is-active', pill.getAttribute('data-scene') === state.scene);
+      sceneChips.forEach(function (chip) {
+        chip.classList.toggle('is-active', chip.getAttribute('data-scene') === state.scene);
       });
 
-      platPills.forEach(function (pill) {
-        pill.classList.toggle('is-active', pill.getAttribute('data-platform') === state.platform);
+      platChips.forEach(function (chip) {
+        chip.classList.toggle('is-active', chip.getAttribute('data-platform') === state.platform);
       });
 
       var isFiltered =
@@ -1051,7 +1374,7 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
 
       if (resultSummary) {
         resultSummary.innerHTML =
-          '当前展示 <strong>' + visible + '</strong> 项实战资源 · 点击任意卡片可右侧快速预览';
+          '索引共 <strong>' + visible + '</strong> 项 · 点击任意一行可在右侧展开编辑部预览';
       }
     }
 
@@ -1073,7 +1396,7 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
         }
         var sceneParam = params.get('scene');
         if (sceneParam) {
-          var validScene = scenePills.some(function (p) {
+          var validScene = sceneChips.some(function (p) {
             return p.getAttribute('data-scene') === sceneParam;
           });
           if (validScene) state.scene = sceneParam;
@@ -1089,16 +1412,16 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
       });
     });
 
-    scenePills.forEach(function (pill) {
-      pill.addEventListener('click', function () {
-        state.scene = pill.getAttribute('data-scene') || 'all';
+    sceneChips.forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        state.scene = chip.getAttribute('data-scene') || 'all';
         render();
       });
     });
 
-    platPills.forEach(function (pill) {
-      pill.addEventListener('click', function () {
-        state.platform = pill.getAttribute('data-platform') || 'all';
+    platChips.forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        state.platform = chip.getAttribute('data-platform') || 'all';
         render();
       });
     });
@@ -1136,29 +1459,29 @@ const articleCount = catalogItems.filter((i) => i.type === 'article').length;
       });
     });
 
-    // Open slide-over Drawer on card click or Enter/Space
-    cards.forEach(function (card) {
-      card.addEventListener('click', function (e) {
+    // Open slide-over editorial drawer on row click or Enter/Space
+    rows.forEach(function (row) {
+      row.addEventListener('click', function (e) {
         var target = e.target;
         if (target instanceof Element) {
           if (target.closest('[data-stop-drawer]') || target.closest('[data-copy-text]')) {
             return;
           }
         }
-        var key = card.getAttribute('data-key');
+        var key = row.getAttribute('data-key');
         if (key && typeof window.__openResourceDrawer === 'function') {
           window.__openResourceDrawer(key);
         }
       });
 
-      card.addEventListener('keydown', function (e) {
+      row.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') {
           var target = e.target;
           if (target instanceof Element && (target.closest('a') || target.closest('button'))) {
             return;
           }
           e.preventDefault();
-          var key = card.getAttribute('data-key');
+          var key = row.getAttribute('data-key');
           if (key && typeof window.__openResourceDrawer === 'function') {
             window.__openResourceDrawer(key);
           }

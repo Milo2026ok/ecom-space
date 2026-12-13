@@ -1,112 +1,113 @@
 /* ==========================================================================
    电商策库 (ecom-space) — Design Tokens
-   方案 A：暖灰极简数字书房 (Warm Gray Minimalist Digital Study)
+   SpaceDesign: anthropic-editorial-web (Anthropic 研究官网编辑部风格)
    ========================================================================== */
 
 :root {
-  /* 画布与表面色（暖浅色默认） */
-  --bg: #F9F8F6;
-  --bg-elevated: rgba(249, 248, 246, 0.88);
-  --surface: #FFFFFF;
-  --surface-subtle: #F1EFEB;
-  --surface-active: #E9E6E0;
+  /* 暖纸浅色画布（默认） */
+  --bg: #FAF9F5;
+  --bg-header: rgba(250, 249, 245, 0.92);
+  --surface: #F0EDE4;
+  --surface-muted: #E7E2D6;
 
-  /* 细边框 */
-  --border: #E6E3DD;
-  --border-strong: #D4D0C7;
+  /* 1px Hairline 细线 */
+  --line: #DDD7C9;
+  --line-strong: #C9C2B2;
 
-  /* 文字层级 */
-  --text: #1F1E1D;
-  --text-secondary: #6E6C66;
-  --text-muted: #9A9891;
-  --text-inverse: #F9F8F6;
+  /* 墨色文字层级 */
+  --ink: #141413;
+  --ink-2: #57554E;
+  --ink-3: #78756C;
+  --ink-inverse: #FAF9F5;
 
-  /* 轻语义徽标色（仅用于角标、标签与微缩表高亮） */
-  --skill-fg: #2B5C8F;
-  --skill-bg: rgba(43, 92, 143, 0.08);
-  --skill-border: rgba(43, 92, 143, 0.22);
+  /* 三块标志性哑光编辑色（仅用于首屏焦点卡与克制文字强调） */
+  --clay-card: #D97757;
+  --clay-ink: #141413;
+  --clay-ink-muted: rgba(20, 20, 19, 0.76);
+  --clay-line: rgba(20, 20, 19, 0.16);
+  --clay-accent: #B84B2A;
 
-  --sheet-fg: #236847;
-  --sheet-bg: rgba(35, 104, 71, 0.08);
-  --sheet-border: rgba(35, 104, 71, 0.22);
+  --sage-card: #C8D3C2;
+  --sage-ink: #141413;
+  --sage-ink-muted: rgba(20, 20, 19, 0.72);
+  --sage-line: rgba(20, 20, 19, 0.15);
 
-  --warn-fg: #B84234;
-  --warn-bg: rgba(184, 66, 52, 0.09);
-  --warn-border: rgba(184, 66, 52, 0.24);
+  --oat-card: #E6DFD3;
+  --oat-ink: #141413;
+  --oat-ink-muted: rgba(20, 20, 19, 0.72);
+  --oat-line: rgba(20, 20, 19, 0.14);
 
-  --article-fg: #99601B;
-  --article-bg: rgba(153, 96, 27, 0.09);
-  --article-border: rgba(153, 96, 27, 0.24);
-
-  --feishu-fg: #485E74;
-  --feishu-bg: rgba(72, 94, 116, 0.09);
-  --feishu-border: rgba(72, 94, 116, 0.22);
+  /* 克制指标语义文字色（禁止高饱和背景药丸） */
+  --positive: #2F6F5B;
+  --warn: #9E3422;
 
   /* 字体栈 */
-  --font-sans: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular,
-    Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", monospace;
 
-  /* 成比例圆角 */
+  /* 圆角规范 */
+  --r-xs: 4px;
   --r-sm: 6px;
-  --r-md: 9px;
-  --r-lg: 12px;
-  --r-xl: 16px;
+  --r-md: 10px;
+  --r-lg: 20px;
   --r-pill: 999px;
 
-  /* 间距与容器 */
-  --container-max: 1180px;
-  --container-narrow: 860px;
-  --header-h: 58px;
+  /* 布局尺寸 */
+  --container-max: 1120px;
+  --container-narrow: 820px;
+  --gutter: 44px;
+  --header-h: 64px;
+  --section-gap: 64px;
 
-  /* 极克制过渡 */
+  /* 极克制交互过渡 */
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --t-fast: 140ms var(--ease);
+  --t-fast: 150ms var(--ease);
   --t-base: 220ms var(--ease);
 
-  /* 遮罩 */
-  --backdrop: rgba(31, 30, 29, 0.32);
+  /* 抽屉蒙层 */
+  --backdrop: rgba(20, 20, 19, 0.36);
 
   color-scheme: light;
 }
 
 html[data-theme="dark"] {
-  --bg: #1F1E1D;
-  --bg-elevated: rgba(31, 30, 29, 0.88);
-  --surface: #292826;
-  --surface-subtle: #242321;
-  --surface-active: #33312E;
+  --bg: #161513;
+  --bg-header: rgba(22, 21, 19, 0.92);
+  --surface: #201E1B;
+  --surface-muted: #292622;
 
-  --border: rgba(255, 255, 255, 0.09);
-  --border-strong: rgba(255, 255, 255, 0.18);
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.22);
 
-  --text: #F5F4EF;
-  --text-secondary: #B4B0A8;
-  --text-muted: #827E76;
-  --text-inverse: #1F1E1D;
+  --ink: #F3F1EA;
+  --ink-2: #B3AEA3;
+  --ink-3: #888378;
+  --ink-inverse: #161513;
 
-  --skill-fg: #82B3E6;
-  --skill-bg: rgba(130, 179, 230, 0.13);
-  --skill-border: rgba(130, 179, 230, 0.28);
+  /* 低明度沉稳哑光三色块（WCAG AA 高对比度） */
+  --clay-card: #82402B;
+  --clay-ink: #F3F1EA;
+  --clay-ink-muted: rgba(243, 241, 234, 0.78);
+  --clay-line: rgba(243, 241, 234, 0.18);
+  --clay-accent: #E28B6D;
 
-  --sheet-fg: #70C498;
-  --sheet-bg: rgba(112, 196, 152, 0.12);
-  --sheet-border: rgba(112, 196, 152, 0.28);
+  --sage-card: #324235;
+  --sage-ink: #F3F1EA;
+  --sage-ink-muted: rgba(243, 241, 234, 0.76);
+  --sage-line: rgba(243, 241, 234, 0.16);
 
-  --warn-fg: #EF897D;
-  --warn-bg: rgba(239, 137, 125, 0.14);
-  --warn-border: rgba(239, 137, 125, 0.28);
+  --oat-card: #2B2823;
+  --oat-ink: #F3F1EA;
+  --oat-ink-muted: rgba(243, 241, 234, 0.74);
+  --oat-line: rgba(243, 241, 234, 0.14);
 
-  --article-fg: #E3AA5E;
-  --article-bg: rgba(227, 170, 94, 0.13);
-  --article-border: rgba(227, 170, 94, 0.28);
+  --positive: #7DC0A2;
+  --warn: #E28574;
 
-  --feishu-fg: #9FB5CC;
-  --feishu-bg: rgba(159, 181, 204, 0.13);
-  --feishu-border: rgba(159, 181, 204, 0.26);
-
-  --backdrop: rgba(10, 10, 9, 0.62);
+  --backdrop: rgba(8, 8, 7, 0.68);
 
   color-scheme: dark;
 }

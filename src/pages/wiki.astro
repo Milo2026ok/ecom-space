@@ -22,11 +22,12 @@ const items = getEnabledFeishuItems();
       <span>飞书精选</span>
     </nav>
 
-    <header class="wiki-header">
+    <header class="detail-header">
       <div class="detail-meta-row">
-        <span class="badge badge-feishu">常青精华摘录</span>
-        <span class="tag-pill">仅展示 {items.length} 个精选模块</span>
-        <span class="tag-pill">已过滤过时平台玩法</span>
+        <span class="kicker">EVERGREEN WIKI</span>
+        <span class="detail-meta-sep">/</span>
+        <span class="meta-tag tabular-nums">精选 {items.length} 个常青模块</span>
+        <span class="meta-tag">已过滤过时平台玩法</span>
       </div>
       <h1 class="detail-title">{FEISHU_CURATED_META.sourceTitle} · 常青精华</h1>
       <p class="detail-summary">{FEISHU_CURATED_META.policyNote}</p>
@@ -50,7 +51,7 @@ const items = getEnabledFeishuItems();
           新窗口打开飞书原页 ↗
         </a>
         <a href={withBase('/submit#feishu-config')} class="btn btn-subtle">
-          如何增删精选模块？
+          维护配置说明
         </a>
       </div>
     </header>
@@ -59,7 +60,8 @@ const items = getEnabledFeishuItems();
     <section id="feishu-embed-panel" class="embed-panel panel" hidden>
       <div class="embed-toolbar">
         <div class="embed-meta">
-          <span class="badge badge-feishu">飞书原页实时预览</span>
+          <span class="kicker">LIVE PREVIEW</span>
+          <span class="detail-meta-sep">/</span>
           <span id="embed-current-title" class="embed-title">{FEISHU_CURATED_META.sourceTitle}</span>
         </div>
         <div class="embed-actions">
@@ -89,55 +91,52 @@ const items = getEnabledFeishuItems();
       </div>
     </section>
 
-    <!-- Curated Evergreen Cards -->
+    <!-- Curated Evergreen Hairline Editorial List -->
     <section class="curated-list-section" aria-label="精选常青模块列表">
       <div class="section-head">
         <div>
-          <h2 class="section-title">精选常青模块</h2>
-          <p class="section-desc">只保留财务口径、复盘框架、货品结构、大促倒排与团队分工等跨周期有效内容。</p>
+          <span class="kicker section-kicker">CURATED MODULES</span>
+          <h2 class="section-title">跨周期常青模块索引</h2>
+          <p class="section-desc">只保留财务口径、复盘框架、货品结构、大促倒排与团队分工等长期有效内容。</p>
         </div>
       </div>
 
-      <div class="curated-grid">
-        {items.map((item) => (
-          <article class="curated-card panel">
-            <div class="curated-top">
-              <div class="curated-badges">
-                <span class="badge badge-feishu">{item.category}</span>
-                <span class="tag-pill">{item.scene}</span>
-              </div>
-              <span class:list={['badge', item.access === 'public' ? 'badge-sheet' : 'badge-neutral']}>
-                {item.access === 'public' ? '公开可读' : '成员可读'}
-              </span>
+      <div class="curated-list">
+        {items.map((item, idx) => (
+          <article class="curated-row">
+            <div class="curated-col-left">
+              <span class="kicker tabular-nums">0{idx + 1} · {item.category}</span>
+              <span class="curated-scene">{item.scene}</span>
+              <span class="curated-access">{item.access === 'public' ? '公开可读' : '成员可读'}</span>
             </div>
 
-            <h3 class="curated-title">{item.title}</h3>
-            <p class="curated-reason"><strong>入选理由：</strong>{item.reason}</p>
+            <div class="curated-col-main">
+              <h3 class="curated-title">{item.title}</h3>
+              <p class="curated-reason"><strong>入选理由：</strong>{item.reason}</p>
+              <ul class="curated-highlights">
+                {item.highlights.map((h) => (
+                  <li>{h}</li>
+                ))}
+              </ul>
+              <div class="curated-note">{item.reviewNote}</div>
+            </div>
 
-            <ul class="curated-highlights">
-              {item.highlights.map((h) => (
-                <li>{h}</li>
-              ))}
-            </ul>
-
-            <div class="curated-note">{item.reviewNote}</div>
-
-            <div class="curated-actions">
+            <div class="curated-col-actions">
               <button
                 type="button"
                 class="btn btn-sm"
                 data-preview-url={item.url}
                 data-preview-title={item.title}
               >
-                在此页内嵌预览
+                内嵌预览
               </button>
               <a
                 href={item.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                class="btn btn-sm btn-subtle"
+                class="curated-ext-link"
               >
-                飞书新窗口打开 ↗
+                飞书打开 ↗
               </a>
             </div>
           </article>
@@ -148,10 +147,11 @@ const items = getEnabledFeishuItems();
     <!-- Editorial Governance Note -->
     <section class="governance-box panel">
       <div class="gov-left">
-        <h3 class="gov-title">为什么不把整个飞书知识库搬过来？</h3>
+        <span class="kicker">EDITORIAL GOVERNANCE</span>
+        <h3 class="gov-title">为什么不做整库搬运？</h3>
         <p class="gov-desc">
-          早期资料库包含大量针对旧版后台、老玩法的文档，整库迁移反而会误导新手。本站主体聚焦全新可落地的开源 Skill、表格模板与深度文章，飞书部分通过
-          <code class="mono">src/data/feishu-curated.ts</code> 配置文件按需开启或关闭，确保每一条露出的内容都经得起当前业务验证。
+          早期资料库包含大量针对旧版后台、老玩法的文档，整库迁移反而会误导一线运营。本站主体聚焦可落地的开源 Skill、表格模型与深度文章，飞书部分通过
+          <code class="mono">src/data/feishu-curated.ts</code> 配置文件按需勾选增删，确保每一条露出的内容都经得起当前业务验证。
         </p>
       </div>
       <a href={withBase('/submit#feishu-config')} class="btn">查看维护配置示例 →</a>
@@ -161,17 +161,11 @@ const items = getEnabledFeishuItems();
 
 <style>
   .wiki-page {
-    padding: 28px 0 64px;
-  }
-
-  .wiki-header {
-    padding-bottom: 24px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 24px;
+    padding: 36px 0 80px;
   }
 
   .embed-panel {
-    margin-bottom: 30px;
+    margin-bottom: 40px;
     overflow: hidden;
   }
 
@@ -181,9 +175,9 @@ const items = getEnabledFeishuItems();
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface-subtle);
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
   }
 
   .embed-meta {
@@ -194,8 +188,9 @@ const items = getEnabledFeishuItems();
   }
 
   .embed-title {
-    font-size: 13.5px;
-    font-weight: 580;
+    font-family: var(--font-serif);
+    font-size: 14.5px;
+    font-weight: 500;
   }
 
   .embed-actions {
@@ -219,102 +214,123 @@ const items = getEnabledFeishuItems();
   }
 
   .embed-foot {
-    padding: 10px 16px;
-    border-top: 1px solid var(--border);
+    padding: 11px 18px;
+    border-top: 1px solid var(--line);
     font-size: 12px;
-    color: var(--text-muted);
-    background: var(--surface-subtle);
+    color: var(--ink-3);
+    background: var(--surface);
   }
 
   .curated-list-section {
-    margin-top: 8px;
+    margin-top: 16px;
   }
 
-  .curated-grid {
+  .curated-list {
+    border-top: 1px solid var(--line);
+  }
+
+  .curated-row {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
+    grid-template-columns: 168px minmax(0, 1fr) 128px;
+    align-items: start;
+    gap: 24px;
+    padding: 28px 12px;
+    border-bottom: 1px solid var(--line);
   }
 
-  .curated-card {
-    padding: 18px;
+  .curated-col-left {
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 5px;
+    padding-top: 4px;
   }
 
-  .curated-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
+  .curated-scene {
+    font-size: 13px;
+    color: var(--ink-2);
   }
 
-  .curated-badges {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+  .curated-access {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .curated-col-main {
+    min-width: 0;
   }
 
   .curated-title {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 620;
+    margin: 0 0 10px;
+    font-family: var(--font-serif);
+    font-size: 20px;
+    font-weight: 500;
     letter-spacing: -0.015em;
+    line-height: 1.3;
+    color: var(--ink);
   }
 
   .curated-reason {
-    margin: 0;
-    font-size: 13.5px;
-    color: var(--text-secondary);
-    line-height: 1.6;
+    margin: 0 0 12px;
+    font-size: 14px;
+    color: var(--ink-2);
+    line-height: 1.65;
   }
 
   .curated-reason strong {
-    color: var(--text);
-    font-weight: 580;
+    color: var(--ink);
+    font-weight: 500;
   }
 
   .curated-highlights {
-    margin: 0;
+    margin: 0 0 12px;
     padding-left: 18px;
-    font-size: 13px;
-    color: var(--text);
-    line-height: 1.65;
+    font-size: 13.5px;
+    color: var(--ink);
+    line-height: 1.68;
   }
 
   .curated-highlights li + li {
     margin-top: 4px;
   }
 
-  .curated-note {
-    padding: 8px 11px;
-    border-radius: var(--r-sm);
-    background: var(--surface-subtle);
-    font-size: 12px;
-    color: var(--text-secondary);
+  .curated-highlights li::marker {
+    color: var(--ink-3);
   }
 
-  .curated-actions {
-    margin-top: auto;
-    padding-top: 10px;
-    border-top: 1px solid var(--border);
+  .curated-note {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .curated-col-actions {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    padding-top: 2px;
+  }
+
+  .curated-ext-link {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    transition: color var(--t-fast);
+  }
+
+  .curated-ext-link:hover {
+    color: var(--clay-accent);
   }
 
   .governance-box {
-    margin-top: 32px;
-    padding: 18px 20px;
+    margin-top: 44px;
+    padding: 26px 28px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 18px;
+    gap: 24px;
     flex-wrap: wrap;
-    background: var(--surface-subtle);
+    border-radius: var(--r-lg);
   }
 
   .gov-left {
@@ -322,21 +338,45 @@ const items = getEnabledFeishuItems();
   }
 
   .gov-title {
-    margin: 0 0 6px;
-    font-size: 15.5px;
-    font-weight: 620;
+    margin: 8px 0 8px;
+    font-family: var(--font-serif);
+    font-size: 19px;
+    font-weight: 500;
   }
 
   .gov-desc {
     margin: 0;
     font-size: 13.5px;
-    color: var(--text-secondary);
-    line-height: 1.65;
+    color: var(--ink-2);
+    line-height: 1.68;
   }
 
-  @media (max-width: 780px) {
-    .curated-grid {
+  .gov-desc code {
+    font-size: 0.88em;
+    padding: 1px 5px;
+    border-radius: var(--r-xs);
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+
+  @media (max-width: 820px) {
+    .curated-row {
       grid-template-columns: 1fr;
+      gap: 12px;
+      padding: 22px 4px;
+    }
+
+    .curated-col-left {
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .curated-col-actions {
+      flex-direction: row;
+      align-items: center;
+      justify-content: flex-start;
     }
 
     .embed-frame-wrap {

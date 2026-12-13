@@ -24,11 +24,17 @@ const { columns, rows, compact = false } = Astro.props;
         <tr>
           {row.map((cell, idx) => (
             <td class:list={[{ 'is-num': idx > 0 }]}>
-              {cell.tone === 'good' || cell.tone === 'warn' ? (
-                <span class:list={['cell-pill', `tone-${cell.tone}`]}>{cell.value}</span>
-              ) : (
-                <span class:list={[{ 'cell-muted': cell.tone === 'muted' }]}>{cell.value}</span>
-              )}
+              <span
+                class:list={[
+                  {
+                    'tone-good': cell.tone === 'good',
+                    'tone-warn': cell.tone === 'warn',
+                    'cell-muted': cell.tone === 'muted',
+                  },
+                ]}
+              >
+                {cell.value}
+              </span>
             </td>
           ))}
         </tr>
@@ -41,40 +47,51 @@ const { columns, rows, compact = false } = Astro.props;
   .micro-table-wrap {
     width: 100%;
     overflow-x: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--r-md);
-    background: var(--bg);
+    border-top: 1px solid var(--line-strong);
+    border-bottom: 1px solid var(--line-strong);
+    background: transparent;
   }
 
   .micro-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12.5px;
-    line-height: 1.4;
+    font-size: 13px;
+    line-height: 1.45;
   }
 
   .is-compact .micro-table {
-    font-size: 11.5px;
+    font-size: 12px;
   }
 
   .micro-table th,
   .micro-table td {
-    padding: 8px 10px;
+    padding: 9px 12px;
     text-align: left;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--line);
     white-space: nowrap;
+  }
+
+  .micro-table th:first-child,
+  .micro-table td:first-child {
+    padding-left: 2px;
+  }
+
+  .micro-table th:last-child,
+  .micro-table td:last-child {
+    padding-right: 2px;
   }
 
   .is-compact .micro-table th,
   .is-compact .micro-table td {
-    padding: 5.5px 8px;
+    padding: 6px 8px;
   }
 
   .micro-table th {
-    background: var(--surface-subtle);
-    color: var(--text-secondary);
-    font-weight: 560;
-    font-size: 11px;
+    color: var(--ink-3);
+    font-weight: 500;
+    font-size: 11.5px;
+    letter-spacing: 0.03em;
+    border-bottom-color: var(--line-strong);
   }
 
   .micro-table tbody tr:last-child td {
@@ -88,23 +105,16 @@ const { columns, rows, compact = false } = Astro.props;
   }
 
   .cell-muted {
-    color: var(--text-muted);
-  }
-
-  .cell-pill {
-    display: inline-block;
-    padding: 1.5px 6px;
-    border-radius: 4px;
-    font-weight: 600;
+    color: var(--ink-3);
   }
 
   .tone-good {
-    color: var(--sheet-fg);
-    background: var(--sheet-bg);
+    color: var(--positive);
+    font-weight: 600;
   }
 
   .tone-warn {
-    color: var(--warn-fg);
-    background: var(--warn-bg);
+    color: var(--warn);
+    font-weight: 600;
   }
 </style>

@@ -26,18 +26,19 @@ const related = meta?.related ?? [];
     <nav class="breadcrumbs" aria-label="面包屑导航">
       <a href={withBase('/')}>首页</a>
       <span>/</span>
-      <a href={withBase('/?type=article#square')}>精选文章</a>
+      <a href={withBase('/?type=article#square')}>深度文章</a>
       <span>/</span>
       <span>{entry.data.title}</span>
     </nav>
 
     <header class="detail-header">
       <div class="detail-meta-row">
-        <span class="badge badge-article">精选文章</span>
-        <span class="tag-pill">{entry.data.scene}</span>
-        <span class="tag-pill">阅读约 {entry.data.readingTime}</span>
+        <span class="kicker">FIELD NOTE</span>
+        <span class="detail-meta-sep">/</span>
+        <span class="meta-tag">{entry.data.scene}</span>
+        <span class="meta-tag tabular-nums">阅读约 {entry.data.readingTime}</span>
         {entry.data.platforms.map((plat) => (
-          <span class="tag-pill">{plat}</span>
+          <span class="meta-tag">{plat}</span>
         ))}
       </div>
       <h1 class="detail-title">{entry.data.title}</h1>
@@ -52,10 +53,10 @@ const related = meta?.related ?? [];
     </header>
 
     <!-- Editorial Takeaway -->
-    <div class="takeaway-box">
-      <div class="takeaway-label">编者核心提炼</div>
+    <blockquote class="takeaway-box">
+      <div class="takeaway-label kicker">EDITORIAL JUDGMENT · 编者核心判断</div>
       <p class="takeaway-text">“{entry.data.takeaway}”</p>
-    </div>
+    </blockquote>
 
     <article class="prose detail-body">
       <Content />
@@ -68,46 +69,48 @@ const related = meta?.related ?? [];
 
 <style>
   .article-source-row {
-    margin-top: 14px;
+    margin-top: 18px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 10px;
     font-size: 13px;
-    color: var(--text-muted);
+    color: var(--ink-3);
   }
 
   .source-link {
-    color: var(--text-secondary);
+    color: var(--ink-2);
     text-decoration: underline;
     text-underline-offset: 3px;
+    text-decoration-color: var(--line-strong);
+    transition: color var(--t-fast), text-decoration-color var(--t-fast);
   }
 
   .source-link:hover {
-    color: var(--text);
+    color: var(--clay-accent);
+    text-decoration-color: var(--clay-accent);
   }
 
   .takeaway-box {
-    padding: 16px 18px;
-    border-left: 3px solid var(--article-fg);
-    background: var(--article-bg);
+    margin: 0 0 34px;
+    padding: 20px 22px;
+    border-left: 2px solid var(--clay-accent);
+    background: var(--surface);
     border-radius: 0 var(--r-md) var(--r-md) 0;
-    margin-bottom: 28px;
   }
 
   .takeaway-label {
-    font-size: 11.5px;
-    font-weight: 620;
-    color: var(--article-fg);
-    margin-bottom: 5px;
+    color: var(--clay-accent);
+    margin-bottom: 8px;
   }
 
   .takeaway-text {
     margin: 0;
-    font-size: 15.5px;
-    font-weight: 560;
-    line-height: 1.6;
-    color: var(--text);
+    font-family: var(--font-serif);
+    font-size: 17px;
+    font-weight: 400;
+    line-height: 1.65;
+    color: var(--ink);
   }
 </style>

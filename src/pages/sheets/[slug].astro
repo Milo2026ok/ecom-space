@@ -28,17 +28,18 @@ const related = meta?.related ?? [];
     <nav class="breadcrumbs" aria-label="面包屑导航">
       <a href={withBase('/')}>首页</a>
       <span>/</span>
-      <a href={withBase('/?type=sheet#square')}>表格模板</a>
+      <a href={withBase('/?type=sheet#square')}>表格模型</a>
       <span>/</span>
       <span>{entry.data.title}</span>
     </nav>
 
     <header class="detail-header">
       <div class="detail-meta-row">
-        <span class="badge badge-sheet">表格模板</span>
-        <span class="tag-pill">{entry.data.scene}</span>
+        <span class="kicker">FINANCIAL SHEET</span>
+        <span class="detail-meta-sep">/</span>
+        <span class="meta-tag">{entry.data.scene}</span>
         {entry.data.platforms.map((plat) => (
-          <span class="tag-pill">{plat}</span>
+          <span class="meta-tag">{plat}</span>
         ))}
       </div>
       <h1 class="detail-title">{entry.data.title}</h1>
@@ -52,22 +53,27 @@ const related = meta?.related ?? [];
         </a>
         <div class="fmt-list">
           {entry.data.formats.map((fmt) => (
-            <span class="tag-pill">{fmt}</span>
+            <span class="meta-tag">{fmt}</span>
           ))}
         </div>
       </div>
     </header>
 
     <!-- Live MicroTable Preview & Core Formulas -->
-    <section class="sheet-preview-panel panel">
-      <div class="panel-head">
-        <span class="panel-title">模板字段与红绿预警指标预览</span>
-        <span class="panel-sub">绿色代表健康达标 · 红色代表止损或异常预警</span>
+    <section class="sheet-preview-section">
+      <div class="sheet-section-head">
+        <span class="kicker">MODEL PREVIEW · 核心字段与预警口径</span>
+        <span class="sheet-legend">
+          <span class="legend-good">达标正向</span>
+          <span class="legend-sep">/</span>
+          <span class="legend-warn">止损预警</span>
+        </span>
       </div>
+
       <MicroTable columns={entry.data.previewColumns} rows={previewRows} />
 
-      <div class="formula-box">
-        <div class="formula-head">核心公式与口径说明</div>
+      <div class="formula-box panel">
+        <div class="formula-head kicker">FORMULA NOTES · 核心公式与口径</div>
         <ul class="formula-list">
           {entry.data.formulaNotes.map((note) => (
             <li>{note}</li>
@@ -93,55 +99,65 @@ const related = meta?.related ?? [];
     gap: 6px;
   }
 
-  .sheet-preview-panel {
-    padding: 18px;
+  .sheet-preview-section {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    margin-bottom: 28px;
+    gap: 18px;
+    margin-bottom: 36px;
   }
 
-  .panel-head {
+  .sheet-section-head {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 10px;
+    gap: 12px;
     flex-wrap: wrap;
   }
 
-  .panel-title {
-    font-size: 14px;
-    font-weight: 600;
+  .sheet-legend {
+    font-size: 12px;
+    color: var(--ink-3);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
 
-  .panel-sub {
-    font-size: 12px;
-    color: var(--text-muted);
+  .legend-good {
+    color: var(--positive);
+    font-weight: 500;
+  }
+
+  .legend-warn {
+    color: var(--warn);
+    font-weight: 500;
+  }
+
+  .legend-sep {
+    color: var(--line-strong);
   }
 
   .formula-box {
-    padding: 12px 14px;
-    border-radius: var(--r-md);
-    background: var(--surface-subtle);
-    border: 1px solid var(--border);
+    padding: 16px 20px;
   }
 
   .formula-head {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    margin-bottom: 6px;
+    color: var(--ink-2);
+    margin-bottom: 10px;
   }
 
   .formula-list {
     margin: 0;
     padding-left: 18px;
-    font-size: 13px;
-    color: var(--text);
-    line-height: 1.65;
+    font-size: 13.5px;
+    color: var(--ink);
+    line-height: 1.7;
   }
 
   .formula-list li + li {
-    margin-top: 4px;
+    margin-top: 5px;
+  }
+
+  .formula-list li::marker {
+    color: var(--ink-3);
   }
 </style>
