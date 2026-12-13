@@ -9,6 +9,10 @@ takeaway: "公域流量负责“打平获客”，私域复购负责“赚纯利
 readingTime: "7 分钟"
 sourceName: "电商策库编委会 · 私域运营"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
+tier: "pro"
+tierLabel: "Pro"
+featuredRank: 6
+roleLevel: "跳槽述职"
 goodFit:
   - "食品茶饮、美妆个护、宠物、母婴、滋补等复购周期在 20~90 天内的品牌"
   - "正在打通小红书/抖店公域首单与视频号+企微复购闭环的团队"

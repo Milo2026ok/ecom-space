@@ -36,6 +36,11 @@ formulaNotes:
   - "条件格式规则：净 ROI ≥ 保本线 × 1.15 标绿放量；连续 2 天低于保本线 × 0.85 标红关停"
 downloadUrl: "https://github.com/Milo2026ok/ecom-space"
 feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
+tier: "free"
+tierLabel: "免费试领"
+featuredRank: 2
+roleLevel: "操盘提效"
+timeSaved: "每天拼多张导出表 45 分钟 → 15 分钟红绿灯早会看板"
 goodFit:
   - "抖店图文/短视频/直播间千川投放团队每日例会追踪"
   - "搭配千川日复盘 Skill 实现 CSV 自动清洗填入"

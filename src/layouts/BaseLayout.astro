@@ -4,12 +4,13 @@ import '../styles/global.css';
 import '../styles/markdown.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import ProModal from '../components/ProModal.astro';
 import { SITE_DESCRIPTION, SITE_EN, SITE_NAME, withBase } from '../lib/site';
 
 interface Props {
   title?: string;
   description?: string;
-  activeNav?: 'square' | 'skill' | 'sheet' | 'article' | 'wiki' | 'submit';
+  activeNav?: 'square' | 'playbooks' | 'directory' | 'skill' | 'sheet' | 'article' | 'wiki' | 'pricing' | 'submit';
 }
 
 const {
@@ -18,8 +19,12 @@ const {
   activeNav,
 } = Astro.props;
 
-const fullTitle = title ? `${title} · ${SITE_NAME} (${SITE_EN})` : `${SITE_NAME} · ${SITE_EN} — 国内电商开源实战工作台`;
-const canonicalUrl = Astro.site ? new URL(withBase(Astro.url.pathname), Astro.site).toString() : Astro.url.href;
+const fullTitle = title
+  ? `${title} · ${SITE_NAME} (${SITE_EN})`
+  : `${SITE_NAME} · ${SITE_EN} — 面向打工电商运营的个人效率武器库`;
+const canonicalUrl = Astro.site
+  ? new URL(withBase(Astro.url.pathname), Astro.site).toString()
+  : Astro.url.href;
 ---
 
 <!doctype html>
@@ -58,6 +63,7 @@ const canonicalUrl = Astro.site ? new URL(withBase(Astro.url.pathname), Astro.si
       <slot />
     </main>
     <Footer />
+    <ProModal />
     <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
     <script is:inline>

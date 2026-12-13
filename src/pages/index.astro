@@ -5,10 +5,20 @@ import ResourceDrawer from '../components/ResourceDrawer.astro';
 import { getAllCatalogItems } from '../lib/catalog';
 import { PLATFORMS, SCENES, withBase } from '../lib/site';
 import { FEISHU_CURATED_META, getEnabledFeishuItems } from '../data/feishu-curated';
+import {
+  CHANGELOG_ENTRIES,
+  EFFICIENCY_DELTA_ROWS,
+  FAQ_ITEMS,
+  ONBOARDING_STEPS,
+  SITE_CONFIG,
+} from '../data/site-config';
 
 const catalogItems = await getAllCatalogItems();
 const catalogMap = new Map(catalogItems.map((item) => [item.key, item]));
-const playbooks = await getCollection('playbooks');
+
+const playbooks = (await getCollection('playbooks')).sort(
+  (a, b) => (a.data.order ?? 99) - (b.data.order ?? 99)
+);
 const playbookCards = playbooks.map((pb) => ({
   id: pb.id,
   data: pb.data,
@@ -16,132 +26,287 @@ const playbookCards = playbooks.map((pb) => ({
     .map((id) => catalogMap.get(id))
     .filter((x): x is NonNullable<typeof x> => Boolean(x)),
 }));
+
 const feishuItems = getEnabledFeishuItems();
 
 const skillCount = catalogItems.filter((i) => i.type === 'skill').length;
 const sheetCount = catalogItems.filter((i) => i.type === 'sheet').length;
 const articleCount = catalogItems.filter((i) => i.type === 'article').length;
+const freeCount = catalogItems.filter((i) => i.tier === 'free').length;
+const proCount = catalogItems.filter((i) => i.tier === 'pro').length;
 
-// Featured entries for the asymmetric 3-color editorial hero collage
-const featuredSkill =
-  catalogMap.get('skills/qianchuan-daily-diagnose') ??
-  catalogItems.find((i) => i.type === 'skill')!;
-const featuredSheet =
-  catalogMap.get('sheets/breakeven-roi-calculator') ??
-  catalogItems.find((i) => i.type === 'sheet')!;
-const featuredArticle =
-  catalogMap.get('articles/high-return-profit-stop-bleeding') ??
-  catalogItems.find((i) => i.type === 'article')!;
+// 3 Real Engineering-Grade Flagship Projects
+const flagshipDiagnosis = catalogMap.get('skills/ec-ops-diagnosis')!;
+const flagshipJobHunter = catalogMap.get('skills/job-hunter-ops')!;
+const flagshipMemory = catalogMap.get('skills/personal-memory')!;
 
-const sagePreviewRows = (() => {
-  const rows = featuredSheet.previewRows ?? [];
-  if (rows.length >= 3) return [rows[0], rows[2]];
-  return rows.slice(0, 2);
-})();
+const DEFAULT_VISIBLE_LIMIT = 10;
 ---
 
 <BaseLayout activeNav="square">
-  <!-- Left-Aligned Editorial Manifesto + Asymmetric 3-Color Matte Focus Collage -->
-  <section class="hero">
+  <!-- SECTION 2: Left-Aligned Editorial Manifesto + 3 Real Engineering Flagships -->
+  <section class="hero" id="top">
     <div class="container">
       <div class="hero-copy">
         <span class="kicker hero-kicker tabular-nums">
-          OPEN ECOMMERCE RESEARCH DESK · {skillCount} SKILLS · {sheetCount} SHEETS · {articleCount} NOTES
+          E-COMMERCE OPERATOR WORKBENCH · {SITE_CONFIG.releaseLabel}
         </span>
         <h1 class="hero-title">
-          把国内电商实战方法、测算模型与 AI Skill，<br class="hero-br" />整理成可直接复用的开源工作台
+          把一线电商运营的测算表、复盘口径与 AI 工作流，<br class="hero-br" />装进你的电脑
         </h1>
         <p class="hero-subtitle">
-          面向国内电商操盘手与 AI Agent，覆盖抖店/千川、淘天、小红书、拼多多与视频号私域，所有测算底稿、复盘口径与技能指令均以纯文本开源维护。
+          面向打工电商运营的个人效率武器库：在职少加班、拿得出高管级复盘，跳槽有硬核工具与作品集。
+        </p>
+
+        <div class="hero-cta-row">
+          <a href="#directory" class="btn">免费试用开源工具 →</a>
+          <button
+            type="button"
+            class="btn btn-primary"
+            data-open-pro-modal="early-bird"
+          >
+            解锁 Pro 全部武器
+          </button>
+        </div>
+
+        <p class="hero-manifest tabular-nums">
+          3 个真工程旗舰项目 · {sheetCount} 套带公式测算表 · {articleCount} 篇一线实盘复盘 · 飞书 3.0 常青精华
         </p>
       </div>
 
-      <div class="bento-grid" aria-label="核心编辑精选">
-        <!-- Clay Card: Featured Open Skill -->
-        <a href={featuredSkill.href} class="bento-card bento-clay">
+      <!-- Asymmetric 3-Color Matte Flagship Collage (Clay / Sage / Oat) -->
+      <div class="bento-grid" aria-label="三大真工程旗舰项目">
+        <!-- Clay Card: ec-ops-diagnosis (Open Free) -->
+        <article class="bento-card bento-clay">
           <div class="bento-top">
-            <span class="bento-kicker">OPEN SKILL · {featuredSkill.scene}</span>
-            <span class="bento-meta mono">{featuredSkill.license ?? 'MIT'}</span>
+            <span class="bento-kicker">OPEN SKILL · 开源免费</span>
+            <span class="bento-meta mono">v1.8.0 · CC BY-NC 4.0</span>
           </div>
-          <h2 class="bento-title">{featuredSkill.title}</h2>
-          <p class="bento-desc">{featuredSkill.summary}</p>
-          <div class="clay-flow">
-            <div class="clay-flow-row">
-              <span class="clay-flow-k mono">IN</span>
-              <span class="clay-flow-v">{featuredSkill.flowIn}</span>
-            </div>
-            <div class="clay-flow-row">
-              <span class="clay-flow-k mono">OUT</span>
-              <span class="clay-flow-v">{featuredSkill.flowOut}</span>
-            </div>
-          </div>
-          <div class="bento-foot">
-            <span class="bento-cta">查看详情 →</span>
-          </div>
-        </a>
-
-        <!-- Sage Card: Featured Financial Sheet -->
-        <a href={featuredSheet.href} class="bento-card bento-sage">
-          <div class="bento-top">
-            <span class="bento-kicker">FINANCIAL SHEET · {featuredSheet.scene}</span>
-          </div>
-          <h2 class="bento-title">{featuredSheet.title}</h2>
-          <div class="sage-table-wrap tabular-nums" aria-label="模型核心数据预览">
-            <div class="sage-row sage-row-head">
-              <span>{featuredSheet.previewColumns?.[0] ?? 'SKU'}</span>
-              <span class="is-num">{featuredSheet.previewColumns?.[3] ?? '保本ROI'}</span>
-              <span class="is-num">{featuredSheet.previewColumns?.[4] ?? '净利率'}</span>
-            </div>
-            {sagePreviewRows.map((row) => (
-              <div class="sage-row">
-                <span class="sage-sku">{row[0]?.value}</span>
-                <span class="is-num mono">{row[3]?.value ?? row[1]?.value}</span>
-                <span
-                  class:list={[
-                    'is-num mono',
-                    {
-                      'sage-good': row[4]?.tone === 'good',
-                      'sage-warn': row[4]?.tone === 'warn',
-                    },
-                  ]}
-                >
-                  {row[4]?.value ?? row[2]?.value}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div class="bento-foot">
-            <span class="bento-cta">查看模型 →</span>
-          </div>
-        </a>
-
-        <!-- Oat Card: Featured Field Note & Evergreen Wiki -->
-        <a href={withBase('/wiki')} class="bento-card bento-oat">
-          <div class="bento-top">
-            <span class="bento-kicker">FIELD NOTE · EVERGREEN WIKI</span>
-          </div>
-          <h2 class="bento-title">深度复盘与飞书常青精华</h2>
+          <a href={flagshipDiagnosis.href} class="bento-title-link">
+            <h2 class="bento-title">
+              电商运营诊断 Skill v1.8.0
+              <span class="bento-title-sub">含运营助手「张发财」· 五段全链路诊断</span>
+            </h2>
+          </a>
           <p class="bento-desc">
-            精选 {articleCount} 篇一线经营复盘（含《{featuredArticle.title}》）与 {feishuItems.length} 项飞书资料库 3.0 跨周期底层摘录，已过滤老旧平台玩法。
+            主图 → 详情页 → 人群 → 数据 → 运营策略五段全链路诊断；无真实数据不硬给结论、不编百分比、输出六槽位决策卡。
           </p>
-          <div class="bento-foot">
-            <span class="bento-cta">浏览索引 →</span>
+          <div class="clay-cmd-bar">
+            <code class="clay-cmd mono">{flagshipDiagnosis.installCmd}</code>
+            <button
+              type="button"
+              class="clay-copy-btn"
+              data-copy-text={flagshipDiagnosis.installCmd}
+              data-copy-msg="已复制 ec-ops-diagnosis 安装命令"
+            >
+              复制
+            </button>
           </div>
-        </a>
+          <div class="bento-foot">
+            <span class="bento-delta tabular-nums">2 小时人工拼表 → 15 分钟决策卡</span>
+            <a href={flagshipDiagnosis.href} class="bento-cta">查看架构 →</a>
+          </div>
+        </article>
+
+        <!-- Sage Card: job-hunter-ops (Pro Flagship) -->
+        <article class="bento-card bento-sage">
+          <div class="bento-top">
+            <span class="bento-kicker">PRO · 跳槽涨薪</span>
+            <span class="bento-meta mono">11脚本 · 8 SOP</span>
+          </div>
+          <a href={flagshipJobHunter.href} class="bento-title-link">
+            <h2 class="bento-title">
+              求职巡检流水线
+              <span class="bento-title-sub mono">job-hunter-ops · 三平台安全门禁</span>
+            </h2>
+          </a>
+          <p class="bento-desc">
+            覆盖 BOSS直聘 / 智联 / 猎聘 7 步安全门禁流水线：客观硬筛 + HR 复核 + 默认 dry-run 双核对发送 + 三层模型降本。
+          </p>
+          <div class="sage-spec-rows tabular-nums">
+            <div class="sage-spec-row">
+              <span>执行纪律</span>
+              <span class="mono">草稿确认 · 零群发</span>
+            </div>
+            <div class="sage-spec-row">
+              <span>效率对比</span>
+              <span class="mono">2 小时 → 10 分钟确认</span>
+            </div>
+          </div>
+          <div class="bento-foot">
+            <button
+              type="button"
+              class="bento-cta-btn"
+              data-open-pro-modal="early-bird"
+              data-pro-item={flagshipJobHunter.title}
+            >
+              买断解锁 Pro
+            </button>
+            <a href={flagshipJobHunter.href} class="bento-cta">产品介绍 →</a>
+          </div>
+        </article>
+
+        <!-- Oat Card: Personal Memory (Open Preview) -->
+        <article class="bento-card bento-oat">
+          <div class="bento-top">
+            <span class="bento-kicker">LOCAL MCP · 开源预览</span>
+            <span class="bento-meta mono">Windows x64</span>
+          </div>
+          <a href={flagshipMemory.href} class="bento-title-link">
+            <h2 class="bento-title">
+              Personal Memory
+              <span class="bento-title-sub">本机 AI 持久记忆库（MCP）</span>
+            </h2>
+          </a>
+          <p class="bento-desc">
+            双击一键安装运行于 127.0.0.1:8765，程序与记忆库全留本机不传云端；通过 MCP 记住你的店铺口径与项目履历。
+          </p>
+          <div class="oat-spec-rows tabular-nums">
+            <div class="oat-spec-row">
+              <span>隐私架构</span>
+              <span class="mono">纯本机 · 只读 MCP</span>
+            </div>
+            <div class="oat-spec-row">
+              <span>效率对比</span>
+              <span class="mono">免 20 分钟重贴背景</span>
+            </div>
+          </div>
+          <div class="bento-foot">
+            <a
+              href={flagshipMemory.repoUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="bento-cta"
+            >
+              GitHub 预览 ↗
+            </a>
+            <a href={flagshipMemory.href} class="bento-cta">查看详情 →</a>
+          </div>
+        </article>
       </div>
     </div>
   </section>
 
-  <!-- Core Resource Directory: Anthropic Hairline Index Rows -->
-  <section id="square" class="index-section">
+  <!-- SECTION 3: Efficiency Delta Comparison + 3 Workplace Playbooks -->
+  <section class="delta-section" id="efficiency">
     <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="kicker section-kicker">EFFICIENCY DELTA · 新旧运营代差</span>
+          <h2 class="section-title">同样的上班 8 小时，交付质量和下班时间为什么差一倍？</h2>
+          <p class="section-desc">
+            不是多学几个碎片技巧，而是把高频重复动作换代成「确定性公式表 + 工程级 AI Skill + 本机记忆库」。
+          </p>
+        </div>
+      </div>
+
+      <!-- Hairline Two-Column Editorial Comparison Table -->
+      <div class="delta-table" role="table" aria-label="新旧电商运营效率代差对照">
+        <div class="delta-row delta-head" role="row">
+          <div class="delta-col-scene" role="columnheader">高频职场动作</div>
+          <div class="delta-col-old" role="columnheader">纯手工硬扛的运营</div>
+          <div class="delta-col-new" role="columnheader">装备电商策库 + AI Skill 的运营</div>
+        </div>
+        {EFFICIENCY_DELTA_ROWS.map((row) => (
+          <div class="delta-row" role="row">
+            <div class="delta-col-scene" role="cell">
+              <span class="delta-scene-name">{row.scenario}</span>
+              <span class="delta-role-tag">{row.roleTag}</span>
+            </div>
+            <div class="delta-col-old" role="cell">
+              <p class="delta-text">{row.legacyWay}</p>
+              <span class="delta-cost is-warn mono tabular-nums">{row.legacyCost}</span>
+            </div>
+            <div class="delta-col-new" role="cell">
+              <p class="delta-text is-strong">{row.workbenchWay}</p>
+              <span class="delta-cost is-good mono tabular-nums">{row.workbenchCost}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <!-- 10-Minute Onboarding Strip -->
+      <div class="onboarding-strip">
+        <div class="onboarding-head">
+          <span class="kicker">10-MINUTE ONBOARDING</span>
+          <span class="onboarding-label">买完 10 分钟上手 3 步路径</span>
+        </div>
+        <div class="onboarding-grid">
+          {ONBOARDING_STEPS.map((step) => (
+            <div class="onboarding-step">
+              <div class="onboarding-step-top tabular-nums">
+                <span class="onboarding-idx mono">{step.index}</span>
+                <span class="onboarding-dur">{step.duration}</span>
+              </div>
+              <h3 class="onboarding-title">{step.title}</h3>
+              <p class="onboarding-desc">{step.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <!-- 3 Workplace Playbooks -->
+      <div id="playbooks" class="playbooks-block">
+        <div class="section-head">
+          <div>
+            <span class="kicker section-kicker">WORKPLACE PLAYBOOKS · 上班高频救命包</span>
+            <h2 class="section-title">按职场燃眉之急打包，直接照着跑闭环</h2>
+            <p class="section-desc">
+              围绕周一早会汇报、新品测款止血与跳槽涨薪三个最高频场景，串联旗舰 Skill、测算表与实盘复盘。
+            </p>
+          </div>
+        </div>
+
+        <div class="playbook-grid">
+          {playbookCards.map((pb, idx) => (
+            <a href={withBase(`/playbooks/${pb.id}`)} class="pb-card">
+              <div class="pb-top">
+                <span class="kicker tabular-nums">0{idx + 1} · {pb.data.scene}</span>
+                <span class="pb-duration tabular-nums">{pb.data.duration}</span>
+              </div>
+              <h3 class="pb-title">{pb.data.title}</h3>
+              <p class="pb-summary">{pb.data.summary}</p>
+
+              <div class="pb-steps">
+                {pb.linked.map((item, sIdx) => (
+                  <div class="pb-step">
+                    <span class="pb-step-index mono tabular-nums">0{sIdx + 1} {item.shortTypeLabel}</span>
+                    <span class="pb-step-name">{item.title}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div class="pb-foot">
+                <span class="pb-role">{pb.data.roleLevel ?? pb.data.scene}</span>
+                <span class="pb-go">进入救命包 →</span>
+              </div>
+            </a>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: High-Density Full Resource Directory (#directory) -->
+  <section id="directory" class="index-section">
+    <div class="container">
+      <div class="section-head directory-head">
+        <div>
+          <span class="kicker section-kicker">ARMORY INDEX · 全量武器库索引</span>
+          <h2 class="section-title">按职级痛点、平台与免费/Pro 权限即时检索</h2>
+          <p class="section-desc">
+            精选前 {DEFAULT_VISIBLE_LIMIT} 项核心武器默认展开，含 3 大真工程旗舰项目、高频公式表与实盘复盘；支持 <span class="mono">⌘K</span> 全量秒搜。
+          </p>
+        </div>
+      </div>
+
       <div class="index-toolbar">
         <div class="type-tabs" role="tablist" aria-label="资源类型切换">
           <button type="button" role="tab" aria-selected="true" class="type-tab is-active" data-type="all">
             全部 <span class="tab-count tabular-nums" data-count-for="all">{catalogItems.length}</span>
           </button>
           <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="skill">
-            开源 Skill <span class="tab-count tabular-nums" data-count-for="skill">{skillCount}</span>
+            实战 Skill <span class="tab-count tabular-nums" data-count-for="skill">{skillCount}</span>
           </button>
           <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="sheet">
             表格模型 <span class="tab-count tabular-nums" data-count-for="sheet">{sheetCount}</span>
@@ -159,7 +324,7 @@ const sagePreviewRows = (() => {
           <input
             id="global-search"
             type="search"
-            placeholder="搜索保本 ROI、千川复盘、退货止血..."
+            placeholder="搜索张发财、求职巡检、保本 ROI、退货..."
             autocomplete="off"
             aria-label="搜索实战资源"
           />
@@ -168,8 +333,15 @@ const sagePreviewRows = (() => {
         </div>
       </div>
 
-      <!-- Monochrome Hairline Filters -->
+      <!-- Monochrome Hairline Filters: Tier + Scene + Platform -->
       <div class="filter-strip">
+        <div class="filter-group" role="group" aria-label="按开源免费或 Pro 筛选">
+          <span class="filter-label">权限</span>
+          <button type="button" class="filter-chip is-active" data-tier="all">全部</button>
+          <button type="button" class="filter-chip" data-tier="free">开源 / 免费 ({freeCount})</button>
+          <button type="button" class="filter-chip" data-tier="pro">Pro 专享 ({proCount})</button>
+        </div>
+
         <div class="filter-group" role="group" aria-label="按业务场景筛选">
           <span class="filter-label">场景</span>
           <button type="button" class="filter-chip is-active" data-scene="all">全部</button>
@@ -178,7 +350,7 @@ const sagePreviewRows = (() => {
           ))}
         </div>
 
-        <div class="filter-group" role="group" aria-label="按国内电商平台筛选">
+        <div class="filter-group" role="group" aria-label="按适用平台筛选">
           <span class="filter-label">平台</span>
           <button type="button" class="filter-chip is-active" data-platform="all">全部</button>
           {PLATFORMS.map((platform) => (
@@ -189,37 +361,55 @@ const sagePreviewRows = (() => {
 
       <div class="index-meta-bar">
         <span id="result-summary" class="result-summary tabular-nums">
-          索引共 <strong>{catalogItems.length}</strong> 项 · 点击任意一行可在右侧展开编辑部预览
+          当前展示精选前 <strong>{Math.min(DEFAULT_VISIBLE_LIMIT, catalogItems.length)}</strong> 项（全库共 {catalogItems.length} 项）· 点击任意一行展开暖纸抽屉速览
         </span>
         <button type="button" id="reset-filters" class="btn btn-sm" hidden>重置筛选</button>
       </div>
 
       <!-- Hairline Index List -->
       <div id="resource-grid" class="index-list">
-        {catalogItems.map((item) => (
+        {catalogItems.map((item, idx) => (
           <article
             class="index-row"
             data-key={item.key}
             data-type={item.type}
+            data-tier={item.tier}
             data-scene={item.scene}
             data-platforms={item.platforms.join('|')}
             data-search={item.searchText}
+            data-index={idx}
+            hidden={idx >= DEFAULT_VISIBLE_LIMIT}
             tabindex="0"
             role="button"
             aria-label={`预览 ${item.title}`}
           >
-            <!-- Col 1: Kicker + Scene (132px) -->
+            <!-- Col 1: Kicker + Tier + Scene (142px) -->
             <div class="row-col-type">
               <span class="kicker">{item.typeKicker}</span>
-              <span class="row-scene">{item.scene}</span>
+              <div class="row-tier-line">
+                <span class:list={['tier-pill', item.tier === 'pro' ? 'is-pro' : 'is-free']}>
+                  {item.tierLabel}
+                </span>
+                <span class="row-scene">{item.scene}</span>
+              </div>
+              {item.roleLevel && (
+                <span class="row-role">{item.roleLevel}</span>
+              )}
             </div>
 
-            <!-- Col 2: Serif Title + Summary + Minimal Inline Micro-Preview (1fr) -->
+            <!-- Col 2: Serif Title + Summary + Micro Preview (1fr) -->
             <div class="row-col-main">
               <h3 class="row-title">{item.title}</h3>
               <p class="row-summary">{item.summary}</p>
 
-              {item.type === 'skill' && (
+              {item.timeSaved && (
+                <div class="row-micro row-micro-delta tabular-nums">
+                  <span class="micro-delta-k mono">提效</span>
+                  <span class="micro-delta-v">{item.timeSaved}</span>
+                </div>
+              )}
+
+              {!item.timeSaved && item.type === 'skill' && (
                 <div class="row-micro row-micro-skill mono">
                   <span class="micro-label">输入</span>
                   <span class="micro-text">{item.flowIn}</span>
@@ -231,9 +421,9 @@ const sagePreviewRows = (() => {
 
               {item.type === 'sheet' && item.inlineMetrics && item.inlineMetrics.length > 0 && (
                 <div class="row-micro row-micro-sheet tabular-nums">
-                  {item.inlineMetrics.map((m, idx) => (
+                  {item.inlineMetrics.map((m, mIdx) => (
                     <>
-                      {idx > 0 && <span class="micro-dot" aria-hidden="true">·</span>}
+                      {mIdx > 0 && <span class="micro-dot" aria-hidden="true">·</span>}
                       <span class="micro-metric">
                         <span class="micro-metric-k">{m.label}</span>
                         <span
@@ -277,9 +467,19 @@ const sagePreviewRows = (() => {
               )}
             </div>
 
-            <!-- Col 4: Right Action (96px) -->
+            <!-- Col 4: Right Action (108px) -->
             <div class="row-col-action">
-              {item.type === 'skill' && item.installCmd ? (
+              {item.tier === 'pro' ? (
+                <button
+                  type="button"
+                  class="row-pro-btn"
+                  data-stop-drawer
+                  data-open-pro-modal="early-bird"
+                  data-pro-item={item.title}
+                >
+                  解锁 Pro
+                </button>
+              ) : item.type === 'skill' && item.installCmd ? (
                 <button
                   type="button"
                   class="row-copy-btn"
@@ -303,92 +503,215 @@ const sagePreviewRows = (() => {
         ))}
       </div>
 
+      <!-- Expand All Toggle (shown in default unfiltered collapsed view) -->
+      {catalogItems.length > DEFAULT_VISIBLE_LIMIT && (
+        <div id="expand-wrap" class="expand-wrap">
+          <button type="button" id="expand-all-btn" class="btn">
+            展开全部 {catalogItems.length} 项武器
+          </button>
+        </div>
+      )}
+
       <!-- Empty State -->
       <div id="empty-state" class="empty-state" hidden>
         <p class="empty-title">未检索到匹配当前条件的条目</p>
-        <p class="empty-sub">可以尝试缩短关键词，或重置场景与平台筛选条件。</p>
+        <p class="empty-sub">可以尝试缩短关键词，或重置权限、场景与平台筛选条件。</p>
         <button type="button" id="empty-reset-btn" class="btn">查看全部 {catalogItems.length} 项索引</button>
       </div>
     </div>
   </section>
 
-  <!-- Playbooks Section: 3-Column Matte Paper Cards -->
-  <section id="playbooks" class="playbooks-section">
+  <!-- SECTION 5: Changelog + Feishu 3.0 Evergreen Essence -->
+  <section id="updates" class="updates-section">
     <div class="container">
-      <div class="section-head">
-        <div>
-          <span class="kicker section-kicker">PLAYBOOKS</span>
-          <h2 class="section-title">场景实战包</h2>
-          <p class="section-desc">
-            围绕高频经营难题，将一篇方法论、一张标准测算表与一个开源 Skill 串联为可落地的执行闭环。
-          </p>
-        </div>
-      </div>
+      <div class="updates-grid">
+        <!-- Left: Weekly Iteration Changelog -->
+        <div class="changelog-col">
+          <div class="updates-head">
+            <span class="kicker">CHANGELOG · 持续迭代日志</span>
+            <h2 class="updates-title">武器库每周在进化，紧跟一线实战变化</h2>
+            <p class="updates-desc">
+              不做一次性割韭菜资料包；每次版本迭代都有明确工程产出与口径升级，早鸟买断持续免费同步。
+            </p>
+          </div>
 
-      <div class="playbook-grid">
-        {playbookCards.map((pb) => (
-          <a href={withBase(`/playbooks/${pb.id}`)} class="pb-card">
-            <div class="pb-top">
-              <span class="kicker">{pb.data.scene}</span>
-              <span class="pb-duration tabular-nums">{pb.data.duration}</span>
-            </div>
-            <h3 class="pb-title">{pb.data.title}</h3>
-            <p class="pb-summary">{pb.data.summary}</p>
-
-            <div class="pb-steps">
-              {pb.linked.map((item, idx) => (
-                <div class="pb-step">
-                  <span class="pb-step-index mono tabular-nums">0{idx + 1} {item.shortTypeLabel}</span>
-                  <span class="pb-step-name">{item.title}</span>
+          <div class="changelog-list">
+            {CHANGELOG_ENTRIES.map((entry) => (
+              <article class="changelog-row">
+                <div class="changelog-meta tabular-nums">
+                  <span class="changelog-date mono">{entry.date}</span>
+                  <span class="changelog-tag">{entry.tag}</span>
                 </div>
-              ))}
-            </div>
+                <div class="changelog-body">
+                  <h3 class="changelog-item-title">{entry.title}</h3>
+                  <p class="changelog-item-desc">{entry.detail}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
 
-            <div class="pb-foot">
-              <span class="pb-go">进入实战包 →</span>
-            </div>
-          </a>
-        ))}
+        <!-- Right: Feishu 3.0 Evergreen Wiki -->
+        <div class="feishu-col">
+          <div class="updates-head">
+            <span class="kicker">EVERGREEN WIKI · 飞书资料库 3.0</span>
+            <h2 class="updates-title">跨周期常青精华摘录</h2>
+            <p class="updates-desc">
+              坦诚说明：旧资料库中大量依赖特定年份后台的打法已失效。我们主动剔除过时平台玩法，只留经过 3 年验证的底层财务、货品、大促倒排与面试晋升框架（来源：{FEISHU_CURATED_META.sourceTitle}）。
+            </p>
+          </div>
+
+          <div class="feishu-compact-list">
+            {feishuItems.map((item, idx) => (
+              <a href={withBase('/wiki')} class="feishu-compact-row">
+                <div class="fc-left">
+                  <span class="fc-idx mono tabular-nums">0{idx + 1}</span>
+                  <div class="fc-copy">
+                    <span class="fc-title">{item.title}</span>
+                    <span class="fc-sub">{item.category} · {item.scene} · {item.access === 'public' ? '公开可读' : 'Pro / 成员权限'}</span>
+                  </div>
+                </div>
+                <span class="fc-go">查阅 →</span>
+              </a>
+            ))}
+          </div>
+
+          <div class="feishu-col-foot">
+            <a href={withBase('/wiki')} class="btn">进入飞书常青专页（支持原页内嵌预览）→</a>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- Curated Feishu 3.0 Evergreen Excerpts: Hairline Index Section -->
-  <section id="feishu" class="feishu-section">
+  <!-- SECTION 6: Restrained 3-Tier Editorial Pricing (#pricing) + Minimal 4-Question FAQ -->
+  <section id="pricing" class="pricing-section">
     <div class="container">
       <div class="section-head">
         <div>
-          <span class="kicker section-kicker">EVERGREEN WIKI</span>
-          <h2 class="section-title">飞书资料库 3.0 · 常青精选摘录</h2>
+          <span class="kicker section-kicker">MEMBERSHIP &amp; ACCESS · 定价与权益</span>
+          <h2 class="section-title">先免费跑通开源工具，确认顺手再一次买断全部武器</h2>
           <p class="section-desc">
-            {FEISHU_CURATED_META.subtitle}（来源：{FEISHU_CURATED_META.sourceTitle}）。
+            面向打工电商运营个人定价：不玩复杂续费套路，早鸟阶段永久买断比年度更划算，省下的加班与试错成本一周回本。
           </p>
         </div>
-        <a href={withBase('/wiki')} class="btn">
-          浏览全部常青精选 →
-        </a>
       </div>
 
-      <div class="feishu-list">
-        {feishuItems.map((item) => (
-          <a href={withBase('/wiki')} class="feishu-row">
-            <div class="feishu-col-kicker">
-              <span class="kicker">EVERGREEN WIKI</span>
-              <span class="feishu-cat">{item.category}</span>
-            </div>
-            <div class="feishu-col-main">
-              <h3 class="feishu-title">{item.title}</h3>
-              <p class="feishu-reason">{item.reason}</p>
-            </div>
-            <div class="feishu-col-meta">
-              <span>{item.scene}</span>
-              <span class="feishu-access">{item.access === 'public' ? '公开可读' : '成员可读'}</span>
-            </div>
-            <div class="feishu-col-action">
-              <span>查看摘录 →</span>
-            </div>
-          </a>
-        ))}
+      <!-- 3-Column Warm Paper Pricing Grid (Zero box-shadow) -->
+      <div class="pricing-grid">
+        <!-- Tier 1: Free ¥0 -->
+        <article class="price-card">
+          <div class="price-top">
+            <span class="kicker">OPEN ACCESS</span>
+            <span class="price-tag">永久免费</span>
+          </div>
+          <h3 class="price-name">免费体验</h3>
+          <div class="price-num-row tabular-nums">
+            <span class="price-amount mono">¥0</span>
+            <span class="price-period">零门槛上手</span>
+          </div>
+          <p class="price-summary">
+            直接拿走开源旗舰项目与核心试领表格，先验证这套方法论能不能帮你少加 2 小时班。
+          </p>
+          <ul class="price-features">
+            <li>浏览全站武器库目录与完整口径拆解</li>
+            <li>免费获取 <span class="mono">ec-ops-diagnosis v1.8.0</span>（CC BY-NC 4.0）</li>
+            <li>免费下载 <span class="mono">Personal Memory</span> 本机 MCP 预览版</li>
+            <li>免费试领 3 套高频测算底稿与 3 篇实盘复盘</li>
+          </ul>
+          <div class="price-foot">
+            <a href="#directory" class="btn price-cta">免费试用开源工具 →</a>
+          </div>
+        </article>
+
+        <!-- Tier 2: Yearly ¥199 / 年 -->
+        <article class="price-card">
+          <div class="price-top">
+            <span class="kicker">ANNUAL PASS</span>
+            <span class="price-tag">按年订阅</span>
+          </div>
+          <h3 class="price-name">年度会员</h3>
+          <div class="price-num-row tabular-nums">
+            <span class="price-amount mono">¥{SITE_CONFIG.yearlyPrice}</span>
+            <span class="price-period">/ 年</span>
+          </div>
+          <p class="price-summary">
+            1 年内全量解锁在职提效与跳槽涨薪全部 Pro 武器，适合按年度节奏规划职业周期的运营。
+          </p>
+          <ul class="price-features">
+            <li>解锁 Pro 旗舰 <span class="mono">job-hunter-ops</span> 完整工程包与上手向导</li>
+            <li>解锁全站 9 套实战 Skill 与 6 套带公式 Excel/飞书表格</li>
+            <li>解锁全部一线实盘复盘与飞书资料库 3.0 成员权限</li>
+            <li>享有 1 年内武器库新增 Skill 与版本迭代同步</li>
+          </ul>
+          <div class="price-foot">
+            <button
+              type="button"
+              class="btn price-cta"
+              data-open-pro-modal="yearly"
+              data-pro-item="年度会员 ¥199 / 年"
+            >
+              开通年度 ¥{SITE_CONFIG.yearlyPrice}
+            </button>
+          </div>
+        </article>
+
+        <!-- Tier 3: Early Bird Lifetime ¥99 (Original ¥299) — Clay Highlight -->
+        <article class="price-card price-card-clay">
+          <div class="price-top">
+            <span class="price-clay-kicker">EARLY BIRD LIFETIME</span>
+            <span class="price-clay-badge">主推 · 限时早鸟</span>
+          </div>
+          <h3 class="price-name">早鸟永久买断</h3>
+          <div class="price-num-row tabular-nums">
+            <span class="price-amount mono">¥{SITE_CONFIG.earlyBirdPrice}</span>
+            <del class="price-origin mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
+          </div>
+          <p class="price-summary">
+            早鸟阶段比年度会员更低。一次买断永久拥有现有及后续全部新增武器，无任何二次续费。
+          </p>
+          <ul class="price-features">
+            <li><strong>一次买断永久有效</strong>，解锁全部现有 + 未来新增 Pro Skill</li>
+            <li>包含 <span class="mono">job-hunter-ops</span> 完整代码包、11 脚本 + 8 SOP + 自检向导</li>
+            <li>包含全部带公式 Excel/飞书测算表原件与全量深度复盘</li>
+            <li>包含飞书资料库 3.0 常青成员权限与作者迭代直通同步</li>
+          </ul>
+          <div class="price-foot">
+            <button
+              type="button"
+              class="btn btn-primary price-cta price-cta-clay"
+              data-open-pro-modal="early-bird"
+              data-pro-item="早鸟永久买断 ¥99（原价 ¥299）"
+            >
+              早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice}
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <!-- Minimal 4-Question Hairline FAQ Accordion -->
+      <div class="faq-block" id="faq">
+        <div class="faq-head">
+          <span class="kicker">FAQ · 常见问题</span>
+          <h3 class="faq-heading">解锁前你最关心的 4 个问题</h3>
+        </div>
+
+        <div class="faq-list">
+          {FAQ_ITEMS.map((item, idx) => (
+            <details class="faq-item" open={idx === 0}>
+              <summary class="faq-summary">
+                <span class="faq-q-wrap">
+                  <span class="faq-num mono tabular-nums">0{idx + 1}</span>
+                  <span class="faq-q">{item.question}</span>
+                </span>
+                <span class="faq-toggle-mark mono" aria-hidden="true"></span>
+              </summary>
+              <div class="faq-answer">
+                <p>{item.answer}</p>
+              </div>
+            </details>
+          ))}
+        </div>
       </div>
     </div>
   </section>
@@ -397,37 +720,52 @@ const sagePreviewRows = (() => {
 </BaseLayout>
 
 <style>
-  /* Hero Manifesto + Asymmetric 3-Color Collage */
+  /* SECTION 2: Hero Manifesto + 3 Flagships */
   .hero {
-    padding: 48px 0 var(--section-gap);
+    padding: 36px 0 var(--section-gap);
   }
 
   .hero-copy {
-    max-width: 920px;
-    margin-bottom: 34px;
+    max-width: 1020px;
+    margin-bottom: 26px;
   }
 
   .hero-kicker {
     display: inline-block;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
 
   .hero-title {
     margin: 0;
     font-family: var(--font-serif);
-    font-size: clamp(29px, 3.3vw, 41px);
+    font-size: clamp(28px, 3.05vw, 39px);
     font-weight: 400;
     letter-spacing: -0.025em;
-    line-height: 1.2;
+    line-height: 1.22;
     color: var(--ink);
   }
 
   .hero-subtitle {
-    margin: 16px 0 0;
+    margin: 14px 0 0;
     font-size: 15px;
-    line-height: 1.68;
+    line-height: 1.66;
     color: var(--ink-2);
     max-width: 66ch;
+  }
+
+  .hero-cta-row {
+    margin-top: 20px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .hero-manifest {
+    margin: 14px 0 0;
+    font-size: 12.5px;
+    color: var(--ink-3);
+    letter-spacing: 0.01em;
   }
 
   .bento-grid {
@@ -440,10 +778,10 @@ const sagePreviewRows = (() => {
     display: flex;
     flex-direction: column;
     border-radius: var(--r-lg);
-    padding: 26px;
-    min-height: 256px;
+    padding: 24px;
+    min-height: 262px;
     box-shadow: none;
-    transition: opacity var(--t-fast), transform var(--t-fast);
+    transition: transform var(--t-fast);
   }
 
   .bento-card:hover {
@@ -478,26 +816,47 @@ const sagePreviewRows = (() => {
     font-weight: 500;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    opacity: 0.78;
+    opacity: 0.8;
   }
 
   .bento-meta {
     font-size: 11px;
-    opacity: 0.7;
+    opacity: 0.72;
+  }
+
+  .bento-title-link:hover .bento-title {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
   }
 
   .bento-title {
     margin: 0 0 10px;
     font-family: var(--font-serif);
-    font-size: 21px;
+    font-size: 20px;
     font-weight: 500;
     letter-spacing: -0.02em;
-    line-height: 1.28;
+    line-height: 1.26;
     color: inherit;
   }
 
   .bento-clay .bento-title {
-    font-size: 23px;
+    font-size: 22px;
+  }
+
+  .bento-title-sub {
+    display: block;
+    margin-top: 4px;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 450;
+    letter-spacing: 0;
+    opacity: 0.76;
+  }
+
+  .bento-title-sub.mono {
+    font-family: var(--font-mono);
+    font-size: 12px;
   }
 
   .bento-desc {
@@ -510,86 +869,101 @@ const sagePreviewRows = (() => {
     color: var(--clay-ink-muted);
   }
 
+  .bento-sage .bento-desc {
+    color: var(--sage-ink-muted);
+  }
+
   .bento-oat .bento-desc {
     color: var(--oat-ink-muted);
   }
 
-  /* Clay card minimal INPUT -> OUTPUT structure strip */
-  .clay-flow {
+  /* Clay one-line install strip */
+  .clay-cmd-bar {
     margin-top: 16px;
-    padding-top: 12px;
-    border-top: 1px solid var(--clay-line);
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 11px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--clay-line);
+    background: rgba(20, 20, 19, 0.06);
   }
 
-  .clay-flow-row {
-    display: grid;
-    grid-template-columns: 34px minmax(0, 1fr);
-    align-items: baseline;
-    gap: 8px;
-    font-size: 12.5px;
-    line-height: 1.45;
+  :global(html[data-theme="dark"]) .clay-cmd-bar {
+    background: rgba(243, 241, 234, 0.07);
   }
 
-  .clay-flow-k {
-    font-size: 10.5px;
-    letter-spacing: 0.06em;
-    opacity: 0.72;
-  }
-
-  .clay-flow-v {
+  .clay-cmd {
+    font-size: 12px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    color: inherit;
   }
 
-  /* Sage card borderless hairline tabular-nums preview */
-  .sage-table-wrap {
+  .clay-copy-btn {
+    border: 1px solid var(--clay-line);
+    background: transparent;
+    color: inherit;
+    border-radius: var(--r-xs);
+    padding: 3px 9px;
+    font-size: 11.5px;
+    font-weight: 500;
+    flex-shrink: 0;
+    transition: background-color var(--t-fast);
+  }
+
+  .clay-copy-btn:hover {
+    background: rgba(20, 20, 19, 0.08);
+  }
+
+  .sage-spec-rows,
+  .oat-spec-rows {
     margin-top: 14px;
     border-top: 1px solid var(--sage-line);
   }
 
-  .sage-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1.3fr) 0.7fr 0.7fr;
+  .oat-spec-rows {
+    border-top-color: var(--oat-line);
+  }
+
+  .sage-spec-row,
+  .oat-spec-row {
+    display: flex;
     align-items: baseline;
-    gap: 8px;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--sage-line);
-    font-size: 12.5px;
-  }
-
-  .sage-row-head {
-    font-size: 11px;
-    color: var(--sage-ink-muted);
+    justify-content: space-between;
+    gap: 10px;
     padding: 7px 0;
+    border-bottom: 1px solid var(--sage-line);
+    font-size: 12px;
   }
 
-  .sage-row .is-num {
-    text-align: right;
+  .oat-spec-row {
+    border-bottom-color: var(--oat-line);
   }
 
-  .sage-sku {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .sage-spec-row span:first-child {
+    color: var(--sage-ink-muted);
   }
 
-  .sage-good {
-    color: var(--positive);
-    font-weight: 600;
-  }
-
-  .sage-warn {
-    color: var(--warn);
-    font-weight: 600;
+  .oat-spec-row span:first-child {
+    color: var(--oat-ink-muted);
   }
 
   .bento-foot {
     margin-top: auto;
     padding-top: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .bento-delta {
+    font-size: 12px;
+    opacity: 0.8;
   }
 
   .bento-cta {
@@ -601,10 +975,291 @@ const sagePreviewRows = (() => {
     gap: 4px;
   }
 
-  /* Core Resource Directory */
+  .bento-cta:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .bento-cta-btn {
+    border: 1px solid var(--sage-line);
+    background: rgba(20, 20, 19, 0.08);
+    color: inherit;
+    border-radius: var(--r-sm);
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    transition: background-color var(--t-fast);
+  }
+
+  .bento-cta-btn:hover {
+    background: rgba(20, 20, 19, 0.14);
+  }
+
+  :global(html[data-theme="dark"]) .bento-cta-btn {
+    background: rgba(243, 241, 234, 0.1);
+  }
+
+  /* SECTION 3: Efficiency Delta + Onboarding + Playbooks */
+  .delta-section {
+    padding: var(--section-gap) 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .delta-table {
+    border-top: 1px solid var(--line-strong);
+    border-bottom: 1px solid var(--line-strong);
+  }
+
+  .delta-row {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1.08fr);
+    gap: 24px;
+    padding: 20px 10px;
+    border-bottom: 1px solid var(--line);
+    align-items: start;
+  }
+
+  .delta-row:last-child {
+    border-bottom: none;
+  }
+
+  .delta-head {
+    padding: 12px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    color: var(--ink-3);
+    border-bottom-color: var(--line-strong);
+    background: var(--surface);
+  }
+
+  .delta-col-scene {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .delta-scene-name {
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--ink);
+  }
+
+  .delta-role-tag {
+    display: inline-flex;
+    align-self: flex-start;
+    font-size: 11.5px;
+    color: var(--ink-3);
+    padding: 2px 7px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line);
+  }
+
+  .delta-text {
+    margin: 0 0 8px;
+    font-size: 13.5px;
+    line-height: 1.62;
+    color: var(--ink-2);
+  }
+
+  .delta-text.is-strong {
+    color: var(--ink);
+  }
+
+  .delta-cost {
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .delta-cost.is-warn {
+    color: var(--warn);
+  }
+
+  .delta-cost.is-good {
+    color: var(--positive);
+  }
+
+  /* 10-Minute Onboarding Strip */
+  .onboarding-strip {
+    margin-top: 28px;
+    padding: 22px 24px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .onboarding-head {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .onboarding-label {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .onboarding-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .onboarding-step-top {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .onboarding-idx {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--clay-accent);
+  }
+
+  .onboarding-dur {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .onboarding-title {
+    margin: 0 0 6px;
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .onboarding-desc {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.6;
+  }
+
+  /* Playbooks inside Section 3 */
+  .playbooks-block {
+    margin-top: 52px;
+    scroll-margin-top: calc(var(--header-h) + 20px);
+  }
+
+  .playbook-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .pb-card {
+    display: flex;
+    flex-direction: column;
+    padding: 26px;
+    border-radius: var(--r-lg);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: none;
+    transition: border-color var(--t-fast);
+  }
+
+  .pb-card:hover {
+    border-color: var(--line-strong);
+  }
+
+  .pb-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .pb-duration {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .pb-title {
+    margin: 0 0 10px;
+    font-family: var(--font-serif);
+    font-size: 19.5px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+
+  .pb-summary {
+    margin: 0 0 18px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.62;
+  }
+
+  .pb-steps {
+    border-top: 1px solid var(--line);
+  }
+
+  .pb-step {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    min-width: 0;
+  }
+
+  .pb-step-index {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    flex-shrink: 0;
+    width: 54px;
+  }
+
+  .pb-step-name {
+    font-size: 13px;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pb-foot {
+    margin-top: auto;
+    padding-top: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .pb-role {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .pb-go {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  /* SECTION 4: Core Resource Directory */
   .index-section {
-    padding: 0 0 var(--section-gap);
+    padding: var(--section-gap) 0;
+    border-top: 1px solid var(--line);
     scroll-margin-top: calc(var(--header-h) + 16px);
+  }
+
+  .directory-head {
+    margin-bottom: 20px;
   }
 
   .index-toolbar {
@@ -658,7 +1313,6 @@ const sagePreviewRows = (() => {
     color: var(--ink-2);
   }
 
-  /* Bottom-line minimal search input */
   .search-line {
     display: flex;
     align-items: center;
@@ -711,7 +1365,6 @@ const sagePreviewRows = (() => {
     flex-shrink: 0;
   }
 
-  /* Monochrome hairline scene & platform filters */
   .filter-strip {
     display: flex;
     flex-direction: column;
@@ -776,14 +1429,13 @@ const sagePreviewRows = (() => {
     font-weight: 500;
   }
 
-  /* Hairline Index Rows */
   .index-list {
     border-top: 1px solid var(--line);
   }
 
   .index-row {
     display: grid;
-    grid-template-columns: 132px minmax(0, 1fr) 150px 96px;
+    grid-template-columns: 148px minmax(0, 1fr) 148px 104px;
     align-items: start;
     gap: 20px;
     padding: 22px 12px;
@@ -803,13 +1455,50 @@ const sagePreviewRows = (() => {
   .row-col-type {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding-top: 3px;
+    gap: 5px;
+    padding-top: 2px;
+  }
+
+  .row-tier-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tier-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line-strong);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .tier-pill.is-free {
+    color: var(--positive);
+    border-color: var(--line);
+    background: transparent;
+  }
+
+  .tier-pill.is-pro {
+    color: var(--clay-accent);
+    border-color: var(--clay-accent);
+    background: transparent;
   }
 
   .row-scene {
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--ink-2);
+  }
+
+  .row-role {
+    font-size: 11.5px;
+    color: var(--ink-3);
   }
 
   .row-col-main {
@@ -834,12 +1523,31 @@ const sagePreviewRows = (() => {
     max-width: 66ch;
   }
 
-  /* Inline micro-previews */
   .row-micro {
     margin-top: 10px;
     font-size: 12.5px;
     color: var(--ink-3);
     line-height: 1.5;
+  }
+
+  .row-micro-delta {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .micro-delta-k {
+    font-size: 11px;
+    color: var(--clay-accent);
+    flex-shrink: 0;
+  }
+
+  .micro-delta-v {
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .row-micro-skill {
@@ -952,7 +1660,8 @@ const sagePreviewRows = (() => {
     padding-top: 2px;
   }
 
-  .row-copy-btn {
+  .row-copy-btn,
+  .row-pro-btn {
     height: 30px;
     padding: 0 11px;
     border-radius: var(--r-sm);
@@ -962,12 +1671,22 @@ const sagePreviewRows = (() => {
     font-size: 12px;
     font-weight: 500;
     white-space: nowrap;
-    transition: border-color var(--t-fast), background-color var(--t-fast);
+    transition: border-color var(--t-fast), background-color var(--t-fast), color var(--t-fast);
   }
 
   .row-copy-btn:hover {
     border-color: var(--ink);
     background: var(--bg);
+  }
+
+  .row-pro-btn {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--ink-inverse);
+  }
+
+  .row-pro-btn:hover {
+    opacity: 0.86;
   }
 
   .row-read-link {
@@ -984,7 +1703,12 @@ const sagePreviewRows = (() => {
     color: var(--ink);
   }
 
-  /* Empty state */
+  .expand-wrap {
+    margin-top: 22px;
+    display: flex;
+    justify-content: center;
+  }
+
   .empty-state {
     text-align: left;
     padding: 40px 0;
@@ -1004,185 +1728,408 @@ const sagePreviewRows = (() => {
     color: var(--ink-2);
   }
 
-  /* Playbooks Section */
-  .playbooks-section {
+  /* SECTION 5: Changelog + Feishu 3.0 Evergreen */
+  .updates-section {
     padding: var(--section-gap) 0;
     border-top: 1px solid var(--line);
-    scroll-margin-top: calc(var(--header-h) + 16px);
   }
 
-  .playbook-grid {
+  .updates-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 18px;
+    grid-template-columns: 1fr 1.08fr;
+    gap: 44px;
+    align-items: start;
   }
 
-  .pb-card {
-    display: flex;
-    flex-direction: column;
-    padding: 26px;
-    border-radius: var(--r-lg);
-    border: 1px solid var(--line);
-    background: var(--surface);
-    box-shadow: none;
-    transition: border-color var(--t-fast);
+  .updates-head {
+    margin-bottom: 22px;
   }
 
-  .pb-card:hover {
-    border-color: var(--line-strong);
-  }
-
-  .pb-top {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-
-  .pb-duration {
-    font-size: 11.5px;
-    color: var(--ink-3);
-  }
-
-  .pb-title {
-    margin: 0 0 10px;
+  .updates-title {
+    margin: 8px 0 8px;
     font-family: var(--font-serif);
-    font-size: 20px;
+    font-size: clamp(21px, 2.2vw, 25px);
     font-weight: 500;
     letter-spacing: -0.02em;
-    line-height: 1.3;
+    line-height: 1.26;
     color: var(--ink);
   }
 
-  .pb-summary {
-    margin: 0 0 18px;
+  .updates-desc {
+    margin: 0;
     font-size: 13.5px;
     color: var(--ink-2);
-    line-height: 1.62;
+    line-height: 1.65;
   }
 
-  .pb-steps {
+  .changelog-list {
     border-top: 1px solid var(--line);
   }
 
-  .pb-step {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
-    min-width: 0;
-  }
-
-  .pb-step-index {
-    font-size: 11.5px;
-    color: var(--ink-3);
-    flex-shrink: 0;
-    width: 54px;
-  }
-
-  .pb-step-name {
-    font-size: 13px;
-    color: var(--ink);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .pb-foot {
-    margin-top: auto;
-    padding-top: 18px;
-  }
-
-  .pb-go {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--ink);
-  }
-
-  /* Feishu Evergreen Hairline Section */
-  .feishu-section {
-    padding: var(--section-gap) 0 12px;
-    border-top: 1px solid var(--line);
-  }
-
-  .feishu-list {
-    border-top: 1px solid var(--line);
-  }
-
-  .feishu-row {
+  .changelog-row {
     display: grid;
-    grid-template-columns: 140px minmax(0, 1fr) 136px 96px;
-    align-items: start;
-    gap: 20px;
-    padding: 20px 12px;
+    grid-template-columns: 108px minmax(0, 1fr);
+    gap: 16px;
+    padding: 18px 0;
     border-bottom: 1px solid var(--line);
-    transition: background-color var(--t-fast);
   }
 
-  .feishu-row:hover {
-    background: var(--surface);
-  }
-
-  .feishu-col-kicker {
+  .changelog-meta {
     display: flex;
     flex-direction: column;
     gap: 4px;
     padding-top: 2px;
   }
 
-  .feishu-cat {
+  .changelog-date {
     font-size: 12.5px;
-    color: var(--ink-2);
-  }
-
-  .feishu-col-main {
-    min-width: 0;
-  }
-
-  .feishu-title {
-    margin: 0;
-    font-family: var(--font-serif);
-    font-size: 18px;
+    color: var(--ink);
     font-weight: 500;
-    letter-spacing: -0.015em;
-    line-height: 1.32;
+  }
+
+  .changelog-tag {
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    color: var(--clay-accent);
+    font-weight: 500;
+  }
+
+  .changelog-item-title {
+    margin: 0 0 5px;
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    font-weight: 500;
+    line-height: 1.35;
     color: var(--ink);
   }
 
-  .feishu-reason {
-    margin: 6px 0 0;
-    font-size: 13.5px;
+  .changelog-item-desc {
+    margin: 0;
+    font-size: 13px;
     color: var(--ink-2);
     line-height: 1.6;
   }
 
-  .feishu-col-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding-top: 2px;
-    font-size: 12.5px;
-    color: var(--ink-2);
+  .feishu-compact-list {
+    border-top: 1px solid var(--line);
   }
 
-  .feishu-access {
+  .feishu-compact-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 15px 8px;
+    border-bottom: 1px solid var(--line);
+    transition: background-color var(--t-fast);
+  }
+
+  .feishu-compact-row:hover {
+    background: var(--surface);
+  }
+
+  .fc-left {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .fc-idx {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    flex-shrink: 0;
+  }
+
+  .fc-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .fc-title {
+    font-family: var(--font-serif);
+    font-size: 15.5px;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1.35;
+  }
+
+  .fc-sub {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .fc-go {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .feishu-col-foot {
+    margin-top: 20px;
+  }
+
+  /* SECTION 6: 3-Tier Editorial Pricing + Minimal FAQ */
+  .pricing-section {
+    padding: var(--section-gap) 0 16px;
+    border-top: 1px solid var(--line);
+    scroll-margin-top: calc(var(--header-h) + 16px);
+  }
+
+  .pricing-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    align-items: stretch;
+  }
+
+  .price-card {
+    display: flex;
+    flex-direction: column;
+    padding: 28px 26px;
+    border-radius: var(--r-lg);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: none;
+  }
+
+  .price-card-clay {
+    background: var(--clay-card);
+    border-color: var(--clay-card);
+    color: var(--clay-ink);
+  }
+
+  .price-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .price-tag {
     font-size: 11.5px;
     color: var(--ink-3);
   }
 
-  .feishu-col-action {
-    text-align: right;
-    padding-top: 2px;
-    font-size: 13px;
+  .price-clay-kicker {
+    font-size: 11px;
     font-weight: 500;
-    color: var(--ink-2);
-    white-space: nowrap;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    opacity: 0.78;
   }
 
-  .feishu-row:hover .feishu-col-action {
+  .price-clay-badge {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--clay-line);
+    background: rgba(20, 20, 19, 0.08);
+  }
+
+  :global(html[data-theme="dark"]) .price-clay-badge {
+    background: rgba(243, 241, 234, 0.1);
+  }
+
+  .price-name {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: inherit;
+  }
+
+  .price-num-row {
+    margin-top: 12px;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .price-amount {
+    font-size: 36px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+    color: inherit;
+  }
+
+  .price-period {
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  .price-origin {
+    font-size: 14px;
+    color: var(--clay-ink-muted);
+  }
+
+  .price-summary {
+    margin: 14px 0 0;
+    font-size: 13.5px;
+    line-height: 1.62;
+    color: var(--ink-2);
+  }
+
+  .price-card-clay .price-summary {
+    color: var(--clay-ink-muted);
+  }
+
+  .price-features {
+    margin: 20px 0 0;
+    padding: 18px 0 0;
+    border-top: 1px solid var(--line);
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.55;
     color: var(--ink);
+  }
+
+  .price-card-clay .price-features {
+    border-top-color: var(--clay-line);
+    color: var(--clay-ink);
+  }
+
+  .price-features li {
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .price-features li::before {
+    content: '—';
+    position: absolute;
+    left: 0;
+    color: var(--ink-3);
+  }
+
+  .price-card-clay .price-features li::before {
+    color: var(--clay-ink-muted);
+  }
+
+  .price-foot {
+    margin-top: auto;
+    padding-top: 24px;
+  }
+
+  .price-cta {
+    width: 100%;
+    height: 40px;
+  }
+
+  .price-cta-clay {
+    background: #141413;
+    color: #FAF9F5;
+    border-color: #141413;
+  }
+
+  .price-cta-clay:hover {
+    background: #141413;
+    color: #FAF9F5;
+    border-color: #141413;
+    opacity: 0.9;
+  }
+
+  /* Minimal Hairline FAQ Accordion */
+  .faq-block {
+    margin-top: 56px;
+    padding-top: 44px;
+    border-top: 1px solid var(--line);
+  }
+
+  .faq-head {
+    margin-bottom: 20px;
+  }
+
+  .faq-heading {
+    margin: 8px 0 0;
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .faq-list {
+    border-top: 1px solid var(--line);
+  }
+
+  .faq-item {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .faq-summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 6px;
+    cursor: pointer;
+    transition: background-color var(--t-fast);
+  }
+
+  .faq-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .faq-summary:hover {
+    background: var(--surface);
+  }
+
+  .faq-q-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+  }
+
+  .faq-num {
+    font-size: 12px;
+    color: var(--ink-3);
+    flex-shrink: 0;
+  }
+
+  .faq-q {
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1.4;
+  }
+
+  .faq-toggle-mark {
+    font-size: 16px;
+    color: var(--ink-3);
+    flex-shrink: 0;
+  }
+
+  .faq-toggle-mark::before {
+    content: '+';
+  }
+
+  .faq-item[open] .faq-toggle-mark::before {
+    content: '—';
+  }
+
+  .faq-answer {
+    padding: 0 6px 20px 36px;
+  }
+
+  .faq-answer p {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink-2);
+    line-height: 1.72;
+    max-width: 78ch;
   }
 
   /* Responsive */
@@ -1195,30 +2142,34 @@ const sagePreviewRows = (() => {
       grid-column: 1 / -1;
     }
 
-    .playbook-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .delta-row {
+      grid-template-columns: 1fr;
+      gap: 10px;
     }
 
-    .index-row {
-      grid-template-columns: 120px minmax(0, 1fr) 96px;
-    }
-
-    .row-col-plat {
+    .delta-head {
       display: none;
     }
 
-    .feishu-row {
-      grid-template-columns: 128px minmax(0, 1fr) 96px;
+    .onboarding-grid,
+    .playbook-grid,
+    .pricing-grid,
+    .updates-grid {
+      grid-template-columns: 1fr;
     }
 
-    .feishu-col-meta {
+    .index-row {
+      grid-template-columns: 136px minmax(0, 1fr) 96px;
+    }
+
+    .row-col-plat {
       display: none;
     }
   }
 
   @media (max-width: 680px) {
     .hero {
-      padding: 34px 0 44px;
+      padding: 32px 0 44px;
     }
 
     .hero-br {
@@ -1229,8 +2180,7 @@ const sagePreviewRows = (() => {
       margin-bottom: 24px;
     }
 
-    .bento-grid,
-    .playbook-grid {
+    .bento-grid {
       grid-template-columns: 1fr;
     }
 
@@ -1259,36 +2209,41 @@ const sagePreviewRows = (() => {
       display: none;
     }
 
-    .index-row,
-    .feishu-row {
+    .index-row {
       grid-template-columns: 1fr;
       gap: 10px;
       padding: 18px 4px;
     }
 
-    .row-col-type,
-    .feishu-col-kicker {
+    .row-col-type {
       flex-direction: row;
       align-items: center;
-      gap: 10px;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
-    .row-col-plat,
-    .feishu-col-meta {
+    .row-col-plat {
       display: flex;
       flex-direction: row;
       gap: 10px;
     }
 
-    .row-col-action,
-    .feishu-col-action {
+    .row-col-action {
       justify-content: flex-start;
-      text-align: left;
+    }
+
+    .changelog-row {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+
+    .faq-answer {
+      padding-left: 6px;
     }
   }
 </style>
 
-<script is:inline>
+<script is:inline define:vars={{ DEFAULT_VISIBLE_LIMIT }}>
   (function () {
     var searchInput = document.getElementById('global-search');
     var clearBtn = document.getElementById('search-clear');
@@ -1297,25 +2252,32 @@ const sagePreviewRows = (() => {
     var emptyState = document.getElementById('empty-state');
     var resultSummary = document.getElementById('result-summary');
     var grid = document.getElementById('resource-grid');
+    var expandWrap = document.getElementById('expand-wrap');
+    var expandBtn = document.getElementById('expand-all-btn');
     if (!grid) return;
 
     var rows = Array.prototype.slice.call(grid.querySelectorAll('.index-row'));
     var typeTabs = Array.prototype.slice.call(document.querySelectorAll('.type-tab'));
+    var tierChips = Array.prototype.slice.call(document.querySelectorAll('.filter-chip[data-tier]'));
     var sceneChips = Array.prototype.slice.call(document.querySelectorAll('.filter-chip[data-scene]'));
     var platChips = Array.prototype.slice.call(document.querySelectorAll('.filter-chip[data-platform]'));
 
     var state = {
       type: 'all',
+      tier: 'all',
       scene: 'all',
       platform: 'all',
       query: '',
+      expanded: false,
     };
 
     function matchesWithoutType(row) {
+      var tier = row.getAttribute('data-tier') || '';
       var scene = row.getAttribute('data-scene') || '';
       var platforms = (row.getAttribute('data-platforms') || '').split('|');
       var search = row.getAttribute('data-search') || '';
 
+      if (state.tier !== 'all' && tier !== state.tier) return false;
       if (state.scene !== 'all' && scene !== state.scene) return false;
       if (state.platform !== 'all' && platforms.indexOf(state.platform) === -1) return false;
       if (state.query) {
@@ -1329,7 +2291,14 @@ const sagePreviewRows = (() => {
 
     function render() {
       var counts = { all: 0, skill: 0, sheet: 0, article: 0 };
-      var visible = 0;
+      var isFiltered =
+        state.type !== 'all' ||
+        state.tier !== 'all' ||
+        state.scene !== 'all' ||
+        state.platform !== 'all' ||
+        state.query.trim().length > 0;
+
+      var matchedRows = [];
 
       rows.forEach(function (row) {
         var rowType = row.getAttribute('data-type') || '';
@@ -1338,10 +2307,21 @@ const sagePreviewRows = (() => {
           counts.all += 1;
           if (counts[rowType] !== undefined) counts[rowType] += 1;
         }
-        var show = baseOk && (state.type === 'all' || rowType === state.type);
-        row.hidden = !show;
-        if (show) visible += 1;
+        var matchAll = baseOk && (state.type === 'all' || rowType === state.type);
+        if (matchAll) {
+          matchedRows.push(row);
+        }
+        row.hidden = true;
       });
+
+      var limit = isFiltered || state.expanded ? matchedRows.length : DEFAULT_VISIBLE_LIMIT;
+      var shownCount = 0;
+      for (var i = 0; i < matchedRows.length; i++) {
+        if (i < limit) {
+          matchedRows[i].hidden = false;
+          shownCount += 1;
+        }
+      }
 
       ['all', 'skill', 'sheet', 'article'].forEach(function (t) {
         var badge = document.querySelector('[data-count-for="' + t + '"]');
@@ -1354,6 +2334,10 @@ const sagePreviewRows = (() => {
         tab.setAttribute('aria-selected', String(active));
       });
 
+      tierChips.forEach(function (chip) {
+        chip.classList.toggle('is-active', chip.getAttribute('data-tier') === state.tier);
+      });
+
       sceneChips.forEach(function (chip) {
         chip.classList.toggle('is-active', chip.getAttribute('data-scene') === state.scene);
       });
@@ -1362,24 +2346,38 @@ const sagePreviewRows = (() => {
         chip.classList.toggle('is-active', chip.getAttribute('data-platform') === state.platform);
       });
 
-      var isFiltered =
-        state.type !== 'all' ||
-        state.scene !== 'all' ||
-        state.platform !== 'all' ||
-        state.query.trim().length > 0;
-
       if (clearBtn) clearBtn.hidden = state.query.trim().length === 0;
       if (resetBtn) resetBtn.hidden = !isFiltered;
-      if (emptyState) emptyState.hidden = visible > 0;
+      if (emptyState) emptyState.hidden = matchedRows.length > 0;
+
+      if (expandWrap && expandBtn) {
+        var shouldShowExpand = !isFiltered && !state.expanded && matchedRows.length > DEFAULT_VISIBLE_LIMIT;
+        expandWrap.hidden = !shouldShowExpand;
+        if (shouldShowExpand) {
+          expandBtn.textContent = '展开全部 ' + matchedRows.length + ' 项武器';
+        }
+      }
 
       if (resultSummary) {
-        resultSummary.innerHTML =
-          '索引共 <strong>' + visible + '</strong> 项 · 点击任意一行可在右侧展开编辑部预览';
+        if (!isFiltered && !state.expanded && matchedRows.length > DEFAULT_VISIBLE_LIMIT) {
+          resultSummary.innerHTML =
+            '当前展示精选前 <strong>' +
+            shownCount +
+            '</strong> 项（全库共 ' +
+            matchedRows.length +
+            ' 项）· 点击任意一行展开暖纸抽屉速览';
+        } else {
+          resultSummary.innerHTML =
+            '共检索到 <strong>' +
+            matchedRows.length +
+            '</strong> 项武器 · 点击任意一行展开暖纸抽屉速览';
+        }
       }
     }
 
     function resetAll() {
       state.type = 'all';
+      state.tier = 'all';
       state.scene = 'all';
       state.platform = 'all';
       state.query = '';
@@ -1393,6 +2391,10 @@ const sagePreviewRows = (() => {
         var typeParam = params.get('type');
         if (typeParam === 'skill' || typeParam === 'sheet' || typeParam === 'article') {
           state.type = typeParam;
+        }
+        var tierParam = params.get('tier');
+        if (tierParam === 'free' || tierParam === 'pro') {
+          state.tier = tierParam;
         }
         var sceneParam = params.get('scene');
         if (sceneParam) {
@@ -1412,6 +2414,13 @@ const sagePreviewRows = (() => {
       });
     });
 
+    tierChips.forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        state.tier = chip.getAttribute('data-tier') || 'all';
+        render();
+      });
+    });
+
     sceneChips.forEach(function (chip) {
       chip.addEventListener('click', function () {
         state.scene = chip.getAttribute('data-scene') || 'all';
@@ -1425,6 +2434,13 @@ const sagePreviewRows = (() => {
         render();
       });
     });
+
+    if (expandBtn) {
+      expandBtn.addEventListener('click', function () {
+        state.expanded = true;
+        render();
+      });
+    }
 
     if (searchInput) {
       searchInput.addEventListener('input', function () {
@@ -1445,26 +2461,16 @@ const sagePreviewRows = (() => {
     if (resetBtn) resetBtn.addEventListener('click', resetAll);
     if (emptyResetBtn) emptyResetBtn.addEventListener('click', resetAll);
 
-    // Header nav same-page tab switching
-    document.querySelectorAll('a[data-nav-key]').forEach(function (link) {
-      link.addEventListener('click', function (e) {
-        var navKey = link.getAttribute('data-nav-key');
-        if (navKey === 'skill' || navKey === 'sheet' || navKey === 'article' || navKey === 'square') {
-          e.preventDefault();
-          state.type = navKey === 'square' ? 'all' : navKey;
-          render();
-          var sq = document.getElementById('square');
-          if (sq) sq.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
-      });
-    });
-
     // Open slide-over editorial drawer on row click or Enter/Space
     rows.forEach(function (row) {
       row.addEventListener('click', function (e) {
         var target = e.target;
         if (target instanceof Element) {
-          if (target.closest('[data-stop-drawer]') || target.closest('[data-copy-text]')) {
+          if (
+            target.closest('[data-stop-drawer]') ||
+            target.closest('[data-copy-text]') ||
+            target.closest('[data-open-pro-modal]')
+          ) {
             return;
           }
         }

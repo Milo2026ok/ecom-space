@@ -42,6 +42,11 @@ formulaNotes:
   - "支持对比“优化详情页尺码表/质检降退货 8%”后可释放的月度净利润金额"
 downloadUrl: "https://github.com/Milo2026ok/ecom-space"
 feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
+tier: "pro"
+tierLabel: "Pro"
+featuredRank: 4
+roleLevel: "主管汇报"
+timeSaved: "账面盈利月底亏钱难解释 → 5 分钟照亮隐形退货黑洞"
 goodFit:
   - "退货率超过 30% 的服饰、鞋靴、箱包、家居软装类目店铺"
   - "需要量化“降低 5% 退货率值多少钱”以推动供应链与视觉整改的管理者"

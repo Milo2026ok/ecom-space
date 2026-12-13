@@ -3,7 +3,7 @@ import { getCollection, render } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import FitGuide from '../../components/FitGuide.astro';
 import RelatedStrip from '../../components/RelatedStrip.astro';
-import { getCatalogMap } from '../../lib/catalog';
+import { getCatalogMap, resolveTierLabel } from '../../lib/catalog';
 import { withBase } from '../../lib/site';
 
 export async function getStaticPaths() {
@@ -19,6 +19,8 @@ const { Content } = await render(entry);
 const catalogMap = await getCatalogMap();
 const meta = catalogMap.get(`articles/${entry.id}`);
 const related = meta?.related ?? [];
+const isPro = entry.data.tier === 'pro';
+const tierLabel = resolveTierLabel('article', entry.data.tier, entry.data.tierLabel);
 ---
 
 <BaseLayout title={entry.data.title} description={entry.data.summary} activeNav="article">
@@ -26,7 +28,7 @@ const related = meta?.related ?? [];
     <nav class="breadcrumbs" aria-label="面包屑导航">
       <a href={withBase('/')}>首页</a>
       <span>/</span>
-      <a href={withBase('/?type=article#square')}>深度文章</a>
+      <a href={withBase('/?type=article#directory')}>深度文章</a>
       <span>/</span>
       <span>{entry.data.title}</span>
     </nav>
@@ -35,6 +37,8 @@ const related = meta?.related ?? [];
       <div class="detail-meta-row">
         <span class="kicker">FIELD NOTE</span>
         <span class="detail-meta-sep">/</span>
+        <span class:list={['meta-tag', isPro ? 'tag-pro' : 'tag-free']}>{tierLabel}</span>
+        {entry.data.roleLevel && <span class="meta-tag">{entry.data.roleLevel}</span>}
         <span class="meta-tag">{entry.data.scene}</span>
         <span class="meta-tag tabular-nums">阅读约 {entry.data.readingTime}</span>
         {entry.data.platforms.map((plat) => (
@@ -46,9 +50,20 @@ const related = meta?.related ?? [];
 
       <div class="article-source-row">
         <span>整理 / 来源：{entry.data.sourceName}</span>
-        <a href={entry.data.sourceUrl} target="_blank" rel="noopener noreferrer" class="source-link">
-          查看参考仓库 ↗
-        </a>
+        {isPro ? (
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-open-pro-modal="early-bird"
+            data-pro-item={entry.data.title}
+          >
+            解锁 Pro 配套表格与完整复盘
+          </button>
+        ) : (
+          <a href={entry.data.sourceUrl} target="_blank" rel="noopener noreferrer" class="source-link">
+            查看参考仓库 ↗
+          </a>
+        )}
       </div>
     </header>
 
@@ -68,6 +83,17 @@ const related = meta?.related ?? [];
 </BaseLayout>
 
 <style>
+  .tag-pro {
+    color: var(--clay-accent);
+    border-color: var(--clay-accent);
+    font-weight: 500;
+  }
+
+  .tag-free {
+    color: var(--positive);
+    font-weight: 500;
+  }
+
   .article-source-row {
     margin-top: 18px;
     display: flex;

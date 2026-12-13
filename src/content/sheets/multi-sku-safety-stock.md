@@ -38,6 +38,11 @@ formulaNotes:
   - "建议下单量 = MAX(0, 加权日销 × 目标覆盖天数 × 活动系数 - 现货 - 在途)，自动向上取整至 MOQ"
 downloadUrl: "https://github.com/Milo2026ok/ecom-space"
 feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
+tier: "pro"
+tierLabel: "Pro"
+featuredRank: 5
+roleLevel: "操盘提效"
+timeSaved: "旺季断货淡季压仓 → 自动算出可售天数与下单红线"
 goodFit:
   - "服装、标品日百、食品美妆等自有库存 30 个以上 SKU 的电商供应链"
   - "每周一固定开产销协同会的老板、采购与主运营"

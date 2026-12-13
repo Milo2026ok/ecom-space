@@ -1,5 +1,5 @@
 import { getCollection } from 'astro:content';
-import { withBase, type Platform, type Scene } from './site';
+import { withBase, type Platform, type ResourceTier, type Scene } from './site';
 
 export type ResourceType = 'skill' | 'sheet' | 'article';
 
@@ -21,6 +21,8 @@ export interface RelatedRef {
   typeKicker: string;
   title: string;
   scene: Scene;
+  tier: ResourceTier;
+  tierLabel: string;
   href: string;
 }
 
@@ -36,6 +38,12 @@ export interface CatalogItem {
   scene: Scene;
   platforms: Platform[];
   href: string;
+  tier: ResourceTier;
+  tierLabel: string;
+  featuredRank?: number;
+  roleLevel?: string;
+  timeSaved?: string;
+  ctaLabel?: string;
   goodFit: string[];
   notFor: string[];
   relatedIds: string[];
@@ -86,7 +94,7 @@ export function normalizePreviewRows(
 export function getTypeLabel(type: ResourceType): string {
   switch (type) {
     case 'skill':
-      return '开源 Skill';
+      return '实战 Skill';
     case 'sheet':
       return '表格模型';
     case 'article':
@@ -94,10 +102,10 @@ export function getTypeLabel(type: ResourceType): string {
   }
 }
 
-export function getTypeKicker(type: ResourceType): string {
+export function getTypeKicker(type: ResourceType, tier?: ResourceTier): string {
   switch (type) {
     case 'skill':
-      return 'OPEN SKILL';
+      return tier === 'pro' ? 'PRO SKILL' : 'OPEN SKILL';
     case 'sheet':
       return 'FINANCIAL SHEET';
     case 'article':
@@ -114,6 +122,18 @@ export function getShortTypeLabel(type: ResourceType): string {
     case 'article':
       return '文章';
   }
+}
+
+export function resolveTierLabel(
+  type: ResourceType,
+  tier: ResourceTier,
+  explicit?: string
+): string {
+  if (explicit) return explicit;
+  if (tier === 'pro') return 'Pro';
+  if (type === 'skill') return '开源免费';
+  if (type === 'sheet') return '免费试领';
+  return '免费阅读';
 }
 
 function buildInlineMetrics(columns: string[], rows: PreviewCell[][]): InlineMetric[] {
@@ -140,131 +160,179 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
     getCollection('articles'),
   ]);
 
-  const skillItems: CatalogItem[] = skills.map((entry) => ({
-    key: `skills/${entry.id}`,
-    slug: entry.id,
-    type: 'skill' as const,
-    typeLabel: getTypeLabel('skill'),
-    typeKicker: getTypeKicker('skill'),
-    shortTypeLabel: getShortTypeLabel('skill'),
-    title: entry.data.title,
-    summary: entry.data.summary,
-    scene: entry.data.scene,
-    platforms: entry.data.platforms,
-    href: withBase(`/skills/${entry.id}`),
-    goodFit: entry.data.goodFit,
-    notFor: entry.data.notFor,
-    relatedIds: entry.data.relatedIds,
-    tags: entry.data.tags,
-    agents: entry.data.agents,
-    flowIn: entry.data.flowIn,
-    flowOut: entry.data.flowOut,
-    installCmd: entry.data.installCmd,
-    repoUrl: entry.data.repoUrl,
-    license: entry.data.license,
-    searchText: [
-      entry.data.title,
-      entry.data.summary,
-      entry.data.scene,
-      ...entry.data.platforms,
-      ...entry.data.agents,
-      entry.data.flowIn,
-      entry.data.flowOut,
-      ...entry.data.tags,
-      '开源 Skill',
-      'open skill',
-    ]
-      .join(' ')
-      .toLowerCase(),
-    related: [],
-  }));
+  const skillItems: CatalogItem[] = skills
+    .map((entry) => {
+      const tier = entry.data.tier;
+      const tierLabel = resolveTierLabel('skill', tier, entry.data.tierLabel);
+      return {
+        key: `skills/${entry.id}`,
+        slug: entry.id,
+        type: 'skill' as const,
+        typeLabel: getTypeLabel('skill'),
+        typeKicker: getTypeKicker('skill', tier),
+        shortTypeLabel: getShortTypeLabel('skill'),
+        title: entry.data.title,
+        summary: entry.data.summary,
+        scene: entry.data.scene,
+        platforms: entry.data.platforms,
+        href: withBase(`/skills/${entry.id}`),
+        tier,
+        tierLabel,
+        featuredRank: entry.data.featuredRank,
+        roleLevel: entry.data.roleLevel,
+        timeSaved: entry.data.timeSaved,
+        ctaLabel: entry.data.ctaLabel,
+        goodFit: entry.data.goodFit,
+        notFor: entry.data.notFor,
+        relatedIds: entry.data.relatedIds,
+        tags: entry.data.tags,
+        agents: entry.data.agents,
+        flowIn: entry.data.flowIn,
+        flowOut: entry.data.flowOut,
+        installCmd: entry.data.installCmd,
+        repoUrl: entry.data.repoUrl,
+        license: entry.data.license,
+        searchText: [
+          entry.data.title,
+          entry.data.summary,
+          entry.data.scene,
+          tier === 'pro' ? 'pro 会员 买断 付费' : '免费 开源 free',
+          tierLabel,
+          entry.data.roleLevel ?? '',
+          entry.data.timeSaved ?? '',
+          ...entry.data.platforms,
+          ...entry.data.agents,
+          entry.data.flowIn,
+          entry.data.flowOut,
+          ...entry.data.tags,
+          '实战 Skill',
+          '开源 Skill',
+          'open skill',
+        ]
+          .join(' ')
+          .toLowerCase(),
+        related: [],
+      };
+    })
+    .sort((a, b) => (a.featuredRank ?? 999) - (b.featuredRank ?? 999));
 
-  const sheetItems: CatalogItem[] = sheets.map((entry) => {
-    const normalizedRows = normalizePreviewRows(entry.data.previewRows);
-    return {
-      key: `sheets/${entry.id}`,
-      slug: entry.id,
-      type: 'sheet' as const,
-      typeLabel: getTypeLabel('sheet'),
-      typeKicker: getTypeKicker('sheet'),
-      shortTypeLabel: getShortTypeLabel('sheet'),
-      title: entry.data.title,
-      summary: entry.data.summary,
-      scene: entry.data.scene,
-      platforms: entry.data.platforms,
-      href: withBase(`/sheets/${entry.id}`),
-      goodFit: entry.data.goodFit,
-      notFor: entry.data.notFor,
-      relatedIds: entry.data.relatedIds,
-      tags: entry.data.tags,
-      formats: entry.data.formats,
-      previewColumns: entry.data.previewColumns,
-      previewRows: normalizedRows,
-      inlineMetrics: buildInlineMetrics(entry.data.previewColumns, normalizedRows),
-      formulaNotes: entry.data.formulaNotes,
-      downloadUrl: entry.data.downloadUrl,
-      feishuUrl: entry.data.feishuUrl,
-      searchText: [
-        entry.data.title,
-        entry.data.summary,
-        entry.data.scene,
-        ...entry.data.platforms,
-        ...entry.data.formats,
-        ...entry.data.tags,
-        '表格模型',
-        '表格模板',
-        'financial sheet',
-      ]
-        .join(' ')
-        .toLowerCase(),
-      related: [],
-    };
-  });
+  const sheetItems: CatalogItem[] = sheets
+    .map((entry) => {
+      const normalizedRows = normalizePreviewRows(entry.data.previewRows);
+      const tier = entry.data.tier;
+      const tierLabel = resolveTierLabel('sheet', tier, entry.data.tierLabel);
+      return {
+        key: `sheets/${entry.id}`,
+        slug: entry.id,
+        type: 'sheet' as const,
+        typeLabel: getTypeLabel('sheet'),
+        typeKicker: getTypeKicker('sheet', tier),
+        shortTypeLabel: getShortTypeLabel('sheet'),
+        title: entry.data.title,
+        summary: entry.data.summary,
+        scene: entry.data.scene,
+        platforms: entry.data.platforms,
+        href: withBase(`/sheets/${entry.id}`),
+        tier,
+        tierLabel,
+        featuredRank: entry.data.featuredRank,
+        roleLevel: entry.data.roleLevel,
+        timeSaved: entry.data.timeSaved,
+        goodFit: entry.data.goodFit,
+        notFor: entry.data.notFor,
+        relatedIds: entry.data.relatedIds,
+        tags: entry.data.tags,
+        formats: entry.data.formats,
+        previewColumns: entry.data.previewColumns,
+        previewRows: normalizedRows,
+        inlineMetrics: buildInlineMetrics(entry.data.previewColumns, normalizedRows),
+        formulaNotes: entry.data.formulaNotes,
+        downloadUrl: entry.data.downloadUrl,
+        feishuUrl: entry.data.feishuUrl,
+        searchText: [
+          entry.data.title,
+          entry.data.summary,
+          entry.data.scene,
+          tier === 'pro' ? 'pro 会员 买断 付费' : '免费 试领 free',
+          tierLabel,
+          entry.data.roleLevel ?? '',
+          entry.data.timeSaved ?? '',
+          ...entry.data.platforms,
+          ...entry.data.formats,
+          ...entry.data.tags,
+          '表格模型',
+          '表格模板',
+          'financial sheet',
+        ]
+          .join(' ')
+          .toLowerCase(),
+        related: [],
+      };
+    })
+    .sort((a, b) => (a.featuredRank ?? 999) - (b.featuredRank ?? 999));
 
-  const articleItems: CatalogItem[] = articles.map((entry) => ({
-    key: `articles/${entry.id}`,
-    slug: entry.id,
-    type: 'article' as const,
-    typeLabel: getTypeLabel('article'),
-    typeKicker: getTypeKicker('article'),
-    shortTypeLabel: getShortTypeLabel('article'),
-    title: entry.data.title,
-    summary: entry.data.summary,
-    scene: entry.data.scene,
-    platforms: entry.data.platforms,
-    href: withBase(`/articles/${entry.id}`),
-    goodFit: entry.data.goodFit,
-    notFor: entry.data.notFor,
-    relatedIds: entry.data.relatedIds,
-    tags: entry.data.tags,
-    takeaway: entry.data.takeaway,
-    readingTime: entry.data.readingTime,
-    sourceName: entry.data.sourceName,
-    sourceUrl: entry.data.sourceUrl,
-    searchText: [
-      entry.data.title,
-      entry.data.summary,
-      entry.data.takeaway,
-      entry.data.scene,
-      ...entry.data.platforms,
-      entry.data.sourceName,
-      ...entry.data.tags,
-      '深度文章',
-      '精选文章',
-      'field note',
-    ]
-      .join(' ')
-      .toLowerCase(),
-    related: [],
-  }));
+  const articleItems: CatalogItem[] = articles
+    .map((entry) => {
+      const tier = entry.data.tier;
+      const tierLabel = resolveTierLabel('article', tier, entry.data.tierLabel);
+      return {
+        key: `articles/${entry.id}`,
+        slug: entry.id,
+        type: 'article' as const,
+        typeLabel: getTypeLabel('article'),
+        typeKicker: getTypeKicker('article', tier),
+        shortTypeLabel: getShortTypeLabel('article'),
+        title: entry.data.title,
+        summary: entry.data.summary,
+        scene: entry.data.scene,
+        platforms: entry.data.platforms,
+        href: withBase(`/articles/${entry.id}`),
+        tier,
+        tierLabel,
+        featuredRank: entry.data.featuredRank,
+        roleLevel: entry.data.roleLevel,
+        timeSaved: entry.data.timeSaved,
+        goodFit: entry.data.goodFit,
+        notFor: entry.data.notFor,
+        relatedIds: entry.data.relatedIds,
+        tags: entry.data.tags,
+        takeaway: entry.data.takeaway,
+        readingTime: entry.data.readingTime,
+        sourceName: entry.data.sourceName,
+        sourceUrl: entry.data.sourceUrl,
+        searchText: [
+          entry.data.title,
+          entry.data.summary,
+          entry.data.takeaway,
+          entry.data.scene,
+          tier === 'pro' ? 'pro 会员 买断 付费' : '免费 free',
+          tierLabel,
+          entry.data.roleLevel ?? '',
+          ...entry.data.platforms,
+          entry.data.sourceName,
+          ...entry.data.tags,
+          '深度文章',
+          '精选文章',
+          'field note',
+        ]
+          .join(' ')
+          .toLowerCase(),
+        related: [],
+      };
+    })
+    .sort((a, b) => (a.featuredRank ?? 999) - (b.featuredRank ?? 999));
 
-  // Interleave Skill / Sheet / Article so the default "全部" index presents a balanced research catalog
-  const rawItems: CatalogItem[] = [];
-  const maxLen = Math.max(skillItems.length, sheetItems.length, articleItems.length);
+  // Lead with the 3 real flagship projects, then interleave remaining skills/sheets/articles
+  // so the default Top 10 showcase on homepage is rich, balanced, and high-converting.
+  const flagshipSkills = skillItems.filter((item) => item.featuredRank !== undefined && item.featuredRank <= 3);
+  const remainingSkills = skillItems.filter((item) => item.featuredRank === undefined || item.featuredRank > 3);
+
+  const rawItems: CatalogItem[] = [...flagshipSkills];
+  const maxLen = Math.max(sheetItems.length, articleItems.length, remainingSkills.length);
   for (let i = 0; i < maxLen; i += 1) {
-    if (skillItems[i]) rawItems.push(skillItems[i]);
     if (sheetItems[i]) rawItems.push(sheetItems[i]);
     if (articleItems[i]) rawItems.push(articleItems[i]);
+    if (remainingSkills[i]) rawItems.push(remainingSkills[i]);
   }
 
   const byKey = new Map<string, CatalogItem>(rawItems.map((item) => [item.key, item]));
@@ -289,6 +357,8 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
       typeKicker: rel.typeKicker,
       title: rel.title,
       scene: rel.scene,
+      tier: rel.tier,
+      tierLabel: rel.tierLabel,
       href: rel.href,
     }));
   }

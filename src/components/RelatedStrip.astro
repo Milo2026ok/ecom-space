@@ -20,7 +20,7 @@ const { items, title = '同场景配套资源' } = Astro.props;
         <a href={item.href} class="related-row">
           <div class="related-meta">
             <span class="kicker">{item.typeKicker}</span>
-            <span class="related-scene">{item.scene}</span>
+            <span class="related-scene">{item.tierLabel} · {item.scene}</span>
           </div>
           <div class="related-name">{item.title}</div>
           <div class="related-go">查阅 →</div>

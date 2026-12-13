@@ -36,6 +36,11 @@ formulaNotes:
   - "自动计算寄样未发稿超期天数，提醒媒介跟进避免样品白白流失"
 downloadUrl: "https://github.com/Milo2026ok/ecom-space"
 feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
+tier: "free"
+tierLabel: "免费试领"
+featuredRank: 3
+roleLevel: "专员保命"
+timeSaved: "手工追寄样与聚光回搜 1 小时 → 1 张表管全链路投产"
 goodFit:
   - "正在用小红书做新品冷启动测款、铺设 30~200 篇种草笔记的媒介与品牌运营"
   - "需要筛选高转化笔记进聚光放大投放的团队"

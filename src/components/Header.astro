@@ -1,20 +1,35 @@
 ---
 import { SITE_NAME, withBase } from '../lib/site';
+import { SITE_CONFIG } from '../data/site-config';
 
 interface Props {
-  activeNav?: 'square' | 'skill' | 'sheet' | 'article' | 'wiki' | 'submit';
+  activeNav?: 'square' | 'playbooks' | 'directory' | 'skill' | 'sheet' | 'article' | 'wiki' | 'pricing' | 'submit';
 }
 
 const { activeNav } = Astro.props;
 
 const navLinks = [
-  { key: 'square', label: '总览', href: withBase('/#square') },
-  { key: 'skill', label: '开源 Skill', href: withBase('/?type=skill#square') },
-  { key: 'sheet', label: '表格模型', href: withBase('/?type=sheet#square') },
-  { key: 'article', label: '深度文章', href: withBase('/?type=article#square') },
-  { key: 'wiki', label: '飞书精选', href: withBase('/wiki') },
+  { key: 'square', label: '总览', href: withBase('/') },
+  { key: 'playbooks', label: '职场救命包', href: withBase('/#playbooks') },
+  { key: 'directory', label: '全量武器库', href: withBase('/#directory') },
+  { key: 'wiki', label: '飞书常青', href: withBase('/wiki') },
+  { key: 'pricing', label: '定价', href: withBase('/#pricing') },
 ] as const;
+
+const isDirectoryActive =
+  activeNav === 'directory' ||
+  activeNav === 'skill' ||
+  activeNav === 'sheet' ||
+  activeNav === 'article';
 ---
+
+<!-- Ultra-thin Charcoal Early-Bird Strip -->
+<div class="top-strip" role="region" aria-label="早鸟权益提示">
+  <div class="container top-strip-inner">
+    <p class="top-strip-text tabular-nums">{SITE_CONFIG.announcementText}</p>
+    <a href={withBase('/#pricing')} class="top-strip-link">查看权益 →</a>
+  </div>
+</div>
 
 <header class="site-header">
   <div class="container header-inner">
@@ -25,15 +40,19 @@ const navLinks = [
     </a>
 
     <nav class="nav-desktop" aria-label="主导航">
-      {navLinks.map((link) => (
-        <a
-          href={link.href}
-          class:list={['nav-link', { 'is-active': activeNav === link.key }]}
-          data-nav-key={link.key}
-        >
-          {link.label}
-        </a>
-      ))}
+      {navLinks.map((link) => {
+        const isActive =
+          activeNav === link.key || (link.key === 'directory' && isDirectoryActive);
+        return (
+          <a
+            href={link.href}
+            class:list={['nav-link', { 'is-active': isActive }]}
+            data-nav-key={link.key}
+          >
+            {link.label}
+          </a>
+        );
+      })}
     </nav>
 
     <div class="header-tools">
@@ -53,12 +72,13 @@ const navLinks = [
         </svg>
       </button>
 
-      <a
-        href={withBase('/submit')}
-        class:list={['header-cta', { 'is-active': activeNav === 'submit' }]}
+      <button
+        type="button"
+        class="header-cta"
+        data-open-pro-modal="early-bird"
       >
-        投稿共建
-      </a>
+        解锁 Pro
+      </button>
 
       <button
         type="button"
@@ -77,26 +97,76 @@ const navLinks = [
 
   <nav id="mobile-nav" class="nav-mobile" hidden aria-label="移动端导航">
     <div class="container nav-mobile-inner">
-      {navLinks.map((link) => (
-        <a
-          href={link.href}
-          class:list={['nav-mobile-link', { 'is-active': activeNav === link.key }]}
-          data-nav-key={link.key}
-        >
-          {link.label}
-        </a>
-      ))}
-      <a
-        href={withBase('/submit')}
-        class:list={['nav-mobile-link', { 'is-active': activeNav === 'submit' }]}
+      {navLinks.map((link) => {
+        const isActive =
+          activeNav === link.key || (link.key === 'directory' && isDirectoryActive);
+        return (
+          <a
+            href={link.href}
+            class:list={['nav-mobile-link', { 'is-active': isActive }]}
+            data-nav-key={link.key}
+          >
+            {link.label}
+          </a>
+        );
+      })}
+      <button
+        type="button"
+        class="nav-mobile-link nav-mobile-pro"
+        data-open-pro-modal="early-bird"
       >
-        投稿共建
-      </a>
+        解锁 Pro · 早鸟永久买断 ¥{SITE_CONFIG.earlyBirdPrice}
+      </button>
     </div>
   </nav>
 </header>
 
 <style>
+  .top-strip {
+    background: #141413;
+    color: #FAF9F5;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  :global(html[data-theme="dark"]) .top-strip {
+    background: #22201C;
+    color: #F3F1EA;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .top-strip-inner {
+    min-height: 36px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .top-strip-text {
+    margin: 0;
+    color: rgba(250, 249, 245, 0.88);
+    letter-spacing: 0.01em;
+  }
+
+  .top-strip-link {
+    color: #FAF9F5;
+    font-weight: 500;
+    white-space: nowrap;
+    border-bottom: 1px solid rgba(250, 249, 245, 0.35);
+    padding-bottom: 1px;
+    transition: border-color var(--t-fast), opacity var(--t-fast);
+  }
+
+  .top-strip-link:hover {
+    border-bottom-color: #FAF9F5;
+    opacity: 0.92;
+  }
+
   .site-header {
     position: sticky;
     top: 0;
@@ -267,6 +337,11 @@ const navLinks = [
     border-bottom: 1px solid var(--line);
     font-size: 14px;
     color: var(--ink-2);
+    text-align: left;
+    background: transparent;
+    border-left: none;
+    border-right: none;
+    border-top: none;
   }
 
   .nav-mobile-link:last-child {
@@ -278,6 +353,11 @@ const navLinks = [
     font-weight: 500;
   }
 
+  .nav-mobile-pro {
+    color: var(--clay-accent);
+    font-weight: 500;
+  }
+
   @media (max-width: 920px) {
     .nav-desktop {
       display: none;
@@ -285,6 +365,13 @@ const navLinks = [
 
     .mobile-menu-btn {
       display: inline-flex;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .top-strip-inner {
+      font-size: 11.5px;
+      gap: 6px 12px;
     }
   }
 
@@ -324,7 +411,7 @@ const navLinks = [
         mobileNav.hidden = expanded;
       });
       mobileNav.addEventListener('click', function (e) {
-        if (e.target instanceof Element && e.target.closest('a')) {
+        if (e.target instanceof Element && (e.target.closest('a') || e.target.closest('button'))) {
           menuBtn.setAttribute('aria-expanded', 'false');
           mobileNav.hidden = true;
         }

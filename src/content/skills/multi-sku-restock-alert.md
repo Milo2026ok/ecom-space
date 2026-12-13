@@ -15,6 +15,11 @@ flowOut: "红黄绿断货预警表 + 分 SKU 建议采购单 + 滞销积压清�
 installCmd: "npx skills add Milo2026ok/ecom-space --skill multi-sku-restock-alert"
 repoUrl: "https://github.com/Milo2026ok/ecom-space"
 license: "MIT"
+tier: "pro"
+tierLabel: "Pro"
+featuredRank: 8
+roleLevel: "操盘提效"
+timeSaved: "手工算百款 SKU 安全库存 2 小时 → 5 分钟红绿补货单"
 goodFit:
   - "管理 50 ~ 2,000 个 SKU、经常“爆款断货、滞销款堆满仓”的供应链与运营团队"
   - "备战 618 / 双11 / 年货节需要按周滚动锁仓的店铺"

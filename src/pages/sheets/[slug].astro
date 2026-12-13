@@ -4,7 +4,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import MicroTable from '../../components/MicroTable.astro';
 import FitGuide from '../../components/FitGuide.astro';
 import RelatedStrip from '../../components/RelatedStrip.astro';
-import { getCatalogMap, normalizePreviewRows } from '../../lib/catalog';
+import { getCatalogMap, normalizePreviewRows, resolveTierLabel } from '../../lib/catalog';
 import { withBase } from '../../lib/site';
 
 export async function getStaticPaths() {
@@ -21,6 +21,8 @@ const previewRows = normalizePreviewRows(entry.data.previewRows);
 const catalogMap = await getCatalogMap();
 const meta = catalogMap.get(`sheets/${entry.id}`);
 const related = meta?.related ?? [];
+const isPro = entry.data.tier === 'pro';
+const tierLabel = resolveTierLabel('sheet', entry.data.tier, entry.data.tierLabel);
 ---
 
 <BaseLayout title={entry.data.title} description={entry.data.summary} activeNav="sheet">
@@ -28,7 +30,7 @@ const related = meta?.related ?? [];
     <nav class="breadcrumbs" aria-label="面包屑导航">
       <a href={withBase('/')}>首页</a>
       <span>/</span>
-      <a href={withBase('/?type=sheet#square')}>表格模型</a>
+      <a href={withBase('/?type=sheet#directory')}>表格模型</a>
       <span>/</span>
       <span>{entry.data.title}</span>
     </nav>
@@ -37,7 +39,9 @@ const related = meta?.related ?? [];
       <div class="detail-meta-row">
         <span class="kicker">FINANCIAL SHEET</span>
         <span class="detail-meta-sep">/</span>
+        <span class:list={['meta-tag', isPro ? 'tag-pro' : 'tag-free']}>{tierLabel}</span>
         <span class="meta-tag">{entry.data.scene}</span>
+        {entry.data.roleLevel && <span class="meta-tag">{entry.data.roleLevel}</span>}
         {entry.data.platforms.map((plat) => (
           <span class="meta-tag">{plat}</span>
         ))}
@@ -45,12 +49,30 @@ const related = meta?.related ?? [];
       <h1 class="detail-title">{entry.data.title}</h1>
       <p class="detail-summary">{entry.data.summary}</p>
       <div class="detail-actions">
-        <a href={entry.data.feishuUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-          打开飞书模板 / 资料库 ↗
-        </a>
-        <a href={entry.data.downloadUrl} target="_blank" rel="noopener noreferrer" class="btn">
-          获取开源模板文件 ↗
-        </a>
+        {isPro ? (
+          <>
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-open-pro-modal="early-bird"
+              data-pro-item={entry.data.title}
+            >
+              解锁 Pro 获取完整公式原件
+            </button>
+            <a href={entry.data.feishuUrl} target="_blank" rel="noopener noreferrer" class="btn">
+              飞书资料库入口 ↗
+            </a>
+          </>
+        ) : (
+          <>
+            <a href={entry.data.feishuUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+              打开飞书模板 / 免费试领 ↗
+            </a>
+            <a href={entry.data.downloadUrl} target="_blank" rel="noopener noreferrer" class="btn">
+              获取开源模板文件 ↗
+            </a>
+          </>
+        )}
         <div class="fmt-list">
           {entry.data.formats.map((fmt) => (
             <span class="meta-tag">{fmt}</span>
@@ -92,6 +114,17 @@ const related = meta?.related ?? [];
 </BaseLayout>
 
 <style>
+  .tag-pro {
+    color: var(--clay-accent);
+    border-color: var(--clay-accent);
+    font-weight: 500;
+  }
+
+  .tag-free {
+    color: var(--positive);
+    font-weight: 500;
+  }
+
   .fmt-list {
     display: flex;
     align-items: center;

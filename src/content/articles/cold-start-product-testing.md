@@ -10,6 +10,10 @@ takeaway: "测款不是为了在测试期赚回本，而是用最低成本证伪
 readingTime: "7 分钟"
 sourceName: "电商策库编委会 · 实战方法论"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
+tier: "free"
+tierLabel: "免费阅读"
+featuredRank: 2
+roleLevel: "专员保命"
 goodFit:
   - "每月上新 5~30 款、不想一上来就压重仓的中小品牌与标品/非标品团队"
   - "从单一平台拓展到小红书+抖店联动测款的选品负责人"

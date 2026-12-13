@@ -9,6 +9,10 @@ takeaway: "80% 的计划不是死于平台算法波动，而是死于投手在�
 readingTime: "8 分钟"
 sourceName: "电商策库编委会 · 投流实战"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
+tier: "free"
+tierLabel: "免费阅读"
+featuredRank: 1
+roleLevel: "操盘提效"
 goodFit:
   - "自己上手投千川/聚光的老板，或管理 1~5 名投手的电商运营主管"
   - "希望把每日投流复盘标准化、并交给 AI Skill 辅助出诊断单的团队"

@@ -15,6 +15,11 @@ flowOut: "高频差评痛点矩阵 + 差异化卖点排序 + 3 组测款首图/�
 installCmd: "npx skills add Milo2026ok/ecom-space --skill new-sku-launch-scout"
 repoUrl: "https://github.com/Milo2026ok/ecom-space"
 license: "MIT"
+tier: "free"
+tierLabel: "开源免费"
+featuredRank: 5
+roleLevel: "专员保命"
+timeSaved: "翻 300 条差评 1.5 小时 → 12 分钟差异化卖点卡"
 goodFit:
   - "准备切入成熟红海类目、需要靠微创新做差异化的选品与产品经理"
   - "测款前需要快速提炼主图卖点与短视频前 3 秒痛点钩子的团队"

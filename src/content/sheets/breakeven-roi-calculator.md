@@ -38,6 +38,11 @@ formulaNotes:
   - "内置“不同退货率 × 实际投放 ROI”二维敏感度矩阵，一眼看出退货率涨 5% 亏多少钱"
 downloadUrl: "https://github.com/Milo2026ok/ecom-space"
 feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
+tier: "free"
+tierLabel: "免费试领"
+featuredRank: 1
+roleLevel: "专员保命"
+timeSaved: "手算毛利漏退货踩坑 → 3 分钟算出扣退货真保本 ROI"
 goodFit:
   - "所有准备上付费投流的新品与主推款，开计划前 5 分钟核对红线"
   - "老板与投手对齐考核口径，消除“账面 ROI 好看但月底亏钱”的扯皮"

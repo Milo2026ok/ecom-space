@@ -1,5 +1,6 @@
 ---
 import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site';
+import { SITE_CONFIG } from '../data/site-config';
 ---
 
 <footer class="site-footer">
@@ -7,22 +8,25 @@ import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site'
     <div class="footer-brand">
       <div class="footer-title-row">
         <span class="footer-name">{SITE_NAME}</span>
-        <span class="footer-slug">ECOM-SPACE</span>
+        <span class="footer-slug">ECOM-SPACE · {SITE_CONFIG.releaseLabel}</span>
       </div>
-      <p class="footer-desc">{SITE_TAGLINE}。所有条目均以纯文本 Markdown 与开源配置维护，欢迎通过 PR 共建。</p>
+      <p class="footer-desc">
+        {SITE_TAGLINE}：在职少加班、拿得出高管级复盘，跳槽有硬核工程工具与作品集。开源项目免费直取，Pro 旗舰一次买断长期同步。
+      </p>
     </div>
 
     <nav class="footer-links" aria-label="页脚导航">
-      <a href={withBase('/#square')}>资源目录</a>
-      <a href={withBase('/#playbooks')}>场景实战包</a>
-      <a href={withBase('/wiki')}>飞书精选</a>
+      <a href={withBase('/#playbooks')}>职场救命包</a>
+      <a href={withBase('/#directory')}>全量武器库</a>
+      <a href={withBase('/wiki')}>飞书常青</a>
+      <a href={withBase('/#pricing')}>定价权益</a>
       <a href={withBase('/submit')}>投稿共建</a>
-      <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
+      <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
     </nav>
   </div>
 
   <div class="container footer-bottom">
-    <span>MIT License — 面向国内电商操盘手与 AI Agent 工作流</span>
+    <span>电商策库 · 面向打工电商运营的实战工具与复盘口径</span>
     <span class="mono">github.com/Milo2026ok/ecom-space</span>
   </div>
 </footer>
@@ -68,7 +72,7 @@ import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site'
     margin: 10px 0 0;
     font-size: 13.5px;
     color: var(--ink-2);
-    max-width: 48ch;
+    max-width: 52ch;
     line-height: 1.65;
   }
 
@@ -76,7 +80,7 @@ import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site'
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 22px;
+    gap: 20px;
     font-size: 13.5px;
     color: var(--ink-2);
     padding-top: 2px;

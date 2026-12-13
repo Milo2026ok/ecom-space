@@ -1,0 +1,645 @@
+---
+import { SITE_CONFIG } from '../data/site-config';
+import { withBase } from '../lib/site';
+
+const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
+---
+
+<div id="pro-unlock-modal" class="pro-modal-root" hidden aria-hidden="true">
+  <div class="pro-modal-backdrop" data-pro-modal-close></div>
+
+  <div
+    class="pro-modal-dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="pro-modal-title"
+  >
+    <div class="pro-modal-head">
+      <div class="pro-modal-head-meta">
+        <span class="kicker">PRO ACCESS · {SITE_CONFIG.releaseLabel}</span>
+        <span class="pro-head-sep">/</span>
+        <span id="pro-modal-context" class="pro-context-text">全站 Pro 武器库买断解锁</span>
+      </div>
+      <button
+        type="button"
+        class="pro-modal-close"
+        data-pro-modal-close
+        aria-label="关闭解锁弹窗"
+      >
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div class="pro-modal-body">
+      <div class="pro-modal-intro">
+        <h2 id="pro-modal-title" class="pro-modal-title">扫码或添加作者，解锁全部 Pro 实战武器</h2>
+        <p class="pro-modal-desc">
+          一次解锁 <span class="mono">job-hunter-ops</span> 三平台求职巡检旗舰包、全部 Pro 实战 Skill、6 套带公式测算表原件、全量深度实盘复盘与飞书资料库 3.0 常青成员权限。
+        </p>
+      </div>
+
+      <!-- Plan Switcher -->
+      <div class="pro-plan-switch" role="radiogroup" aria-label="选择解锁方案">
+        <button
+          type="button"
+          class="pro-plan-opt is-active"
+          data-pro-plan="early-bird"
+          aria-checked="true"
+          role="radio"
+        >
+          <span class="pro-plan-top">
+            <span class="pro-plan-name">早鸟永久买断</span>
+            <span class="pro-plan-badge">主推 · 限时</span>
+          </span>
+          <span class="pro-plan-price tabular-nums">
+            <strong class="mono">¥{SITE_CONFIG.earlyBirdPrice}</strong>
+            <del class="mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
+          </span>
+          <span class="pro-plan-sub">一次付费永久有效，后续新增 Skill 免费同步</span>
+        </button>
+
+        <button
+          type="button"
+          class="pro-plan-opt"
+          data-pro-plan="yearly"
+          aria-checked="false"
+          role="radio"
+        >
+          <span class="pro-plan-top">
+            <span class="pro-plan-name">年度会员</span>
+            <span class="pro-plan-badge is-muted">按年订阅</span>
+          </span>
+          <span class="pro-plan-price tabular-nums">
+            <strong class="mono">¥{SITE_CONFIG.yearlyPrice}</strong>
+            <span class="pro-plan-unit">/ 年</span>
+          </span>
+          <span class="pro-plan-sub">1 年内解锁全站 Pro 内容与年度内新增更新</span>
+        </button>
+      </div>
+
+      <!-- QR + Copy Grid -->
+      <div class="pro-connect-grid">
+        <div class="pro-qr-panel">
+          {qrSrc ? (
+            <img src={qrSrc} alt="添加作者微信二维码" class="pro-qr-img" />
+          ) : (
+            <div class="pro-qr-placeholder" aria-label="作者微信二维码占位">
+              <span class="qr-corner qr-tl" aria-hidden="true"></span>
+              <span class="qr-corner qr-tr" aria-hidden="true"></span>
+              <span class="qr-corner qr-bl" aria-hidden="true"></span>
+              <span class="qr-corner qr-br" aria-hidden="true"></span>
+              <span class="kicker">WECHAT QR</span>
+              <strong class="qr-placeholder-title">作者微信 / 收款码占位</strong>
+              <span class="qr-placeholder-sub">扫码备注口令，5 分钟内发包</span>
+            </div>
+          )}
+          <div class="pro-qr-caption">
+            <span>作者微信：<strong class="mono">{SITE_CONFIG.wechatId}</strong></span>
+            <button
+              type="button"
+              class="pro-inline-copy"
+              data-copy-text={SITE_CONFIG.wechatId}
+              data-copy-msg={`已复制微信号：${SITE_CONFIG.wechatId}`}
+            >
+              复制微信号
+            </button>
+          </div>
+        </div>
+
+        <div class="pro-steps-panel">
+          <div class="pro-note-box">
+            <div class="pro-note-head">
+              <span class="kicker">CONTACT CODE · 添加备注口令</span>
+            </div>
+            <div class="pro-note-row">
+              <code id="pro-note-code" class="mono">{SITE_CONFIG.earlyBirdNoteCode}</code>
+              <button
+                type="button"
+                id="pro-copy-note-btn"
+                class="btn btn-sm btn-primary"
+                data-copy-text={SITE_CONFIG.earlyBirdNoteCode}
+                data-copy-msg="已复制联系备注口令"
+              >
+                一键复制口令
+              </button>
+            </div>
+          </div>
+
+          <div class="pro-delivery-list">
+            <div class="kicker pro-delivery-kicker">UNLOCK DELIVERY · 解锁后 3 步交付</div>
+            {SITE_CONFIG.deliverySteps.map((step) => (
+              <div class="pro-delivery-item">
+                <span class="pro-delivery-idx mono tabular-nums">{step.index}</span>
+                <div class="pro-delivery-copy">
+                  <div class="pro-delivery-title">{step.title}</div>
+                  <div class="pro-delivery-desc">{step.desc}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <p class="pro-modal-footnote">{SITE_CONFIG.notice}</p>
+    </div>
+  </div>
+</div>
+
+<style>
+  .pro-modal-root {
+    position: fixed;
+    inset: 0;
+    z-index: 1050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .pro-modal-root[hidden] {
+    display: none;
+  }
+
+  .pro-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--backdrop);
+    animation: modal-fade-in 160ms var(--ease);
+  }
+
+  .pro-modal-dialog {
+    position: relative;
+    z-index: 1;
+    width: min(740px, 100%);
+    max-height: min(92vh, 800px);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-lg);
+    box-shadow: none;
+    overflow: hidden;
+    animation: modal-rise-in 200ms var(--ease);
+  }
+
+  .pro-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .pro-modal-head-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .pro-head-sep {
+    color: var(--line-strong);
+  }
+
+  .pro-context-text {
+    color: var(--ink-2);
+  }
+
+  .pro-modal-close {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-2);
+    flex-shrink: 0;
+    transition: border-color var(--t-fast), color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .pro-modal-close:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+    background: var(--surface);
+  }
+
+  .pro-modal-body {
+    overflow-y: auto;
+    padding: 18px 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+  }
+
+  .pro-modal-title {
+    margin: 0 0 8px;
+    font-family: var(--font-serif);
+    font-size: clamp(21px, 2.5vw, 26px);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+
+  .pro-modal-desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.65;
+  }
+
+  .pro-plan-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .pro-plan-opt {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    text-align: left;
+    padding: 14px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .pro-plan-opt:hover {
+    border-color: var(--line-strong);
+  }
+
+  .pro-plan-opt.is-active {
+    border-color: var(--ink);
+    background: var(--bg);
+  }
+
+  .pro-plan-opt[data-pro-plan="early-bird"].is-active {
+    border-color: var(--clay-accent);
+  }
+
+  .pro-plan-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .pro-plan-name {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .pro-plan-badge {
+    font-size: 11px;
+    color: var(--clay-accent);
+    letter-spacing: 0.04em;
+    font-weight: 500;
+  }
+
+  .pro-plan-badge.is-muted {
+    color: var(--ink-3);
+  }
+
+  .pro-plan-price {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .pro-plan-price strong {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .pro-plan-price del,
+  .pro-plan-unit {
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .pro-plan-sub {
+    font-size: 12px;
+    color: var(--ink-2);
+    line-height: 1.45;
+  }
+
+  .pro-connect-grid {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .pro-qr-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pro-qr-img {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .pro-qr-placeholder {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: var(--r-md);
+    border: 1px dashed var(--line-strong);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 18px;
+    gap: 6px;
+  }
+
+  .qr-corner {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: var(--ink-3);
+    border-style: solid;
+    border-width: 0;
+  }
+
+  .qr-tl { top: 10px; left: 10px; border-top-width: 1.5px; border-left-width: 1.5px; }
+  .qr-tr { top: 10px; right: 10px; border-top-width: 1.5px; border-right-width: 1.5px; }
+  .qr-bl { bottom: 10px; left: 10px; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+  .qr-br { bottom: 10px; right: 10px; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+
+  .qr-placeholder-title {
+    font-family: var(--font-serif);
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .qr-placeholder-sub {
+    font-size: 12px;
+    color: var(--ink-3);
+    line-height: 1.5;
+  }
+
+  .pro-qr-caption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 11px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .pro-qr-caption strong {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .pro-inline-copy {
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-size: 12px;
+    color: var(--clay-accent);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .pro-inline-copy:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .pro-steps-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .pro-note-box {
+    padding: 13px 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .pro-note-head {
+    margin-bottom: 8px;
+  }
+
+  .pro-note-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .pro-note-row code {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink);
+    padding: 4px 9px;
+    border-radius: var(--r-xs);
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+
+  .pro-delivery-list {
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .pro-delivery-kicker {
+    margin-bottom: 2px;
+  }
+
+  .pro-delivery-item {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 10px;
+    align-items: baseline;
+  }
+
+  .pro-delivery-idx {
+    font-size: 11.5px;
+    color: var(--clay-accent);
+    font-weight: 500;
+  }
+
+  .pro-delivery-title {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink);
+    margin-bottom: 2px;
+  }
+
+  .pro-delivery-desc {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    line-height: 1.55;
+  }
+
+  .pro-modal-footnote {
+    margin: 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--ink-3);
+    line-height: 1.62;
+  }
+
+  @keyframes modal-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes modal-rise-in {
+    from { opacity: 0.7; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 680px) {
+    .pro-modal-root {
+      padding: 12px;
+    }
+
+    .pro-modal-head,
+    .pro-modal-body {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+
+    .pro-plan-switch,
+    .pro-connect-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .pro-qr-placeholder,
+    .pro-qr-img {
+      max-width: 220px;
+      margin: 0 auto;
+    }
+  }
+</style>
+
+<script
+  is:inline
+  define:vars={{
+    earlyBirdCode: SITE_CONFIG.earlyBirdNoteCode,
+    yearlyCode: SITE_CONFIG.yearlyNoteCode,
+  }}
+>
+  (function () {
+    var root = document.getElementById('pro-unlock-modal');
+    if (!root) return;
+
+    var contextEl = document.getElementById('pro-modal-context');
+    var noteCodeEl = document.getElementById('pro-note-code');
+    var copyNoteBtn = document.getElementById('pro-copy-note-btn');
+    var planBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pro-plan]'));
+
+    function setPlan(plan) {
+      var targetPlan = plan === 'yearly' ? 'yearly' : 'early-bird';
+      var code = targetPlan === 'yearly' ? yearlyCode : earlyBirdCode;
+
+      planBtns.forEach(function (btn) {
+        var active = btn.getAttribute('data-pro-plan') === targetPlan;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+      });
+
+      if (noteCodeEl) noteCodeEl.textContent = code;
+      if (copyNoteBtn) {
+        copyNoteBtn.setAttribute('data-copy-text', code);
+        copyNoteBtn.setAttribute('data-copy-msg', '已复制备注口令：' + code);
+      }
+    }
+
+    function openProModal(opts) {
+      var options = opts || {};
+      setPlan(options.plan || 'early-bird');
+      if (contextEl) {
+        contextEl.textContent = options.itemTitle
+          ? '解锁条目：' + options.itemTitle
+          : '全站 Pro 武器库买断解锁';
+      }
+      if (typeof window.__closeResourceDrawer === 'function') {
+        window.__closeResourceDrawer();
+      }
+      root.hidden = false;
+      root.setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeProModal() {
+      root.hidden = true;
+      root.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
+    }
+
+    planBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setPlan(btn.getAttribute('data-pro-plan'));
+      });
+    });
+
+    root.addEventListener('click', function (e) {
+      var target = e.target;
+      if (target instanceof Element && target.closest('[data-pro-modal-close]')) {
+        closeProModal();
+      }
+    });
+
+    document.addEventListener('click', function (e) {
+      var target = e.target;
+      if (!(target instanceof Element)) return;
+      var trigger = target.closest('[data-open-pro-modal]');
+      if (!trigger) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openProModal({
+        plan: trigger.getAttribute('data-open-pro-modal') || 'early-bird',
+        itemTitle: trigger.getAttribute('data-pro-item') || '',
+      });
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !root.hidden) {
+        closeProModal();
+      }
+    });
+
+    window.__openProModal = openProModal;
+    window.__closeProModal = closeProModal;
+  })();
+</script>

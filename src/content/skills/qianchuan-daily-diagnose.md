@@ -14,6 +14,11 @@ flowOut: "分计划红黄绿诊断表 + 10 分钟止损动作清单 + 素材衰�
 installCmd: "npx skills add Milo2026ok/ecom-space --skill qianchuan-daily-diagnose"
 repoUrl: "https://github.com/Milo2026ok/ecom-space"
 license: "MIT"
+tier: "free"
+tierLabel: "开源免费"
+featuredRank: 4
+roleLevel: "操盘提效"
+timeSaved: "1 小时翻千川报表 → 10 分钟红黄绿止损动作单"
 goodFit:
   - "日消耗 2,000 ~ 100,000 元、同时跑 15 条以上计划的抖店或小红书团队"
   - "需要每天早会前 10 分钟快速出复盘结论的投手与运营主管"

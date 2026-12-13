@@ -15,6 +15,11 @@ flowOut: "SKU 真实净利排行榜 + 退货原因聚类 + 止血降本优先级
 installCmd: "npx skills add Milo2026ok/ecom-space --skill sku-profit-bleed-audit"
 repoUrl: "https://github.com/Milo2026ok/ecom-space"
 license: "MIT"
+tier: "pro"
+tierLabel: "Pro"
+featuredRank: 6
+roleLevel: "主管汇报"
+timeSaved: "财务三表手工核对半天 → 8 分钟定位亏损 Top 10 SKU"
 goodFit:
   - "女装、鞋靴、配饰、家居等退货率超过 25% 的多 SKU 店铺"
   - "月底对账发现 GMV 创新高但账上现金变少的老板与财务运营"

@@ -8,6 +8,7 @@ export const SCENES = [
   '视觉详情页',
   '库存补货',
   '私域复购',
+  '求职提效',
 ] as const;
 
 export const PLATFORMS = [
@@ -16,10 +17,13 @@ export const PLATFORMS = [
   '小红书/聚光',
   '拼多多',
   '视频号/私域',
+  'BOSS/智联/猎聘',
+  '全平台/本机',
 ] as const;
 
 const sceneSchema = z.enum(SCENES);
 const platformSchema = z.enum(PLATFORMS);
+const tierSchema = z.enum(['free', 'pro']);
 
 const previewCellSchema = z.union([
   z.string(),
@@ -39,9 +43,15 @@ const skills = defineCollection({
     agents: z.array(z.string()).min(1),
     flowIn: z.string(),
     flowOut: z.string(),
-    installCmd: z.string(),
-    repoUrl: z.string().url(),
+    installCmd: z.string().optional(),
+    repoUrl: z.string().url().optional(),
     license: z.string(),
+    tier: tierSchema.default('free'),
+    tierLabel: z.string().optional(),
+    featuredRank: z.number().int().positive().optional(),
+    roleLevel: z.string().optional(),
+    timeSaved: z.string().optional(),
+    ctaLabel: z.string().optional(),
     goodFit: z.array(z.string()).min(1),
     notFor: z.array(z.string()).min(1),
     relatedIds: z.array(z.string()).default([]),
@@ -63,6 +73,11 @@ const sheets = defineCollection({
     formulaNotes: z.array(z.string()).min(1),
     downloadUrl: z.string().url(),
     feishuUrl: z.string().url(),
+    tier: tierSchema.default('pro'),
+    tierLabel: z.string().optional(),
+    featuredRank: z.number().int().positive().optional(),
+    roleLevel: z.string().optional(),
+    timeSaved: z.string().optional(),
     goodFit: z.array(z.string()).min(1),
     notFor: z.array(z.string()).min(1),
     relatedIds: z.array(z.string()).default([]),
@@ -82,6 +97,11 @@ const articles = defineCollection({
     readingTime: z.string(),
     sourceName: z.string(),
     sourceUrl: z.string().url(),
+    tier: tierSchema.default('free'),
+    tierLabel: z.string().optional(),
+    featuredRank: z.number().int().positive().optional(),
+    roleLevel: z.string().optional(),
+    timeSaved: z.string().optional(),
     goodFit: z.array(z.string()).min(1),
     notFor: z.array(z.string()).min(1),
     relatedIds: z.array(z.string()).default([]),
@@ -93,12 +113,15 @@ const articles = defineCollection({
 const playbooks = defineCollection({
   loader: glob({ pattern: '**/*.md', base: './src/content/playbooks' }),
   schema: z.object({
+    order: z.number().int().positive().default(99),
     title: z.string(),
     summary: z.string(),
     scene: sceneSchema,
     platforms: z.array(platformSchema).min(1),
     goal: z.string(),
     duration: z.string(),
+    tier: tierSchema.default('free'),
+    roleLevel: z.string().optional(),
     itemIds: z.array(z.string()).min(3),
     steps: z.array(
       z.object({

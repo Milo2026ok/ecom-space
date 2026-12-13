@@ -14,6 +14,11 @@ flowOut: "客户分层标签体系 + 加微 7 天节奏表 + 分人群低打扰�
 installCmd: "npx skills add Milo2026ok/ecom-space --skill wechat-private-repurchase"
 repoUrl: "https://github.com/Milo2026ok/ecom-space"
 license: "MIT"
+tier: "pro"
+tierLabel: "Pro"
+featuredRank: 9
+roleLevel: "操盘提效"
+timeSaved: "从零写企微 7 天养熟 SOP 1 天 → 10 分钟生成分层触达稿"
 goodFit:
   - "美妆护肤、食品保健、宠物、母婴、茶饮等具备天然复购周期的品牌"
   - "通过视频号直播或公域包裹卡沉淀企微，但只懂发广告图导致拉黑率高的团队"

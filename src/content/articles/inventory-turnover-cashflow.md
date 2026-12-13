@@ -10,6 +10,10 @@ takeaway: "电商公司真正赚到的钱不是利润表上的数字，而是旺
 readingTime: "7 分钟"
 sourceName: "电商策库编委会 · 供应链实战"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
+tier: "pro"
+tierLabel: "Pro"
+featuredRank: 5
+roleLevel: "主管汇报"
 goodFit:
   - "自有库存、经历过“爆款断货又在季末压了一仓库尾货”的电商老板与采购"
   - "准备建立周度产销协同例会的多 SKU 团队"

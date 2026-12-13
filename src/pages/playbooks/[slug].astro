@@ -23,21 +23,22 @@ const resolvedSteps = entry.data.steps.map((step) => ({
 }));
 ---
 
-<BaseLayout title={entry.data.title} description={entry.data.summary} activeNav="square">
+<BaseLayout title={entry.data.title} description={entry.data.summary} activeNav="playbooks">
   <div class="container-narrow detail-page">
     <nav class="breadcrumbs" aria-label="面包屑导航">
       <a href={withBase('/')}>首页</a>
       <span>/</span>
-      <a href={withBase('/#playbooks')}>场景实战包</a>
+      <a href={withBase('/#playbooks')}>职场救命包</a>
       <span>/</span>
       <span>{entry.data.title}</span>
     </nav>
 
     <header class="detail-header">
       <div class="detail-meta-row">
-        <span class="kicker">PLAYBOOK</span>
+        <span class="kicker">WORKPLACE PLAYBOOK</span>
         <span class="detail-meta-sep">/</span>
         <span class="meta-tag">{entry.data.scene}</span>
+        {entry.data.roleLevel && <span class="meta-tag">{entry.data.roleLevel}</span>}
         <span class="meta-tag tabular-nums">{entry.data.duration}</span>
         {entry.data.platforms.map((plat) => (
           <span class="meta-tag">{plat}</span>
@@ -55,7 +56,7 @@ const resolvedSteps = entry.data.steps.map((step) => ({
     <section class="loop-section" aria-label="三步闭环资源清单">
       <div class="loop-head">
         <span class="kicker">EXECUTION LOOP</span>
-        <h2 class="loop-heading">三步闭环：学方法 → 建标准 → 交给 AI 执行</h2>
+        <h2 class="loop-heading">三步串联：照着清单直接跑通闭环</h2>
       </div>
 
       <div class="loop-list">
@@ -64,7 +65,7 @@ const resolvedSteps = entry.data.steps.map((step) => ({
             <div class="loop-row-top">
               <span class="loop-phase mono tabular-nums">{step.phase}</span>
               {step.resource && (
-                <span class="kicker">{step.resource.typeKicker}</span>
+                <span class="kicker">{step.resource.typeKicker} · {step.resource.tierLabel}</span>
               )}
             </div>
             <p class="loop-action">{step.action}</p>
@@ -75,7 +76,16 @@ const resolvedSteps = entry.data.steps.map((step) => ({
                   <div class="loop-res-sub">{step.resource.summary}</div>
                 </div>
                 <div class="loop-res-actions">
-                  {step.resource.type === 'skill' && step.resource.installCmd && (
+                  {step.resource.tier === 'pro' ? (
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      data-open-pro-modal="early-bird"
+                      data-pro-item={step.resource.title}
+                    >
+                      解锁 Pro
+                    </button>
+                  ) : step.resource.type === 'skill' && step.resource.installCmd ? (
                     <button
                       type="button"
                       class="btn btn-sm"
@@ -84,7 +94,7 @@ const resolvedSteps = entry.data.steps.map((step) => ({
                     >
                       复制命令
                     </button>
-                  )}
+                  ) : null}
                   <a href={step.resource.href} class="btn btn-sm btn-primary">
                     打开资源 →
                   </a>

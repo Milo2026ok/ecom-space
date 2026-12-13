@@ -9,6 +9,10 @@ takeaway: "详情页不是品牌画册，而是线上 24 小时不休息的金�
 readingTime: "6 分钟"
 sourceName: "电商策库编委会 · 视觉转化"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
+tier: "free"
+tierLabel: "免费阅读"
+featuredRank: 3
+roleLevel: "专员保命"
 goodFit:
   - "客单价 100~1,000 元、需要靠详情页完成信任闭环的品牌与精品白牌"
   - "运营写不清需求 Brief、美工改稿 5 遍还是没转化的团队"

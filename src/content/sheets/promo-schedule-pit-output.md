@@ -37,6 +37,11 @@ formulaNotes:
   - "内置跨部门倒排甘特清单：备货锁仓、详情页换肤、客服应急话术、物流峰值保障"
 downloadUrl: "https://github.com/Milo2026ok/ecom-space"
 feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
+tier: "pro"
+tierLabel: "Pro"
+featuredRank: 6
+roleLevel: "主管汇报"
+timeSaved: "大促目标拍脑袋拆解 → 10 分钟倒排坑产与预算缺口"
 goodFit:
   - "单场大促目标 30 万 ~ 2,000 万、需要运营/投手/美工/供应链协同的店铺"
   - "复盘大促真实净利、防止机制叠加击穿底价的运营总监"

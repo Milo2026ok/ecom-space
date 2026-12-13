@@ -15,6 +15,11 @@ flowOut: "10 屏详情页线框脚本 + 前三屏主副标题 + 信任背书拍�
 installCmd: "npx skills add Milo2026ok/ecom-space --skill pdp-conversion-rewrite"
 repoUrl: "https://github.com/Milo2026ok/ecom-space"
 license: "MIT"
+tier: "pro"
+tierLabel: "Pro"
+featuredRank: 7
+roleLevel: "专员保命"
+timeSaved: "改版详情页反复返工 3 天 → 20 分钟出美工可执行分镜"
 goodFit:
   - "客单价 80 ~ 800 元、需要靠详情页承接搜索和种草流量的品牌或白牌升级店"
   - "运营与视觉设计师反复返工、缺少标准化页面 Brief 的团队"
