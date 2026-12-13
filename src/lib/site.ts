@@ -27,10 +27,37 @@ export type Scene = (typeof SCENES)[number];
 export type Platform = (typeof PLATFORMS)[number];
 
 export function withBase(path: string): string {
-  const base = import.meta.env.BASE_URL || '/';
-  if (!path) return base;
-  if (path.startsWith('http://') || path.startsWith('https://')) return path;
-  const cleanBase = base.endsWith('/') ? base.slice(0, -1) : base;
-  const cleanPath = path.startsWith('/') ? path : `/${path}`;
-  return `${cleanBase}${cleanPath}` || '/';
+  const rawBase = import.meta.env.BASE_URL || '/';
+  const cleanBase = rawBase === '/' ? '' : rawBase.replace(/\/+$/, '');
+
+  if (!path || path === '/') {
+    return cleanBase ? `${cleanBase}/` : '/';
+  }
+
+  if (/^(?:[a-z][a-z\d+\-.]*:|\/\/)/i.test(path)) {
+    return path;
+  }
+
+  if (path.startsWith('#')) {
+    return path;
+  }
+
+  const match = path.match(/^([^?#]*)(\?[^#]*)?(#.*)?$/);
+  const rawPathname = match?.[1] ?? path;
+  const search = match?.[2] ?? '';
+  const hash = match?.[3] ?? '';
+
+  let normalizedPath = rawPathname.startsWith('/') ? rawPathname : `/${rawPathname}`;
+
+  if (cleanBase && (normalizedPath === cleanBase || normalizedPath.startsWith(`${cleanBase}/`))) {
+    normalizedPath = normalizedPath.slice(cleanBase.length) || '/';
+  }
+
+  const lastSegment = normalizedPath.split('/').pop() ?? '';
+  const hasFileExt = /\.[a-z0-9]+$/i.test(lastSegment);
+  if (!hasFileExt && !normalizedPath.endsWith('/')) {
+    normalizedPath = `${normalizedPath}/`;
+  }
+
+  return `${cleanBase}${normalizedPath}${search}${hash}`;
 }

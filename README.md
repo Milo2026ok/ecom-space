@@ -1,5 +1,7 @@
 # 电商策库 · `ecom-space`
 
+> 线上预览地址：**[https://milo2026ok.github.io/ecom-space/](https://milo2026ok.github.io/ecom-space/)**
+
 面向国内电商操盘手与 AI Agent 的开源实战工作台（Astro 静态站 · 方案 A 暖灰极简数字书房）。
 
 - **站点定位**：把国内电商一线验证过的「开源 Skill」「实战表格模板」「深度方法论文章」与「场景实战包（Playbooks）」整合在同一张清晰克制的数字书桌上，支持按平台（`抖店/千川`、`淘天/阿里妈妈`、`小红书/聚光`、`拼多多`、`视频号/私域`）与业务场景（`选品测款`、`利润财务`、`投流转化`、`视觉详情页`、`库存补货`、`私域复购`）实时检索与右侧抽屉速览。
@@ -80,15 +82,16 @@ src/
    - 环境变量（可选）：`SITE_URL=https://你的域名`
 3. 推送到 `main` 分支即自动触发构建与全球 CDN 发布。
 
-### 部署到 GitHub Pages
+### 部署到 GitHub Pages（已配置自动部署）
 
-如果部署到子路径（如 `https://milo2026ok.github.io/ecom-space`），构建时传入 `SITE_URL` 与 `BASE_PATH` 即可（全站路由已内置 `withBase()` 适配）：
+仓库已内置 [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)，每次推送至 `main` 分支（或手动触发 `workflow_dispatch`）时自动使用 `ASTRO_BASE=/ecom-space` 构建并部署到 `https://milo2026ok.github.io/ecom-space/`。
+
+如需在本地复现子路径构建与预览（全站路由已内置 `withBase()` 适配）：
 
 ```bash
-SITE_URL="https://milo2026ok.github.io" BASE_PATH="/ecom-space" npm run build
+ASTRO_BASE="/ecom-space" npm run build
+ASTRO_BASE="/ecom-space" npm run preview
 ```
-
-或使用官方 `withastro/action@v3` GitHub Actions workflow 发布 `dist/` 目录到 `gh-pages`。
 
 ---
 

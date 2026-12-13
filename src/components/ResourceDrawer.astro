@@ -1,5 +1,6 @@
 ---
 import type { CatalogItem } from '../lib/catalog';
+import { withBase } from '../lib/site';
 
 interface Props {
   items: CatalogItem[];
@@ -31,7 +32,7 @@ const serialized = JSON.stringify(items).replace(/</g, '\\u003c');
     </div>
 
     <div class="drawer-footer" id="drawer-footer">
-      <a id="drawer-detail-link" href="/" class="btn btn-primary drawer-primary-cta">
+      <a id="drawer-detail-link" href={withBase('/')} class="btn btn-primary drawer-primary-cta">
         打开独立详情页 →
       </a>
       <div id="drawer-secondary-action"></div>
