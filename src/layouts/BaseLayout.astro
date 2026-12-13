@@ -1,0 +1,114 @@
+---
+import '../styles/tokens.css';
+import '../styles/global.css';
+import '../styles/markdown.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import { SITE_DESCRIPTION, SITE_EN, SITE_NAME, withBase } from '../lib/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+  activeNav?: 'square' | 'skill' | 'sheet' | 'article' | 'wiki' | 'submit';
+}
+
+const {
+  title,
+  description = SITE_DESCRIPTION,
+  activeNav,
+} = Astro.props;
+
+const fullTitle = title ? `${title} · ${SITE_NAME} (${SITE_EN})` : `${SITE_NAME} · ${SITE_EN} — 国内电商开源实战工作台`;
+const canonicalUrl = Astro.site ? new URL(Astro.url.pathname, Astro.site).toString() : Astro.url.href;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
+    <script is:inline>
+      (function () {
+        try {
+          var saved = localStorage.getItem('ecom-space-theme');
+          if (saved === 'dark' || saved === 'light') {
+            document.documentElement.setAttribute('data-theme', saved);
+          }
+        } catch (_) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <Header activeNav={activeNav} />
+    <main>
+      <slot />
+    </main>
+    <Footer />
+    <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+    <script is:inline>
+      (function () {
+        function showToast(message) {
+          var root = document.getElementById('toast-root');
+          if (!root) return;
+          var item = document.createElement('div');
+          item.className = 'toast-item';
+          item.textContent = message;
+          root.appendChild(item);
+          window.setTimeout(function () {
+            item.style.opacity = '0';
+            item.style.transform = 'translateY(6px)';
+            item.style.transition = 'opacity 160ms ease, transform 160ms ease';
+            window.setTimeout(function () {
+              item.remove();
+            }, 180);
+          }, 2100);
+        }
+
+        async function copyText(text, successMsg) {
+          if (!text) return;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(text);
+            } else {
+              var ta = document.createElement('textarea');
+              ta.value = text;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand('copy');
+              ta.remove();
+            }
+            showToast(successMsg || '已复制到剪贴板');
+          } catch (_) {
+            showToast('复制失败，请手动选中复制');
+          }
+        }
+
+        window.__ecomToast = showToast;
+        window.__ecomCopy = copyText;
+
+        document.addEventListener('click', function (e) {
+          var target = e.target;
+          if (!(target instanceof Element)) return;
+          var btn = target.closest('[data-copy-text]');
+          if (!btn) return;
+          e.preventDefault();
+          e.stopPropagation();
+          var text = btn.getAttribute('data-copy-text') || '';
+          var msg = btn.getAttribute('data-copy-msg') || '已复制安装命令';
+          copyText(text, msg);
+        });
+      })();
+    </script>
+  </body>
+</html>

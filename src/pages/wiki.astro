@@ -1,0 +1,399 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import {
+  FEISHU_CURATED_META,
+  FEISHU_WIKI_HOME_URL,
+  getEnabledFeishuItems,
+} from '../data/feishu-curated';
+import { withBase } from '../lib/site';
+
+const items = getEnabledFeishuItems();
+---
+
+<BaseLayout
+  title="飞书资料库常青精华摘录"
+  description="仅精选张发财电商运营资料库 3.0 中跨周期不过时的底层常青模块，支持按需内嵌预览飞书原页或新窗口打开。"
+  activeNav="wiki"
+>
+  <div class="container wiki-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>首页</a>
+      <span>/</span>
+      <span>飞书精选</span>
+    </nav>
+
+    <header class="wiki-header">
+      <div class="detail-meta-row">
+        <span class="badge badge-feishu">常青精华摘录</span>
+        <span class="tag-pill">仅展示 {items.length} 个精选模块</span>
+        <span class="tag-pill">已过滤过时平台玩法</span>
+      </div>
+      <h1 class="detail-title">{FEISHU_CURATED_META.sourceTitle} · 常青精华</h1>
+      <p class="detail-summary">{FEISHU_CURATED_META.policyNote}</p>
+
+      <div class="detail-actions">
+        <button
+          type="button"
+          id="toggle-feishu-embed"
+          class="btn btn-primary"
+          aria-expanded="false"
+          aria-controls="feishu-embed-panel"
+        >
+          展开飞书原页内嵌预览
+        </button>
+        <a
+          href={FEISHU_WIKI_HOME_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn"
+        >
+          新窗口打开飞书原页 ↗
+        </a>
+        <a href={withBase('/submit#feishu-config')} class="btn btn-subtle">
+          如何增删精选模块？
+        </a>
+      </div>
+    </header>
+
+    <!-- Collapsible On-Demand Feishu iframe Preview -->
+    <section id="feishu-embed-panel" class="embed-panel panel" hidden>
+      <div class="embed-toolbar">
+        <div class="embed-meta">
+          <span class="badge badge-feishu">飞书原页实时预览</span>
+          <span id="embed-current-title" class="embed-title">{FEISHU_CURATED_META.sourceTitle}</span>
+        </div>
+        <div class="embed-actions">
+          <a
+            id="embed-fallback-link"
+            href={FEISHU_WIKI_HOME_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-sm"
+          >
+            加载异常？新窗口打开 ↗
+          </a>
+          <button type="button" id="close-feishu-embed" class="btn btn-sm btn-subtle">收起预览</button>
+        </div>
+      </div>
+      <div class="embed-frame-wrap">
+        <iframe
+          id="feishu-iframe"
+          title="飞书资料库 3.0 原页预览"
+          data-src={FEISHU_WIKI_HOME_URL}
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+        ></iframe>
+      </div>
+      <div class="embed-foot">
+        提示：如遇部分子文档需登录飞书账号查看权限，请点击右上角「新窗口打开」在飞书客户端或浏览器中阅读。
+      </div>
+    </section>
+
+    <!-- Curated Evergreen Cards -->
+    <section class="curated-list-section" aria-label="精选常青模块列表">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">精选常青模块</h2>
+          <p class="section-desc">只保留财务口径、复盘框架、货品结构、大促倒排与团队分工等跨周期有效内容。</p>
+        </div>
+      </div>
+
+      <div class="curated-grid">
+        {items.map((item) => (
+          <article class="curated-card panel">
+            <div class="curated-top">
+              <div class="curated-badges">
+                <span class="badge badge-feishu">{item.category}</span>
+                <span class="tag-pill">{item.scene}</span>
+              </div>
+              <span class:list={['badge', item.access === 'public' ? 'badge-sheet' : 'badge-neutral']}>
+                {item.access === 'public' ? '公开可读' : '成员可读'}
+              </span>
+            </div>
+
+            <h3 class="curated-title">{item.title}</h3>
+            <p class="curated-reason"><strong>入选理由：</strong>{item.reason}</p>
+
+            <ul class="curated-highlights">
+              {item.highlights.map((h) => (
+                <li>{h}</li>
+              ))}
+            </ul>
+
+            <div class="curated-note">{item.reviewNote}</div>
+
+            <div class="curated-actions">
+              <button
+                type="button"
+                class="btn btn-sm"
+                data-preview-url={item.url}
+                data-preview-title={item.title}
+              >
+                在此页内嵌预览
+              </button>
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-sm btn-subtle"
+              >
+                飞书新窗口打开 ↗
+              </a>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- Editorial Governance Note -->
+    <section class="governance-box panel">
+      <div class="gov-left">
+        <h3 class="gov-title">为什么不把整个飞书知识库搬过来？</h3>
+        <p class="gov-desc">
+          早期资料库包含大量针对旧版后台、老玩法的文档，整库迁移反而会误导新手。本站主体聚焦全新可落地的开源 Skill、表格模板与深度文章，飞书部分通过
+          <code class="mono">src/data/feishu-curated.ts</code> 配置文件按需开启或关闭，确保每一条露出的内容都经得起当前业务验证。
+        </p>
+      </div>
+      <a href={withBase('/submit#feishu-config')} class="btn">查看维护配置示例 →</a>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .wiki-page {
+    padding: 28px 0 64px;
+  }
+
+  .wiki-header {
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+  }
+
+  .embed-panel {
+    margin-bottom: 30px;
+    overflow: hidden;
+  }
+
+  .embed-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+  }
+
+  .embed-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .embed-title {
+    font-size: 13.5px;
+    font-weight: 580;
+  }
+
+  .embed-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .embed-frame-wrap {
+    width: 100%;
+    height: min(74vh, 720px);
+    background: var(--bg);
+  }
+
+  .embed-frame-wrap iframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: block;
+    background: #FFFFFF;
+  }
+
+  .embed-foot {
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+  }
+
+  .curated-list-section {
+    margin-top: 8px;
+  }
+
+  .curated-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .curated-card {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .curated-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .curated-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .curated-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 620;
+    letter-spacing: -0.015em;
+  }
+
+  .curated-reason {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+
+  .curated-reason strong {
+    color: var(--text);
+    font-weight: 580;
+  }
+
+  .curated-highlights {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.65;
+  }
+
+  .curated-highlights li + li {
+    margin-top: 4px;
+  }
+
+  .curated-note {
+    padding: 8px 11px;
+    border-radius: var(--r-sm);
+    background: var(--surface-subtle);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .curated-actions {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .governance-box {
+    margin-top: 32px;
+    padding: 18px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+    background: var(--surface-subtle);
+  }
+
+  .gov-left {
+    flex: 1 1 420px;
+  }
+
+  .gov-title {
+    margin: 0 0 6px;
+    font-size: 15.5px;
+    font-weight: 620;
+  }
+
+  .gov-desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    line-height: 1.65;
+  }
+
+  @media (max-width: 780px) {
+    .curated-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .embed-frame-wrap {
+      height: 62vh;
+    }
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    var toggleBtn = document.getElementById('toggle-feishu-embed');
+    var closeBtn = document.getElementById('close-feishu-embed');
+    var panel = document.getElementById('feishu-embed-panel');
+    var iframe = document.getElementById('feishu-iframe');
+    var titleEl = document.getElementById('embed-current-title');
+    var fallbackLink = document.getElementById('embed-fallback-link');
+
+    if (!toggleBtn || !panel || !iframe) return;
+
+    function openEmbed(url, title) {
+      var targetUrl = url || iframe.getAttribute('data-src') || '';
+      if (targetUrl && iframe.getAttribute('src') !== targetUrl) {
+        iframe.setAttribute('src', targetUrl);
+      }
+      if (title && titleEl) titleEl.textContent = title;
+      if (targetUrl && fallbackLink) fallbackLink.setAttribute('href', targetUrl);
+
+      panel.hidden = false;
+      toggleBtn.setAttribute('aria-expanded', 'true');
+      toggleBtn.textContent = '收起飞书原页内嵌预览';
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function closeEmbed() {
+      panel.hidden = true;
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      toggleBtn.textContent = '展开飞书原页内嵌预览';
+    }
+
+    toggleBtn.addEventListener('click', function () {
+      if (panel.hidden) {
+        openEmbed(iframe.getAttribute('data-src'));
+      } else {
+        closeEmbed();
+      }
+    });
+
+    if (closeBtn) {
+      closeBtn.addEventListener('click', closeEmbed);
+    }
+
+    document.querySelectorAll('[data-preview-url]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var url = btn.getAttribute('data-preview-url');
+        var title = btn.getAttribute('data-preview-title');
+        openEmbed(url, title);
+      });
+    });
+  })();
+</script>

@@ -1,0 +1,161 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import CopyCommand from '../../components/CopyCommand.astro';
+import FitGuide from '../../components/FitGuide.astro';
+import RelatedStrip from '../../components/RelatedStrip.astro';
+import { getCatalogMap } from '../../lib/catalog';
+import { withBase } from '../../lib/site';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('skills');
+  return entries.map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const catalogMap = await getCatalogMap();
+const meta = catalogMap.get(`skills/${entry.id}`);
+const related = meta?.related ?? [];
+---
+
+<BaseLayout title={entry.data.title} description={entry.data.summary} activeNav="skill">
+  <div class="container-narrow detail-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>首页</a>
+      <span>/</span>
+      <a href={withBase('/?type=skill#square')}>开源 Skill</a>
+      <span>/</span>
+      <span>{entry.data.title}</span>
+    </nav>
+
+    <header class="detail-header">
+      <div class="detail-meta-row">
+        <span class="badge badge-skill">开源 Skill</span>
+        <span class="tag-pill">{entry.data.scene}</span>
+        <span class="tag-pill mono">{entry.data.license}</span>
+        {entry.data.platforms.map((plat) => (
+          <span class="tag-pill">{plat}</span>
+        ))}
+      </div>
+      <h1 class="detail-title">{entry.data.title}</h1>
+      <p class="detail-summary">{entry.data.summary}</p>
+      <div class="detail-actions">
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-copy-text={entry.data.installCmd}
+          data-copy-msg="已复制 Skill 安装命令"
+        >
+          复制安装命令
+        </button>
+        <a href={entry.data.repoUrl} target="_blank" rel="noopener noreferrer" class="btn">
+          GitHub 源码仓 ↗
+        </a>
+      </div>
+    </header>
+
+    <!-- Structured IO & Install Panel -->
+    <section class="skill-spec panel">
+      <div class="io-grid">
+        <div class="io-box">
+          <div class="io-label mono">INPUT · 输入数据</div>
+          <div class="io-value">{entry.data.flowIn}</div>
+        </div>
+        <div class="io-arrow mono" aria-hidden="true">→</div>
+        <div class="io-box">
+          <div class="io-label mono">OUTPUT · 交付产物</div>
+          <div class="io-value">{entry.data.flowOut}</div>
+        </div>
+      </div>
+
+      <div class="agents-row">
+        <span class="agents-label">适配 AI Agent：</span>
+        {entry.data.agents.map((agent) => (
+          <span class="tag-pill mono">{agent}</span>
+        ))}
+      </div>
+
+      <CopyCommand command={entry.data.installCmd} label="一键安装命令" toastMessage="已复制 Skill 安装命令" />
+    </section>
+
+    <article class="prose detail-body">
+      <Content />
+    </article>
+
+    <FitGuide goodFit={entry.data.goodFit} notFor={entry.data.notFor} />
+    <RelatedStrip items={related} />
+  </div>
+</BaseLayout>
+
+<style>
+  .skill-spec {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+
+  .io-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+  }
+
+  .io-box {
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+
+  .io-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--skill-fg);
+    margin-bottom: 4px;
+  }
+
+  .io-value {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--text);
+  }
+
+  .io-arrow {
+    color: var(--text-muted);
+    font-size: 16px;
+  }
+
+  .agents-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .agents-label {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+
+  .detail-body {
+    margin-top: 8px;
+  }
+
+  @media (max-width: 680px) {
+    .io-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .io-arrow {
+      text-align: center;
+      transform: rotate(90deg);
+    }
+  }
+</style>

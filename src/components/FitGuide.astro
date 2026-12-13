@@ -1,0 +1,80 @@
+---
+interface Props {
+  goodFit: string[];
+  notFor: string[];
+}
+
+const { goodFit, notFor } = Astro.props;
+---
+
+<section class="fit-grid" aria-label="适用边界说明">
+  <div class="fit-card">
+    <div class="fit-head">
+      <span class="badge badge-sheet">Good fit</span>
+      <span class="fit-sub">最适合以下场景</span>
+    </div>
+    <ul class="fit-list">
+      {goodFit.map((item) => (
+        <li>{item}</li>
+      ))}
+    </ul>
+  </div>
+
+  <div class="fit-card">
+    <div class="fit-head">
+      <span class="badge badge-warn">Not for</span>
+      <span class="fit-sub">不建议直接套用</span>
+    </div>
+    <ul class="fit-list">
+      {notFor.map((item) => (
+        <li>{item}</li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .fit-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 26px 0;
+  }
+
+  .fit-card {
+    padding: 16px 18px;
+    border-radius: var(--r-lg);
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .fit-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .fit-sub {
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+
+  .fit-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    line-height: 1.65;
+  }
+
+  .fit-list li + li {
+    margin-top: 5px;
+  }
+
+  @media (max-width: 680px) {
+    .fit-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

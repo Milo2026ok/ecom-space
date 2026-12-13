@@ -1,0 +1,147 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import MicroTable from '../../components/MicroTable.astro';
+import FitGuide from '../../components/FitGuide.astro';
+import RelatedStrip from '../../components/RelatedStrip.astro';
+import { getCatalogMap, normalizePreviewRows } from '../../lib/catalog';
+import { withBase } from '../../lib/site';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('sheets');
+  return entries.map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const previewRows = normalizePreviewRows(entry.data.previewRows);
+const catalogMap = await getCatalogMap();
+const meta = catalogMap.get(`sheets/${entry.id}`);
+const related = meta?.related ?? [];
+---
+
+<BaseLayout title={entry.data.title} description={entry.data.summary} activeNav="sheet">
+  <div class="container-narrow detail-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>首页</a>
+      <span>/</span>
+      <a href={withBase('/?type=sheet#square')}>表格模板</a>
+      <span>/</span>
+      <span>{entry.data.title}</span>
+    </nav>
+
+    <header class="detail-header">
+      <div class="detail-meta-row">
+        <span class="badge badge-sheet">表格模板</span>
+        <span class="tag-pill">{entry.data.scene}</span>
+        {entry.data.platforms.map((plat) => (
+          <span class="tag-pill">{plat}</span>
+        ))}
+      </div>
+      <h1 class="detail-title">{entry.data.title}</h1>
+      <p class="detail-summary">{entry.data.summary}</p>
+      <div class="detail-actions">
+        <a href={entry.data.feishuUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+          打开飞书模板 / 资料库 ↗
+        </a>
+        <a href={entry.data.downloadUrl} target="_blank" rel="noopener noreferrer" class="btn">
+          获取开源模板文件 ↗
+        </a>
+        <div class="fmt-list">
+          {entry.data.formats.map((fmt) => (
+            <span class="tag-pill">{fmt}</span>
+          ))}
+        </div>
+      </div>
+    </header>
+
+    <!-- Live MicroTable Preview & Core Formulas -->
+    <section class="sheet-preview-panel panel">
+      <div class="panel-head">
+        <span class="panel-title">模板字段与红绿预警指标预览</span>
+        <span class="panel-sub">绿色代表健康达标 · 红色代表止损或异常预警</span>
+      </div>
+      <MicroTable columns={entry.data.previewColumns} rows={previewRows} />
+
+      <div class="formula-box">
+        <div class="formula-head">核心公式与口径说明</div>
+        <ul class="formula-list">
+          {entry.data.formulaNotes.map((note) => (
+            <li>{note}</li>
+          ))}
+        </ul>
+      </div>
+    </section>
+
+    <article class="prose detail-body">
+      <Content />
+    </article>
+
+    <FitGuide goodFit={entry.data.goodFit} notFor={entry.data.notFor} />
+    <RelatedStrip items={related} />
+  </div>
+</BaseLayout>
+
+<style>
+  .fmt-list {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .sheet-preview-panel {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 28px;
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .panel-title {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .panel-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .formula-box {
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+
+  .formula-head {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+  }
+
+  .formula-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.65;
+  }
+
+  .formula-list li + li {
+    margin-top: 4px;
+  }
+</style>

@@ -1,0 +1,112 @@
+/* ==========================================================================
+   电商策库 (ecom-space) — Design Tokens
+   方案 A：暖灰极简数字书房 (Warm Gray Minimalist Digital Study)
+   ========================================================================== */
+
+:root {
+  /* 画布与表面色（暖浅色默认） */
+  --bg: #F9F8F6;
+  --bg-elevated: rgba(249, 248, 246, 0.88);
+  --surface: #FFFFFF;
+  --surface-subtle: #F1EFEB;
+  --surface-active: #E9E6E0;
+
+  /* 细边框 */
+  --border: #E6E3DD;
+  --border-strong: #D4D0C7;
+
+  /* 文字层级 */
+  --text: #1F1E1D;
+  --text-secondary: #6E6C66;
+  --text-muted: #9A9891;
+  --text-inverse: #F9F8F6;
+
+  /* 轻语义徽标色（仅用于角标、标签与微缩表高亮） */
+  --skill-fg: #2B5C8F;
+  --skill-bg: rgba(43, 92, 143, 0.08);
+  --skill-border: rgba(43, 92, 143, 0.22);
+
+  --sheet-fg: #236847;
+  --sheet-bg: rgba(35, 104, 71, 0.08);
+  --sheet-border: rgba(35, 104, 71, 0.22);
+
+  --warn-fg: #B84234;
+  --warn-bg: rgba(184, 66, 52, 0.09);
+  --warn-border: rgba(184, 66, 52, 0.24);
+
+  --article-fg: #99601B;
+  --article-bg: rgba(153, 96, 27, 0.09);
+  --article-border: rgba(153, 96, 27, 0.24);
+
+  --feishu-fg: #485E74;
+  --feishu-bg: rgba(72, 94, 116, 0.09);
+  --feishu-border: rgba(72, 94, 116, 0.22);
+
+  /* 字体栈 */
+  --font-sans: "Geist", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --font-mono: "Geist Mono", "JetBrains Mono", ui-monospace, SFMono-Regular,
+    Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* 成比例圆角 */
+  --r-sm: 6px;
+  --r-md: 9px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+  --r-pill: 999px;
+
+  /* 间距与容器 */
+  --container-max: 1180px;
+  --container-narrow: 860px;
+  --header-h: 58px;
+
+  /* 极克制过渡 */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 140ms var(--ease);
+  --t-base: 220ms var(--ease);
+
+  /* 遮罩 */
+  --backdrop: rgba(31, 30, 29, 0.32);
+
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  --bg: #1F1E1D;
+  --bg-elevated: rgba(31, 30, 29, 0.88);
+  --surface: #292826;
+  --surface-subtle: #242321;
+  --surface-active: #33312E;
+
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  --text: #F5F4EF;
+  --text-secondary: #B4B0A8;
+  --text-muted: #827E76;
+  --text-inverse: #1F1E1D;
+
+  --skill-fg: #82B3E6;
+  --skill-bg: rgba(130, 179, 230, 0.13);
+  --skill-border: rgba(130, 179, 230, 0.28);
+
+  --sheet-fg: #70C498;
+  --sheet-bg: rgba(112, 196, 152, 0.12);
+  --sheet-border: rgba(112, 196, 152, 0.28);
+
+  --warn-fg: #EF897D;
+  --warn-bg: rgba(239, 137, 125, 0.14);
+  --warn-border: rgba(239, 137, 125, 0.28);
+
+  --article-fg: #E3AA5E;
+  --article-bg: rgba(227, 170, 94, 0.13);
+  --article-border: rgba(227, 170, 94, 0.28);
+
+  --feishu-fg: #9FB5CC;
+  --feishu-bg: rgba(159, 181, 204, 0.13);
+  --feishu-border: rgba(159, 181, 204, 0.26);
+
+  --backdrop: rgba(10, 10, 9, 0.62);
+
+  color-scheme: dark;
+}

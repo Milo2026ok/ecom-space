@@ -1,0 +1,113 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import FitGuide from '../../components/FitGuide.astro';
+import RelatedStrip from '../../components/RelatedStrip.astro';
+import { getCatalogMap } from '../../lib/catalog';
+import { withBase } from '../../lib/site';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('articles');
+  return entries.map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const catalogMap = await getCatalogMap();
+const meta = catalogMap.get(`articles/${entry.id}`);
+const related = meta?.related ?? [];
+---
+
+<BaseLayout title={entry.data.title} description={entry.data.summary} activeNav="article">
+  <div class="container-narrow detail-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>首页</a>
+      <span>/</span>
+      <a href={withBase('/?type=article#square')}>精选文章</a>
+      <span>/</span>
+      <span>{entry.data.title}</span>
+    </nav>
+
+    <header class="detail-header">
+      <div class="detail-meta-row">
+        <span class="badge badge-article">精选文章</span>
+        <span class="tag-pill">{entry.data.scene}</span>
+        <span class="tag-pill">阅读约 {entry.data.readingTime}</span>
+        {entry.data.platforms.map((plat) => (
+          <span class="tag-pill">{plat}</span>
+        ))}
+      </div>
+      <h1 class="detail-title">{entry.data.title}</h1>
+      <p class="detail-summary">{entry.data.summary}</p>
+
+      <div class="article-source-row">
+        <span>整理 / 来源：{entry.data.sourceName}</span>
+        <a href={entry.data.sourceUrl} target="_blank" rel="noopener noreferrer" class="source-link">
+          查看参考仓库 ↗
+        </a>
+      </div>
+    </header>
+
+    <!-- Editorial Takeaway -->
+    <div class="takeaway-box">
+      <div class="takeaway-label">编者核心提炼</div>
+      <p class="takeaway-text">“{entry.data.takeaway}”</p>
+    </div>
+
+    <article class="prose detail-body">
+      <Content />
+    </article>
+
+    <FitGuide goodFit={entry.data.goodFit} notFor={entry.data.notFor} />
+    <RelatedStrip items={related} title="配套工具与同场景延伸" />
+  </div>
+</BaseLayout>
+
+<style>
+  .article-source-row {
+    margin-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .source-link {
+    color: var(--text-secondary);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .source-link:hover {
+    color: var(--text);
+  }
+
+  .takeaway-box {
+    padding: 16px 18px;
+    border-left: 3px solid var(--article-fg);
+    background: var(--article-bg);
+    border-radius: 0 var(--r-md) var(--r-md) 0;
+    margin-bottom: 28px;
+  }
+
+  .takeaway-label {
+    font-size: 11.5px;
+    font-weight: 620;
+    color: var(--article-fg);
+    margin-bottom: 5px;
+  }
+
+  .takeaway-text {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 560;
+    line-height: 1.6;
+    color: var(--text);
+  }
+</style>

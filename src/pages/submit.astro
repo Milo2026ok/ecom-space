@@ -1,0 +1,348 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { GITHUB_NEW_ISSUE_URL, GITHUB_REPO_URL, withBase } from '../lib/site';
+
+const skillTemplate = `---
+title: "你的开源 Skill 名称"
+summary: "一句话说明这个 Skill 帮电商运营或 AI Agent 解决什么具体问题。"
+scene: "投流转化" # 选品测款 | 利润财务 | 投流转化 | 视觉详情页 | 库存补货 | 私域复购
+platforms: ["抖店/千川", "小红书/聚光"]
+agents: ["Claude Code", "Codex", "Cursor"]
+flowIn: "输入文件或参数（例如：近7天计划报表 CSV + 单品保本 ROI）"
+flowOut: "输出产物（例如：红黄绿止损动作清单）"
+installCmd: "npx skills add your-org/your-repo --skill your-skill-name"
+repoUrl: "https://github.com/Milo2026ok/ecom-space"
+license: "MIT"
+goodFit:
+  - "最适合使用的店铺规模或业务阶段"
+notFor:
+  - "明确说明不适用的边界，帮读者避坑"
+relatedIds:
+  - "sheets/breakeven-roi-calculator"
+---
+
+## 使用说明与输入输出示例
+在这里写清实操步骤、Prompt 示例与结果样例。`;
+
+const sheetTemplate = `---
+title: "你的实战表格模板名称"
+summary: "一句话说明表格解决的经营核算或追踪问题。"
+scene: "利润财务"
+platforms: ["抖店/千川", "淘天/阿里妈妈"]
+formats: ["Excel (.xlsx)", "飞书多维表格", "WPS 表格"]
+previewColumns: ["指标项", "示例数值", "健康度"]
+previewRows:
+  - ["单品毛利率", "62%", { value: "达标", tone: "good" }]
+  - ["签收退货率", "48%", { value: "偏高预警", tone: "warn" }]
+formulaNotes:
+  - "写清 1~3 条最核心的口径与公式说明"
+downloadUrl: "https://github.com/Milo2026ok/ecom-space"
+feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
+goodFit:
+  - "适用对象"
+notFor:
+  - "不适用对象"
+relatedIds: []
+---
+
+## 表格字段与使用节奏说明`;
+
+const articleTemplate = `---
+title: "精选文章标题"
+summary: "两句话概括核心问题与实操框架。"
+scene: "选品测款"
+platforms: ["小红书/聚光", "抖店/千川"]
+takeaway: "一句编者核心提炼金句，会直接印在首页卡片和详情页顶部。"
+readingTime: "8 分钟"
+sourceName: "作者或团队署名"
+sourceUrl: "https://github.com/Milo2026ok/ecom-space"
+goodFit:
+  - "适合阅读的岗位或阶段"
+notFor:
+  - "不适合直接照搬的情况"
+relatedIds: []
+---
+
+## 核心方法论与执行步骤`;
+
+const feishuSnippet = `// src/data/feishu-curated.ts
+{
+  id: 'feishu-custom-module',
+  enabled: true, // 改为 false 即可立即从前台隐藏，无需删代码
+  title: '模块名称（只收录不易过时的常青内容）',
+  category: '财务模型', // 财务模型 | 复盘框架 | 货品爆款 | 大促排期 | 团队管理
+  scene: '利润财务',
+  reason: '说明为什么这部分内容跨周期有效',
+  highlights: ['核心摘录要点 1', '核心摘录要点 2'],
+  url: 'https://my.feishu.cn/wiki/你的具体子文档链接',
+  access: 'public', // public | member
+  reviewNote: '编者校对备注',
+}`;
+---
+
+<BaseLayout
+  title="开源共建与内容维护指南"
+  description="通过 GitHub PR 为电商策库（ecom-space）贡献开源 Skill、实战表格模板、深度文章，以及维护飞书资料库常青精选配置。"
+  activeNav="submit"
+>
+  <div class="container-narrow submit-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>首页</a>
+      <span>/</span>
+      <span>提交资源与维护</span>
+    </nav>
+
+    <header class="detail-header">
+      <div class="detail-meta-row">
+        <span class="badge badge-neutral">开源共建</span>
+        <span class="tag-pill mono">Astro Content Collections</span>
+        <span class="tag-pill mono">PR Driven</span>
+      </div>
+      <h1 class="detail-title">提交实战资源 & 站点内容维护</h1>
+      <p class="detail-summary">
+        电商策库（ecom-space）的所有内容都以纯文本 Markdown 与 TypeScript 配置存放在 GitHub 仓库中。无需后台系统，提交一个 PR 即可上线你的开源 Skill、表格模板或深度文章。
+      </p>
+      <div class="detail-actions">
+        <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+          前往 GitHub 仓库提 PR ↗
+        </a>
+        <a href={GITHUB_NEW_ISSUE_URL} target="_blank" rel="noopener noreferrer" class="btn">
+          提交推荐 Issue ↗
+        </a>
+      </div>
+    </header>
+
+    <!-- Directory Map -->
+    <section class="map-section">
+      <h2 class="sub-h2">一、内容目录结构一览</h2>
+      <div class="dir-grid">
+        <div class="dir-card panel">
+          <span class="badge badge-skill">开源 Skill</span>
+          <code class="dir-path mono">src/content/skills/*.md</code>
+          <p class="dir-desc">新增一份 `.md` 文件即自动出现在首页 Skill 广场并生成独立详情页。</p>
+        </div>
+        <div class="dir-card panel">
+          <span class="badge badge-sheet">表格模板</span>
+          <code class="dir-path mono">src/content/sheets/*.md</code>
+          <p class="dir-desc">通过 frontmatter 填写 `previewColumns/previewRows` 自动渲染高颜值微缩表。</p>
+        </div>
+        <div class="dir-card panel">
+          <span class="badge badge-article">精选文章</span>
+          <code class="dir-path mono">src/content/articles/*.md</code>
+          <p class="dir-desc">提炼一句 `takeaway` 编者金句，并通过 `relatedIds` 关联配套工具。</p>
+        </div>
+        <div class="dir-card panel">
+          <span class="badge badge-feishu">飞书常青精选</span>
+          <code class="dir-path mono">src/data/feishu-curated.ts</code>
+          <p class="dir-desc">集中管理飞书资料库 3.0 的常青摘录清单与单条露出开关。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Frontmatter Templates -->
+    <section class="tpl-section">
+      <h2 class="sub-h2">二、三类内容 PR 模板（可直接复制）</h2>
+
+      <div class="tpl-card panel">
+        <div class="tpl-head">
+          <div class="tpl-title-wrap">
+            <span class="badge badge-skill">Skill 模板</span>
+            <span class="mono tpl-file">src/content/skills/my-skill.md</span>
+          </div>
+          <button type="button" class="btn btn-sm" data-copy-text={skillTemplate} data-copy-msg="已复制 Skill Frontmatter 模板">
+            复制模板
+          </button>
+        </div>
+        <pre class="tpl-code mono"><code>{skillTemplate}</code></pre>
+      </div>
+
+      <div class="tpl-card panel">
+        <div class="tpl-head">
+          <div class="tpl-title-wrap">
+            <span class="badge badge-sheet">表格模板</span>
+            <span class="mono tpl-file">src/content/sheets/my-sheet.md</span>
+          </div>
+          <button type="button" class="btn btn-sm" data-copy-text={sheetTemplate} data-copy-msg="已复制表格模板 Frontmatter">
+            复制模板
+          </button>
+        </div>
+        <pre class="tpl-code mono"><code>{sheetTemplate}</code></pre>
+      </div>
+
+      <div class="tpl-card panel">
+        <div class="tpl-head">
+          <div class="tpl-title-wrap">
+            <span class="badge badge-article">文章模板</span>
+            <span class="mono tpl-file">src/content/articles/my-article.md</span>
+          </div>
+          <button type="button" class="btn btn-sm" data-copy-text={articleTemplate} data-copy-msg="已复制文章 Frontmatter 模板">
+            复制模板
+          </button>
+        </div>
+        <pre class="tpl-code mono"><code>{articleTemplate}</code></pre>
+      </div>
+    </section>
+
+    <!-- Feishu Maintenance -->
+    <section id="feishu-config" class="tpl-section">
+      <h2 class="sub-h2">三、维护飞书资料库「常青精华」露出</h2>
+      <p class="section-intro">
+        打开仓库中的 <code class="mono">src/data/feishu-curated.ts</code>，无需改动页面组件，只需要修改数组项的
+        <code class="mono">enabled</code> 开关或更新 <code class="mono">url</code> 为具体子文档链接即可控制前台首页和 <a href={withBase('/wiki')} class="inline-link">/wiki</a> 的展示列表：
+      </p>
+      <div class="tpl-card panel">
+        <div class="tpl-head">
+          <div class="tpl-title-wrap">
+            <span class="badge badge-feishu">飞书精选配置</span>
+            <span class="mono tpl-file">src/data/feishu-curated.ts</span>
+          </div>
+          <button type="button" class="btn btn-sm" data-copy-text={feishuSnippet} data-copy-msg="已复制飞书配置片段">
+            复制配置片段
+          </button>
+        </div>
+        <pre class="tpl-code mono"><code>{feishuSnippet}</code></pre>
+      </div>
+    </section>
+
+    <!-- Submission Standards -->
+    <section class="rules-section panel">
+      <h2 class="rules-title">收录审核底线（避免低质内容污染）</h2>
+      <ul class="rules-list">
+        <li><strong>拒绝纯导流软文</strong>：文章必须有清晰的经营逻辑、指标口径或可复制的操作步骤，禁止纯卖课广告。</li>
+        <li><strong>必须写明适用边界</strong>：每条内容都要求填写 <code class="mono">goodFit</code> 与 <code class="mono">notFor</code>，诚实告诉操盘手什么时候不要用。</li>
+        <li><strong>数据隐私优先</strong>：开源 Skill 须支持本地读取 CSV / Excel，不强制上传店铺敏感经营数据到不明第三方服务器。</li>
+      </ul>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .submit-page {
+    padding: 28px 0 64px;
+  }
+
+  .sub-h2 {
+    margin: 30px 0 14px;
+    font-size: 18px;
+    font-weight: 620;
+    letter-spacing: -0.015em;
+  }
+
+  .section-intro {
+    margin: 0 0 14px;
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  .inline-link {
+    color: var(--skill-fg);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .dir-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .dir-card {
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .dir-path {
+    font-size: 12.5px;
+    padding: 3px 7px;
+    border-radius: var(--r-sm);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+
+  .dir-desc {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.55;
+  }
+
+  .tpl-section {
+    scroll-margin-top: calc(var(--header-h) + 16px);
+  }
+
+  .tpl-card {
+    overflow: hidden;
+    margin-bottom: 14px;
+  }
+
+  .tpl-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-subtle);
+  }
+
+  .tpl-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tpl-file {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .tpl-code {
+    margin: 0;
+    padding: 14px 16px;
+    overflow-x: auto;
+    font-size: 12.5px;
+    line-height: 1.6;
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  .rules-section {
+    margin-top: 28px;
+    padding: 18px 20px;
+    background: var(--surface-subtle);
+  }
+
+  .rules-title {
+    margin: 0 0 10px;
+    font-size: 15.5px;
+    font-weight: 620;
+  }
+
+  .rules-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  .rules-list li + li {
+    margin-top: 6px;
+  }
+
+  .rules-list strong {
+    color: var(--text);
+  }
+
+  @media (max-width: 680px) {
+    .dir-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

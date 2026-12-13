@@ -1,0 +1,90 @@
+---
+import { GITHUB_REPO_URL, SITE_EN, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site';
+---
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <div class="footer-title-row">
+        <strong>{SITE_NAME}</strong>
+        <span class="mono footer-slug">{SITE_EN}</span>
+      </div>
+      <p class="footer-desc">{SITE_TAGLINE}。所有内容均以 Markdown 与开源配置维护，欢迎 PR 共建。</p>
+    </div>
+
+    <div class="footer-links">
+      <a href={withBase('/#square')}>实战广场</a>
+      <a href={withBase('/#playbooks')}>场景实战包</a>
+      <a href={withBase('/wiki')}>飞书常青精选</a>
+      <a href={withBase('/submit')}>提交与维护</a>
+      <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>
+    </div>
+  </div>
+  <div class="container footer-bottom">
+    <span>MIT License · 面向国内电商操盘手与 AI Agent 工作流</span>
+    <span class="mono">github.com/Milo2026ok/ecom-space</span>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    margin-top: 64px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-subtle);
+  }
+
+  .footer-inner {
+    padding-top: 32px;
+    padding-bottom: 24px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .footer-title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .footer-slug {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .footer-desc {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+    max-width: 50ch;
+  }
+
+  .footer-links {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .footer-links a:hover {
+    color: var(--text);
+  }
+
+  .footer-bottom {
+    padding-top: 14px;
+    padding-bottom: 24px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+</style>

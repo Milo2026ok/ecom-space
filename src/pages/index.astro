@@ -1,0 +1,1182 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import MicroTable from '../components/MicroTable.astro';
+import ResourceDrawer from '../components/ResourceDrawer.astro';
+import { getAllCatalogItems } from '../lib/catalog';
+import { PLATFORMS, SCENES, withBase } from '../lib/site';
+import { FEISHU_CURATED_META, getEnabledFeishuItems } from '../data/feishu-curated';
+
+const catalogItems = await getAllCatalogItems();
+const catalogMap = new Map(catalogItems.map((item) => [item.key, item]));
+const playbooks = await getCollection('playbooks');
+const playbookCards = playbooks.map((pb) => ({
+  id: pb.id,
+  data: pb.data,
+  linked: pb.data.itemIds
+    .map((id) => catalogMap.get(id))
+    .filter((x): x is NonNullable<typeof x> => Boolean(x)),
+}));
+const feishuItems = getEnabledFeishuItems();
+
+const skillCount = catalogItems.filter((i) => i.type === 'skill').length;
+const sheetCount = catalogItems.filter((i) => i.type === 'sheet').length;
+const articleCount = catalogItems.filter((i) => i.type === 'article').length;
+---
+
+<BaseLayout activeNav="square">
+  <!-- Compact Hero -->
+  <section class="hero">
+    <div class="container hero-inner">
+      <div class="hero-top">
+        <div class="hero-eyebrow">
+          <span class="badge badge-neutral">开源实战工作台</span>
+          <span class="hero-stats mono tabular-nums">
+            {skillCount} Skills · {sheetCount} 表格模板 · {articleCount} 深度文章 · {playbooks.length} 实战包
+          </span>
+        </div>
+        <h1 class="hero-title">把国内电商的实战方法、表格标准与 AI Skill 装进同一张书桌</h1>
+        <p class="hero-subtitle">
+          面向国内电商操盘手与 AI Agent，覆盖抖店/千川、淘天、小红书、拼多多与视频号私域，即查即用、开源共建。
+        </p>
+      </div>
+
+      <!-- Global Search -->
+      <div class="search-wrap">
+        <div class="search-box">
+          <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input
+            id="global-search"
+            type="search"
+            placeholder="搜索保本 ROI、千川复盘、退货止血、小红书达人、补货预警..."
+            autocomplete="off"
+            aria-label="搜索实战资源"
+          />
+          <button type="button" id="search-clear" class="search-clear" hidden aria-label="清空搜索">清空</button>
+          <kbd class="search-kbd mono" aria-hidden="true">⌘K</kbd>
+        </div>
+
+        <!-- Scene Capsules -->
+        <div class="scene-bar" role="group" aria-label="按业务场景快速筛选">
+          <button type="button" class="scene-pill is-active" data-scene="all">全部场景</button>
+          {SCENES.map((scene) => (
+            <button type="button" class="scene-pill" data-scene={scene}>{scene}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Embedded Resource Square -->
+  <section id="square" class="square-section">
+    <div class="container">
+      <div class="square-controls">
+        <div class="type-tabs" role="tablist" aria-label="资源类型切换">
+          <button type="button" role="tab" aria-selected="true" class="type-tab is-active" data-type="all">
+            全部 <span class="tab-count mono tabular-nums" data-count-for="all">{catalogItems.length}</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="skill">
+            <span class="dot dot-skill"></span>开源 Skill <span class="tab-count mono tabular-nums" data-count-for="skill">{skillCount}</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="sheet">
+            <span class="dot dot-sheet"></span>表格模板 <span class="tab-count mono tabular-nums" data-count-for="sheet">{sheetCount}</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="article">
+            <span class="dot dot-article"></span>精选文章 <span class="tab-count mono tabular-nums" data-count-for="article">{articleCount}</span>
+          </button>
+        </div>
+
+        <div class="platform-bar" role="group" aria-label="按国内电商平台筛选">
+          <button type="button" class="plat-pill is-active" data-platform="all">全部平台</button>
+          {PLATFORMS.map((platform) => (
+            <button type="button" class="plat-pill" data-platform={platform}>{platform}</button>
+          ))}
+        </div>
+      </div>
+
+      <div class="square-meta-bar">
+        <span id="result-summary" class="result-summary tabular-nums">
+          当前展示 <strong>{catalogItems.length}</strong> 项实战资源 · 点击任意卡片可右侧快速预览
+        </span>
+        <button type="button" id="reset-filters" class="btn btn-sm btn-subtle" hidden>重置筛选条件</button>
+      </div>
+
+      <!-- Resource Grid -->
+      <div id="resource-grid" class="resource-grid">
+        {catalogItems.map((item) => (
+          <article
+            class:list={['res-card', `res-card-${item.type}`]}
+            data-key={item.key}
+            data-type={item.type}
+            data-scene={item.scene}
+            data-platforms={item.platforms.join('|')}
+            data-search={item.searchText}
+            tabindex="0"
+            role="button"
+            aria-label={`预览 ${item.title}`}
+          >
+            <div class="card-top">
+              <div class="card-badges">
+                <span class:list={['badge', `badge-${item.type}`]}>{item.typeLabel}</span>
+                <span class="tag-pill">{item.scene}</span>
+              </div>
+              <a
+                href={item.href}
+                class="card-direct-link"
+                data-stop-drawer
+                title="直接打开独立详情页"
+              >
+                详情 ↗
+              </a>
+            </div>
+
+            <h3 class="card-title">{item.title}</h3>
+            <p class="card-summary">{item.summary}</p>
+
+            {/* Skill Tailored Preview */}
+            {item.type === 'skill' && (
+              <div class="card-preview skill-preview">
+                <div class="mini-flow">
+                  <div class="mini-flow-row">
+                    <span class="mini-flow-k mono">IN</span>
+                    <span class="mini-flow-v">{item.flowIn}</span>
+                  </div>
+                  <div class="mini-flow-row">
+                    <span class="mini-flow-k mono">OUT</span>
+                    <span class="mini-flow-v">{item.flowOut}</span>
+                  </div>
+                </div>
+                <div class="mini-cmd">
+                  <code class="mini-cmd-text mono">{item.installCmd}</code>
+                  <button
+                    type="button"
+                    class="mini-copy-btn"
+                    data-copy-text={item.installCmd}
+                    data-copy-msg={`已复制 ${item.slug} 安装命令`}
+                    title="复制安装命令"
+                  >
+                    复制
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Sheet Tailored Preview */}
+            {item.type === 'sheet' && item.previewColumns && item.previewRows && (
+              <div class="card-preview sheet-preview">
+                <MicroTable columns={item.previewColumns} rows={item.previewRows.slice(0, 3)} compact />
+              </div>
+            )}
+
+            {/* Article Tailored Preview */}
+            {item.type === 'article' && (
+              <div class="card-preview article-preview">
+                <blockquote class="mini-takeaway">“{item.takeaway}”</blockquote>
+              </div>
+            )}
+
+            <div class="card-foot">
+              <div class="card-platforms">
+                {item.platforms.slice(0, 3).map((plat) => (
+                  <span class="plat-mini">{plat}</span>
+                ))}
+              </div>
+              <div class="card-foot-right">
+                {item.type === 'skill' && item.agents && (
+                  <span class="foot-hint mono">{item.agents.slice(0, 2).join(' · ')}</span>
+                )}
+                {item.type === 'sheet' && item.formats && (
+                  <span class="foot-hint">{item.formats.slice(0, 2).join(' / ')}</span>
+                )}
+                {item.type === 'article' && (
+                  <span class="foot-hint">
+                    {item.readingTime}
+                    {item.related.length > 0 ? ` · 含 ${item.related.length} 个配套` : ''}
+                  </span>
+                )}
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="empty-state" hidden>
+        <p class="empty-title">没有找到匹配当前条件的实战资源</p>
+        <p class="empty-sub">可以尝试缩短关键词，或重置场景与平台筛选。</p>
+        <button type="button" id="empty-reset-btn" class="btn">查看全部 {catalogItems.length} 项资源</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Playbooks Section -->
+  <section id="playbooks" class="playbooks-section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">场景实战包（Playbooks）</h2>
+          <p class="section-desc">按高频业务难题打包「1 篇方法论 + 1 张标准表格 + 1 个 AI Skill」，形成“学方法 → 建标准 → 交给 AI 执行”闭环。</p>
+        </div>
+      </div>
+
+      <div class="playbook-grid">
+        {playbookCards.map((pb) => (
+          <a href={withBase(`/playbooks/${pb.id}`)} class="pb-card">
+            <div class="pb-top">
+              <span class="tag-pill">{pb.data.scene}</span>
+              <span class="pb-duration mono">{pb.data.duration}</span>
+            </div>
+            <h3 class="pb-title">{pb.data.title}</h3>
+            <p class="pb-summary">{pb.data.summary}</p>
+
+            <div class="pb-loop">
+              {pb.linked.map((item, idx) => (
+                <div class="pb-step">
+                  <span class="pb-step-num mono">0{idx + 1}</span>
+                  <span class:list={['badge', `badge-${item.type}`]}>{item.typeLabel}</span>
+                  <span class="pb-step-name">{item.title}</span>
+                </div>
+              ))}
+            </div>
+
+            <div class="pb-foot">
+              <span class="pb-goal">目标：{pb.data.goal}</span>
+              <span class="pb-go">进入实战包 →</span>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- Curated Feishu Evergreen Excerpts -->
+  <section id="feishu" class="feishu-section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="feishu-title-line">
+            <h2 class="section-title">飞书资料库 · 常青精华摘录</h2>
+            <span class="badge badge-feishu">仅精选部分常青模块 · 已过滤过时内容</span>
+          </div>
+          <p class="section-desc">{FEISHU_CURATED_META.subtitle}（来源：{FEISHU_CURATED_META.sourceTitle}）</p>
+        </div>
+        <a href={withBase('/wiki')} class="btn">
+          进入飞书精选专页 →
+        </a>
+      </div>
+
+      <div class="feishu-grid">
+        {feishuItems.slice(0, 4).map((item) => (
+          <div class="feishu-card">
+            <div class="feishu-card-top">
+              <span class="badge badge-feishu">{item.category}</span>
+              <span class="tag-pill">{item.access === 'public' ? '公开可读' : '成员可读'}</span>
+            </div>
+            <h3 class="feishu-card-title">{item.title}</h3>
+            <p class="feishu-card-reason">{item.reason}</p>
+            <div class="feishu-card-foot">
+              <span class="feishu-note">{item.scene}</span>
+              <a href={withBase('/wiki')} class="feishu-link">查看摘录与预览 →</a>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <ResourceDrawer items={catalogItems} />
+</BaseLayout>
+
+<style>
+  /* Compact Hero */
+  .hero {
+    padding: 30px 0 22px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  .hero-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .hero-eyebrow {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .hero-stats {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .hero-title {
+    margin: 0;
+    font-size: clamp(24px, 3.2vw, 34px);
+    font-weight: 660;
+    letter-spacing: -0.028em;
+    line-height: 1.22;
+    max-width: 28ch;
+  }
+
+  .hero-subtitle {
+    margin: 8px 0 0;
+    font-size: 14.5px;
+    color: var(--text-secondary);
+    max-width: 66ch;
+  }
+
+  .search-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    max-width: 680px;
+    height: 44px;
+    padding: 0 12px 0 14px;
+    border-radius: var(--r-lg);
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    transition: border-color var(--t-fast);
+  }
+
+  .search-box:focus-within {
+    border-color: var(--text);
+  }
+
+  .search-icon {
+    color: var(--text-muted);
+    flex-shrink: 0;
+    margin-right: 10px;
+  }
+
+  .search-box input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    border: none;
+    background: transparent;
+    font-size: 14px;
+    outline: none;
+  }
+
+  .search-box input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .search-clear {
+    border: none;
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: var(--r-sm);
+    margin-right: 8px;
+  }
+
+  .search-clear:hover {
+    color: var(--text);
+    background: var(--surface-active);
+  }
+
+  .search-kbd {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    padding: 2px 6px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    flex-shrink: 0;
+  }
+
+  .scene-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .scene-pill {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: var(--r-pill);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 480;
+    transition: border-color var(--t-fast), background-color var(--t-fast), color var(--t-fast);
+  }
+
+  .scene-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+
+  .scene-pill.is-active {
+    background: var(--text);
+    color: var(--text-inverse);
+    border-color: var(--text);
+    font-weight: 540;
+  }
+
+  /* Square Section */
+  .square-section {
+    padding: 26px 0 42px;
+    scroll-margin-top: calc(var(--header-h) + 12px);
+  }
+
+  .square-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .type-tabs {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--r-md);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+
+  .type-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--r-sm);
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    transition: background-color var(--t-fast), color var(--t-fast);
+  }
+
+  .type-tab:hover {
+    color: var(--text);
+  }
+
+  .type-tab.is-active {
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .tab-count {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 99px;
+  }
+  .dot-skill { background: var(--skill-fg); }
+  .dot-sheet { background: var(--sheet-fg); }
+  .dot-article { background: var(--article-fg); }
+
+  .platform-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .plat-pill {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid transparent;
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+  }
+
+  .plat-pill:hover {
+    color: var(--text);
+    border-color: var(--border);
+  }
+
+  .plat-pill.is-active {
+    background: var(--surface-active);
+    border-color: var(--border-strong);
+    color: var(--text);
+    font-weight: 560;
+  }
+
+  .square-meta-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 14px 0 16px;
+    min-height: 30px;
+  }
+
+  .result-summary {
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+
+  .result-summary strong {
+    color: var(--text);
+  }
+
+  /* Resource Grid & Cards */
+  .resource-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .res-card {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 16px;
+    border-radius: var(--r-lg);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    cursor: pointer;
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .res-card:hover {
+    border-color: var(--border-strong);
+  }
+
+  .res-card[hidden] {
+    display: none;
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .card-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .card-direct-link {
+    font-size: 12px;
+    color: var(--text-muted);
+    padding: 2px 6px;
+    border-radius: var(--r-sm);
+    transition: color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .card-direct-link:hover {
+    color: var(--text);
+    background: var(--surface-subtle);
+  }
+
+  .card-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 620;
+    letter-spacing: -0.015em;
+    line-height: 1.35;
+  }
+
+  .card-summary {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .card-preview {
+    margin-top: 2px;
+  }
+
+  /* Skill card preview */
+  .mini-flow {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px;
+    border-radius: var(--r-md);
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+
+  .mini-flow-row {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .mini-flow-k {
+    font-size: 10.5px;
+    font-weight: 650;
+    color: var(--skill-fg);
+  }
+
+  .mini-flow-v {
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mini-cmd {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 6px 6px 10px;
+    border-radius: var(--r-sm);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+  }
+
+  .mini-cmd-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+
+  .mini-copy-btn {
+    flex-shrink: 0;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 520;
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .mini-copy-btn:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-active);
+  }
+
+  /* Article card preview */
+  .mini-takeaway {
+    margin: 0;
+    padding: 10px 12px;
+    border-left: 2.5px solid var(--article-fg);
+    background: var(--article-bg);
+    border-radius: 0 var(--r-sm) var(--r-sm) 0;
+    font-size: 12.5px;
+    line-height: 1.58;
+    color: var(--text);
+  }
+
+  .card-foot {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .card-platforms {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .plat-mini {
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 1.5px 6px;
+    border-radius: 4px;
+    background: var(--surface-subtle);
+  }
+
+  .foot-hint {
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 48px 20px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+  }
+
+  .empty-title {
+    margin: 0 0 6px;
+    font-size: 15.5px;
+    font-weight: 600;
+  }
+
+  .empty-sub {
+    margin: 0 0 16px;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+  }
+
+  /* Playbooks */
+  .playbooks-section {
+    padding: 36px 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .playbook-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .pb-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    border-radius: var(--r-lg);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    transition: border-color var(--t-fast);
+  }
+
+  .pb-card:hover {
+    border-color: var(--border-strong);
+  }
+
+  .pb-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .pb-duration {
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  .pb-title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 630;
+    letter-spacing: -0.015em;
+  }
+
+  .pb-summary {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+
+  .pb-loop {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 11px;
+    border-radius: var(--r-md);
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+
+  .pb-step {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-size: 12.5px;
+  }
+
+  .pb-step-num {
+    font-size: 11px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .pb-step-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .pb-foot {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+  }
+
+  .pb-goal {
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pb-go {
+    flex-shrink: 0;
+    font-weight: 560;
+    color: var(--text);
+  }
+
+  /* Feishu Evergreen Curated */
+  .feishu-section {
+    padding: 36px 0 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  .feishu-title-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .feishu-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .feishu-card {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 16px 18px;
+    border-radius: var(--r-lg);
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .feishu-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .feishu-card-title {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 600;
+  }
+
+  .feishu-card-reason {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+
+  .feishu-card-foot {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+  }
+
+  .feishu-note {
+    color: var(--text-muted);
+  }
+
+  .feishu-link {
+    color: var(--feishu-fg);
+    font-weight: 550;
+  }
+
+  .feishu-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  @media (max-width: 1024px) {
+    .resource-grid,
+    .playbook-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 680px) {
+    .hero {
+      padding: 22px 0 18px;
+    }
+
+    .resource-grid,
+    .playbook-grid,
+    .feishu-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .search-kbd {
+      display: none;
+    }
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    var searchInput = document.getElementById('global-search');
+    var clearBtn = document.getElementById('search-clear');
+    var resetBtn = document.getElementById('reset-filters');
+    var emptyResetBtn = document.getElementById('empty-reset-btn');
+    var emptyState = document.getElementById('empty-state');
+    var resultSummary = document.getElementById('result-summary');
+    var grid = document.getElementById('resource-grid');
+    if (!grid) return;
+
+    var cards = Array.prototype.slice.call(grid.querySelectorAll('.res-card'));
+    var typeTabs = Array.prototype.slice.call(document.querySelectorAll('.type-tab'));
+    var scenePills = Array.prototype.slice.call(document.querySelectorAll('.scene-pill'));
+    var platPills = Array.prototype.slice.call(document.querySelectorAll('.plat-pill'));
+
+    var state = {
+      type: 'all',
+      scene: 'all',
+      platform: 'all',
+      query: '',
+    };
+
+    function matchesWithoutType(card) {
+      var scene = card.getAttribute('data-scene') || '';
+      var platforms = (card.getAttribute('data-platforms') || '').split('|');
+      var search = card.getAttribute('data-search') || '';
+
+      if (state.scene !== 'all' && scene !== state.scene) return false;
+      if (state.platform !== 'all' && platforms.indexOf(state.platform) === -1) return false;
+      if (state.query) {
+        var terms = state.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        for (var i = 0; i < terms.length; i++) {
+          if (search.indexOf(terms[i]) === -1) return false;
+        }
+      }
+      return true;
+    }
+
+    function render() {
+      var counts = { all: 0, skill: 0, sheet: 0, article: 0 };
+      var visible = 0;
+
+      cards.forEach(function (card) {
+        var cardType = card.getAttribute('data-type') || '';
+        var baseOk = matchesWithoutType(card);
+        if (baseOk) {
+          counts.all += 1;
+          if (counts[cardType] !== undefined) counts[cardType] += 1;
+        }
+        var show = baseOk && (state.type === 'all' || cardType === state.type);
+        card.hidden = !show;
+        if (show) visible += 1;
+      });
+
+      ['all', 'skill', 'sheet', 'article'].forEach(function (t) {
+        var badge = document.querySelector('[data-count-for="' + t + '"]');
+        if (badge) badge.textContent = String(counts[t]);
+      });
+
+      typeTabs.forEach(function (tab) {
+        var active = tab.getAttribute('data-type') === state.type;
+        tab.classList.toggle('is-active', active);
+        tab.setAttribute('aria-selected', String(active));
+      });
+
+      scenePills.forEach(function (pill) {
+        pill.classList.toggle('is-active', pill.getAttribute('data-scene') === state.scene);
+      });
+
+      platPills.forEach(function (pill) {
+        pill.classList.toggle('is-active', pill.getAttribute('data-platform') === state.platform);
+      });
+
+      var isFiltered =
+        state.type !== 'all' ||
+        state.scene !== 'all' ||
+        state.platform !== 'all' ||
+        state.query.trim().length > 0;
+
+      if (clearBtn) clearBtn.hidden = state.query.trim().length === 0;
+      if (resetBtn) resetBtn.hidden = !isFiltered;
+      if (emptyState) emptyState.hidden = visible > 0;
+
+      if (resultSummary) {
+        resultSummary.innerHTML =
+          '当前展示 <strong>' + visible + '</strong> 项实战资源 · 点击任意卡片可右侧快速预览';
+      }
+    }
+
+    function resetAll() {
+      state.type = 'all';
+      state.scene = 'all';
+      state.platform = 'all';
+      state.query = '';
+      if (searchInput) searchInput.value = '';
+      render();
+    }
+
+    function syncFromUrl() {
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var typeParam = params.get('type');
+        if (typeParam === 'skill' || typeParam === 'sheet' || typeParam === 'article') {
+          state.type = typeParam;
+        }
+        var sceneParam = params.get('scene');
+        if (sceneParam) {
+          var validScene = scenePills.some(function (p) {
+            return p.getAttribute('data-scene') === sceneParam;
+          });
+          if (validScene) state.scene = sceneParam;
+        }
+      } catch (_) {}
+      render();
+    }
+
+    typeTabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        state.type = tab.getAttribute('data-type') || 'all';
+        render();
+      });
+    });
+
+    scenePills.forEach(function (pill) {
+      pill.addEventListener('click', function () {
+        state.scene = pill.getAttribute('data-scene') || 'all';
+        render();
+      });
+    });
+
+    platPills.forEach(function (pill) {
+      pill.addEventListener('click', function () {
+        state.platform = pill.getAttribute('data-platform') || 'all';
+        render();
+      });
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        state.query = searchInput.value || '';
+        render();
+      });
+    }
+
+    if (clearBtn && searchInput) {
+      clearBtn.addEventListener('click', function () {
+        state.query = '';
+        searchInput.value = '';
+        searchInput.focus();
+        render();
+      });
+    }
+
+    if (resetBtn) resetBtn.addEventListener('click', resetAll);
+    if (emptyResetBtn) emptyResetBtn.addEventListener('click', resetAll);
+
+    // Header nav same-page tab switching
+    document.querySelectorAll('a[data-nav-key]').forEach(function (link) {
+      link.addEventListener('click', function (e) {
+        var navKey = link.getAttribute('data-nav-key');
+        if (navKey === 'skill' || navKey === 'sheet' || navKey === 'article' || navKey === 'square') {
+          e.preventDefault();
+          state.type = navKey === 'square' ? 'all' : navKey;
+          render();
+          var sq = document.getElementById('square');
+          if (sq) sq.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    });
+
+    // Open slide-over Drawer on card click or Enter/Space
+    cards.forEach(function (card) {
+      card.addEventListener('click', function (e) {
+        var target = e.target;
+        if (target instanceof Element) {
+          if (target.closest('[data-stop-drawer]') || target.closest('[data-copy-text]')) {
+            return;
+          }
+        }
+        var key = card.getAttribute('data-key');
+        if (key && typeof window.__openResourceDrawer === 'function') {
+          window.__openResourceDrawer(key);
+        }
+      });
+
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          var target = e.target;
+          if (target instanceof Element && (target.closest('a') || target.closest('button'))) {
+            return;
+          }
+          e.preventDefault();
+          var key = card.getAttribute('data-key');
+          if (key && typeof window.__openResourceDrawer === 'function') {
+            window.__openResourceDrawer(key);
+          }
+        }
+      });
+    });
+
+    // Ctrl+K / Cmd+K focuses global search
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (searchInput) {
+          searchInput.focus();
+          searchInput.select();
+        }
+      }
+    });
+
+    syncFromUrl();
+  })();
+</script>

@@ -1,0 +1,589 @@
+---
+import type { CatalogItem } from '../lib/catalog';
+
+interface Props {
+  items: CatalogItem[];
+}
+
+const { items } = Astro.props;
+const serialized = JSON.stringify(items).replace(/</g, '\\u003c');
+---
+
+<div id="resource-drawer" class="drawer-root" hidden aria-hidden="true">
+  <div class="drawer-backdrop" data-drawer-close></div>
+  <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-header">
+      <div class="drawer-badges" id="drawer-badges"></div>
+      <button type="button" class="drawer-close" data-drawer-close aria-label="关闭抽屉">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div class="drawer-body" id="drawer-body">
+      <h2 id="drawer-title" class="drawer-title"></h2>
+      <p id="drawer-summary" class="drawer-summary"></p>
+      <div id="drawer-platforms" class="drawer-platforms"></div>
+      <div id="drawer-specific"></div>
+      <div id="drawer-fit" class="drawer-fit-grid"></div>
+      <div id="drawer-related" class="drawer-related"></div>
+    </div>
+
+    <div class="drawer-footer" id="drawer-footer">
+      <a id="drawer-detail-link" href="/" class="btn btn-primary drawer-primary-cta">
+        打开独立详情页 →
+      </a>
+      <div id="drawer-secondary-action"></div>
+    </div>
+  </aside>
+</div>
+
+<script is:inline id="catalog-data" type="application/json" set:html={serialized} />
+
+<style>
+  .drawer-root {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .drawer-root[hidden] {
+    display: none;
+  }
+
+  .drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--backdrop);
+    animation: drawer-fade-in 180ms var(--ease);
+  }
+
+  .drawer-panel {
+    position: relative;
+    z-index: 1;
+    width: min(560px, 100vw);
+    height: 100%;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    animation: drawer-slide-in 220ms var(--ease);
+  }
+
+  .drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .drawer-badges {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .drawer-close {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    flex-shrink: 0;
+    transition: border-color var(--t-fast), color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .drawer-close:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+    background: var(--surface-subtle);
+  }
+
+  .drawer-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .drawer-title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 640;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+  }
+
+  .drawer-summary {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.65;
+  }
+
+  .drawer-platforms {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .drawer-footer {
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--surface-subtle);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .drawer-primary-cta {
+    flex: 1 1 auto;
+  }
+
+  /* Drawer dynamic inner blocks */
+  :global(.dr-block) {
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--bg);
+    padding: 13px 14px;
+  }
+
+  :global(.dr-block-title) {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 8px;
+  }
+
+  :global(.dr-flow) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  :global(.dr-flow-box) {
+    padding: 9px 10px;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+
+  :global(.dr-flow-k) {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+  }
+
+  :global(.dr-flow-arrow) {
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+
+  :global(.dr-cmd-row) {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+
+  :global(.dr-cmd-code) {
+    flex: 1 1 auto;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    overflow-x: auto;
+    white-space: nowrap;
+    color: var(--text);
+  }
+
+  :global(.dr-takeaway) {
+    padding: 12px 14px;
+    border-left: 3px solid var(--article-fg);
+    background: var(--article-bg);
+    border-radius: 0 var(--r-md) var(--r-md) 0;
+    font-size: 14px;
+    font-weight: 540;
+    line-height: 1.6;
+    color: var(--text);
+  }
+
+  :global(.dr-table-wrap) {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+  }
+
+  :global(.dr-table) {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :global(.dr-table th),
+  :global(.dr-table td) {
+    padding: 6px 8px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  :global(.dr-table th) {
+    background: var(--surface-subtle);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  :global(.dr-table tbody tr:last-child td) {
+    border-bottom: none;
+  }
+
+  :global(.dr-table th.is-num),
+  :global(.dr-table td.is-num) {
+    text-align: right;
+    font-family: var(--font-mono);
+  }
+
+  :global(.dr-pill-good) {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-weight: 600;
+    color: var(--sheet-fg);
+    background: var(--sheet-bg);
+  }
+
+  :global(.dr-pill-warn) {
+    display: inline-block;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-weight: 600;
+    color: var(--warn-fg);
+    background: var(--warn-bg);
+  }
+
+  :global(.dr-formula-list) {
+    margin: 10px 0 0;
+    padding-left: 16px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+
+  .drawer-fit-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  :global(.dr-fit-card) {
+    padding: 11px 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--bg);
+  }
+
+  :global(.dr-fit-list) {
+    margin: 8px 0 0;
+    padding-left: 16px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    line-height: 1.55;
+  }
+
+  :global(.dr-fit-list li + li) {
+    margin-top: 4px;
+  }
+
+  .drawer-related {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  :global(.dr-rel-item) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--border);
+    background: var(--bg);
+    font-size: 13px;
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  :global(.dr-rel-item:hover) {
+    border-color: var(--border-strong);
+    background: var(--surface-subtle);
+  }
+
+  :global(.dr-rel-left) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  :global(.dr-rel-title) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 520;
+  }
+
+  @keyframes drawer-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes drawer-slide-in {
+    from { transform: translateX(24px); opacity: 0.6; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+
+  @media (max-width: 580px) {
+    .drawer-fit-grid {
+      grid-template-columns: 1fr;
+    }
+
+    :global(.dr-flow) {
+      grid-template-columns: 1fr;
+    }
+
+    :global(.dr-flow-arrow) {
+      text-align: center;
+      transform: rotate(90deg);
+    }
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    var dataEl = document.getElementById('catalog-data');
+    var root = document.getElementById('resource-drawer');
+    if (!dataEl || !root) return;
+
+    var items = [];
+    try {
+      items = JSON.parse(dataEl.textContent || '[]');
+    } catch (_) {}
+
+    var byKey = new Map();
+    items.forEach(function (it) {
+      byKey.set(it.key, it);
+    });
+
+    var badgesEl = document.getElementById('drawer-badges');
+    var titleEl = document.getElementById('drawer-title');
+    var summaryEl = document.getElementById('drawer-summary');
+    var platformsEl = document.getElementById('drawer-platforms');
+    var specificEl = document.getElementById('drawer-specific');
+    var fitEl = document.getElementById('drawer-fit');
+    var relatedEl = document.getElementById('drawer-related');
+    var detailLinkEl = document.getElementById('drawer-detail-link');
+    var secondaryEl = document.getElementById('drawer-secondary-action');
+
+    function esc(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function closeDrawer() {
+      root.hidden = true;
+      root.setAttribute('aria-hidden', 'true');
+      document.body.style.overflow = '';
+    }
+
+    function openDrawer(key) {
+      var item = byKey.get(key);
+      if (!item) return;
+
+      if (badgesEl) {
+        badgesEl.innerHTML =
+          '<span class="badge badge-' + esc(item.type) + '">' + esc(item.typeLabel) + '</span>' +
+          '<span class="tag-pill">' + esc(item.scene) + '</span>' +
+          (item.license ? '<span class="tag-pill mono">' + esc(item.license) + '</span>' : '') +
+          (item.readingTime ? '<span class="tag-pill">' + esc(item.readingTime) + '</span>' : '');
+      }
+
+      if (titleEl) titleEl.textContent = item.title;
+      if (summaryEl) summaryEl.textContent = item.summary;
+
+      if (platformsEl) {
+        platformsEl.innerHTML = (item.platforms || [])
+          .map(function (p) {
+            return '<span class="tag-pill">' + esc(p) + '</span>';
+          })
+          .join('');
+      }
+
+      if (specificEl) {
+        if (item.type === 'skill') {
+          var agentsHtml = (item.agents || [])
+            .map(function (a) {
+              return '<span class="tag-pill mono">' + esc(a) + '</span>';
+            })
+            .join('');
+          specificEl.innerHTML =
+            '<div class="dr-block">' +
+            '  <div class="dr-block-title">输入 → 输出工作流</div>' +
+            '  <div class="dr-flow">' +
+            '    <div class="dr-flow-box"><span class="dr-flow-k">INPUT</span>' + esc(item.flowIn) + '</div>' +
+            '    <div class="dr-flow-arrow">→</div>' +
+            '    <div class="dr-flow-box"><span class="dr-flow-k">OUTPUT</span>' + esc(item.flowOut) + '</div>' +
+            '  </div>' +
+            '  <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +
+            '    <span style="font-size:12px;color:var(--text-muted);">适配 Agent：</span>' + agentsHtml +
+            '  </div>' +
+            '  <div class="dr-cmd-row">' +
+            '    <code class="dr-cmd-code">' + esc(item.installCmd) + '</code>' +
+            '    <button type="button" class="btn btn-sm" data-copy-text="' + esc(item.installCmd) + '" data-copy-msg="已复制 Skill 安装命令">复制</button>' +
+            '  </div>' +
+            '</div>';
+        } else if (item.type === 'sheet') {
+          var ths = (item.previewColumns || [])
+            .map(function (c, i) {
+              return '<th class="' + (i > 0 ? 'is-num' : '') + '">' + esc(c) + '</th>';
+            })
+            .join('');
+          var trs = (item.previewRows || [])
+            .map(function (row) {
+              var tds = row
+                .map(function (cell, i) {
+                  var inner = esc(cell.value);
+                  if (cell.tone === 'good') inner = '<span class="dr-pill-good">' + inner + '</span>';
+                  else if (cell.tone === 'warn') inner = '<span class="dr-pill-warn">' + inner + '</span>';
+                  return '<td class="' + (i > 0 ? 'is-num' : '') + '">' + inner + '</td>';
+                })
+                .join('');
+              return '<tr>' + tds + '</tr>';
+            })
+            .join('');
+          var formulas = (item.formulaNotes || [])
+            .slice(0, 3)
+            .map(function (f) {
+              return '<li>' + esc(f) + '</li>';
+            })
+            .join('');
+          var fmts = (item.formats || [])
+            .map(function (f) {
+              return '<span class="tag-pill">' + esc(f) + '</span>';
+            })
+            .join('');
+          specificEl.innerHTML =
+            '<div class="dr-block">' +
+            '  <div class="dr-block-title">关键字段与预警指标预览</div>' +
+            '  <div class="dr-table-wrap"><table class="dr-table"><thead><tr>' + ths + '</tr></thead><tbody>' + trs + '</tbody></table></div>' +
+            '  <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;">' + fmts + '</div>' +
+            '  <ul class="dr-formula-list">' + formulas + '</ul>' +
+            '</div>';
+        } else {
+          specificEl.innerHTML =
+            '<div class="dr-takeaway">“' + esc(item.takeaway) + '”</div>' +
+            '<div class="dr-block" style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--text-secondary);">' +
+            '  <span>来源 / 整理：' + esc(item.sourceName) + '</span>' +
+            '  <span>预计阅读：' + esc(item.readingTime) + '</span>' +
+            '</div>';
+        }
+      }
+
+      if (fitEl) {
+        var gf = (item.goodFit || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+        var nf = (item.notFor || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+        fitEl.innerHTML =
+          '<div class="dr-fit-card"><span class="badge badge-sheet">Good fit</span><ul class="dr-fit-list">' + gf + '</ul></div>' +
+          '<div class="dr-fit-card"><span class="badge badge-warn">Not for</span><ul class="dr-fit-list">' + nf + '</ul></div>';
+      }
+
+      if (relatedEl) {
+        if (item.related && item.related.length > 0) {
+          var relHtml = item.related
+            .map(function (rel) {
+              return (
+                '<a class="dr-rel-item" href="' + esc(rel.href) + '">' +
+                '  <span class="dr-rel-left">' +
+                '    <span class="badge badge-' + esc(rel.type) + '">' + esc(rel.typeLabel) + '</span>' +
+                '    <span class="dr-rel-title">' + esc(rel.title) + '</span>' +
+                '  </span>' +
+                '  <span style="color:var(--text-muted);font-size:12px;">详情 →</span>' +
+                '</a>'
+              );
+            })
+            .join('');
+          relatedEl.innerHTML = '<div class="dr-block-title" style="margin-bottom:2px;">同场景关联资源</div>' + relHtml;
+        } else {
+          relatedEl.innerHTML = '';
+        }
+      }
+
+      if (detailLinkEl) {
+        detailLinkEl.setAttribute('href', item.href);
+      }
+
+      if (secondaryEl) {
+        if (item.type === 'skill' && item.installCmd) {
+          secondaryEl.innerHTML =
+            '<button type="button" class="btn" data-copy-text="' + esc(item.installCmd) + '" data-copy-msg="已复制 Skill 安装命令">复制命令</button>';
+        } else if (item.type === 'sheet' && item.feishuUrl) {
+          secondaryEl.innerHTML =
+            '<a class="btn" href="' + esc(item.feishuUrl) + '" target="_blank" rel="noopener noreferrer">飞书模板 ↗</a>';
+        } else if (item.type === 'article' && item.sourceUrl) {
+          secondaryEl.innerHTML =
+            '<a class="btn" href="' + esc(item.sourceUrl) + '" target="_blank" rel="noopener noreferrer">参考出处 ↗</a>';
+        } else {
+          secondaryEl.innerHTML = '';
+        }
+      }
+
+      root.hidden = false;
+      root.setAttribute('aria-hidden', 'false');
+      document.body.style.overflow = 'hidden';
+    }
+
+    root.addEventListener('click', function (e) {
+      var target = e.target;
+      if (target instanceof Element && target.closest('[data-drawer-close]')) {
+        closeDrawer();
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !root.hidden) {
+        closeDrawer();
+      }
+    });
+
+    window.__openResourceDrawer = openDrawer;
+    window.__closeResourceDrawer = closeDrawer;
+  })();
+</script>

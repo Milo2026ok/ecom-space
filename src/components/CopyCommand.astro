@@ -1,0 +1,66 @@
+---
+interface Props {
+  command: string;
+  label?: string;
+  toastMessage?: string;
+}
+
+const {
+  command,
+  label = '安装 / 调用命令',
+  toastMessage = '已复制命令到剪贴板',
+} = Astro.props;
+---
+
+<div class="copy-cmd-box">
+  <div class="copy-cmd-head">
+    <span class="copy-cmd-label">{label}</span>
+    <button
+      type="button"
+      class="btn btn-sm"
+      data-copy-text={command}
+      data-copy-msg={toastMessage}
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+      </svg>
+      复制命令
+    </button>
+  </div>
+  <pre class="copy-cmd-code mono"><code>{command}</code></pre>
+</div>
+
+<style>
+  .copy-cmd-box {
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface-subtle);
+    overflow: hidden;
+  }
+
+  .copy-cmd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .copy-cmd-label {
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--text-secondary);
+  }
+
+  .copy-cmd-code {
+    margin: 0;
+    padding: 12px;
+    overflow-x: auto;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--text);
+    background: var(--bg);
+  }
+</style>

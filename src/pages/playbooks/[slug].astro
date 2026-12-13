@@ -1,0 +1,192 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import FitGuide from '../../components/FitGuide.astro';
+import { getCatalogMap } from '../../lib/catalog';
+import { withBase } from '../../lib/site';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('playbooks');
+  return entries.map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const catalogMap = await getCatalogMap();
+
+const resolvedSteps = entry.data.steps.map((step) => ({
+  ...step,
+  resource: catalogMap.get(step.itemId),
+}));
+---
+
+<BaseLayout title={entry.data.title} description={entry.data.summary} activeNav="square">
+  <div class="container-narrow detail-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>首页</a>
+      <span>/</span>
+      <a href={withBase('/#playbooks')}>场景实战包</a>
+      <span>/</span>
+      <span>{entry.data.title}</span>
+    </nav>
+
+    <header class="detail-header">
+      <div class="detail-meta-row">
+        <span class="badge badge-neutral">场景实战包 Playbook</span>
+        <span class="tag-pill">{entry.data.scene}</span>
+        <span class="tag-pill mono">{entry.data.duration}</span>
+        {entry.data.platforms.map((plat) => (
+          <span class="tag-pill">{plat}</span>
+        ))}
+      </div>
+      <h1 class="detail-title">{entry.data.title}</h1>
+      <p class="detail-summary">{entry.data.summary}</p>
+      <div class="pb-goal-banner">
+        <strong>实战目标：</strong>{entry.data.goal}
+      </div>
+    </header>
+
+    <!-- 3-Step Closed Loop -->
+    <section class="loop-section" aria-label="三步闭环资源清单">
+      <h2 class="loop-heading">三步闭环：学方法 → 建标准 → 交给 AI 执行</h2>
+      <div class="loop-list">
+        {resolvedSteps.map((step) => (
+          <div class="loop-card panel">
+            <div class="loop-card-top">
+              <span class="loop-phase mono">{step.phase}</span>
+              {step.resource && (
+                <span class:list={['badge', `badge-${step.resource.type}`]}>
+                  {step.resource.typeLabel}
+                </span>
+              )}
+            </div>
+            <p class="loop-action">{step.action}</p>
+            {step.resource && (
+              <div class="loop-resource-bar">
+                <div class="loop-res-info">
+                  <div class="loop-res-title">{step.resource.title}</div>
+                  <div class="loop-res-sub">{step.resource.summary}</div>
+                </div>
+                <div class="loop-res-actions">
+                  {step.resource.type === 'skill' && step.resource.installCmd && (
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      data-copy-text={step.resource.installCmd}
+                      data-copy-msg="已复制 Skill 安装命令"
+                    >
+                      复制命令
+                    </button>
+                  )}
+                  <a href={step.resource.href} class="btn btn-sm btn-primary">
+                    打开资源 →
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <article class="prose detail-body">
+      <Content />
+    </article>
+
+    <FitGuide goodFit={entry.data.goodFit} notFor={entry.data.notFor} />
+  </div>
+</BaseLayout>
+
+<style>
+  .pb-goal-banner {
+    margin-top: 16px;
+    padding: 11px 14px;
+    border-radius: var(--r-md);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    font-size: 13.5px;
+    color: var(--text);
+  }
+
+  .loop-section {
+    margin-bottom: 30px;
+  }
+
+  .loop-heading {
+    margin: 0 0 14px;
+    font-size: 17px;
+    font-weight: 620;
+  }
+
+  .loop-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .loop-card {
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .loop-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .loop-phase {
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--text-secondary);
+  }
+
+  .loop-action {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text);
+    line-height: 1.55;
+  }
+
+  .loop-resource-bar {
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .loop-res-info {
+    flex: 1 1 280px;
+    min-width: 0;
+  }
+
+  .loop-res-title {
+    font-size: 14.5px;
+    font-weight: 600;
+    margin-bottom: 3px;
+  }
+
+  .loop-res-sub {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  .loop-res-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+</style>
