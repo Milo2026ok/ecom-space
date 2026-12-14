@@ -12,11 +12,9 @@ import {
   EFFICIENCY_DELTA_ROWS,
   FAQ_ITEMS,
   ONBOARDING_STEPS,
+  PROMO_CONFIG,
   PROMO_MATH,
-  PROMO_TIERS,
   SITE_CONFIG,
-  STORE_PRO_MEMBERSHIP,
-  URGENCY_CONFIG,
 } from '../data/site-config';
 
 const catalogItems = await getAllCatalogItems();
@@ -49,6 +47,71 @@ const flagshipJobHunter = catalogMap.get('skills/job-hunter-ops')!;
 const flagshipMemory = catalogMap.get('skills/personal-memory')!;
 
 const DEFAULT_VISIBLE_LIMIT = 10;
+
+// 首屏「你现在遇到了什么问题？」6 个真实工作场景入口
+const PROBLEM_ENTRIES = [
+  {
+    question: '店铺销售额突然下滑',
+    meta: '先定位，再动手',
+    href: withBase('/skills/ec-ops-diagnosis/'),
+    hot: false,
+  },
+  {
+    question: '推广有成交，但不赚钱',
+    meta: '免费使用',
+    href: withBase('/tools/roi-calculator/'),
+    hot: true,
+  },
+  {
+    question: '老板明天要听周复盘',
+    meta: '模板 + 口径',
+    href: withBase('/playbooks/monday-ad-review/'),
+    hot: false,
+  },
+  {
+    question: '新品测了 7 天，要不要停',
+    meta: '止损判断',
+    href: withBase('/playbooks/new-product-launch/'),
+    hot: false,
+  },
+  {
+    question: '主图换了多次点击还是低',
+    meta: '视觉诊断',
+    href: withBase('/roles/design/'),
+    hot: false,
+  },
+  {
+    question: '准备跳槽涨薪',
+    meta: '履历 + 投递',
+    href: withBase('/skills/job-hunter-ops/'),
+    hot: false,
+  },
+];
+
+// 三块旗舰卡上方的职业价值链
+const CAREER_CHAIN = [
+  {
+    idx: '01',
+    title: '解决当下工作问题',
+    desc: '诊断、测算、复盘，先把这周的工作做对',
+    tool: 'ec-ops-diagnosis',
+    href: withBase('/skills/ec-ops-diagnosis/'),
+  },
+  {
+    idx: '02',
+    title: '沉淀个人操盘档案',
+    desc: '把口径、案例与结果留在本机，形成可复用履历',
+    tool: 'Personal Memory',
+    href: withBase('/skills/personal-memory/'),
+  },
+  {
+    idx: '03',
+    title: '转化为涨薪 Offer',
+    desc: '把能力变成可展示的案例与投递流程，谈更高薪资',
+    tool: 'job-hunter-ops',
+    href: withBase('/skills/job-hunter-ops/'),
+  },
+];
 ---
 
 <BaseLayout activeNav="square">
@@ -81,6 +144,68 @@ const DEFAULT_VISIBLE_LIMIT = 10;
         <p class="hero-manifest tabular-nums">
           {liveCount} 项工具已上线 · {blueprintCount} 项框架参考（实盘原件开发中）· 5 个岗位工作台 · 飞书资料库常青精华免费查阅
         </p>
+      </div>
+
+      <!-- 6 Problem Entries: 2 × 3 Hairline Matrix -->
+      <div class="problem-block" aria-labelledby="problem-title">
+        <div class="problem-head">
+          <span class="kicker section-kicker">START HERE · 从今天的问题开始</span>
+          <h2 class="problem-title" id="problem-title">你现在遇到了什么问题？</h2>
+          <p class="problem-note">按当下最急的那件事直接进入，不需要先读完整个目录。</p>
+        </div>
+
+        <div class="problem-grid">
+          {PROBLEM_ENTRIES.map((entry, idx) => (
+            <a
+              href={entry.href}
+              class:list={['problem-cell', { 'is-hot': entry.hot }]}
+            >
+              <span class="problem-idx mono tabular-nums">0{idx + 1}</span>
+              <span class="problem-question">{entry.question}</span>
+              <span class="problem-meta tabular-nums">
+                {entry.hot && <span class="problem-hot-tag">30 秒即算</span>}
+                <span class="problem-meta-text">{entry.meta}</span>
+                <span class="problem-arrow" aria-hidden="true">→</span>
+              </span>
+            </a>
+          ))}
+        </div>
+
+        <a href={withBase('/tools/roi-calculator/')} class="roi-entry">
+          <span class="roi-entry-copy">
+            <span class="kicker roi-entry-kicker">ROI CALCULATOR · 免费交互工具</span>
+            <span class="roi-entry-title">推广有成交，但不赚钱？先把真实保本 ROI 算清楚。</span>
+            <span class="roi-entry-desc">
+              退款率、达人佣金、退货损耗与广告费一起算，看清每一单到底赚多少、预算加下去是放大利润还是放大亏损。
+            </span>
+          </span>
+          <span class="roi-entry-cta">打开 ROI 计算器 →</span>
+        </a>
+      </div>
+
+      <!-- 3-Step Career Value Chain -->
+      <div class="career-chain" aria-label="从解决工作问题到涨薪 Offer 的三步价值链">
+        <div class="career-chain-head">
+          <span class="kicker section-kicker">CAREER VALUE CHAIN · 三步把工作变成身价</span>
+          <p class="career-chain-note">不是先学一堆课，而是从手上的问题开始，留下证据，再换更好的位置。</p>
+        </div>
+        <div class="career-chain-grid">
+          {CAREER_CHAIN.map((step, idx) => (
+            <>
+              {idx > 0 && (
+                <span class="career-chain-arrow" aria-hidden="true">→</span>
+              )}
+              <a href={step.href} class="career-step">
+                <span class="career-step-top tabular-nums">
+                  <span class="career-step-idx mono">{step.idx}</span>
+                  <span class="career-step-tool mono">{step.tool}</span>
+                </span>
+                <span class="career-step-title">{step.title}</span>
+                <span class="career-step-desc">{step.desc}</span>
+              </a>
+            </>
+          ))}
+        </div>
       </div>
 
       <!-- Asymmetric 3-Color Matte Flagship Collage (Clay / Sage / Oat) -->
@@ -657,210 +782,133 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     </div>
   </section>
 
-  <!-- SECTION 6: Dual Product Lines Pricing (#pricing) + Minimal FAQ -->
+  <!-- SECTION 6: Knowledge & Tools Pricing (#pricing) + Minimal FAQ -->
   <section id="pricing" class="pricing-section">
     <div class="container">
       <div class="section-head">
         <div>
-          <span class="kicker section-kicker">MEMBERSHIP &amp; ACCESS · 定价与权益</span>
-          <h2 class="section-title">两条独立产品线：代充商店会员，与电商工具资料会员</h2>
+          <span class="kicker section-kicker">MEMBERSHIP · 工具与资料会员</span>
+          <h2 class="section-title">只保留两档：年度 ¥199，早鸟一次买断 ¥99</h2>
           <p class="section-desc">
-            代充与礼品卡商店、电商知识与工具消费分别定价、互不包含。按你当下要解决的问题单选即可，无捆绑消费。
+            站内私有工具包、实盘表格原件与五大岗位后续新增交付，两档二选一；海外账号代充与外区礼品卡已迁至独立商店。
           </p>
         </div>
       </div>
 
-      <!-- PRODUCT LINE 01: Top-up & Gift Card Store -->
-      <div class="product-line">
-        <div class="product-line-head">
-          <span class="kicker product-line-kicker">PRODUCT 01 · 代充与礼品卡商店</span>
-          <span class="product-line-note">独立商品 · 不含电商工具与知识资料卡密</span>
-        </div>
-
-        <div class="pricing-grid pricing-grid-single">
-          <article class="price-card">
-            <div class="price-top">
-              <span class="kicker">STORE PRO</span>
-              <span class="price-tag">商店权益 · 按{SITE_CONFIG.storeProPeriod}</span>
-            </div>
-            <h3 class="price-name">商店 Pro 会员</h3>
-            <div class="price-num-row tabular-nums">
-              <span class="price-amount mono">¥{SITE_CONFIG.storeProPrice}</span>
-              <span class="price-period">/ {SITE_CONFIG.storeProPeriod} · 商店权益</span>
-            </div>
-            <p class="store-anchor">
-              <span class="store-anchor-tag">回本锚点</span>
-              <span class="store-anchor-text">{STORE_PRO_MEMBERSHIP.anchor}</span>
-            </p>
-            <p class="price-summary">
-              开通本站代充与采购权限，享会员专属折扣与延长质保；适合长期自行订阅海外 AI 工具的用户。
-            </p>
-            <div class="store-compare" aria-label="非会员与商店 Pro 权益对照">
-              {STORE_PRO_MEMBERSHIP.comparison.map((row) => (
-                <div class:list={['store-compare-row', { 'is-pro': row.isPro }]}>
-                  <span class="sc-k">{row.label}</span>
-                  <span class="sc-v">{row.value}</span>
-                </div>
-              ))}
-            </div>
-            <ul class="price-features">
-              <li>开通本站代充与采购权限：海外 AI 官方账号代充值、美区/港区礼品卡直购与代付通道</li>
-              <li>会员专属折扣：享会员专属汇率折率或代充服务费减免</li>
-              <li>延长质保：官方基础核验之外延长质保期；渠道或支付异常导致掉订阅、兑换失败，优先免费补单或按剩余周期比例赔付</li>
-              <li>免责边界：质保覆盖正规渠道支付异常，不包含多人共享拼车、高频更换高风险 IP 触发官方风控或违规内容导致的封号</li>
-            </ul>
-            <p class="price-boundary">仅限海外账号代充与礼品卡商店权益，不包含电商工具与知识资料卡密。</p>
-            <div class="price-foot">
-              <button
-                type="button"
-                class="btn price-cta"
-                data-open-pro-modal="store-pro"
-                data-pro-item="商店 Pro 会员 ¥29 / 年"
-              >
-                立即开通 ¥{SITE_CONFIG.storeProPrice} 商店 Pro（首单即回本）→
-              </button>
-            </div>
-          </article>
-        </div>
+      <!-- 24h Trigger Banner: deep red × warm gold -->
+      <div class="promo-banner promo-block" data-promo>
+        <span class="promo-banner-before" data-promo-before>
+          {PROMO_CONFIG.pendingBanner}
+        </span>
+        <span class="promo-banner-live" data-promo-live hidden>
+          <strong class="promo-banner-strong">{PROMO_CONFIG.activeBanner}</strong>
+          <span class="promo-banner-timer tabular-nums" aria-label="早鸟剩余时间">
+            <span class="promo-banner-num" data-promo-unit="h">23</span>时
+            <span class="promo-banner-num" data-promo-unit="m">59</span>分
+            <span class="promo-banner-num" data-promo-unit="s">59</span>秒
+          </span>
+          <span class="promo-banner-tail">{PROMO_CONFIG.activeBannerTail}</span>
+        </span>
+        <span class="promo-banner-fallback" data-promo-fallback hidden>
+          {PROMO_CONFIG.countdownFallback} · 已恢复原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}
+        </span>
       </div>
 
-      <!-- PRODUCT LINE 02: Knowledge & Tools -->
-      <div class="product-line">
-        <div class="product-line-head">
-          <span class="kicker product-line-kicker">PRODUCT 02 · 知识与工具消费</span>
-          <span class="product-line-note">独立商品 · 不含 ¥{SITE_CONFIG.storeProPrice} 商店 Pro 会员</span>
-        </div>
+      <!-- Exactly 2 Cards: Annual Anchor + Early-Bird Hero -->
+      <div class="promo-price-grid">
+        <article class="price-card promo-price-card">
+          <div class="price-top">
+            <span class="kicker">ANNUAL PASS</span>
+            <span class="price-tag">按年订阅</span>
+          </div>
+          <h3 class="price-name">年度会员</h3>
+          <div class="price-num-row tabular-nums">
+            <span class="price-amount mono">¥{SITE_CONFIG.yearlyPrice}</span>
+            <span class="price-period">/ 年</span>
+          </div>
 
-        <div class="pricing-grid">
-          <!-- Annual ¥199 / 年 -->
-          <article class="price-card">
-            <div class="price-top">
-              <span class="kicker">ANNUAL PASS</span>
-              <span class="price-tag">按年订阅</span>
-            </div>
-            <h3 class="price-name">年度会员</h3>
-            <div class="price-num-row tabular-nums">
-              <span class="price-amount mono">¥{SITE_CONFIG.yearlyPrice}</span>
-              <span class="price-period">/ 年</span>
-            </div>
-            <p class="annual-anchor">
-              <span class="annual-anchor-line" aria-hidden="true"></span>
-              {EARLY_BIRD_PROMO.annualAnchor}
-            </p>
-            <p class="price-summary">
-              1 年内凭专属卡密解锁站内私有工具包、实盘表格原件与年度内五大岗位新增工具。
-            </p>
-            <ul class="price-features">
-              <li>解锁 <span class="mono">job-hunter-ops</span> 完整工程包与上手向导</li>
-              <li>凭卡密在 <span class="mono">/unlock/</span> 验证权益并下载完整资料包</li>
-              <li>同步年度内替换为实盘原件的测算表与深度复盘</li>
-              <li>同步年度内主播/美工/财务/客服四岗新增工具</li>
-            </ul>
-            <p class="price-boundary">仅限电商知识与工具卡密解锁，不包含 ¥{SITE_CONFIG.storeProPrice} 代充商店 Pro 会员。</p>
-            <div class="price-foot">
-              <button
-                type="button"
-                class="btn price-cta"
-                data-open-pro-modal="yearly"
-                data-pro-item="年度会员 ¥199 / 年"
-              >
-                开通年度 ¥{SITE_CONFIG.yearlyPrice}
-              </button>
-            </div>
-          </article>
+          <ul class="promo-lines" aria-label="年度会员权益">
+            <li class="promo-line is-yes">
+              <span class="promo-mark" aria-hidden="true">✓</span>
+              <span>立刻下载：job-hunter-ops 求职自动化完整代码包（11 脚本 + 8 SOP）</span>
+            </li>
+            <li class="promo-line is-yes">
+              <span class="promo-mark" aria-hidden="true">✓</span>
+              <span>1 年内全站原件：覆盖 5 大岗位实盘表格模板与私有工具</span>
+            </li>
+            <li class="promo-line is-yes">
+              <span class="promo-mark" aria-hidden="true">✓</span>
+              <span>1 年内免费更新：有效期内新增工具同卡密直接下载</span>
+            </li>
+            <li class="promo-line is-no">
+              <span class="promo-mark" aria-hidden="true">✕</span>
+              <span>不含独立商店 ¥29/年 商店 Pro 会员</span>
+            </li>
+          </ul>
 
-          <!-- Early Bird Lifetime ¥99 (Original ¥299) — Clay Highlight -->
-          <article class="price-card price-card-clay">
-            <div class="price-top">
-              <span class="price-clay-kicker">EARLY BIRD LIFETIME</span>
-              <span class="price-clay-badge">主推 · 限时早鸟</span>
-            </div>
-            <h3 class="price-name">早鸟永久买断</h3>
-            <div class="price-num-row tabular-nums">
-              <span class="price-amount mono">¥{SITE_CONFIG.earlyBirdPrice}</span>
-              <del class="price-origin mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
-            </div>
+          <div class="price-foot">
+            <button
+              type="button"
+              class="btn price-cta"
+              data-open-pro-modal="yearly"
+              data-pro-item={`年度会员 ¥${SITE_CONFIG.yearlyPrice} / 年`}
+            >
+              开通年度 ¥{SITE_CONFIG.yearlyPrice}
+            </button>
+            <p class="eb-cta-note">按年订阅 · 到期不自动扣费</p>
+          </div>
+        </article>
 
-            <!-- 1. 算账锚点：一眼觉得不买就亏 -->
-            <p class="eb-anchor tabular-nums">{EARLY_BIRD_PROMO.anchor}</p>
+        <article class="price-card price-card-clay promo-price-card promo-price-card-hot">
+          <div class="price-top">
+            <span class="price-clay-kicker">EARLY BIRD LIFETIME</span>
+            <span class="price-clay-badge">主推 · 限时 24 小时</span>
+          </div>
+          <h3 class="price-name">早鸟永久买断</h3>
+          <div class="price-num-row tabular-nums">
+            <span class="price-amount mono">¥{SITE_CONFIG.earlyBirdPrice}</span>
+            <del class="price-origin mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
+          </div>
 
-            <!-- 2. 卡内实时跳秒倒计时条 -->
-            <div class="eb-countdown">
-              <span class="eb-cd-prefix">{EARLY_BIRD_PROMO.cardCountdownPrefix}</span>
-              <span
-                class="cd cd--card"
-                data-countdown={URGENCY_CONFIG.earlyBirdDeadline}
-                aria-label="本期早鸟价倒计时"
-              >
-                <span class="cd-live" data-cd-live aria-hidden="true">
-                  <span class="cd-seg"><span class="cd-num" data-cd="d">03</span><span class="cd-unit">天</span></span>
-                  <span class="cd-seg"><span class="cd-num" data-cd="h">00</span><span class="cd-unit">时</span></span>
-                  <span class="cd-seg"><span class="cd-num" data-cd="m">00</span><span class="cd-unit">分</span></span>
-                  <span class="cd-seg"><span class="cd-num" data-cd="s">00</span><span class="cd-unit">秒</span></span>
-                </span>
-                <span class="cd-fallback" data-cd-fallback hidden>{URGENCY_CONFIG.countdownFallback}</span>
-              </span>
-              <span class="eb-cd-suffix">· {EARLY_BIRD_PROMO.cardCountdownSuffix}</span>
-            </div>
+          <p class="promo-ribbon tabular-nums">
+            直降 ¥{PROMO_MATH.earlyBirdSavings} · {PROMO_MATH.discountLabel} 折 · 比年卡省 ¥{PROMO_MATH.yearlySavings}
+          </p>
 
-            <!-- 3. 阶梯涨价轴 + 席位进度 -->
-            <div class="eb-ladder tabular-nums" aria-label="早鸟阶梯价格">
-              {PROMO_TIERS.map((tier, index) => (
-                <>
-                  {index > 0 && <span class="eb-ladder-arrow" aria-hidden="true">→</span>}
-                  <div class:list={['eb-tier', { 'is-current': tier.current }]}>
-                    <span class="eb-tier-label">{tier.label}</span>
-                    <span class="eb-tier-price mono">¥{tier.price}</span>
-                    {tier.current && <span class="eb-tier-flag">当前</span>}
-                  </div>
-                </>
-              ))}
-            </div>
+          <ul class="promo-lines" aria-label="早鸟永久买断权益">
+            <li class="promo-line is-yes">
+              <span class="promo-mark" aria-hidden="true">✓</span>
+              <span>立刻下载：job-hunter-ops 完整源码包（单买价值 ¥199）</span>
+            </li>
+            <li class="promo-line is-yes">
+              <span class="promo-mark" aria-hidden="true">✓</span>
+              <span>永久免费拿 5 岗上新：运营/主播/美工/财务/客服全部工具与实盘原件</span>
+            </li>
+            <li class="promo-line is-yes">
+              <span class="promo-mark" aria-hidden="true">✓</span>
+              <span>一次买断无续费：24 小时限时结束后恢复 ¥299，永久下载有效</span>
+            </li>
+            <li class="promo-line is-no">
+              <span class="promo-mark" aria-hidden="true">✕</span>
+              <span>不含独立商店 ¥29/年 商店 Pro 会员</span>
+            </li>
+          </ul>
 
-            <div class="eb-seats">
-              <div class="eb-seats-row tabular-nums">
-                <span class="eb-seats-label">{EARLY_BIRD_PROMO.seatsLabel}</span>
-                <span class="eb-seats-left">{EARLY_BIRD_PROMO.seatsRemainingLabel}</span>
-              </div>
-              <div
-                class="eb-seats-track"
-                role="progressbar"
-                aria-label="第 1 批早鸟席位锁定进度"
-                aria-valuemin={0}
-                aria-valuemax={URGENCY_CONFIG.seatsTotal}
-                aria-valuenow={URGENCY_CONFIG.seatsClaimed}
-              >
-                <span class="eb-seats-fill" style={`width: ${PROMO_MATH.seatsPercent}%`}></span>
-              </div>
-            </div>
-
-            <p class="price-summary">
-              早鸟阶段一次买断，永久锁定当前已上线工具及后续五大岗位新增交付，无二次续费。
-            </p>
-            <ul class="price-features">
-              <li><strong>一次买断永久有效</strong>，锁定运营 + 其余 4 岗后续全部新增工具</li>
-              <li>立即可用 <span class="mono">job-hunter-ops</span> 完整代码包（11 脚本 + 8 SOP）</li>
-              <li>现有框架参考逐套替换为实盘原件后，同卡密直接下载</li>
-              <li>附 <span class="mono">/unlock/</span> 专属卡密通道与飞书资料库持续校对同步</li>
-            </ul>
-            <p class="price-boundary">仅限电商知识与工具卡密解锁，不包含 ¥{SITE_CONFIG.storeProPrice} 代充商店 Pro 会员。</p>
-            <div class="price-foot">
-              <button
-                type="button"
-                class="btn btn-primary price-cta price-cta-clay"
-                data-open-pro-modal="early-bird"
-                data-pro-item={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（原价 ¥${SITE_CONFIG.lifetimeOriginalPrice}）`}
-              >
-                {EARLY_BIRD_PROMO.ctaLabel} →
-              </button>
-              <p class="eb-cta-note">{EARLY_BIRD_PROMO.ctaNote}</p>
-            </div>
-          </article>
-        </div>
+          <div class="price-foot">
+            <button
+              type="button"
+              class="btn btn-primary price-cta price-cta-clay"
+              data-open-pro-modal="early-bird"
+              data-pro-item={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（原价 ¥${SITE_CONFIG.lifetimeOriginalPrice}）`}
+            >
+              {EARLY_BIRD_PROMO.ctaLabel} →
+            </button>
+            <p class="eb-cta-note">{EARLY_BIRD_PROMO.ctaNote}</p>
+          </div>
+        </article>
       </div>
 
       <p class="pricing-open-source-note">
-        开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）与飞书精选文章永久免费公开，无需开通任何会员即可直接获取。
+        开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）与飞书精选文章永久免费公开，无需开通任何会员即可直接获取；海外 AI 账号代充与外区礼品卡请前往 <a href={withBase('/store/')}>独立商店</a>。
       </p>
 
       <!-- Restrained Hairline Strip: Redeem Center + Companion Services -->
@@ -878,13 +926,13 @@ const DEFAULT_VISIBLE_LIMIT = 10;
 
         <div class="eco-cell">
           <div>
-            <span class="kicker">COMPANION SERVICES · 海外 AI 配套协助</span>
-            <h3 class="eco-title">AI 官方账号代充值与美区 / 港区礼品卡专区</h3>
+            <span class="kicker">OVERSEAS STORE · 海外 AI 订阅</span>
+            <h3 class="eco-title">AI 官方账号代充值与美区 / 港区礼品卡独立商店</h3>
             <p class="eco-desc">
               解决运行本库 AI Skill 时的海外账号订阅与支付最后一公里：仅协助官方正规渠道，明示风控边界，拒绝黑号拼车。
             </p>
           </div>
-          <a href={withBase('/services')} class="btn btn-sm">查看配套服务 →</a>
+          <a href={withBase('/store/')} class="btn btn-sm">前往独立商店 →</a>
         </div>
       </div>
 
@@ -965,6 +1013,255 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     font-size: 12.5px;
     color: var(--ink-3);
     letter-spacing: 0.01em;
+  }
+
+  /* 6 Problem Entries · 2 × 3 hairline matrix */
+  .problem-block {
+    margin: 4px 0 30px;
+  }
+
+  .problem-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 4px 20px;
+    margin-bottom: 14px;
+  }
+
+  .problem-head .kicker {
+    grid-column: 1 / -1;
+  }
+
+  .problem-note {
+    text-align: right;
+  }
+
+  .problem-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(22px, 2.1vw, 27px);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .problem-note {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .problem-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+    border-left: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .problem-cell {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 15px 18px;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+    text-decoration: none;
+    transition: background var(--t-fast);
+  }
+
+  .problem-cell:hover {
+    background: var(--surface);
+  }
+
+  .problem-cell.is-hot {
+    background: var(--surface);
+    box-shadow: inset 2px 0 0 var(--clay-accent);
+  }
+
+  .problem-idx {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+
+  .problem-question {
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    line-height: 1.45;
+  }
+
+  .problem-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .problem-hot-tag {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--clay-card);
+    color: var(--clay-ink);
+    font-size: 11px;
+    letter-spacing: 0.02em;
+  }
+
+  .problem-arrow {
+    color: var(--ink-2);
+    transition: transform var(--t-fast);
+  }
+
+  .problem-cell:hover .problem-arrow {
+    transform: translateX(3px);
+  }
+
+  /* High-presence ROI entry */
+  .roi-entry {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 22px;
+    margin-top: 14px;
+    padding: 18px 22px;
+    border-radius: var(--r-lg);
+    background: var(--clay-card);
+    color: var(--clay-ink);
+    text-decoration: none;
+    transition: transform var(--t-fast);
+  }
+
+  .roi-entry:hover {
+    transform: translateY(-1px);
+  }
+
+  .roi-entry-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .roi-entry-kicker {
+    color: var(--clay-ink);
+    opacity: 0.7;
+  }
+
+  .roi-entry-title {
+    font-family: var(--font-serif);
+    font-size: 19px;
+    line-height: 1.35;
+    letter-spacing: -0.015em;
+  }
+
+  .roi-entry-desc {
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--clay-ink-muted);
+    max-width: 72ch;
+  }
+
+  .roi-entry-cta {
+    flex-shrink: 0;
+    padding: 9px 14px;
+    border: 1px solid var(--clay-ink);
+    border-radius: var(--r-pill, 999px);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* 3-Step Career Value Chain */
+  .career-chain {
+    margin: 0 0 18px;
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+  }
+
+  .career-chain-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin-bottom: 10px;
+  }
+
+  .career-chain-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .career-chain-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .career-step {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--bg);
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color var(--t-fast);
+  }
+
+  .career-step:hover {
+    border-color: var(--line-strong);
+  }
+
+  .career-step-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .career-step-idx {
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    color: var(--clay-accent);
+  }
+
+  .career-step-tool {
+    font-size: 10px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .career-step-title {
+    font-family: var(--font-serif);
+    font-size: 14.5px;
+    line-height: 1.4;
+  }
+
+  .career-step-desc {
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+
+  .career-chain-arrow {
+    align-self: center;
+    color: var(--ink-3);
+    font-size: 13px;
   }
 
   .bento-grid {
@@ -2377,6 +2674,156 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     color: var(--ink-3);
   }
 
+  /* Deep-red × warm-gold 24h banner */
+  .promo-banner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin: 18px 0 16px;
+    padding: 13px 20px;
+    border: 1px solid #A8221B;
+    border-radius: var(--r-md);
+    background: #C82D24;
+    color: #FFD166;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1.55;
+    text-align: center;
+  }
+
+  .promo-banner-live {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .promo-banner-strong {
+    color: #FFD166;
+  }
+
+  .promo-banner-num {
+    display: inline-block;
+    min-width: 1.9em;
+    padding: 1px 5px;
+    border-radius: var(--r-xs);
+    background: #FFD166;
+    color: #8E1B15;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .promo-banner-tail {
+    color: #FFE6A6;
+    font-weight: 500;
+  }
+
+  .promo-banner-before {
+    color: #FFD166;
+  }
+
+  .promo-banner-fallback {
+    color: #FFE6A6;
+  }
+
+  /* Exactly 2 cards */
+  .promo-price-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .promo-price-card {
+    min-height: 0;
+  }
+
+  .price-card.promo-price-card-hot {
+    border: 2px solid #C82D24;
+    background: var(--clay-card);
+    border-color: #C82D24;
+    color: var(--clay-ink);
+  }
+
+  .promo-ribbon {
+    display: inline-block;
+    align-self: flex-start;
+    margin: 14px 0 0;
+    padding: 5px 10px;
+    border-radius: var(--r-xs);
+    background: #C82D24;
+    color: #FFD166;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .promo-lines {
+    list-style: none;
+    margin: 18px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .promo-line {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr);
+    align-items: start;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 1.62;
+  }
+
+  .promo-mark {
+    font-weight: 700;
+    line-height: 1.62;
+    text-align: center;
+  }
+
+  .promo-line.is-yes .promo-mark {
+    color: #3F6B3C;
+  }
+
+  .promo-line.is-no {
+    color: var(--ink-3);
+  }
+
+  .promo-line.is-no .promo-mark {
+    color: #B84B2A;
+  }
+
+  .promo-price-card-hot .promo-line {
+    color: var(--clay-ink);
+  }
+
+  .promo-price-card-hot .promo-line.is-yes .promo-mark {
+    color: #2F4A2C;
+  }
+
+  .promo-price-card-hot .promo-line.is-no {
+    color: var(--clay-ink-muted);
+  }
+
+  .promo-price-card-hot .promo-line.is-no .promo-mark {
+    color: #8E1B15;
+  }
+
+  .promo-price-card .price-foot {
+    margin-top: auto;
+    padding-top: 20px;
+  }
+
+  .promo-price-card-hot .price-cta-clay {
+    background: #141413;
+    border-color: #141413;
+    color: #FAF9F5;
+  }
+
   .price-card {
     display: flex;
     flex-direction: column;
@@ -2934,8 +3381,17 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     .onboarding-grid,
     .playbook-grid,
     .pricing-grid,
+    .promo-price-grid,
     .updates-grid {
       grid-template-columns: 1fr;
+    }
+
+    .career-chain-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .career-chain-arrow {
+      display: none;
     }
 
     .index-row {
@@ -2963,6 +3419,49 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     .bento-grid,
     .roles-matrix {
       grid-template-columns: 1fr;
+    }
+
+    .problem-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .problem-cell {
+      grid-template-columns: 26px minmax(0, 1fr);
+      row-gap: 4px;
+    }
+
+    .problem-meta {
+      grid-column: 2;
+    }
+
+    .problem-head {
+      grid-template-columns: 1fr;
+    }
+
+    .problem-note {
+      text-align: left;
+    }
+
+    .career-chain-head {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .roi-entry {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 18px;
+    }
+
+    .roi-entry-cta {
+      width: 100%;
+      text-align: center;
+    }
+
+    .promo-banner {
+      font-size: 13px;
+      padding: 12px 14px;
     }
 
     .bento-card {

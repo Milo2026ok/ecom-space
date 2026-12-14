@@ -42,3 +42,37 @@ npm run check
 MSYS_NO_PATHCONV=1 ASTRO_BASE=/ecom-space npm run build
 git add -A && git commit -m "..." && git push origin main
 ```
+
+## 2026-12-14 Phase 1：问题入口 + ROI 计算器 + 定价减法 + 独立商店
+
+- [x] `src/data/site-config.ts`：`PROMO_CONFIG` 改为 24 小时触发配置（`earlyBirdTriggerHours`、localStorage key、横幅文案）；`STORE_PRO_MEMBERSHIP` 改为 4✓+1✕；新增 `STORE_CONFIG`（¥29 商店 Pro、演示码 `STORE-PRO-29`、6 个商品）。
+- [x] `src/scripts/urgency.ts`：改为「进入 #pricing 或点击开通才写入时间戳」的 24 小时倒计时，刷新续走，并暴露 `window.__ecomPromoActivate` 供弹窗复用。
+- [x] `src/components/Header.astro` / `Footer.astro` / `ProModal.astro` / `BaseLayout.astro`：导航精简为 6 项；弹窗只保留年度 ¥199 / 早鸟 ¥99 + 卡密 Tab，移除商店 Pro 与 15 分钟锁价逻辑。
+- [x] `src/pages/index.astro`：首屏新增 2×3 问题入口、ROI 高存在感入口、三步职业价值链；定价区删除商店卡/席位/阶梯，改为深朱红×暖金 24h 横幅 + 年度/早鸟两张 4 行权益卡 + 开源与商店脚注。
+- [x] 新建 `src/pages/tools/roi-calculator.astro`：8 项输入 + 3 预设，实时单笔净利、真实/账面保本 ROI、¥10,000 加投、退款 ±5/±10 敏感度、优先改善建议与会员承接卡。
+- [x] 新建 `src/pages/store/index.astro`：拼多多风独立商店，¥29 商店 Pro 锁态、演示码解锁、金色已开通条与退出；6 商品卡全部由 `STORE_CONFIG` 驱动。
+- [x] `src/pages/services.astro` 改为跳转 `/store/`；`roles/[role].astro`、`unlock.astro` 链接同步；`src/lib/site.ts` 描述更新。
+- [x] playbook 文件名改为 `monday-ad-review.md` / `new-product-launch.md`，满足首页入口 URL。
+
+### 下一步命令
+
+```bash
+npm run check
+MSYS_NO_PATHCONV=1 ASTRO_BASE=/ecom-space npm run build
+```
+
+### Phase 1 验收结果（2026-12-14）
+
+- [x] `npm run check`：0 errors / 0 warnings / 0 hints。
+- [x] `MSYS_NO_PATHCONV=1 ASTRO_BASE=/ecom-space npm run build`：36 页构建成功。
+- [x] `dist/` 敏感词扫描：六公理、平权、沉默公理、武器库、救命包、173/200、site-config.ts、feishu-curated.ts、redeemApiUrl、HMAC、CORS 均 0 命中。
+- [x] 桌面 1440 / 移动 390 浏览器实测：首页问题入口 6 个、价值链 3 步、定价仅 2 卡；ROI 计算器默认净利 ¥8.96、退款改 45% 后 -¥10.54、敏感度 5 行、美妆预设佣金 20%；商店锁态 6 个购买按钮、演示码 `STORE-PRO-29` 解锁并刷新保持、退出恢复；`/services/` 自动跳 `/store/`；三页均 0 横向溢出。
+- [x] 24h 倒计时：滚动进入 `#pricing` 后启动 23:59:59，刷新后继续；ProModal 锁价条同步显示。
+- [x] 截图：`C:/Users/adnim/AppData/Roaming/orca/chat-scratch/191fbbd3328f08bc6c698ce78f9845ac/ecom-space-p1-{roi-calc,pricing,pdd-store}.png`。
+
+### 下一步命令
+
+```bash
+git add -A && git commit -m "feat(p1): 问题入口、ROI 计算器、24h 早鸟定价与独立商店"
+git push origin main
+```

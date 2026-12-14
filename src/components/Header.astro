@@ -1,6 +1,6 @@
 ---
 import { SITE_NAME, withBase } from '../lib/site';
-import { PROMO_MATH, SITE_CONFIG, URGENCY_CONFIG } from '../data/site-config';
+import { EARLY_BIRD_PROMO, PROMO_MATH, SITE_CONFIG } from '../data/site-config';
 
 interface Props {
   activeNav?:
@@ -15,18 +15,20 @@ interface Props {
     | 'services'
     | 'unlock'
     | 'pricing'
-    | 'submit';
+    | 'submit'
+    | 'roi'
+    | 'store';
 }
 
 const { activeNav } = Astro.props;
 
 const navLinks = [
   { key: 'square', label: '总览', href: withBase('/') },
+  { key: 'roi', label: 'ROI 计算器', href: withBase('/tools/roi-calculator/') },
   { key: 'roles', label: '五岗工作台', href: withBase('/roles/ops') },
   { key: 'directory', label: '全部工具与模板', href: withBase('/#directory') },
   { key: 'wiki', label: '飞书常青', href: withBase('/wiki') },
-  { key: 'services', label: '配套服务', href: withBase('/services') },
-  { key: 'unlock', label: '卡密下载', href: withBase('/unlock') },
+  { key: 'store', label: '海外商店 ↗', href: withBase('/store/') },
 ] as const;
 
 const isDirectoryActive =
@@ -36,26 +38,24 @@ const isDirectoryActive =
   activeNav === 'article';
 ---
 
-<!-- Ultra-thin Charcoal Early-Bird Strip · 实时跳秒倒计时 -->
-<div class="top-strip" role="region" aria-label="早鸟调价倒计时">
+<!-- Ultra-thin Charcoal Early-Bird Strip · 24h 触发式倒计时 -->
+<div class="top-strip" role="region" aria-label="早鸟限时提示">
   <div class="container top-strip-inner">
     <p class="top-strip-text">
-      <span class="top-strip-lead">距本期早鸟调价仅剩</span>
-      <span
-        class="cd cd--strip"
-        data-countdown={URGENCY_CONFIG.earlyBirdDeadline}
-        aria-label="早鸟调价倒计时"
-      >
-        <span class="cd-live" data-cd-live aria-hidden="true">
-          <span class="cd-seg"><span class="cd-num" data-cd="d">03</span><span class="cd-unit">天</span></span>
-          <span class="cd-seg"><span class="cd-num" data-cd="h">00</span><span class="cd-unit">时</span></span>
-          <span class="cd-seg"><span class="cd-num" data-cd="m">00</span><span class="cd-unit">分</span></span>
-          <span class="cd-seg"><span class="cd-num" data-cd="s">00</span><span class="cd-unit">秒</span></span>
+      <span class="promo-block" data-promo>
+        <span class="top-strip-before" data-promo-before>
+          <span class="top-strip-lead">{EARLY_BIRD_PROMO.stripPending}</span>
         </span>
-        <span class="cd-fallback" data-cd-fallback hidden>{URGENCY_CONFIG.countdownFallback}</span>
-      </span>
-      <span class="top-strip-detail">
-        · 早鸟永久买断 ¥{SITE_CONFIG.earlyBirdPrice}（立省 ¥{PROMO_MATH.earlyBirdSavings}）
+        <span class="cd" data-promo-live aria-label="早鸟限时倒计时" hidden>
+          <span class="cd-lead">距早鸟结束</span>
+          <span class="cd-seg"><span class="cd-num" data-promo-unit="h">23</span><span class="cd-unit">时</span></span>
+          <span class="cd-seg"><span class="cd-num" data-promo-unit="m">59</span><span class="cd-unit">分</span></span>
+          <span class="cd-seg"><span class="cd-num" data-promo-unit="s">59</span><span class="cd-unit">秒</span></span>
+          <span class="top-strip-detail">
+            · 早鸟永久买断 ¥{SITE_CONFIG.earlyBirdPrice}（直降 ¥{PROMO_MATH.earlyBirdSavings}）
+          </span>
+        </span>
+        <span class="cd-fallback" data-promo-fallback hidden></span>
       </span>
     </p>
     <button
@@ -196,6 +196,19 @@ const isDirectoryActive =
   }
 
   .top-strip-lead {
+    white-space: nowrap;
+  }
+
+  .top-strip-before,
+  .promo-block {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .cd-lead {
+    color: rgba(250, 249, 245, 0.78);
     white-space: nowrap;
   }
 

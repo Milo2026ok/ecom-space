@@ -96,7 +96,7 @@ export const SITE_CONFIG = {
   earlyBirdNoteCode: '电商策库早鸟99',
   yearlyNoteCode: '电商策库年度199',
   notice:
-    '工具与资料会员支持扫码/微信购卡或通过自助发卡平台获取卡密；凭卡密在 /unlock/ 验证权益并下载完整资料包，早鸟买断一次付费锁定五大岗位后续更新。商店 Pro 会员为独立商品，仅包含海外账号代充与礼品卡商店权益，不含电商工具与知识资料卡密。',
+    '工具与资料会员支持扫码/微信购卡或通过自助发卡平台获取卡密；凭卡密在 /unlock/ 验证权益并下载完整资料包，早鸟买断一次付费锁定五大岗位后续更新。海外账号代充与礼品卡为独立商店 /store/，其商店 Pro 会员不含电商工具与知识资料卡密。',
   deliverySteps: [
     {
       index: '01',
@@ -115,62 +115,47 @@ export const SITE_CONFIG = {
     },
   ],
   announcementText:
-    '电商策库 v2026.12 · 早鸟永久买断 ¥99（原价 ¥299）锁定五大岗位后续更新 · ¥29 商店 Pro 会员独立可选',
+    '电商策库 v2026.12 · 早鸟永久买断 ¥99（原价 ¥299）锁定五大岗位后续更新 · 海外代充与礼品卡请前往独立商店',
 } as const;
 
 /**
- * 促销紧迫感统一配置（顶栏 / 定价卡 / 扫码弹窗共用）
+ * 早鸟 24 小时触发式限时促销（不限额、只限时）
  * ------------------------------------------------------------
- * 老板只需改这一处：截止时间、席位进度、阶梯价与弹窗锁价时长会自动同步全站。
- * 注意：`earlyBirdDeadline` 为含时区的 ISO 时间，过期后页面自动切换为
- * 「早鸟通道即将关闭」的优雅回退文案，不会出现负数或 00:00:00 假倒计时。
+ * 未触发时不显示任何倒计时，只展示静态提示；访客首次滚动进入 #pricing，
+ * 或首次点击「开通会员 / 早鸟买断」时，前端写入触发时间戳并开启 24 小时倒计时。
+ * 刷新页面后按剩余时间继续倒数，不重置。配置不设任何虚拟席位或阶梯名额。
  */
-export const URGENCY_CONFIG = {
-  /** 本期早鸟调价截止时间（北京时间）。建议维护为「当前日期 + 3 天」左右的真实档期。 */
-  earlyBirdDeadline: '2026-12-17T23:59:59+08:00',
-  /** 第 1 批早鸟席位总数 */
-  seatsTotal: 200,
-  /** 第 1 批已被锁定（已售）的席位数量 */
-  seatsClaimed: 173,
-  /** 第 2 批早鸟价（满席后自动涨至此价） */
-  secondBatchPrice: 149,
-  /** 扫码购买弹窗的锁价分钟数：每次打开重置，关闭后失效 */
-  lockMinutes: 15,
-  /** 倒计时结束后的优雅回退文案 */
-  countdownFallback: '早鸟通道即将关闭',
+export const PROMO_CONFIG = {
+  /** 首次进入定价区或点击购买后开启的限时小时数（24 小时，页面显示 23:59:59） */
+  earlyBirdTriggerHours: 24,
+  /** 触发时间戳在 localStorage 中的键名 */
+  storageKey: 'ecom_space_eb24_start',
+  /** 倒计时结束后的回退文案，不出现负数或 00:00:00 假倒计时 */
+  countdownFallback: '本期早鸟通道已结束',
+  /** 未触发时定价区横幅文案 */
+  pendingBanner: '限时 24 小时早鸟通道 · 浏览即开启专属倒计时',
+  /** 已触发时定价区横幅主文案 */
+  activeBanner: `限时 24 小时早鸟大促 · 距恢复原价 ¥${SITE_CONFIG.lifetimeOriginalPrice} 仅剩`,
+  /** 已触发时定价区横幅尾注 */
+  activeBannerTail: '不限名额过时不候',
 } as const;
 
-/** 由价格与席位自动推导的算账数字，避免多处手改导致口径不一致 */
+/** 由价格自动推导的算账数字，避免多处手改导致口径不一致 */
 export const PROMO_MATH = {
-  seatsRemaining: Math.max(URGENCY_CONFIG.seatsTotal - URGENCY_CONFIG.seatsClaimed, 0),
-  seatsPercent: Math.min(
-    Math.round((URGENCY_CONFIG.seatsClaimed / URGENCY_CONFIG.seatsTotal) * 100),
-    100
-  ),
   earlyBirdSavings: SITE_CONFIG.lifetimeOriginalPrice - SITE_CONFIG.earlyBirdPrice,
   yearlySavings: SITE_CONFIG.yearlyPrice - SITE_CONFIG.earlyBirdPrice,
   /** 99 / 299 → 3.3 折 */
   discountLabel: ((SITE_CONFIG.earlyBirdPrice / SITE_CONFIG.lifetimeOriginalPrice) * 10).toFixed(1),
 } as const;
 
-/** 早鸟卡 4 重催单文案（价格、折扣与席位全部来自上面的配置） */
+/** 早鸟主推卡与顶栏文案（价格与折扣全部来自上面的配置） */
 export const EARLY_BIRD_PROMO = {
-  anchor: `立省 ¥${PROMO_MATH.earlyBirdSavings} · ${PROMO_MATH.discountLabel} 折 · 比年卡还省 ¥${PROMO_MATH.yearlySavings}`,
-  cardCountdownPrefix: `本期早鸟价倒计时`,
-  cardCountdownSuffix: `截止自动调价`,
-  seatsLabel: `第 1 批早鸟席位：已锁 ${URGENCY_CONFIG.seatsClaimed} / ${URGENCY_CONFIG.seatsTotal} 席`,
-  seatsRemainingLabel: `仅剩 ${PROMO_MATH.seatsRemaining} 席`,
-  ctaLabel: `立即锁定 ¥${SITE_CONFIG.earlyBirdPrice} 早鸟价（立省 ¥${PROMO_MATH.earlyBirdSavings}）`,
-  ctaNote: `一次买断永久有效 · 满 ${URGENCY_CONFIG.seatsTotal} 席自动涨至 ¥${URGENCY_CONFIG.secondBatchPrice} · 后续 4 岗上线自动同步不加价`,
+  anchor: `直降 ¥${PROMO_MATH.earlyBirdSavings} · ${PROMO_MATH.discountLabel} 折 · 比年卡还省 ¥${PROMO_MATH.yearlySavings}`,
+  ctaLabel: `立即锁定 ¥${SITE_CONFIG.earlyBirdPrice} 早鸟买断（立省 ¥${PROMO_MATH.earlyBirdSavings}）`,
+  ctaNote: `一次买断永久有效 · 24 小时限时结束后恢复原价 ¥${SITE_CONFIG.lifetimeOriginalPrice} · 后续 4 岗上线自动同步不加价`,
   annualAnchor: `常规按年订阅 · 当前早鸟买断更划算（立省 ¥${PROMO_MATH.yearlySavings}）`,
+  stripPending: `早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（直降 ¥${PROMO_MATH.earlyBirdSavings}）· 限时 24 小时`,
 } as const;
-
-/** 早鸟阶梯涨价轴：第 1 批 → 第 2 批 → 正式版 */
-export const PROMO_TIERS = [
-  { key: 'batch-1', label: '第 1 批', price: SITE_CONFIG.earlyBirdPrice, current: true },
-  { key: 'batch-2', label: '第 2 批', price: URGENCY_CONFIG.secondBatchPrice, current: false },
-  { key: 'official', label: '正式版', price: SITE_CONFIG.lifetimeOriginalPrice, current: false },
-] as const;
 
 /**
  * 体验通道下的展示清单（仅作页面结构与交互演示，不包含任何真实私有文件或密钥）
@@ -268,36 +253,150 @@ export const COMPANION_SERVICES: CompanionServiceItem[] = [
 ];
 
 /**
- * 商店 Pro 会员：代充与礼品卡商店的独立商品，
+ * 商店 Pro 会员：海外代充与礼品卡独立商店的商品，
  * 与「工具与资料会员（年度 ¥199 / 早鸟买断 ¥99）」互不包含。
  */
 export const STORE_PRO_MEMBERSHIP = {
-  index: 'PRODUCT 01',
-  kicker: 'STORE PRO · 代充与礼品卡商店会员',
-  name: '商店 Pro 会员',
-  priceLabel: `¥${SITE_CONFIG.storeProPrice} / ${SITE_CONFIG.storeProPeriod} · 商店权益`,
-  /** 价格旁的回本锚点（拼多多式算账，但不使用廉价红黄） */
-  anchor: '首笔代充即回本 · 延保名额开放中',
-  /** 极简 2 行权益对照：非会员 vs 商店 Pro */
-  comparison: [
-    { label: '非会员', value: '标准汇率 · 基础核验', isPro: false },
+  index: 'STORE PRO',
+  kicker: '百亿补贴会员 · 全年延保',
+  name: '商店 Pro 年度会员',
+  priceLabel: `¥${SITE_CONFIG.storeProPrice} / ${SITE_CONFIG.storeProPeriod}`,
+  originalPrice: 79,
+  /** 价格旁的算账锚点 */
+  anchor: `直降 ¥${79 - SITE_CONFIG.storeProPrice} · ${((SITE_CONFIG.storeProPrice / 79) * 10).toFixed(1)} 折`,
+  tagline:
+    '仅需 ¥29/年，解锁海外 AI 官方账号代充与外区礼品卡购买通道，享会员补贴底价与全年延长质保。',
+  /** 4 条 ✓ + 1 条 ✕ 权益 */
+  benefits: [
     {
-      label: `商店 Pro ¥${SITE_CONFIG.storeProPrice}`,
-      value: '会员折扣汇率 · 延长质保异常优先补单',
-      isPro: true,
+      ok: true,
+      text: '解锁本店购买跳转通道：仅限商店 Pro 会员进入商品货架下单',
+    },
+    {
+      ok: true,
+      text: '会员专属补贴底价：Claude / ChatGPT / Cursor 官方代充与外区礼品卡享会员折率',
+    },
+    {
+      ok: true,
+      text: '全年延长质保 · 异常全额退：全年通过本店下单的所有代订阅订单，发生渠道异常直接退还对应订单全部金额',
+    },
+    {
+      ok: true,
+      text: '透明保障边界：保障覆盖正规渠道支付与订阅异常，不涵盖多人拼车共享及违规内容封号',
+    },
+    {
+      ok: false,
+      text: '独立会员：不含电商策库主站知识与工具卡密',
     },
   ],
-  tagline:
-    '适合长期自行订阅海外 AI 工具的用户：开通代充与采购权限，享会员折扣，并在官方基础核验之外获得延长质保。',
-  benefits: [
-    '开通本站代充与采购权限：海外 AI 官方账号代充值、美区/港区礼品卡直购与代付通道',
-    '会员专属折扣：享会员专属汇率折率或代充服务费减免',
-    '延长质保保障：在官方基础核验之外享受延长质保期；若延保期内因渠道或支付原因发生异常掉订阅、兑换失败，提供优先免费补单或按剩余周期比例赔付',
-    '免责边界：质保覆盖正规渠道支付异常，不包含多人共享拼车、高频更换高风险 IP 触发官方风控或违规内容导致的封号',
-  ],
-  boundary: '仅限海外账号代充与礼品卡商店权益，不包含电商工具与知识资料卡密。',
+  boundary:
+    '仅限海外账号代充与礼品卡商店权益，不包含电商策库主站知识与工具卡密；虚拟数字商品一经发出或到账即不支持无理由退换。',
   inquiryCode: SITE_CONFIG.storeProNoteCode,
-  ctaLabel: `立即开通 ¥${SITE_CONFIG.storeProPrice} 商店 Pro（首单即回本）`,
+  ctaLabel: `立即开通 ¥${SITE_CONFIG.storeProPrice} 商店 Pro（解锁全部商品）`,
+} as const;
+
+export interface StoreProduct {
+  id: string;
+  category: string;
+  name: string;
+  spec: string;
+  badges: string[];
+  memberPriceLabel: string;
+  referencePriceLabel: string;
+  delivery: string;
+  note: string;
+  /** 可配置的跳转链接；留空时打开下单核验指引 */
+  ctaUrl: string;
+}
+
+/**
+ * 独立海外商店（/store/）商品与会员配置
+ * ------------------------------------------------------------
+ * 所有商品集中在此维护：价格、标签、交付时效与跳转链接。
+ * `ctaUrl` 留空时，已解锁会员点击「立即跳转购买」会打开下单核验指引；
+ * 填入真实商品链接后即直接跳转。
+ */
+export const STORE_CONFIG = {
+  name: '海外 AI 订阅 · 百亿补贴会员店',
+  proPrice: SITE_CONFIG.storeProPrice,
+  proOriginalPrice: 79,
+  demoTrialCode: 'STORE-PRO-29',
+  memberStorageKey: 'ecom_space_store_pro',
+  activationNote: '扫码备注「商店Pro29」或输入会员码，核验后开通全年权益',
+  products: [
+    {
+      id: 'chatgpt-plus',
+      category: 'AI 订阅',
+      name: 'ChatGPT Plus 官方月度代充',
+      spec: '个人自有官方账号 · 官方渠道续费',
+      badges: ['百亿补贴', '会员专享价', '全年延保 · 异常全额退'],
+      memberPriceLabel: '¥138',
+      referencePriceLabel: '参考价 ¥168',
+      delivery: '15–30 分钟到账',
+      note: '仅协助本人自有账号正规订阅，不接触主邮箱密码。',
+      ctaUrl: '',
+    },
+    {
+      id: 'claude-pro',
+      category: 'AI 订阅',
+      name: 'Claude Pro 官方月度代充',
+      spec: '个人自有官方账号 · 官方支付链接',
+      badges: ['百亿补贴', '会员专享价', '全年延保 · 异常全额退'],
+      memberPriceLabel: '¥148',
+      referencePriceLabel: '参考价 ¥180',
+      delivery: '15–30 分钟到账',
+      note: '优先官方支付链接代付，尽量避免密码交接。',
+      ctaUrl: '',
+    },
+    {
+      id: 'cursor-pro',
+      category: 'AI 订阅',
+      name: 'Cursor Pro 官方代充',
+      spec: '个人自有账号 · 官方订阅续费',
+      badges: ['百亿补贴', '会员专享价', '全年延保 · 异常全额退'],
+      memberPriceLabel: '¥118',
+      referencePriceLabel: '参考价 ¥140',
+      delivery: '10–20 分钟到账',
+      note: '支持独立开发者与小型团队账号，按官方账单核验。',
+      ctaUrl: '',
+    },
+    {
+      id: 'us-apple-gift',
+      category: '礼品卡',
+      name: '美区 Apple ID 礼品卡 $10 / $25 / $50',
+      spec: '官方电子兑换码 · 多面额可选',
+      badges: ['百亿补贴', '会员专享价', '免密交付'],
+      memberPriceLabel: '¥75 起',
+      referencePriceLabel: '按面额实时报价',
+      delivery: '10–20 分钟发码',
+      note: '卡密文本一对一交付，附美区 App Store 兑换指引。',
+      ctaUrl: '',
+    },
+    {
+      id: 'hk-apple-gift',
+      category: '礼品卡',
+      name: '港区 Apple 礼品卡',
+      spec: '官方电子兑换码 · 港币面额',
+      badges: ['百亿补贴', '会员专享价', '免密交付'],
+      memberPriceLabel: '¥78 起',
+      referencePriceLabel: '按面额实时报价',
+      delivery: '10–20 分钟发码',
+      note: '适合港区 App Store 订阅，无需提供 Apple ID 密码。',
+      ctaUrl: '',
+    },
+    {
+      id: 'cloud-api',
+      category: '云与 API',
+      name: '海外云与 API 充值协助',
+      spec: 'Anthropic / OpenAI / Cloudflare 等',
+      badges: ['会员专享价', '一对一协助', '全年延保'],
+      memberPriceLabel: '按额度核算',
+      referencePriceLabel: '小额试跑友好',
+      delivery: '30 分钟内响应',
+      note: '协助核对官方账单、额度上限与绑卡流程。',
+      ctaUrl: '',
+    },
+  ] as StoreProduct[],
 } as const;
 
 export const SERVICE_COMPLIANCE_RULES: ComplianceRule[] = [
@@ -334,7 +433,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     tag: 'ARCHITECTURE',
     title: '上线五大岗位工作台、6 项交付标准与卡密下载流程',
     detail:
-      '独立上线电商运营、主播/场控、美工/视觉、电商财务、客服/售后 5 个工作台路由；按「已上线 / 开发中」如实标注交付状态；上线 /unlock/ 卡密下载页与 /services/ 配套服务专区。',
+      '独立上线电商运营、主播/场控、美工/视觉、电商财务、客服/售后 5 个工作台路由；按「已上线 / 开发中」如实标注交付状态；上线 /unlock/ 卡密下载页与独立海外商店 /store/。',
   },
   {
     date: '2026.12.13',
@@ -465,11 +564,11 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: '早鸟买断 ¥99 和年度 ¥199 有什么区别？海外 AI 账号订阅问题怎么解决？',
     answer:
-      '两者解锁的工具与资料权益完全一致；区别在于年度会员为 ¥199/年，而早鸟永久买断当前限时 ¥99（原价 ¥299），一次付费永久有效并锁定后续运营及主播/美工/财务/客服四岗新增工具同步。如运行 AI Skill 时遇到海外官方账号订阅或支付障碍，可查看站内 /services/ 配套服务专区。',
+      '两者解锁的工具与资料权益完全一致；区别在于年度会员为 ¥199/年，而早鸟永久买断当前限时 ¥99（原价 ¥299），一次付费永久有效并锁定后续运营及主播/美工/财务/客服四岗新增工具同步。如运行 AI Skill 时遇到海外官方账号订阅或支付障碍，可前往独立海外商店 /store/。',
   },
   {
     question: '买断或年度会员包含 ¥29 商店 Pro 会员吗？',
     answer:
-      '不包含，两者为独立产品线。年度 ¥199 与早鸟买断 ¥99 只解锁电商知识与工具资料包（卡密在 /unlock/ 下载）；¥29 商店 Pro 会员只包含海外 AI 官方账号代充值、美区/港区礼品卡直购与代付、会员折扣及延长质保，不包含任何电商工具与知识资料卡密。',
+      '不包含，两者为独立产品线。年度 ¥199 与早鸟买断 ¥99 只解锁电商知识与工具资料包（卡密在 /unlock/ 下载）；¥29 商店 Pro 会员只在独立商店 /store/ 生效，包含海外 AI 官方账号代充值、美区/港区礼品卡直购与代付、会员折扣及延长质保，不包含任何电商工具与知识资料卡密。',
   },
 ];

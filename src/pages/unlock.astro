@@ -141,9 +141,9 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
           <span class="kicker">02 · HOW IT WORKS</span>
           <h3 class="guide-title">三步拿到完整资料包</h3>
           <p class="guide-desc">
-            输入卡密 → 验证权益 → 下载完整资料包。卡密随购买确认发送，若未收到或提示已过期，可到配套服务专区说明订单信息，我们会核对后补发。本页仅解锁电商知识与工具资料包，不包含 ¥29 商店 Pro 会员（代充与礼品卡商店权益请在配套服务专区开通）。
+            输入卡密 → 验证权益 → 下载完整资料包。卡密随购买确认发送，若未收到或提示已过期，可到独立商店说明订单信息，我们会核对后补发。本页仅解锁电商知识与工具资料包，不包含 ¥29 商店 Pro 会员（代充与礼品卡商店权益请在独立商店开通）。
           </p>
-          <a href={withBase('/services')} class="btn btn-sm">前往配套服务专区 →</a>
+          <a href={withBase('/store/')} class="btn btn-sm">前往独立商店 →</a>
         </article>
       </div>
     </section>
@@ -151,12 +151,12 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     <!-- Companion Services Subtle Strip -->
     <section class="unlock-services-strip">
       <div>
-        <span class="kicker">COMPANION SERVICES · 海外工具运行配套</span>
+        <span class="kicker">OVERSEAS STORE · 海外工具运行配套</span>
         <p class="strip-text">
-          下载 AI Skill 后如遇到 Claude / ChatGPT 官方账号订阅或外区 Apple 礼品卡支付问题，可查看合规配套协助专区。
+          下载 AI Skill 后如遇到 Claude / ChatGPT 官方账号订阅或外区 Apple 礼品卡支付问题，可前往独立商店查看合规协助。
         </p>
       </div>
-      <a href={withBase('/services')} class="btn btn-sm">前往配套服务专区 →</a>
+      <a href={withBase('/store/')} class="btn btn-sm">前往独立商店 →</a>
     </section>
   </div>
 </BaseLayout>

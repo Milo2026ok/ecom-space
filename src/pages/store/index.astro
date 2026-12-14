@@ -1,0 +1,1071 @@
+---
+import { STORE_CONFIG, STORE_PRO_MEMBERSHIP } from '../../data/site-config';
+import { withBase } from '../../lib/site';
+
+const productThumb = (category: string) => {
+  if (category.includes('礼品卡')) return 'GIFT';
+  if (category.includes('云')) return 'API';
+  return 'AI';
+};
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>海外 AI 订阅 · 百亿补贴会员店 · 电商策库独立商店</title>
+    <meta
+      name="description"
+      content="电商策库独立商店：¥29/年商店 Pro 会员解锁海外 AI 账号代充与外区礼品卡会员价，全年延保、异常全额退。与主站知识与工具会员互不包含。"
+    />
+    <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
+    <style>
+      :root {
+        --pdd-red: #e02e24;
+        --pdd-red-deep: #b8201a;
+        --pdd-gold: #ffd100;
+        --pdd-bg: #f5f5f5;
+        --pdd-white: #ffffff;
+        --pdd-ink: #222222;
+        --pdd-ink-2: #555555;
+        --pdd-ink-3: #888888;
+        --pdd-line: #ebebeb;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+      }
+
+      body {
+        margin: 0;
+        background: var(--pdd-bg);
+        color: var(--pdd-ink);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      button,
+      input {
+        font-family: inherit;
+      }
+
+      .store-shell {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 16px 40px;
+      }
+
+      /* ---------- Top red banner ---------- */
+      .store-hero {
+        background: var(--pdd-red);
+        color: #fff;
+      }
+
+      .store-hero-inner {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 14px 16px 22px;
+      }
+
+      .store-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.88);
+        padding: 2px 0;
+      }
+
+      .store-back:hover {
+        color: #fff;
+      }
+
+      .store-hero-main {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 18px;
+        flex-wrap: wrap;
+        margin-top: 16px;
+      }
+
+      .store-slogan {
+        margin: 0;
+        font-size: clamp(24px, 3.4vw, 36px);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+        color: #fff;
+      }
+
+      .store-slogan-sub {
+        margin: 7px 0 0;
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.82);
+      }
+
+      .store-gold-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 14px;
+        border-radius: 4px;
+        background: var(--pdd-gold);
+        color: #6b140f;
+        font-size: 14px;
+        font-weight: 800;
+        white-space: nowrap;
+        box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12);
+      }
+
+      /* ---------- Activated gold bar ---------- */
+      .store-active-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        padding: 10px 16px;
+        background: linear-gradient(90deg, #ffd100 0%, #ffdf4d 100%);
+        color: #5a120d;
+        font-size: 13px;
+        font-weight: 700;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+      }
+
+      .store-active-bar[hidden] {
+        display: none;
+      }
+
+      .store-active-exit {
+        padding: 4px 10px;
+        border: 1px solid rgba(90, 18, 13, 0.35);
+        border-radius: 3px;
+        background: transparent;
+        color: #5a120d;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .store-active-exit:hover {
+        background: rgba(90, 18, 13, 0.08);
+      }
+
+      /* ---------- Membership card ---------- */
+      .store-pro-card {
+        position: relative;
+        margin-top: 16px;
+        border-radius: 10px;
+        background: var(--pdd-white);
+        overflow: hidden;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+      }
+
+      .store-pro-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 12px 18px;
+        background: var(--pdd-red);
+        color: #fff;
+      }
+
+      .store-pro-kicker {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+      }
+
+      .store-pro-top-tag {
+        padding: 2px 8px;
+        border-radius: 3px;
+        background: var(--pdd-gold);
+        color: #6b140f;
+        font-size: 11.5px;
+        font-weight: 800;
+      }
+
+      .store-pro-body {
+        display: grid;
+        grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+        gap: 22px;
+        padding: 20px 18px;
+      }
+
+      .store-pro-pricebox {
+        border-right: 1px dashed var(--pdd-line);
+        padding-right: 22px;
+      }
+
+      .store-pro-name {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 800;
+      }
+
+      .store-pro-sub {
+        margin: 5px 0 0;
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: var(--pdd-ink-2);
+      }
+
+      .store-pro-pricerow {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 14px;
+      }
+
+      .store-pro-price {
+        font-size: 40px;
+        font-weight: 800;
+        line-height: 1;
+        color: var(--pdd-red);
+        letter-spacing: -0.03em;
+      }
+
+      .store-pro-price small {
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .store-pro-origin {
+        font-size: 13px;
+        color: var(--pdd-ink-3);
+        text-decoration: line-through;
+      }
+
+      .store-pro-anchor {
+        display: inline-block;
+        margin-top: 9px;
+        padding: 3px 9px;
+        border-radius: 3px;
+        background: var(--pdd-gold);
+        color: #6b140f;
+        font-size: 12px;
+        font-weight: 800;
+      }
+
+      .store-pro-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 16px;
+      }
+
+      .store-btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 11px 14px;
+        border: none;
+        border-radius: 6px;
+        background: linear-gradient(180deg, #f0453b 0%, #e02e24 100%);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+
+      .store-btn-primary:hover {
+        background: var(--pdd-red-deep);
+      }
+
+      .store-btn-ghost {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 9px 14px;
+        border: 1px solid var(--pdd-red);
+        border-radius: 6px;
+        background: #fff;
+        color: var(--pdd-red);
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .store-btn-ghost:hover {
+        background: #fff5f4;
+      }
+
+      .store-benefits {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+
+      .store-benefits li {
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr);
+        gap: 7px;
+        align-items: start;
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: var(--pdd-ink);
+      }
+
+      .store-benefits li.is-no {
+        color: var(--pdd-ink-3);
+      }
+
+      .store-benefit-mark {
+        font-weight: 800;
+        text-align: center;
+      }
+
+      .store-benefits li.is-yes .store-benefit-mark {
+        color: var(--pdd-red);
+      }
+
+      .store-benefits li.is-no .store-benefit-mark {
+        color: #aaaaaa;
+      }
+
+      .store-pro-boundary {
+        margin: 0;
+        padding: 9px 18px 13px;
+        font-size: 11px;
+        line-height: 1.6;
+        color: var(--pdd-ink-3);
+        border-top: 1px solid var(--pdd-line);
+      }
+
+      /* ---------- Product section ---------- */
+      .store-section-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 24px 0 12px;
+      }
+
+      .store-section-title {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 800;
+      }
+
+      .store-section-note {
+        font-size: 12px;
+        color: var(--pdd-ink-3);
+      }
+
+      .store-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .store-product {
+        display: flex;
+        flex-direction: column;
+        background: var(--pdd-white);
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 1px 5px rgba(0, 0, 0, 0.05);
+      }
+
+      .store-thumb {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 108px;
+        padding: 12px 14px;
+        background: radial-gradient(circle at 80% 20%, #ffe98a 0%, #ffd100 45%, #f6b800 100%);
+        color: #7a150e;
+      }
+
+      .store-thumb-letter {
+        font-size: 36px;
+        font-weight: 900;
+        letter-spacing: -0.04em;
+        opacity: 0.26;
+      }
+
+      .store-thumb-cat {
+        position: relative;
+        z-index: 1;
+        padding: 2px 7px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.85);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .store-thumb-badge {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        padding: 3px 8px;
+        background: var(--pdd-red);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .store-product-body {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        padding: 11px 12px 12px;
+      }
+
+      .store-product-name {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 700;
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        min-height: 39px;
+      }
+
+      .store-product-spec {
+        margin: 4px 0 0;
+        font-size: 11.5px;
+        color: var(--pdd-ink-3);
+        line-height: 1.5;
+      }
+
+      .store-badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 8px;
+      }
+
+      .store-badge {
+        padding: 1px 5px;
+        border: 1px solid rgba(224, 46, 36, 0.35);
+        border-radius: 2px;
+        color: var(--pdd-red);
+        font-size: 10px;
+        line-height: 1.6;
+        white-space: nowrap;
+      }
+
+      .store-price-row {
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+
+      .store-price {
+        font-size: 23px;
+        font-weight: 800;
+        line-height: 1;
+        color: var(--pdd-red);
+        letter-spacing: -0.02em;
+      }
+
+      .store-price-ref {
+        font-size: 11.5px;
+        color: var(--pdd-ink-3);
+        text-decoration: line-through;
+      }
+
+      .store-delivery {
+        margin: 7px 0 0;
+        font-size: 11.5px;
+        color: var(--pdd-ink-2);
+      }
+
+      .store-note {
+        margin: 4px 0 0;
+        font-size: 10.5px;
+        line-height: 1.5;
+        color: var(--pdd-ink-3);
+      }
+
+      .store-buy {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        margin-top: 10px;
+        padding: 8px 10px;
+        border: none;
+        border-radius: 5px;
+        background: linear-gradient(180deg, #f0453b 0%, #e02e24 100%);
+        color: #fff;
+        font-size: 12.5px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+
+      .store-buy:hover {
+        background: var(--pdd-red-deep);
+      }
+
+      .store-buy.is-unlocked {
+        background: linear-gradient(180deg, #2f9e44 0%, #1f7a33 100%);
+      }
+
+      .store-foot-note {
+        margin: 24px 0 0;
+        padding-top: 14px;
+        border-top: 1px solid #e4e4e4;
+        font-size: 11.5px;
+        line-height: 1.65;
+        color: #999;
+        text-align: center;
+      }
+
+      /* ---------- Activation modal ---------- */
+      .store-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+      }
+
+      .store-modal[hidden] {
+        display: none;
+      }
+
+      .store-modal-backdrop {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.55);
+      }
+
+      .store-modal-card {
+        position: relative;
+        width: min(440px, 100%);
+        max-height: calc(100vh - 32px);
+        overflow-y: auto;
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
+      }
+
+      .store-modal-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 16px 18px 12px;
+        background: var(--pdd-red);
+        color: #fff;
+      }
+
+      .store-modal-title {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 800;
+      }
+
+      .store-modal-sub {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.82);
+        line-height: 1.5;
+      }
+
+      .store-modal-close {
+        flex-shrink: 0;
+        width: 28px;
+        height: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.45);
+        border-radius: 4px;
+        background: transparent;
+        color: #fff;
+        font-size: 16px;
+        line-height: 1;
+        cursor: pointer;
+      }
+
+      .store-modal-body {
+        padding: 18px;
+      }
+
+      .store-modal-price {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 12px;
+        border-radius: 6px;
+        background: #fff7e0;
+        border: 1px solid #ffe28a;
+      }
+
+      .store-modal-price strong {
+        font-size: 28px;
+        color: var(--pdd-red);
+        line-height: 1;
+      }
+
+      .store-modal-price span {
+        font-size: 12px;
+        color: #7a5b00;
+      }
+
+      .store-modal-label {
+        display: block;
+        margin: 16px 0 6px;
+        font-size: 12.5px;
+        font-weight: 700;
+      }
+
+      .store-modal-input {
+        width: 100%;
+        padding: 9px 11px;
+        border: 1px solid #d6d6d6;
+        border-radius: 5px;
+        font-size: 14px;
+        letter-spacing: 0.02em;
+      }
+
+      .store-modal-input:focus {
+        outline: none;
+        border-color: var(--pdd-red);
+      }
+
+      .store-modal-demo {
+        margin: 7px 0 0;
+        font-size: 11.5px;
+        color: var(--pdd-ink-3);
+      }
+
+      .store-modal-demo code {
+        padding: 1px 5px;
+        border-radius: 3px;
+        background: #f2f2f2;
+        color: var(--pdd-red);
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 11.5px;
+      }
+
+      .store-modal-error {
+        min-height: 18px;
+        margin: 8px 0 0;
+        font-size: 12px;
+        color: var(--pdd-red);
+      }
+
+      .store-modal-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 14px;
+      }
+
+      .store-modal-note {
+        margin: 12px 0 0;
+        padding-top: 12px;
+        border-top: 1px solid var(--pdd-line);
+        font-size: 11px;
+        line-height: 1.65;
+        color: var(--pdd-ink-3);
+      }
+
+      /* ---------- Toast ---------- */
+      .store-toast {
+        position: fixed;
+        left: 50%;
+        bottom: 26px;
+        z-index: 80;
+        transform: translate(-50%, 8px);
+        max-width: min(520px, calc(100vw - 32px));
+        padding: 10px 16px;
+        border-radius: 6px;
+        background: rgba(34, 34, 34, 0.94);
+        color: #fff;
+        font-size: 13px;
+        line-height: 1.5;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 160ms ease, transform 160ms ease;
+      }
+
+      .store-toast.is-show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      @media (max-width: 900px) {
+        .store-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .store-pro-body {
+          grid-template-columns: 1fr;
+        }
+
+        .store-pro-pricebox {
+          border-right: none;
+          border-bottom: 1px dashed var(--pdd-line);
+          padding-right: 0;
+          padding-bottom: 16px;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .store-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .store-hero-main {
+          align-items: flex-start;
+        }
+
+        .store-gold-tag {
+          white-space: normal;
+        }
+
+        .store-thumb {
+          height: 96px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="store-hero">
+      <div class="store-hero-inner">
+        <a class="store-back" href={withBase('/')}>← 返回电商策库主站</a>
+        <div class="store-hero-main">
+          <div>
+            <h1 class="store-slogan">{STORE_CONFIG.name}</h1>
+            <p class="store-slogan-sub">
+              官方正规渠道 · 本人自有账号 · 全年延保 · 异常全额退
+            </p>
+          </div>
+          <span class="store-gold-tag">
+            ¥{STORE_CONFIG.proPrice}/年 商店 Pro · 全年延保 · 异常全额退款
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <div id="store-active-bar" class="store-active-bar" hidden>
+      <span>商店 Pro 已开通 · 全店会员价 · 全年延长质保 · 异常全额退</span>
+      <button type="button" class="store-active-exit" id="store-exit-btn">退出会员状态</button>
+    </div>
+
+    <main class="store-shell">
+      <!-- Membership -->
+      <section class="store-pro-card" aria-labelledby="store-pro-title">
+        <div class="store-pro-top">
+          <span class="store-pro-kicker">{STORE_PRO_MEMBERSHIP.kicker}</span>
+          <span class="store-pro-top-tag">¥{STORE_CONFIG.proPrice}/年 · 限时会员价</span>
+        </div>
+
+        <div class="store-pro-body">
+          <div class="store-pro-pricebox">
+            <h2 class="store-pro-name" id="store-pro-title">{STORE_PRO_MEMBERSHIP.name}</h2>
+            <p class="store-pro-sub">{STORE_PRO_MEMBERSHIP.tagline}</p>
+            <div class="store-pro-pricerow">
+              <span class="store-pro-price">
+                ¥{STORE_CONFIG.proPrice}<small> / 年</small>
+              </span>
+              <span class="store-pro-origin">正价 ¥{STORE_CONFIG.proOriginalPrice}/年</span>
+            </div>
+            <span class="store-pro-anchor">{STORE_PRO_MEMBERSHIP.anchor}</span>
+
+            <div class="store-pro-actions">
+              <button type="button" class="store-btn-primary" data-open-store-modal="activate">
+                {STORE_PRO_MEMBERSHIP.ctaLabel}
+              </button>
+              <button type="button" class="store-btn-ghost" data-open-store-modal="code">
+                已有会员码？输入开通
+              </button>
+            </div>
+          </div>
+
+          <ul class="store-benefits">
+            {STORE_PRO_MEMBERSHIP.benefits.map((row) => (
+              <li class:list={[row.ok ? 'is-yes' : 'is-no']}>
+                <span class="store-benefit-mark" aria-hidden="true">{row.ok ? '✓' : '✕'}</span>
+                <span>{row.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p class="store-pro-boundary">{STORE_PRO_MEMBERSHIP.boundary}</p>
+      </section>
+
+      <!-- Products -->
+      <div class="store-section-head">
+        <h2 class="store-section-title">会员补贴货架</h2>
+        <span class="store-section-note">会员价已含补贴 · 下单前请核对当日实时报价</span>
+      </div>
+
+      <section class="store-grid" aria-label="海外 AI 订阅与礼品卡商品">
+        {STORE_CONFIG.products.map((product) => (
+          <article class="store-product">
+            <div class="store-thumb" aria-hidden="true">
+              <span class="store-thumb-letter">{productThumb(product.category)}</span>
+              <span class="store-thumb-cat">{product.category}</span>
+              <span class="store-thumb-badge">百亿补贴</span>
+            </div>
+
+            <div class="store-product-body">
+              <h3 class="store-product-name">{product.name}</h3>
+              <p class="store-product-spec">{product.spec}</p>
+
+              <div class="store-badges">
+                {product.badges.map((badge) => (
+                  <span class="store-badge">{badge}</span>
+                ))}
+              </div>
+
+              <div class="store-price-row">
+                <span class="store-price">{product.memberPriceLabel}</span>
+                <span class="store-price-ref">{product.referencePriceLabel}</span>
+              </div>
+
+              <p class="store-delivery">{product.delivery}</p>
+              <p class="store-note">{product.note}</p>
+
+              <button
+                type="button"
+                class="store-buy"
+                data-buy-product={product.id}
+                data-buy-url={product.ctaUrl}
+                data-buy-name={product.name}
+              >
+                开通会员后购买 →
+              </button>
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <p class="store-foot-note">
+        本页为独立商店，仅提供海外 AI 官方账号代充与外区礼品卡购买通道；与主站知识与工具会员互不包含，按需单选。
+      </p>
+    </main>
+
+    <!-- Activation modal -->
+    <div id="store-modal" class="store-modal" hidden aria-hidden="true">
+      <div class="store-modal-backdrop" data-close-store-modal></div>
+      <div class="store-modal-card" role="dialog" aria-modal="true" aria-labelledby="store-modal-title">
+        <div class="store-modal-head">
+          <div>
+            <h2 class="store-modal-title" id="store-modal-title">开通商店 Pro · ¥{STORE_CONFIG.proPrice}/年</h2>
+            <p class="store-modal-sub">输入会员码，立即解锁全店会员价与全年延保。</p>
+          </div>
+          <button type="button" class="store-modal-close" aria-label="关闭" data-close-store-modal>
+            ×
+          </button>
+        </div>
+
+        <div class="store-modal-body">
+          <div class="store-modal-price">
+            <strong>¥{STORE_CONFIG.proPrice} / 年</strong>
+            <span>正价 ¥{STORE_CONFIG.proOriginalPrice}/年 · {STORE_PRO_MEMBERSHIP.anchor}</span>
+          </div>
+
+          <form id="store-activate-form" novalidate>
+            <label class="store-modal-label" for="store-code-input">会员码</label>
+            <input
+              id="store-code-input"
+              class="store-modal-input"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="请输入会员码"
+            />
+            <p class="store-modal-demo">
+              演示会员码：<code>{STORE_CONFIG.demoTrialCode}</code>（仅用于本页演示）
+            </p>
+            <p class="store-modal-error" id="store-code-error" role="alert"></p>
+
+            <div class="store-modal-actions">
+              <button type="submit" class="store-btn-primary">激活会员权益</button>
+              <button type="button" class="store-btn-ghost" data-close-store-modal>稍后再说</button>
+            </div>
+          </form>
+
+          <p class="store-modal-note">
+            {STORE_CONFIG.activationNote}。会员权益仅限本商店使用，不包含电商策库主站知识与工具卡密。
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div id="store-toast" class="store-toast" role="status" aria-live="polite"></div>
+
+    <script is:inline define:vars={{ memberStorageKey: STORE_CONFIG.memberStorageKey, demoCode: STORE_CONFIG.demoTrialCode }}>
+      (function () {
+        var STORAGE_KEY = memberStorageKey;
+        var DEMO_CODE = demoCode;
+        var modal = document.getElementById('store-modal');
+        var form = document.getElementById('store-activate-form');
+        var input = document.getElementById('store-code-input');
+        var errorEl = document.getElementById('store-code-error');
+        var activeBar = document.getElementById('store-active-bar');
+        var toast = document.getElementById('store-toast');
+        var toastTimer = null;
+
+        function isUnlocked() {
+          try {
+            return window.localStorage.getItem(STORAGE_KEY) === '1';
+          } catch (_) {
+            return false;
+          }
+        }
+
+        function setUnlocked(value) {
+          try {
+            if (value) window.localStorage.setItem(STORAGE_KEY, '1');
+            else window.localStorage.removeItem(STORAGE_KEY);
+          } catch (_) {}
+
+          if (activeBar) activeBar.hidden = !value;
+
+          var buyButtons = document.querySelectorAll('[data-buy-product]');
+          buyButtons.forEach(function (btn) {
+            btn.classList.toggle('is-unlocked', value);
+            btn.textContent = value ? '立即跳转购买 →' : '开通会员后购买 →';
+          });
+
+          var primary = document.querySelector('[data-open-store-modal="activate"]');
+          if (primary) {
+            primary.textContent = value ? '会员已开通 · 去选购商品 →' : primary.getAttribute('data-locked-label') || primary.textContent;
+          }
+        }
+
+        function showToast(message) {
+          if (!toast) return;
+          toast.textContent = message;
+          toast.classList.add('is-show');
+          if (toastTimer) window.clearTimeout(toastTimer);
+          toastTimer = window.setTimeout(function () {
+            toast.classList.remove('is-show');
+          }, 2400);
+        }
+
+        function openModal(focusInput) {
+          if (!modal) return;
+          if (isUnlocked()) {
+            showToast('商店 Pro 已开通，直接在货架选择商品即可。');
+            return;
+          }
+          modal.hidden = false;
+          modal.setAttribute('aria-hidden', 'false');
+          document.body.style.overflow = 'hidden';
+          if (errorEl) errorEl.textContent = '';
+          if (input) {
+            input.value = '';
+            if (focusInput) window.setTimeout(function () { input.focus(); }, 30);
+          }
+        }
+
+        function closeModal() {
+          if (!modal) return;
+          modal.hidden = true;
+          modal.setAttribute('aria-hidden', 'true');
+          document.body.style.overflow = '';
+        }
+
+        // 记录按钮原始文案，解锁后恢复 / 切回
+        var primaryBtn = document.querySelector('[data-open-store-modal="activate"]');
+        if (primaryBtn) primaryBtn.setAttribute('data-locked-label', primaryBtn.textContent.trim());
+
+        document.addEventListener('click', function (event) {
+          var target = event.target;
+          if (!(target instanceof Element)) return;
+
+          var opener = target.closest('[data-open-store-modal]');
+          if (opener) {
+            event.preventDefault();
+            if (isUnlocked() && opener.getAttribute('data-open-store-modal') === 'activate') {
+              var grid = document.querySelector('.store-grid');
+              if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              return;
+            }
+            openModal(opener.getAttribute('data-open-store-modal') === 'code');
+            return;
+          }
+
+          if (target.closest('[data-close-store-modal]')) {
+            closeModal();
+            return;
+          }
+
+          var buy = target.closest('[data-buy-product]');
+          if (buy) {
+            if (!isUnlocked()) {
+              openModal(true);
+              return;
+            }
+            var url = buy.getAttribute('data-buy-url');
+            var name = buy.getAttribute('data-buy-name') || '该商品';
+            if (url) {
+              window.open(url, '_blank', 'noopener');
+            } else {
+              showToast(name + '：请扫码联系店员核验当日实时价，会员权益已生效。');
+            }
+          }
+        });
+
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape' && modal && !modal.hidden) closeModal();
+        });
+
+        if (form) {
+          form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            var code = input ? input.value.trim().toUpperCase() : '';
+            if (!code) {
+              if (errorEl) errorEl.textContent = '请输入会员码后再激活。';
+              return;
+            }
+            if (code !== String(DEMO_CODE).toUpperCase()) {
+              if (errorEl) errorEl.textContent = '会员码无效，请核对后重试，或扫码联系店员。';
+              return;
+            }
+            setUnlocked(true);
+            closeModal();
+            showToast('商店 Pro 已开通：全店会员价与全年延保已生效。');
+          });
+        }
+
+        var exitBtn = document.getElementById('store-exit-btn');
+        if (exitBtn) {
+          exitBtn.addEventListener('click', function () {
+            setUnlocked(false);
+            showToast('已退出会员状态，可重新输入会员码开通。');
+          });
+        }
+
+        setUnlocked(isUnlocked());
+      })();
+    </script>
+  </body>
+</html>

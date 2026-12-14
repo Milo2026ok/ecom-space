@@ -1,650 +1,74 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import {
-  COMPANION_SERVICES,
-  SERVICE_COMPLIANCE_RULES,
-  SITE_CONFIG,
-  STORE_PRO_MEMBERSHIP,
-} from '../data/site-config';
 import { withBase } from '../lib/site';
+
+const target = withBase('/store/');
 ---
 
-<BaseLayout
-  title="AI 账号代充值与礼品卡配套服务"
-  description="解决国内电商从业者运行电商策库 AI Skill 时的海外官方账号订阅与支付最后一公里：仅协助正规官方渠道充值与外区正版礼品卡。"
-  activeNav="services"
->
-  <div class="container services-page">
-    <nav class="breadcrumbs" aria-label="面包屑导航">
-      <a href={withBase('/')}>首页</a>
-      <span>/</span>
-      <span>配套服务</span>
-    </nav>
-
-    <!-- Calm Research-Editorial Hero -->
-    <header class="detail-header services-hero">
-      <div class="detail-meta-row">
-        <span class="kicker">COMPANION SERVICES · 合规效率配套</span>
-        <span class="detail-meta-sep">/</span>
-        <span class="meta-tag tag-ok">仅限官方正规渠道</span>
-        <span class="meta-tag">不售共享黑号</span>
-        <span class="meta-tag">透明汇率核算</span>
-      </div>
-
-      <h1 class="detail-title">解决运行本库 AI Skill 时的海外账号订阅与支付最后一公里</h1>
-      <p class="detail-summary">
-        面向国内电商从业者的合规效率配套：很多一线运营、美工与财务已经配好了 Claude Code、Codex 或本机 MCP，却卡在海外官方账号订阅、外币卡绑卡或外区 App Store 充值环节。本专区与主站保持完全一致的克制与透明，仅提供官方正规渠道协助与正版外区礼品卡代购。服务类目与当日汇率报价随官方渠道更新，办理前先核对透明明细。
-      </p>
-
-      <div class="detail-actions">
-        <a href="#service-catalog" class="btn btn-primary">查看配套服务规格 ↓</a>
-        <a href="#compliance" class="btn">先读合规与风控边界</a>
-        <a href={withBase('/unlock')} class="btn btn-subtle">前往卡密解锁中心 →</a>
-      </div>
-    </header>
-
-    <!-- STORE PRO MEMBERSHIP: independent product line -->
-    <section class="store-pro-section panel" aria-label="商店 Pro 会员权益与延长质保条款">
-      <div class="store-pro-head">
-        <div>
-          <span class="kicker store-pro-kicker">{STORE_PRO_MEMBERSHIP.index} · {STORE_PRO_MEMBERSHIP.kicker}</span>
-          <h2 class="store-pro-title">{STORE_PRO_MEMBERSHIP.name}</h2>
-          <p class="store-pro-tagline">{STORE_PRO_MEMBERSHIP.tagline}</p>
-        </div>
-        <div class="store-pro-price tabular-nums">
-          <strong class="mono">{STORE_PRO_MEMBERSHIP.priceLabel}</strong>
-          <span class="store-pro-anchor">{STORE_PRO_MEMBERSHIP.anchor}</span>
-        </div>
-      </div>
-
-      <div class="store-compare" aria-label="非会员与商店 Pro 权益对照">
-        {STORE_PRO_MEMBERSHIP.comparison.map((row) => (
-          <div class:list={['store-compare-row', { 'is-pro': row.isPro }]}>
-            <span class="sc-k">{row.label}</span>
-            <span class="sc-v">{row.value}</span>
-          </div>
-        ))}
-      </div>
-
-      <ul class="store-pro-benefits">
-        {STORE_PRO_MEMBERSHIP.benefits.map((line) => (
-          <li>{line}</li>
-        ))}
-      </ul>
-
-      <p class="store-pro-boundary">{STORE_PRO_MEMBERSHIP.boundary}</p>
-
-      <div class="store-pro-actions">
-        <button
-          type="button"
-          class="btn btn-primary"
-          data-open-pro-modal="store-pro"
-          data-pro-item="商店 Pro 会员 ¥29 / 年"
-          data-pro-code={STORE_PRO_MEMBERSHIP.inquiryCode}
-        >
-          {STORE_PRO_MEMBERSHIP.ctaLabel} →
-        </button>
-        <span class="store-pro-note">已在首页定价区展示，与年度 ¥199 / 早鸟买断 ¥99 的工具与资料会员互不包含。</span>
-      </div>
-    </section>
-
-    <!-- Service Spec Hairline Index -->
-    <section id="service-catalog" class="services-section" aria-label="可配置配套服务类目">
-      <div class="section-head">
-        <div>
-          <span class="kicker section-kicker">SERVICE DIRECTORY · 配套服务规格清单</span>
-          <h2 class="section-title">三类高频跨境支付与订阅协助</h2>
-          <p class="section-desc">
-            每一项均明示交付方式、参考时效与透明定价口径；点击右侧按钮唤起扫码/联系弹窗，复制对应业务口令核对当日实时汇率报价后再决定是否办理。
-          </p>
-        </div>
-      </div>
-
-      <div class="service-list">
-        {COMPANION_SERVICES.map((svc) => (
-          <article class="service-row">
-            <div class="svc-col-left">
-              <span class="svc-index mono tabular-nums">{svc.index}</span>
-              <span class="kicker">{svc.kicker}</span>
-              <div class="svc-code-line">
-                <span class="svc-code-k">备注口令</span>
-                <code class="mono">{svc.inquiryCode}</code>
-              </div>
-            </div>
-
-            <div class="svc-col-main">
-              <h3 class="svc-title">{svc.name}</h3>
-              <p class="svc-tagline">{svc.tagline}</p>
-
-              <ul class="svc-scope">
-                {svc.scope.map((line) => (
-                  <li>{line}</li>
-                ))}
-              </ul>
-
-              <div class="svc-spec-grid tabular-nums">
-                <div class="svc-spec-cell">
-                  <span class="spec-k">交付方式</span>
-                  <span class="spec-v">{svc.deliveryMethod}</span>
-                </div>
-                <div class="svc-spec-cell">
-                  <span class="spec-k">参考时效</span>
-                  <span class="spec-v">{svc.turnaround}</span>
-                </div>
-                <div class="svc-spec-cell">
-                  <span class="spec-k">报价口径</span>
-                  <span class="spec-v">{svc.priceDisplay}</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="svc-col-action">
-              <button
-                type="button"
-                class="btn btn-primary btn-sm"
-                data-open-pro-modal="service"
-                data-pro-item={svc.name}
-                data-pro-code={svc.inquiryCode}
-              >
-                {svc.ctaLabel}
-              </button>
-              <button
-                type="button"
-                class="svc-copy-btn"
-                data-copy-text={svc.inquiryCode}
-                data-copy-msg={`已复制咨询口令：${svc.inquiryCode}`}
-              >
-                仅复制口令
-              </button>
-            </div>
-          </article>
-        ))}
-      </div>
-    </section>
-
-    <!-- Compliance & Risk Control Boundary Manifesto -->
-    <section id="compliance" class="services-section compliance-section" aria-label="合规与风控边界声明">
-      <div class="section-head">
-        <div>
-          <span class="kicker section-kicker">COMPLIANCE &amp; RISK BOUNDARY · 合规与风控红线</span>
-          <h2 class="section-title">先划清边界，再谈协助</h2>
-          <p class="section-desc">
-            以下四条原则为本专区的不可逾越底线。请务必在联系办理前完整阅读并确认认同。
-          </p>
-        </div>
-      </div>
-
-      <div class="compliance-grid">
-        {SERVICE_COMPLIANCE_RULES.map((rule) => (
-          <article class="compliance-card">
-            <div class="comp-top tabular-nums">
-              <span class="comp-idx mono">{rule.index}</span>
-              <span class="kicker">BOUNDARY RULE</span>
-            </div>
-            <h3 class="comp-title">{rule.title}</h3>
-            <p class="comp-detail">{rule.detail}</p>
-          </article>
-        ))}
-      </div>
-    </section>
-
-    <!-- Bottom Contact & Return Strip -->
-    <section class="services-footer-strip panel">
-      <div class="sfs-copy">
-        <span class="kicker sfs-kicker">DIRECT CONTACT · 核对当日汇率与办理方式</span>
-        <h2 class="sfs-title">添加作者微信（<span class="mono">{SITE_CONFIG.wechatId}</span>），备注对应业务口令</h2>
-        <p class="sfs-desc">
-          如需解锁电商知识与工具资料包，可另了解工具与资料会员（年度 ¥{SITE_CONFIG.yearlyPrice} / 早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice}）；它与上方 ¥{SITE_CONFIG.storeProPrice} 商店 Pro 会员互不包含，无任何捆绑消费，按需单选。
-        </p>
-      </div>
-      <div class="sfs-actions">
-        <button
-          type="button"
-          class="btn btn-primary"
-          data-open-pro-modal="service"
-          data-pro-item="AI 账号代充值与礼品卡配套服务"
-          data-pro-code="配套服务-综合咨询"
-        >
-          打开扫码 / 联系弹窗
-        </button>
-        <a href={withBase('/#roles')} class="btn">返回五岗工作台 →</a>
-      </div>
-    </section>
-  </div>
-</BaseLayout>
-
-<style>
-  .services-page {
-    padding-top: 36px;
-    padding-bottom: 80px;
-  }
-
-  .services-hero code {
-    font-size: 0.88em;
-    padding: 1px 5px;
-    border-radius: var(--r-xs);
-    background: var(--surface);
-    border: 1px solid var(--line);
-    color: var(--ink);
-  }
-
-  .tag-ok {
-    color: var(--positive);
-    border-color: var(--positive);
-    font-weight: 500;
-  }
-
-  .services-section {
-    padding-bottom: 52px;
-    margin-bottom: 52px;
-    border-bottom: 1px solid var(--line);
-    scroll-margin-top: calc(var(--header-h) + 20px);
-  }
-
-  /* Store Pro membership panel */
-  .store-pro-section {
-    margin: 26px 0 52px;
-    padding: 26px 28px;
-  }
-
-  .store-pro-head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 18px;
-    flex-wrap: wrap;
-  }
-
-  .store-pro-kicker {
-    color: var(--clay-accent);
-  }
-
-  .store-pro-title {
-    margin: 8px 0 8px;
-    font-family: var(--font-serif);
-    font-size: 24px;
-    font-weight: 500;
-    color: var(--ink);
-  }
-
-  .store-pro-tagline {
-    margin: 0;
-    max-width: 620px;
-    font-size: 13.5px;
-    line-height: 1.66;
-    color: var(--ink-2);
-  }
-
-  .store-pro-price {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-    text-align: right;
-  }
-
-  .store-pro-price strong {
-    font-size: 20px;
-    font-weight: 600;
-    color: var(--ink);
-    white-space: nowrap;
-  }
-
-  .store-pro-anchor {
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 1.4;
-    color: var(--clay-accent);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r-xs);
-    padding: 2px 7px;
-    white-space: nowrap;
-  }
-
-  .store-compare {
-    margin-top: 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-sm);
-    background: var(--bg);
-    overflow: hidden;
-  }
-
-  .store-compare-row {
-    display: grid;
-    grid-template-columns: 92px minmax(0, 1fr);
-    gap: 10px;
-    padding: 8px 11px;
-    border-bottom: 1px solid var(--line);
-    font-size: 12px;
-    line-height: 1.5;
-  }
-
-  .store-compare-row:last-child {
-    border-bottom: none;
-  }
-
-  .sc-k {
-    color: var(--ink-3);
-    font-weight: 500;
-  }
-
-  .sc-v {
-    color: var(--ink-2);
-  }
-
-  .store-compare-row.is-pro .sc-k {
-    color: var(--clay-accent);
-  }
-
-  .store-compare-row.is-pro .sc-v {
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  .store-pro-benefits {
-    margin: 18px 0 0;
-    padding: 16px 0 0;
-    border-top: 1px solid var(--line);
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: 13.5px;
-    line-height: 1.62;
-    color: var(--ink);
-  }
-
-  .store-pro-benefits li {
-    position: relative;
-    padding-left: 16px;
-  }
-
-  .store-pro-benefits li::before {
-    content: '—';
-    position: absolute;
-    left: 0;
-    color: var(--ink-3);
-  }
-
-  .store-pro-boundary {
-    margin: 16px 0 0;
-    padding: 10px 12px;
-    border-left: 2px solid var(--clay-line);
-    background: var(--surface);
-    font-size: 12.5px;
-    line-height: 1.6;
-    color: var(--ink-3);
-  }
-
-  .store-pro-actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 14px;
-    margin-top: 18px;
-  }
-
-  .store-pro-note {
-    font-size: 12px;
-    color: var(--ink-3);
-  }
-
-  /* Service Hairline Rows */
-  .service-list {
-    border-top: 1px solid var(--line);
-  }
-
-  .service-row {
-    display: grid;
-    grid-template-columns: 200px minmax(0, 1fr) 186px;
-    gap: 24px;
-    align-items: start;
-    padding: 26px 8px;
-    border-bottom: 1px solid var(--line);
-    transition: background-color var(--t-fast);
-  }
-
-  .service-row:hover {
-    background: var(--surface);
-  }
-
-  .svc-col-left {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .svc-index {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--clay-accent);
-  }
-
-  .svc-code-line {
-    margin-top: 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .svc-code-k {
-    font-size: 11px;
-    color: var(--ink-3);
-  }
-
-  .svc-code-line code {
-    display: inline-block;
-    width: fit-content;
-    font-size: 12px;
-    padding: 3px 7px;
-    border-radius: var(--r-xs);
-    border: 1px solid var(--line);
-    background: var(--bg);
-    color: var(--ink);
-  }
-
-  .svc-title {
-    margin: 0 0 6px;
-    font-family: var(--font-serif);
-    font-size: 20px;
-    font-weight: 500;
-    line-height: 1.3;
-    color: var(--ink);
-  }
-
-  .svc-tagline {
-    margin: 0 0 12px;
-    font-size: 14px;
-    color: var(--ink-2);
-    line-height: 1.62;
-  }
-
-  .svc-scope {
-    margin: 0 0 16px;
-    padding-left: 18px;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    line-height: 1.66;
-  }
-
-  .svc-scope li + li {
-    margin-top: 4px;
-  }
-
-  .svc-spec-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    border: 1px solid var(--line);
-    border-radius: var(--r-sm);
-    background: var(--bg);
-    overflow: hidden;
-  }
-
-  .svc-spec-cell {
-    padding: 10px 12px;
-    border-right: 1px solid var(--line);
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .svc-spec-cell:last-child {
-    border-right: none;
-  }
-
-  .spec-k {
-    font-size: 11px;
-    color: var(--ink-3);
-    letter-spacing: 0.04em;
-  }
-
-  .spec-v {
-    font-size: 12.5px;
-    color: var(--ink);
-    line-height: 1.5;
-  }
-
-  .svc-col-action {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 10px;
-  }
-
-  .svc-copy-btn {
-    border: none;
-    background: transparent;
-    padding: 0;
-    font-size: 12.5px;
-    color: var(--ink-2);
-    transition: color var(--t-fast);
-  }
-
-  .svc-copy-btn:hover {
-    color: var(--clay-accent);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  /* Compliance 2x2 Hairline Matrix */
-  .compliance-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    border-top: 1px solid var(--line);
-    border-left: 1px solid var(--line);
-  }
-
-  .compliance-card {
-    padding: 22px 24px;
-    border-right: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-    background: var(--bg);
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .comp-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .comp-idx {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--warn);
-  }
-
-  .comp-title {
-    margin: 0;
-    font-family: var(--font-serif);
-    font-size: 18px;
-    font-weight: 500;
-    color: var(--ink);
-    line-height: 1.32;
-  }
-
-  .comp-detail {
-    margin: 0;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    line-height: 1.68;
-  }
-
-  /* Footer Strip */
-  .services-footer-strip {
-    padding: 24px 26px;
-    border-radius: var(--r-lg);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    flex-wrap: wrap;
-  }
-
-  .sfs-copy {
-    flex: 1 1 420px;
-  }
-
-  .sfs-kicker {
-    color: var(--clay-accent);
-  }
-
-  .sfs-title {
-    margin: 8px 0 8px;
-    font-family: var(--font-serif);
-    font-size: 21px;
-    font-weight: 500;
-    color: var(--ink);
-  }
-
-  .sfs-desc {
-    margin: 0;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    line-height: 1.65;
-  }
-
-  .sfs-actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-
-  @media (max-width: 960px) {
-    .store-pro-price {
-      align-items: flex-start;
-      text-align: left;
-    }
-
-    .service-row {
-      grid-template-columns: 1fr;
-      gap: 14px;
-      padding: 22px 4px;
-    }
-
-    .svc-spec-grid,
-    .compliance-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .svc-spec-cell {
-      border-right: none;
-      border-bottom: 1px solid var(--line);
-    }
-
-    .svc-spec-cell:last-child {
-      border-bottom: none;
-    }
-
-    .svc-col-action {
-      align-items: flex-start;
-      flex-direction: row;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-  }
-</style>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="refresh" content={`0; url=${target}`} />
+    <link rel="canonical" href={target} />
+    <meta name="robots" content="noindex" />
+    <title>页面已迁移 · 海外 AI 订阅 · 百亿补贴会员店</title>
+    <script is:inline define:vars={{ target }}>
+      window.location.replace(target);
+    </script>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #f5f5f5;
+        color: #222;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Microsoft YaHei", sans-serif;
+      }
+
+      .redirect-card {
+        max-width: 420px;
+        padding: 24px;
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.07);
+        text-align: center;
+      }
+
+      .redirect-card h1 {
+        margin: 0;
+        font-size: 18px;
+      }
+
+      .redirect-card p {
+        margin: 10px 0 0;
+        font-size: 13px;
+        line-height: 1.65;
+        color: #666;
+      }
+
+      .redirect-card a {
+        display: inline-block;
+        margin-top: 16px;
+        padding: 9px 16px;
+        border-radius: 6px;
+        background: #e02e24;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="redirect-card">
+      <h1>配套服务已迁移至独立商店</h1>
+      <p>正在前往「海外 AI 订阅 · 百亿补贴会员店」。如未自动跳转，请点击下方按钮。</p>
+      <a href={target}>前往独立商店 →</a>
+    </div>
+  </body>
+</html>

@@ -1,12 +1,11 @@
 ---
-import { DEMO_UNLOCK_MANIFEST, PROMO_MATH, SITE_CONFIG, URGENCY_CONFIG } from '../data/site-config';
+import { DEMO_UNLOCK_MANIFEST, PROMO_MATH, SITE_CONFIG } from '../data/site-config';
 import { withBase } from '../lib/site';
 
 const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
 const unlockHref = withBase('/unlock');
 const hasCardShop = Boolean(SITE_CONFIG.cardShopUrl);
 const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
-const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
 ---
 
 <div id="pro-unlock-modal" class="pro-modal-root" hidden aria-hidden="true">
@@ -36,16 +35,22 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
       </button>
     </div>
 
-    <!-- 锁价倒计时条：打开弹窗即锁定当前价，每次打开重置 -->
-    <div id="pro-lock-bar" class="pro-lock-bar" hidden aria-label="锁价倒计时">
-      <span class="pro-lock-live" data-pro-lock-live>
-        <span id="pro-lock-copy">已为你锁定当前 ¥{SITE_CONFIG.earlyBirdPrice} 早鸟价（立省 ¥{PROMO_MATH.earlyBirdSavings}）</span>
-        <span class="pro-lock-dot" aria-hidden="true">·</span>
-        <span id="pro-lock-timer" class="pro-lock-timer mono tabular-nums" aria-label="锁价剩余时间">{lockInitial}</span>
-        <span id="pro-lock-tail">内扫码备注即可按早鸟价核验</span>
-      </span>
-      <span id="pro-lock-expired" class="pro-lock-expired" hidden>
-        锁价窗口已结束 · 重新打开弹窗可再次锁定
+    <!-- 24 小时早鸟限时条：与全站共用同一个触发时间戳 -->
+    <div id="pro-lock-bar" class="pro-lock-bar" hidden aria-label="早鸟限时倒计时">
+      <span class="promo-block" data-promo>
+        <span class="pro-lock-before" data-promo-before>
+          早鸟永久买断 ¥{SITE_CONFIG.earlyBirdPrice}（直降 ¥{PROMO_MATH.earlyBirdSavings}）· 限时 24 小时
+        </span>
+        <span class="pro-lock-live" data-promo-live hidden>
+          <span id="pro-lock-copy">早鸟价锁定中 · 距恢复原价 ¥{SITE_CONFIG.lifetimeOriginalPrice} 仅剩</span>
+          <span class="pro-lock-timer mono tabular-nums" aria-label="早鸟剩余时间">
+            <span data-promo-unit="h">23</span>时<span data-promo-unit="m">59</span>分<span data-promo-unit="s">59</span>秒
+          </span>
+          <span id="pro-lock-tail">不限名额，过时不候</span>
+        </span>
+        <span id="pro-lock-expired" class="pro-lock-expired" data-promo-fallback hidden>
+          本期早鸟通道已结束
+        </span>
       </span>
     </div>
 
@@ -90,24 +95,6 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
           <button
             type="button"
             class="pro-plan-opt"
-            data-pro-plan="store-pro"
-            aria-checked="false"
-            role="radio"
-          >
-            <span class="pro-plan-top">
-              <span class="pro-plan-name">商店 Pro 会员</span>
-              <span class="pro-plan-badge is-muted">代充与礼品卡</span>
-            </span>
-            <span class="pro-plan-price tabular-nums">
-              <strong class="mono">¥{SITE_CONFIG.storeProPrice}</strong>
-              <span class="pro-plan-unit">/ {SITE_CONFIG.storeProPeriod}</span>
-            </span>
-            <span class="pro-plan-sub">含会员折扣与延长质保，不含工具资料</span>
-          </button>
-
-          <button
-            type="button"
-            class="pro-plan-opt"
             data-pro-plan="yearly"
             aria-checked="false"
             role="radio"
@@ -143,7 +130,7 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
         </div>
 
         <p id="pro-plan-boundary" class="pro-plan-boundary">
-          仅限电商知识与工具卡密解锁，不包含 ¥{SITE_CONFIG.storeProPrice} 代充商店 Pro 会员。
+          仅限电商知识与工具卡密解锁；海外账号代充与外区礼品卡请前往独立商店。
         </p>
 
         <!-- QR + Copy + Card Shop Grid -->
@@ -474,7 +461,7 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
 
   .pro-plan-switch {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
@@ -904,12 +891,9 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
   define:vars={{
     earlyBirdCode: SITE_CONFIG.earlyBirdNoteCode,
     yearlyCode: SITE_CONFIG.yearlyNoteCode,
-    storeProCode: SITE_CONFIG.storeProNoteCode,
-    storeProPrice: SITE_CONFIG.storeProPrice,
     earlyBirdPrice: SITE_CONFIG.earlyBirdPrice,
     yearlyPrice: SITE_CONFIG.yearlyPrice,
     earlyBirdSavings: PROMO_MATH.earlyBirdSavings,
-    lockMinutes: URGENCY_CONFIG.lockMinutes,
     unlockApiUrl: SITE_CONFIG.unlockApiUrl,
     demoCode: SITE_CONFIG.demoRedeemCode,
     demoManifest: DEMO_UNLOCK_MANIFEST,
@@ -933,15 +917,8 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
     var paneRedeem = document.getElementById('pro-pane-redeem');
 
     var lockBar = document.getElementById('pro-lock-bar');
-    var lockCopy = document.getElementById('pro-lock-copy');
-    var lockTail = document.getElementById('pro-lock-tail');
-    var lockTimerEl = document.getElementById('pro-lock-timer');
-    var lockLiveEl = root.querySelector('[data-pro-lock-live]');
-    var lockExpiredEl = document.getElementById('pro-lock-expired');
     var activeTab = 'buy';
     var activePlan = 'early-bird';
-    var lockTimerId = null;
-    var lockDeadline = 0;
 
     var redeemForm = document.getElementById('modal-redeem-form');
     var redeemInput = document.getElementById('modal-redeem-input');
@@ -952,77 +929,11 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
     var boundaryEl = document.getElementById('pro-plan-boundary');
     var defaultTitle = titleEl ? titleEl.textContent : '';
     var defaultDescHtml = descEl ? descEl.innerHTML : '';
-
-    var STORE_TITLE = '开通商店 Pro 会员，享折扣与延长质保';
-    var STORE_DESC =
-      '¥' + storeProPrice + ' / 年 商店权益：开通代充与采购权限、会员专属折扣与延长质保。仅限海外账号代充与礼品卡商店，不含电商工具与知识资料卡密。';
-    var STORE_BOUNDARY = '仅限海外账号代充与礼品卡商店权益，不包含电商工具与知识资料卡密。';
-    var TOOL_BOUNDARY = '仅限电商知识与工具卡密解锁，不包含 ¥' + storeProPrice + ' 代充商店 Pro 会员。';
-
-    function pad2(n) {
-      return n < 10 ? '0' + n : String(n);
-    }
-
-    function renderLock() {
-      if (!lockTimerEl) return;
-      var diff = lockDeadline - Date.now();
-      if (diff <= 0) {
-        if (lockTimerId) {
-          window.clearInterval(lockTimerId);
-          lockTimerId = null;
-        }
-        if (lockLiveEl) lockLiveEl.hidden = true;
-        if (lockExpiredEl) lockExpiredEl.hidden = false;
-        return;
-      }
-      var total = Math.floor(diff / 1000);
-      lockTimerEl.textContent = pad2(Math.floor(total / 60)) + ':' + pad2(total % 60);
-      if (lockLiveEl) lockLiveEl.hidden = false;
-      if (lockExpiredEl) lockExpiredEl.hidden = true;
-    }
-
-    function startLock() {
-      if (lockTimerId) {
-        window.clearInterval(lockTimerId);
-        lockTimerId = null;
-      }
-      lockDeadline = Date.now() + lockMinutes * 60 * 1000;
-      renderLock();
-      lockTimerId = window.setInterval(renderLock, 1000);
-    }
-
-    function stopLock() {
-      if (lockTimerId) {
-        window.clearInterval(lockTimerId);
-        lockTimerId = null;
-      }
-      if (lockBar) lockBar.hidden = true;
-    }
-
-    function setLockPlan(plan) {
-      if (!lockCopy || !lockTail) return;
-      if (plan === 'store-pro') {
-        lockCopy.textContent = '已为你保留 ¥' + storeProPrice + ' 商店 Pro 当日核验名额';
-        lockTail.textContent = '内完成扫码备注 · 享会员折率与延长质保';
-      } else if (plan === 'yearly') {
-        lockCopy.textContent = '已为你保留年度 ¥' + yearlyPrice + ' 会员当日开通名额';
-        lockTail.textContent = '内扫码备注即可按年度权益核验';
-      } else {
-        lockCopy.textContent =
-          '已为你锁定当前 ¥' + earlyBirdPrice + ' 早鸟价（立省 ¥' + earlyBirdSavings + '）';
-        lockTail.textContent = '内扫码备注即可按早鸟价核验';
-      }
-    }
+    var TOOL_BOUNDARY = '仅限电商知识与工具卡密解锁；海外账号代充与外区礼品卡请前往独立商店。';
 
     function syncLockBar() {
       if (!lockBar) return;
-      var visible = activeTab === 'buy' && activePlan !== 'service';
-      if (!visible) {
-        lockBar.hidden = true;
-        return;
-      }
-      setLockPlan(activePlan);
-      lockBar.hidden = false;
+      lockBar.hidden = !(activeTab === 'buy' && activePlan !== 'service');
     }
 
     function setTab(tab) {
@@ -1046,8 +957,6 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
           msg = '口令已复制 · 请在倒计时结束前扫码备注锁价';
         } else if (plan === 'yearly') {
           msg = '口令已复制 · 请在倒计时结束前扫码备注开通';
-        } else if (plan === 'store-pro') {
-          msg = '口令已复制 · 请当日核验名额关闭前扫码备注';
         }
         copyNoteBtn.setAttribute('data-copy-text', code);
         copyNoteBtn.setAttribute('data-copy-msg', msg);
@@ -1055,35 +964,29 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
     }
 
     function setPlan(plan) {
-      var targetPlan =
-        plan === 'store-pro' ? 'store-pro' : plan === 'yearly' ? 'yearly' : 'early-bird';
+      var targetPlan = plan === 'yearly' ? 'yearly' : 'early-bird';
       activePlan = targetPlan;
-      var code =
-        targetPlan === 'store-pro'
-          ? storeProCode
-          : targetPlan === 'yearly'
-            ? yearlyCode
-            : earlyBirdCode;
+      var code = targetPlan === 'yearly' ? yearlyCode : earlyBirdCode;
       planBtns.forEach(function (btn) {
         var active = btn.getAttribute('data-pro-plan') === targetPlan;
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-checked', String(active));
       });
       setNoteCode(code, targetPlan);
-
-      var isStore = targetPlan === 'store-pro';
-      if (titleEl) titleEl.textContent = isStore ? STORE_TITLE : defaultTitle;
-      if (descEl) {
-        if (isStore) descEl.textContent = STORE_DESC;
-        else descEl.innerHTML = defaultDescHtml;
-      }
-      if (boundaryEl) boundaryEl.textContent = isStore ? STORE_BOUNDARY : TOOL_BOUNDARY;
+      if (titleEl) titleEl.textContent = defaultTitle;
+      if (descEl) descEl.innerHTML = defaultDescHtml;
+      if (boundaryEl) boundaryEl.textContent = TOOL_BOUNDARY;
       syncLockBar();
     }
 
     function openProModal(opts) {
       var options = opts || {};
       var isService = options.plan === 'service';
+
+      // 打开购买弹窗本身也视为一次早鸟触发（与全站共用同一个 24 小时时间戳）
+      if (!isService && typeof window.__ecomPromoActivate === 'function') {
+        window.__ecomPromoActivate();
+      }
 
       if (planSwitchEl) planSwitchEl.hidden = isService;
       if (boundaryEl) boundaryEl.hidden = isService;
@@ -1108,13 +1011,6 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
       }
 
       setTab(options.tab === 'redeem' ? 'redeem' : 'buy');
-
-      // 每次打开弹窗重新锁定当前价位（关闭即失效）
-      if (isService) {
-        stopLock();
-      } else {
-        startLock();
-      }
       syncLockBar();
 
       if (typeof window.__closeResourceDrawer === 'function') {
@@ -1126,7 +1022,6 @@ const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
     }
 
     function closeProModal() {
-      stopLock();
       root.hidden = true;
       root.setAttribute('aria-hidden', 'true');
       document.body.style.overflow = '';

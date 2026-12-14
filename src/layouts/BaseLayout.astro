@@ -6,6 +6,7 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import ProModal from '../components/ProModal.astro';
 import { SITE_DESCRIPTION, SITE_EN, SITE_NAME, withBase } from '../lib/site';
+import { PROMO_CONFIG } from '../data/site-config';
 
 interface Props {
   title?: string;
@@ -22,7 +23,9 @@ interface Props {
     | 'services'
     | 'unlock'
     | 'pricing'
-    | 'submit';
+    | 'submit'
+    | 'roi'
+    | 'store';
 }
 
 const {
@@ -40,7 +43,12 @@ const canonicalUrl = Astro.site
 ---
 
 <!doctype html>
-<html lang="zh-CN">
+<html
+  lang="zh-CN"
+  data-promo-hours={PROMO_CONFIG.earlyBirdTriggerHours}
+  data-promo-key={PROMO_CONFIG.storageKey}
+  data-promo-fallback={PROMO_CONFIG.countdownFallback}
+>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -79,8 +87,8 @@ const canonicalUrl = Astro.site
     <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
     <script>
-      import { mountCountdowns } from '../scripts/urgency';
-      mountCountdowns();
+      import { mountPromo } from '../scripts/urgency';
+      mountPromo();
     </script>
 
     <script is:inline>

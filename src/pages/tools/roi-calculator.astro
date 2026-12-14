@@ -1,0 +1,1167 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { withBase } from '../../lib/site';
+---
+
+<BaseLayout
+  title="单品保本 ROI 与扣退货真实净利测算器"
+  description="免费网页版电商 ROI 计算器：把退款率、平台扣点、达人佣金、退货损耗与推广费一起算清，实时得出单笔真实净利、真实保本 ROI、¥10,000 加投模拟与退款敏感度。"
+  activeNav="roi"
+>
+  <section class="roi-page">
+    <div class="container">
+      <header class="roi-head">
+        <span class="kicker">FREE TOOL · 单品保本 ROI 与真实净利</span>
+        <h1 class="roi-title">推广有成交，但不赚钱？先把这笔账算到底。</h1>
+        <p class="roi-subtitle">
+          账面 ROI 只看得见支付成交，看不见退款、佣金、扣点与退货损耗。拖动下面 8 个真实变量，右侧会同时给出单笔净利、真实保本 ROI 和加投结果，全程本地计算、无需登录。
+        </p>
+        <div class="roi-presets" role="group" aria-label="场景预设">
+          <span class="roi-presets-label">一键套用真实场景</span>
+          <button type="button" class="roi-preset" data-preset="womenswear">女装高退货（45% 退款）</button>
+          <button type="button" class="roi-preset" data-preset="standard">标品百货（18% 退款）</button>
+          <button type="button" class="roi-preset" data-preset="beauty">美妆达播（佣金 20%）</button>
+        </div>
+      </header>
+
+      <div class="roi-layout">
+        <!-- LEFT: inputs -->
+        <section class="roi-panel roi-inputs" aria-labelledby="roi-inputs-title">
+          <div class="roi-panel-head">
+            <span class="kicker">INPUTS · 输入经营参数</span>
+            <h2 class="roi-panel-title" id="roi-inputs-title">把这一单的真实成本填进去</h2>
+          </div>
+
+          <div class="roi-field">
+            <div class="roi-field-head">
+              <label for="roi-price">商品售价</label>
+              <span class="roi-field-control">
+                <span class="roi-unit">¥</span>
+                <input id="roi-price" class="roi-number" type="number" inputmode="decimal" min="1" max="99999" step="1" value="199" data-key="price" />
+              </span>
+            </div>
+            <input class="roi-range" type="range" min="1" max="2000" step="1" value="199" data-range="price" aria-label="商品售价滑块" />
+            <div class="roi-range-scale tabular-nums"><span>¥1</span><span>¥2,000</span></div>
+          </div>
+
+          <div class="roi-field">
+            <div class="roi-field-head">
+              <label for="roi-cost">商品采购成本</label>
+              <span class="roi-field-control">
+                <span class="roi-unit">¥</span>
+                <input id="roi-cost" class="roi-number" type="number" inputmode="decimal" min="0" max="99999" step="1" value="65" data-key="cost" />
+              </span>
+            </div>
+            <input class="roi-range" type="range" min="0" max="1500" step="1" value="65" data-range="cost" aria-label="商品采购成本滑块" />
+            <div class="roi-range-scale tabular-nums"><span>¥0</span><span>¥1,500</span></div>
+          </div>
+
+          <div class="roi-field">
+            <div class="roi-field-head">
+              <label for="roi-refund">综合退款率</label>
+              <span class="roi-field-control">
+                <input id="roi-refund" class="roi-number" type="number" inputmode="decimal" min="0" max="70" step="1" value="30" data-key="refund" />
+                <span class="roi-unit">%</span>
+              </span>
+            </div>
+            <input class="roi-range" type="range" min="0" max="70" step="1" value="30" data-range="refund" aria-label="综合退款率滑块" />
+            <div class="roi-range-scale tabular-nums"><span>0%</span><span>70%</span></div>
+            <p class="roi-hint">含发货前仅退款与签收退货；按支付订单口径计算。</p>
+          </div>
+
+          <div class="roi-field">
+            <div class="roi-field-head">
+              <label for="roi-logistics">单笔正向物流与包材</label>
+              <span class="roi-field-control">
+                <span class="roi-unit">¥</span>
+                <input id="roi-logistics" class="roi-number" type="number" inputmode="decimal" min="0" max="500" step="0.5" value="5" data-key="logistics" />
+              </span>
+            </div>
+            <input class="roi-range" type="range" min="0" max="60" step="0.5" value="5" data-range="logistics" aria-label="物流与包材成本滑块" />
+            <div class="roi-range-scale tabular-nums"><span>¥0</span><span>¥60</span></div>
+          </div>
+
+          <div class="roi-field">
+            <div class="roi-field-head">
+              <label for="roi-fee">平台技术服务费 / 扣点</label>
+              <span class="roi-field-control">
+                <input id="roi-fee" class="roi-number" type="number" inputmode="decimal" min="0" max="30" step="0.5" value="5" data-key="fee" />
+                <span class="roi-unit">%</span>
+              </span>
+            </div>
+            <input class="roi-range" type="range" min="0" max="30" step="0.5" value="5" data-range="fee" aria-label="平台扣点滑块" />
+            <div class="roi-range-scale tabular-nums"><span>0%</span><span>30%</span></div>
+          </div>
+
+          <div class="roi-field">
+            <div class="roi-field-head">
+              <label for="roi-commission">达人 / 投流佣金比例</label>
+              <span class="roi-field-control">
+                <input id="roi-commission" class="roi-number" type="number" inputmode="decimal" min="0" max="50" step="0.5" value="0" data-key="commission" />
+                <span class="roi-unit">%</span>
+              </span>
+            </div>
+            <input class="roi-range" type="range" min="0" max="50" step="0.5" value="0" data-range="commission" aria-label="达人佣金比例滑块" />
+            <div class="roi-range-scale tabular-nums"><span>0%</span><span>50%</span></div>
+          </div>
+
+          <div class="roi-field">
+            <div class="roi-field-head">
+              <label for="roi-return-loss">退货平均折损 / 运费险成本</label>
+              <span class="roi-field-control">
+                <span class="roi-unit">¥</span>
+                <input id="roi-return-loss" class="roi-number" type="number" inputmode="decimal" min="0" max="200" step="0.5" value="6" data-key="returnLoss" />
+              </span>
+            </div>
+            <input class="roi-range" type="range" min="0" max="80" step="0.5" value="6" data-range="returnLoss" aria-label="退货折损成本滑块" />
+            <div class="roi-range-scale tabular-nums"><span>¥0</span><span>¥80</span></div>
+            <p class="roi-hint">按每一个退款 / 退货订单计一次。</p>
+          </div>
+
+          <div class="roi-field is-last">
+            <div class="roi-field-head">
+              <label for="roi-roi">当前支付 ROI</label>
+              <span class="roi-field-control">
+                <input id="roi-roi" class="roi-number" type="number" inputmode="decimal" min="0.5" max="10" step="0.1" value="2.8" data-key="roi" />
+                <span class="roi-unit">×</span>
+              </span>
+            </div>
+            <input class="roi-range" type="range" min="0.5" max="10" step="0.1" value="2.8" data-range="roi" aria-label="当前支付 ROI 滑块" />
+            <div class="roi-range-scale tabular-nums"><span>0.5×</span><span>10.0×</span></div>
+            <p class="roi-hint">支付成交金额 ÷ 推广花费；不是扣退款后的真实 ROI。</p>
+          </div>
+        </section>
+
+        <!-- RIGHT: live board -->
+        <section class="roi-board" aria-live="polite">
+          <!-- 1. verdict -->
+          <article class="roi-verdict" id="roi-verdict" data-tone="positive">
+            <div class="roi-verdict-head">
+              <span class="kicker">VERDICT · 经营盈亏总判定</span>
+              <span class="roi-verdict-badge" id="roi-verdict-badge">当前盈利</span>
+            </div>
+            <div class="roi-verdict-main">
+              <span class="roi-verdict-label">单笔实收净利</span>
+              <span class="roi-verdict-value tabular-nums" id="roi-profit">¥8.96</span>
+              <span class="roi-verdict-note" id="roi-profit-note">每支付 1 单，扣完退款与实际推广成本后的净利</span>
+            </div>
+            <div class="roi-verdict-grid">
+              <div class="roi-verdict-cell">
+                <span class="roi-cell-label">有效实收净利率</span>
+                <span class="roi-cell-value tabular-nums" id="roi-margin">6.4%</span>
+              </div>
+              <div class="roi-verdict-cell">
+                <span class="roi-cell-label">实际每单推广成本</span>
+                <span class="roi-cell-value tabular-nums" id="roi-ad-cost">¥71.07</span>
+              </div>
+              <div class="roi-verdict-cell">
+                <span class="roi-cell-label">每单实收 GMV</span>
+                <span class="roi-cell-value tabular-nums" id="roi-kept-gmv">¥139.30</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- 2. breakeven -->
+          <article class="roi-card">
+            <div class="roi-card-head">
+              <span class="kicker">BREAK-EVEN · 保本线拆解</span>
+              <h2 class="roi-card-title">为什么账面 ROI 看着赚钱，实际却不是？</h2>
+            </div>
+            <div class="roi-be-grid">
+              <div class="roi-be-cell">
+                <span class="roi-be-label">账面保本 ROI</span>
+                <span class="roi-be-value tabular-nums" id="roi-book-be">1.67</span>
+                <span class="roi-be-note">只扣货成本、扣点与物流</span>
+              </div>
+              <div class="roi-be-cell is-real">
+                <span class="roi-be-label">真实保本 ROI</span>
+                <span class="roi-be-value tabular-nums" id="roi-real-be">2.49</span>
+                <span class="roi-be-note">再扣退款、佣金与退货损耗</span>
+              </div>
+              <div class="roi-be-cell">
+                <span class="roi-be-label">当前支付 ROI</span>
+                <span class="roi-be-value tabular-nums" id="roi-current-roi">2.80</span>
+                <span class="roi-be-note" id="roi-roi-gap">高于真实保本线 0.31</span>
+              </div>
+            </div>
+            <p class="roi-be-explain" id="roi-be-explain">
+              退款把实收 GMV 从 ¥199.00 压到 ¥139.30，推广费却按支付订单全额支出，所以真实保本线比账面高出一大截。
+            </p>
+          </article>
+
+          <!-- 3. budget -->
+          <article class="roi-card">
+            <div class="roi-card-head">
+              <span class="kicker">SCALE TEST · 加投 ¥10,000</span>
+              <h2 class="roi-card-title">这笔预算加下去，是放大利润还是放大亏损？</h2>
+            </div>
+            <div class="roi-budget">
+              <div class="roi-budget-cell">
+                <span class="roi-cell-label">预估支付订单</span>
+                <span class="roi-cell-value tabular-nums" id="roi-budget-orders">140.7 单</span>
+              </div>
+              <div class="roi-budget-cell">
+                <span class="roi-cell-label">预估实收 GMV</span>
+                <span class="roi-cell-value tabular-nums" id="roi-budget-gmv">¥19,598</span>
+              </div>
+              <div class="roi-budget-cell">
+                <span class="roi-cell-label">有效净利变化</span>
+                <span class="roi-cell-value tabular-nums" id="roi-budget-profit">+¥1,261</span>
+              </div>
+            </div>
+            <p class="roi-budget-note" id="roi-budget-note">预算按相同 ROI 线性外推，未考虑放量后 ROI 衰减；请用保守值再做一次。</p>
+          </article>
+
+          <!-- 4. refund sensitivity -->
+          <article class="roi-card">
+            <div class="roi-card-head">
+              <span class="kicker">SENSITIVITY · 退款率 ±5% / ±10%</span>
+              <h2 class="roi-card-title">退款率每变 5 个点，保本线和净利怎么走</h2>
+            </div>
+            <div class="roi-table-wrap">
+              <table class="roi-table">
+                <thead>
+                  <tr>
+                    <th scope="col">退款率</th>
+                    <th scope="col">真实保本 ROI</th>
+                    <th scope="col">单笔净利</th>
+                    <th scope="col">状态</th>
+                  </tr>
+                </thead>
+                <tbody id="roi-sensitivity-body">
+                  <tr><td>20%</td><td>2.03</td><td>¥20.43</td><td><span class="roi-status is-good">盈利</span></td></tr>
+                  <tr><td>25%</td><td>2.25</td><td>¥14.70</td><td><span class="roi-status is-good">盈利</span></td></tr>
+                  <tr class="is-current"><td>30%</td><td>2.49</td><td>¥8.96</td><td><span class="roi-status is-good">盈利</span></td></tr>
+                  <tr><td>35%</td><td>2.75</td><td>¥3.23</td><td><span class="roi-status is-good">盈利</span></td></tr>
+                  <tr><td>40%</td><td>3.05</td><td>-¥2.50</td><td><span class="roi-status is-bad">亏损</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- 5. priority recommendation -->
+          <article class="roi-card roi-card-advice">
+            <div class="roi-card-head">
+              <span class="kicker">NEXT MOVE · 优先改善建议</span>
+              <h2 class="roi-card-title">三个动作里，先做哪一个最划算？</h2>
+            </div>
+            <div class="roi-advice-main">
+              <span class="roi-advice-tag" id="roi-advice-tag">优先优化第一变量</span>
+              <p class="roi-advice-text" id="roi-advice-text">
+                把退款率降 5 个百分点，单笔净利约 +¥6.50，是当前边际拉动最大的动作。
+              </p>
+            </div>
+            <div class="roi-advice-grid">
+              <div class="roi-advice-item" data-advice="refund">
+                <span class="roi-advice-name">退款率 -5pp</span>
+                <span class="roi-advice-value tabular-nums" id="roi-advice-refund">+¥6.50</span>
+              </div>
+              <div class="roi-advice-item" data-advice="price">
+                <span class="roi-advice-name">售价 +10%</span>
+                <span class="roi-advice-value tabular-nums" id="roi-advice-price">+¥6.13</span>
+              </div>
+              <div class="roi-advice-item" data-advice="cost">
+                <span class="roi-advice-name">成本 -10%</span>
+                <span class="roi-advice-value tabular-nums" id="roi-advice-cost">+¥4.55</span>
+              </div>
+            </div>
+            <p class="roi-advice-note">按单笔净利的边际增量排序；若当前已亏损，先做增量最大的一项止血。</p>
+          </article>
+        </section>
+      </div>
+
+      <!-- conversion -->
+      <aside class="roi-convert">
+        <div class="roi-convert-copy">
+          <span class="kicker roi-convert-kicker">FROM ONE SKU TO THE WHOLE STORE</span>
+          <h2 class="roi-convert-title">单个 SKU 算清了？需要同时核算 50 个 SKU 批量盈亏、对接抖店 / 淘天 / 拼多多月度资金账单？</h2>
+          <p class="roi-convert-desc">
+            工具与资料会员内含批量测算表、月度对账口径与五岗实盘模板；早鸟一次买断，后续上新同卡密直接下载。
+          </p>
+        </div>
+        <a class="btn btn-primary roi-convert-cta" href={withBase('/#pricing')}>
+          查看工具与资料会员（早鸟 ¥99）→
+        </a>
+      </aside>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .roi-page {
+    padding: 40px 0 var(--section-gap);
+  }
+
+  .roi-head {
+    max-width: 900px;
+    margin-bottom: 28px;
+  }
+
+  .roi-title {
+    margin: 10px 0 0;
+    font-family: var(--font-serif);
+    font-size: clamp(28px, 3vw, 38px);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+
+  .roi-subtitle {
+    margin: 13px 0 0;
+    max-width: 72ch;
+    font-size: 14.5px;
+    line-height: 1.7;
+    color: var(--ink-2);
+  }
+
+  .roi-presets {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  .roi-presets-label {
+    margin-right: 2px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .roi-preset {
+    padding: 6px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-pill);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background var(--t-fast), border-color var(--t-fast);
+  }
+
+  .roi-preset:hover {
+    background: var(--surface);
+  }
+
+  .roi-preset.is-active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--ink-inverse);
+  }
+
+  .roi-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 18px;
+    align-items: start;
+  }
+
+  .roi-panel {
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+  }
+
+  .roi-inputs {
+    padding: 22px 22px 8px;
+    position: sticky;
+    top: 84px;
+  }
+
+  .roi-panel-head {
+    margin-bottom: 6px;
+  }
+
+  .roi-panel-title {
+    margin: 6px 0 0;
+    font-family: var(--font-serif);
+    font-size: 20px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+
+  .roi-field {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .roi-field.is-last {
+    border-bottom: none;
+  }
+
+  .roi-field-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+
+  .roi-field-head label {
+    font-size: 13.5px;
+    color: var(--ink);
+  }
+
+  .roi-field-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .roi-unit {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .roi-number {
+    width: 86px;
+    padding: 5px 7px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background: var(--bg);
+    color: var(--ink);
+    font-family: inherit;
+    font-variant-numeric: tabular-nums;
+    font-size: 13.5px;
+    text-align: right;
+  }
+
+  .roi-number:focus {
+    outline: none;
+    border-color: var(--ink);
+  }
+
+  .roi-range {
+    width: 100%;
+    margin: 2px 0 0;
+    accent-color: var(--clay-accent);
+    cursor: pointer;
+  }
+
+  .roi-range-scale {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 2px;
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+
+  .roi-hint {
+    margin: 5px 0 0;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--ink-3);
+  }
+
+  .roi-board {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .roi-verdict {
+    padding: 22px;
+    border: 1px solid var(--line);
+    border-left: 4px solid #4E7A4A;
+    border-radius: var(--r-lg);
+    background: var(--bg);
+  }
+
+  .roi-verdict[data-tone="negative"] {
+    border-left-color: #B84B2A;
+  }
+
+  .roi-verdict-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .roi-verdict-badge {
+    padding: 3px 9px;
+    border-radius: var(--r-pill);
+    background: #4E7A4A;
+    color: #FAF9F5;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .roi-verdict[data-tone="negative"] .roi-verdict-badge {
+    background: #B84B2A;
+  }
+
+  .roi-verdict-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 14px;
+  }
+
+  .roi-verdict-label {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .roi-verdict-value {
+    font-family: var(--font-serif);
+    font-size: clamp(38px, 5vw, 54px);
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+    color: #3F6B3C;
+  }
+
+  .roi-verdict[data-tone="negative"] .roi-verdict-value {
+    color: #B84B2A;
+  }
+
+  .roi-verdict-note {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .roi-verdict-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    margin-top: 16px;
+    background: var(--line);
+    border: 1px solid var(--line);
+  }
+
+  .roi-verdict-cell {
+    padding: 10px 12px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .roi-cell-label {
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .roi-cell-value {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .roi-card {
+    padding: 20px 22px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+  }
+
+  .roi-card-head {
+    margin-bottom: 14px;
+  }
+
+  .roi-card-title {
+    margin: 6px 0 0;
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: -0.015em;
+  }
+
+  .roi-be-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .roi-be-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--bg);
+  }
+
+  .roi-be-cell.is-real {
+    border-color: var(--ink);
+  }
+
+  .roi-be-label {
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .roi-be-value {
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .roi-be-cell.is-real .roi-be-value {
+    color: #B84B2A;
+  }
+
+  .roi-be-note {
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+
+  .roi-be-explain {
+    margin: 12px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: var(--ink-2);
+  }
+
+  .roi-budget {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .roi-budget-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px;
+    border-radius: var(--r-md);
+    background: var(--bg);
+    border: 1px solid var(--line);
+  }
+
+  .roi-budget-cell .roi-cell-value {
+    font-size: 18px;
+  }
+
+  .roi-budget-note {
+    margin: 10px 0 0;
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--ink-3);
+  }
+
+  .roi-table-wrap {
+    overflow-x: auto;
+  }
+
+  .roi-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  .roi-table th,
+  .roi-table td {
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--line);
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .roi-table th {
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+
+  .roi-table th:first-child,
+  .roi-table td:first-child {
+    text-align: left;
+  }
+
+  .roi-table tr.is-current td {
+    background: var(--bg);
+    font-weight: 600;
+  }
+
+  .roi-status {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: var(--r-pill);
+    font-size: 10.5px;
+  }
+
+  .roi-status.is-good {
+    background: rgba(78, 122, 74, 0.14);
+    color: #3F6B3C;
+  }
+
+  .roi-status.is-bad {
+    background: rgba(184, 75, 42, 0.14);
+    color: #B84B2A;
+  }
+
+  .roi-card-advice {
+    border-left: 4px solid var(--clay-accent);
+  }
+
+  .roi-advice-main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 10px;
+  }
+
+  .roi-advice-tag {
+    padding: 2px 8px;
+    border-radius: var(--r-xs);
+    background: var(--clay-card);
+    color: var(--clay-ink);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .roi-advice-text {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--ink);
+    flex: 1 1 320px;
+  }
+
+  .roi-advice-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1px;
+    margin-top: 12px;
+    border: 1px solid var(--line);
+    background: var(--line);
+  }
+
+  .roi-advice-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 11px;
+    background: var(--bg);
+  }
+
+  .roi-advice-item.is-winner {
+    background: var(--clay-card);
+    color: var(--clay-ink);
+  }
+
+  .roi-advice-name {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .roi-advice-item.is-winner .roi-advice-name {
+    color: var(--clay-ink-muted);
+  }
+
+  .roi-advice-value {
+    font-size: 13px;
+    font-weight: 600;
+    color: #3F6B3C;
+  }
+
+  .roi-advice-value.is-negative {
+    color: #B84B2A;
+  }
+
+  .roi-advice-item.is-winner .roi-advice-value {
+    color: var(--clay-ink);
+  }
+
+  .roi-advice-note {
+    margin: 9px 0 0;
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .roi-convert {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: 20px;
+    padding: 22px 24px;
+    border: 1px solid var(--line);
+    border-left: 4px solid #C82D24;
+    border-radius: var(--r-lg);
+    background: var(--bg);
+  }
+
+  .roi-convert-title {
+    margin: 6px 0 0;
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.45;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+
+  .roi-convert-desc {
+    margin: 7px 0 0;
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: var(--ink-3);
+    max-width: 78ch;
+  }
+
+  .roi-convert-cta {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 980px) {
+    .roi-layout {
+      grid-template-columns: 1fr;
+    }
+
+    .roi-inputs {
+      position: static;
+    }
+  }
+
+  @media (max-width: 680px) {
+    .roi-page {
+      padding: 30px 0 44px;
+    }
+
+    .roi-panel,
+    .roi-verdict,
+    .roi-card {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+
+    .roi-verdict-grid,
+    .roi-be-grid,
+    .roi-budget,
+    .roi-advice-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .roi-table th,
+    .roi-table td {
+      padding: 8px 7px;
+      font-size: 11.5px;
+    }
+
+    .roi-convert {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 18px;
+    }
+
+    .roi-convert-cta {
+      width: 100%;
+      text-align: center;
+      white-space: normal;
+    }
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    var state = {
+      price: 199,
+      cost: 65,
+      refund: 30,
+      logistics: 5,
+      fee: 5,
+      commission: 0,
+      returnLoss: 6,
+      roi: 2.8,
+    };
+
+    var numberInputs = Array.prototype.slice.call(document.querySelectorAll('.roi-number'));
+    var rangeInputs = Array.prototype.slice.call(document.querySelectorAll('.roi-range'));
+    var presetBtns = Array.prototype.slice.call(document.querySelectorAll('.roi-preset'));
+
+    var fmtMoney = function (value) {
+      var abs = Math.abs(value);
+      var digits = abs >= 1000 ? 0 : 2;
+      return (value < 0 ? '-¥' : '¥') + abs.toLocaleString('zh-CN', {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
+    };
+
+    var fmtSigned = function (value) {
+      if (Math.abs(value) < 0.005) return '¥0.00';
+      return (value > 0 ? '+' : '-') + '¥' + Math.abs(value).toFixed(2);
+    };
+
+    var fmtPct = function (value) {
+      return value.toFixed(1) + '%';
+    };
+
+    var fmtRoi = function (value) {
+      if (!isFinite(value)) return '无法保本';
+      return value.toFixed(2);
+    };
+
+    function calc(s) {
+      var R = s.refund / 100;
+      var P = s.price;
+      var C = s.cost;
+      var F = s.fee / 100;
+      var K = s.commission / 100;
+      var kept = P * (1 - R);
+      var contribution = kept * (1 - F - K) - C * (1 - R) - s.logistics - s.returnLoss * R;
+      var ad = P / s.roi;
+      var profit = contribution - ad;
+      var bookContribution = P * (1 - F - K) - C - s.logistics;
+      return {
+        kept: kept,
+        contribution: contribution,
+        ad: ad,
+        profit: profit,
+        margin: kept > 0 ? (profit / kept) * 100 : 0,
+        realBe: contribution > 0 ? P / contribution : Infinity,
+        bookBe: bookContribution > 0 ? P / bookContribution : Infinity,
+      };
+    }
+
+    function withRefund(s, deltaPp) {
+      var next = Object.assign({}, s);
+      next.refund = Math.min(95, Math.max(0, s.refund + deltaPp));
+      return next;
+    }
+
+    function render() {
+      var base = calc(state);
+
+      var verdict = document.getElementById('roi-verdict');
+      var badge = document.getElementById('roi-verdict-badge');
+      var profitEl = document.getElementById('roi-profit');
+      var profitNote = document.getElementById('roi-profit-note');
+
+      var profitable = base.profit >= 0;
+      if (verdict) verdict.setAttribute('data-tone', profitable ? 'positive' : 'negative');
+      if (badge) badge.textContent = profitable ? '当前盈利' : '当前亏损';
+      if (profitEl) profitEl.textContent = fmtMoney(base.profit);
+      if (profitNote) {
+        profitNote.textContent = profitable
+          ? '每支付 1 单，扣完退款与真实推广成本后的净利'
+          : '每支付 1 单，扣完退款与真实推广成本后仍在亏钱';
+      }
+
+      setText('roi-margin', fmtPct(base.margin));
+      setText('roi-ad-cost', fmtMoney(base.ad));
+      setText('roi-kept-gmv', fmtMoney(base.kept));
+      setText('roi-book-be', fmtRoi(base.bookBe));
+      setText('roi-real-be', fmtRoi(base.realBe));
+      setText('roi-current-roi', state.roi.toFixed(2));
+
+      var gapEl = document.getElementById('roi-roi-gap');
+      if (gapEl) {
+        if (!isFinite(base.realBe)) {
+          gapEl.textContent = '当前模型无法覆盖真实成本';
+        } else {
+          var gap = state.roi - base.realBe;
+          gapEl.textContent =
+            gap >= 0
+              ? '高于真实保本线 ' + gap.toFixed(2)
+              : '低于真实保本线 ' + Math.abs(gap).toFixed(2);
+        }
+      }
+
+      var explainEl = document.getElementById('roi-be-explain');
+      if (explainEl) {
+        var extra = isFinite(base.realBe) ? base.realBe - base.bookBe : 0;
+        explainEl.textContent =
+          '退款把实收 GMV 从 ' +
+          fmtMoney(state.price) +
+          ' 压到 ' +
+          fmtMoney(base.kept) +
+          '，但推广费仍按支付订单全额支出，所以真实保本 ROI 比账面高出 ' +
+          (isFinite(extra) ? extra.toFixed(2) : '—') +
+          '；当前 ROI ' +
+          state.roi.toFixed(2) +
+          ' 下，每单净利为 ' +
+          fmtMoney(base.profit) +
+          '。';
+      }
+
+      var orders = base.ad > 0 ? 10000 / base.ad : 0;
+      setText('roi-budget-orders', orders.toFixed(1) + ' 单');
+      setText('roi-budget-gmv', fmtMoney(orders * base.kept));
+
+      var budgetProfit = orders * base.profit;
+      var budgetProfitEl = document.getElementById('roi-budget-profit');
+      if (budgetProfitEl) {
+        budgetProfitEl.textContent = fmtSigned(budgetProfit);
+        budgetProfitEl.style.color = budgetProfit >= 0 ? '#3F6B3C' : '#B84B2A';
+      }
+
+      var budgetNote = document.getElementById('roi-budget-note');
+      if (budgetNote) {
+        budgetNote.textContent =
+          budgetProfit >= 0
+            ? '按当前 ROI 线性外推，这笔预算会放大利润；实际放量后 ROI 通常衰减，请用保守值复算。'
+            : '按当前 ROI 线性外推，这笔预算会放大亏损；先修退款率、售价或成本，再考虑加投。';
+      }
+
+      renderSensitivity();
+      renderAdvice(base);
+    }
+
+    function renderSensitivity() {
+      var body = document.getElementById('roi-sensitivity-body');
+      if (!body) return;
+      var deltas = [-10, -5, 0, 5, 10];
+      var rows = [];
+
+      deltas.forEach(function (delta) {
+        var next = withRefund(state, delta);
+        var result = calc(next);
+        var status = result.profit >= 0 ? '盈利' : '亏损';
+        var cls = result.profit >= 0 ? 'is-good' : 'is-bad';
+        rows.push(
+          '<tr' +
+            (delta === 0 ? ' class="is-current"' : '') +
+            '><td>' +
+            next.refund +
+            '%</td><td>' +
+            fmtRoi(result.realBe) +
+            '</td><td>' +
+            fmtMoney(result.profit) +
+            '</td><td><span class="roi-status ' +
+            cls +
+            '">' +
+            status +
+            '</span></td></tr>'
+        );
+      });
+
+      body.innerHTML = rows.join('');
+    }
+
+    function renderAdvice(base) {
+      var variants = {
+        refund: calc(withRefund(state, -5)),
+        price: calc(Object.assign({}, state, { price: state.price * 1.1 })),
+        cost: calc(Object.assign({}, state, { cost: state.cost * 0.9 })),
+      };
+
+      var deltas = {
+        refund: variants.refund.profit - base.profit,
+        price: variants.price.profit - base.profit,
+        cost: variants.cost.profit - base.profit,
+      };
+
+      var labels = {
+        refund: '把退款率降 5 个百分点',
+        price: '把售价提高 10%',
+        cost: '把采购成本降低 10%',
+      };
+
+      var winner = 'refund';
+      if (deltas.price > deltas[winner]) winner = 'price';
+      if (deltas.cost > deltas[winner]) winner = 'cost';
+
+      ['refund', 'price', 'cost'].forEach(function (key) {
+        var valueEl = document.getElementById('roi-advice-' + key);
+        if (valueEl) {
+          valueEl.textContent = fmtSigned(deltas[key]);
+          valueEl.classList.toggle('is-negative', deltas[key] < 0);
+        }
+        var item = document.querySelector('[data-advice="' + key + '"]');
+        if (item) item.classList.toggle('is-winner', key === winner);
+      });
+
+      var tag = document.getElementById('roi-advice-tag');
+      if (tag) tag.textContent = '优先优化：' + labels[winner];
+
+      var text = document.getElementById('roi-advice-text');
+      if (text) {
+        text.textContent =
+          labels[winner] +
+          '，单笔净利约 ' +
+          fmtSigned(deltas[winner]) +
+          '，是当前边际拉动最大的动作；先把这一项做实，再考虑加预算。';
+      }
+    }
+
+    function setText(id, value) {
+      var el = document.getElementById(id);
+      if (el) el.textContent = value;
+    }
+
+    function syncInputs(key) {
+      var value = state[key];
+      numberInputs.forEach(function (input) {
+        if (input.getAttribute('data-key') === key) input.value = value;
+      });
+      rangeInputs.forEach(function (input) {
+        if (input.getAttribute('data-range') === key) input.value = value;
+      });
+    }
+
+    function updateFromSource(source) {
+      var key = source.getAttribute('data-key') || source.getAttribute('data-range');
+      if (!key) return;
+      var raw = Number(source.value);
+      if (!isFinite(raw)) return;
+
+      var min = Number(source.getAttribute('min'));
+      var max = Number(source.getAttribute('max'));
+      if (isFinite(min)) raw = Math.max(min, raw);
+      if (isFinite(max)) raw = Math.min(max, raw);
+
+      state[key] = raw;
+      syncInputs(key);
+      clearPresetState();
+      render();
+    }
+
+    numberInputs.forEach(function (input) {
+      input.addEventListener('input', function () {
+        updateFromSource(input);
+      });
+      input.addEventListener('change', function () {
+        updateFromSource(input);
+      });
+    });
+
+    rangeInputs.forEach(function (input) {
+      input.addEventListener('input', function () {
+        updateFromSource(input);
+      });
+    });
+
+    presetBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var preset = btn.getAttribute('data-preset');
+        if (preset === 'womenswear') state.refund = 45;
+        if (preset === 'standard') state.refund = 18;
+        if (preset === 'beauty') state.commission = 20;
+
+        if (preset === 'womenswear' || preset === 'standard') syncInputs('refund');
+        if (preset === 'beauty') syncInputs('commission');
+
+        presetBtns.forEach(function (other) {
+          other.classList.toggle('is-active', other === btn);
+        });
+        render();
+      });
+    });
+
+    function clearPresetState() {
+      presetBtns.forEach(function (btn) {
+        btn.classList.remove('is-active');
+      });
+    }
+
+    render();
+  })();
+</script>
