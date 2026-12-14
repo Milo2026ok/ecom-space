@@ -1,0 +1,32 @@
+name = "ecom-space-alipay-store-api"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+
+[vars]
+# 允许跨域访问的前端来源白名单（多个用英文逗号分隔，仅回显白名单内的 Origin）
+ALLOWED_ORIGINS = "https://milo2026ok.github.io,http://localhost:4321"
+# 待支付订单有效期（秒），默认 900 秒 = 15 分钟
+ORDER_TTL_SECONDS = "900"
+# 管理台库存预警阈值（仅用于 /api/admin/stock/summary 的 lowStock 标记）
+RESTOCK_THRESHOLD = "5"
+# 上线前保持 MOCK_MODE 未设置或 false；本地离线演练时可在 .dev.vars 中设为 true
+# MOCK_MODE = "false"
+# 接入支付宝沙箱时设为 true；生产环境保持未设置或 false
+# ALIPAY_SANDBOX = "false"
+# 可选：自定义异步通知地址，缺省使用请求域名 + /api/alipay/notify
+# ALIPAY_NOTIFY_URL = "https://你的Worker域名/api/alipay/notify"
+# 可选：开启异步通知 seller_id 校验（建议填入你的支付宝商户 PID）
+# ALIPAY_SELLER_ID = "2088xxxxxxxxxxxx"
+
+# 1. 创建 KV 命名空间：
+#    npx wrangler kv namespace create STORE_KV
+#    将返回的 id 填到下方替换占位符
+[[kv_namespaces]]
+binding = "STORE_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+# 2. 通过 wrangler secret 注入以下 4 个敏感配置（严禁写进本文件）：
+#    npx wrangler secret put ALIPAY_APP_ID
+#    npx wrangler secret put ALIPAY_PRIVATE_KEY
+#    npx wrangler secret put ALIPAY_PUBLIC_KEY
+#    npx wrangler secret put ADMIN_TOKEN
