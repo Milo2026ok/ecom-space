@@ -2,7 +2,7 @@ export const SITE_NAME = '电商策库';
 export const SITE_EN = 'ecom-space';
 export const SITE_TAGLINE = '面向电商 5 大一线岗位的实战工具与模板库';
 export const SITE_DESCRIPTION =
-  '电商策库（ecom-space）按电商运营、主播场控、美工视觉、电商财务、客服售后五大岗位分设工作台，整合可直接运行的 AI Skill、带公式的测算表、深度复盘文章、飞书资料库常青精华与卡密下载，并提供免费的保本 ROI 计算器；海外账号代充与外区礼品卡在独立商店单独开通。';
+  '电商策库（ecom-space）按电商运营、主播场控、美工视觉、电商财务、客服售后五大岗位分设工作台，整合可直接运行的 AI Skill、带公式的测算表、深度复盘文章与卡密下载，并提供免费的保本 ROI 计算器；海外账号代充与外区礼品卡在独立商店单独开通。';
 export const GITHUB_REPO_URL = 'https://github.com/Milo2026ok/ecom-space';
 export const GITHUB_NEW_ISSUE_URL = 'https://github.com/Milo2026ok/ecom-space/issues/new';
 

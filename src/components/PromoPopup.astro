@@ -1,0 +1,359 @@
+---
+import { PROMO_MATH, SITE_CONFIG } from '../data/site-config';
+---
+
+<div
+  id="promo-fly-popup"
+  class="promo-popup-root"
+  hidden
+  aria-hidden="true"
+  role="dialog"
+  aria-modal="false"
+  aria-labelledby="promo-popup-title"
+>
+  <div class="promo-popup-backdrop" data-promo-popup-accept></div>
+
+  <div class="promo-popup-card" id="promo-popup-card">
+    <div class="promo-popup-top">
+      <span class="promo-popup-kicker">
+        <span class="promo-popup-dot" aria-hidden="true"></span>
+        LIMITED 24H · 专属早鸟通道已开启
+      </span>
+      <button
+        type="button"
+        class="promo-popup-close"
+        data-promo-popup-accept
+        aria-label="收下并停靠至顶栏"
+      >
+        ×
+      </button>
+    </div>
+
+    <div class="promo-popup-clock-wrap">
+      <div
+        id="promo-pop-clock-source"
+        class="promo-popup-clock mono tabular-nums"
+        data-promo
+        aria-label="早鸟限时剩余时间"
+      >
+        <span data-promo-before>23:59:59</span>
+        <span class="promo-popup-clock-live" data-promo-live hidden>
+          <span class="pp-seg" data-promo-unit="h">23</span>
+          <span class="pp-colon">:</span>
+          <span class="pp-seg" data-promo-unit="m">59</span>
+          <span class="pp-colon">:</span>
+          <span class="pp-seg" data-promo-unit="s">59</span>
+        </span>
+        <span data-promo-fallback hidden>已结束</span>
+      </div>
+    </div>
+
+    <h2 id="promo-popup-title" class="promo-popup-title">
+      早鸟永久买断 ¥{SITE_CONFIG.earlyBirdPrice} · 直降 ¥{PROMO_MATH.earlyBirdSavings} · 限时 24 小时
+    </h2>
+
+    <p class="promo-popup-desc">
+      不限名额，一次买断永久锁定五大岗位后续工具更新；收下后倒计时将平滑停靠在顶部通栏与「开通会员」旁。
+    </p>
+
+    <div class="promo-popup-actions">
+      <button type="button" class="promo-popup-accept-btn" data-promo-popup-accept>
+        收下限时资格
+      </button>
+      <button
+        type="button"
+        class="promo-popup-buy-btn"
+        data-promo-popup-buy
+      >
+        立即查看买断方案 →
+      </button>
+    </div>
+
+    <div class="promo-popup-progress" aria-hidden="true">
+      <div class="promo-popup-progress-bar" id="promo-popup-progress-bar"></div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .promo-popup-root {
+    position: fixed;
+    inset: 0;
+    z-index: 1120;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .promo-popup-root[hidden] {
+    display: none;
+  }
+
+  .promo-popup-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(20, 20, 19, 0.42);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    opacity: 0;
+    transition: opacity 220ms var(--ease);
+  }
+
+  .promo-popup-root.is-visible .promo-popup-backdrop {
+    opacity: 1;
+  }
+
+  .promo-popup-card {
+    position: relative;
+    z-index: 1;
+    width: min(440px, 100%);
+    padding: 22px 24px 20px;
+    border-radius: var(--r-lg);
+    border: 1px solid rgba(217, 119, 87, 0.55);
+    background: #141413;
+    color: #FAF9F5;
+    box-shadow: 0 24px 60px rgba(20, 20, 19, 0.36);
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+    transition: opacity 240ms var(--ease), transform 280ms var(--ease);
+    overflow: hidden;
+  }
+
+  .promo-popup-root.is-visible .promo-popup-card {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .promo-popup-root.is-leaving .promo-popup-backdrop {
+    opacity: 0;
+  }
+
+  .promo-popup-root.is-leaving .promo-popup-card {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.94);
+    transition: opacity 200ms ease, transform 200ms ease;
+  }
+
+  .promo-popup-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .promo-popup-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: #E8A68E;
+    text-transform: uppercase;
+  }
+
+  .promo-popup-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #D97757;
+    box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.25);
+  }
+
+  .promo-popup-close {
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--r-sm);
+    border: 1px solid rgba(250, 249, 245, 0.16);
+    background: transparent;
+    color: rgba(250, 249, 245, 0.72);
+    font-size: 16px;
+    line-height: 1;
+    transition: border-color var(--t-fast), color var(--t-fast);
+  }
+
+  .promo-popup-close:hover {
+    border-color: rgba(250, 249, 245, 0.45);
+    color: #FAF9F5;
+  }
+
+  .promo-popup-clock-wrap {
+    display: flex;
+    justify-content: center;
+    margin: 18px 0 16px;
+  }
+
+  .promo-popup-clock {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 22px;
+    border-radius: var(--r-md);
+    border: 1px solid rgba(217, 119, 87, 0.42);
+    background: rgba(250, 249, 245, 0.06);
+    font-size: 32px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 1.1;
+    color: #FAF9F5;
+  }
+
+  .promo-popup-clock-live {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  .pp-seg {
+    min-width: 1.55em;
+    text-align: center;
+  }
+
+  .pp-colon {
+    color: #D97757;
+    font-weight: 500;
+  }
+
+  .promo-popup-title {
+    margin: 0;
+    text-align: center;
+    font-family: var(--font-serif);
+    font-size: 19px;
+    font-weight: 500;
+    line-height: 1.38;
+    letter-spacing: -0.015em;
+    color: #FAF9F5;
+  }
+
+  .promo-popup-desc {
+    margin: 9px 0 0;
+    text-align: center;
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: rgba(250, 249, 245, 0.68);
+  }
+
+  .promo-popup-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 18px;
+  }
+
+  .promo-popup-accept-btn {
+    height: 38px;
+    padding: 0 14px;
+    border-radius: var(--r-md);
+    border: 1px solid #D97757;
+    background: #D97757;
+    color: #141413;
+    font-size: 13px;
+    font-weight: 600;
+    transition: opacity var(--t-fast);
+  }
+
+  .promo-popup-accept-btn:hover {
+    opacity: 0.9;
+  }
+
+  .promo-popup-buy-btn {
+    height: 38px;
+    padding: 0 14px;
+    border-radius: var(--r-md);
+    border: 1px solid rgba(250, 249, 245, 0.24);
+    background: transparent;
+    color: #FAF9F5;
+    font-size: 13px;
+    font-weight: 500;
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .promo-popup-buy-btn:hover {
+    border-color: rgba(250, 249, 245, 0.55);
+    background: rgba(250, 249, 245, 0.08);
+  }
+
+  .promo-popup-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2.5px;
+    background: rgba(250, 249, 245, 0.08);
+  }
+
+  .promo-popup-progress-bar {
+    height: 100%;
+    width: 100%;
+    background: #D97757;
+    transform-origin: left center;
+    transform: scaleX(1);
+  }
+
+  /* Flying clone badge injected into body during FLIP flight */
+  :global(.promo-fly-badge) {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1200;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid #D97757;
+    background: #141413;
+    color: #FAF9F5;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    box-shadow: 0 10px 26px rgba(20, 20, 19, 0.3);
+    will-change: transform, opacity;
+  }
+
+  :global(.promo-fly-dot) {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #D97757;
+  }
+
+  /* Soft pulse highlight when flying badges land on docked targets */
+  :global(.is-dock-pulse) {
+    animation: promo-dock-pulse 860ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes promo-dock-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgba(217, 119, 87, 0.65);
+    }
+    55% {
+      box-shadow: 0 0 0 8px rgba(217, 119, 87, 0.14);
+    }
+    100% {
+      box-shadow: 0 0 0 12px rgba(217, 119, 87, 0);
+    }
+  }
+
+  @media (max-width: 480px) {
+    .promo-popup-card {
+      padding: 18px 18px 16px;
+    }
+
+    .promo-popup-clock {
+      font-size: 26px;
+      padding: 8px 16px;
+    }
+
+    .promo-popup-actions {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

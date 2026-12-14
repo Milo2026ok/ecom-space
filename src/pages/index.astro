@@ -4,7 +4,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import ResourceDrawer from '../components/ResourceDrawer.astro';
 import { getAllCatalogItems } from '../lib/catalog';
 import { PLATFORMS, SCENES, withBase } from '../lib/site';
-import { FEISHU_CURATED_META, getEnabledFeishuItems } from '../data/feishu-curated';
 import { DELIVERY_STANDARDS, ROLES } from '../data/roles';
 import {
   CHANGELOG_ENTRIES,
@@ -30,8 +29,6 @@ const playbookCards = playbooks.map((pb) => ({
     .map((id) => catalogMap.get(id))
     .filter((x): x is NonNullable<typeof x> => Boolean(x)),
 }));
-
-const feishuItems = getEnabledFeishuItems();
 
 const skillCount = catalogItems.filter((i) => i.type === 'skill').length;
 const sheetCount = catalogItems.filter((i) => i.type === 'sheet').length;
@@ -142,7 +139,7 @@ const CAREER_CHAIN = [
         </div>
 
         <p class="hero-manifest tabular-nums">
-          {liveCount} 项工具已上线 · {blueprintCount} 项框架参考（实盘原件开发中）· 5 个岗位工作台 · 飞书资料库常青精华免费查阅
+          {liveCount} 项工具已上线 · {blueprintCount} 项框架参考（实盘原件开发中）· 5 个岗位工作台 · 免费单品保本 ROI 计算器
         </p>
       </div>
 
@@ -479,7 +476,7 @@ const CAREER_CHAIN = [
           <span class="kicker section-kicker">TOOL INDEX · 全部工具与模板索引</span>
           <h2 class="section-title">按岗位、权限、场景与平台即时检索</h2>
           <p class="section-desc">
-            按<strong>已上线</strong>与<strong>框架参考（实盘原件开发中）</strong>标注交付状态，并标明开源免费、飞书精选免费（<a href={withBase('/wiki')} class="inline-accent-link">前往 /wiki</a>）与工具与资料会员卡密解锁；支持 <span class="mono">⌘K</span> 全量秒搜。
+            按<strong>已上线</strong>与<strong>框架参考（实盘原件开发中）</strong>标注交付状态，并标明开源免费与工具与资料会员卡密解锁；支持 <span class="mono">⌘K</span> 全量秒搜。
           </p>
         </div>
       </div>
@@ -532,7 +529,6 @@ const CAREER_CHAIN = [
           <button type="button" class="filter-chip is-active" data-tier="all">全部</button>
           <button type="button" class="filter-chip" data-tier="free">开源免费 ({freeCount})</button>
           <button type="button" class="filter-chip" data-tier="pro">会员卡密解锁 ({proCount})</button>
-          <a href={withBase('/wiki')} class="filter-chip filter-chip-link">飞书精选免费开源 ({feishuItems.length}) ↗</a>
         </div>
 
         <div class="filter-group" role="group" aria-label="按业务场景筛选">
@@ -719,12 +715,11 @@ const CAREER_CHAIN = [
     </div>
   </section>
 
-  <!-- SECTION 5: Changelog + Feishu 3.0 Evergreen Essence -->
+  <!-- SECTION 5: Weekly Iteration Changelog -->
   <section id="updates" class="updates-section">
     <div class="container">
       <div class="updates-grid">
-        <!-- Left: Weekly Iteration Changelog -->
-        <div class="changelog-col">
+        <div class="updates-intro">
           <div class="updates-head">
             <span class="kicker">CHANGELOG · 持续迭代日志</span>
             <h2 class="updates-title">工具与模板每周更新，跟随一线平台规则变化</h2>
@@ -732,7 +727,10 @@ const CAREER_CHAIN = [
               不做一次性资料包；每次版本迭代都有明确的工具产出与口径更新，早鸟买断持续免费同步。
             </p>
           </div>
+          <a href={withBase('/submit/')} class="btn btn-sm">查看贡献与发版规范 →</a>
+        </div>
 
+        <div class="changelog-col">
           <div class="changelog-list">
             {CHANGELOG_ENTRIES.map((entry) => (
               <article class="changelog-row">
@@ -746,36 +744,6 @@ const CAREER_CHAIN = [
                 </div>
               </article>
             ))}
-          </div>
-        </div>
-
-        <!-- Right: Feishu 3.0 Evergreen Wiki -->
-        <div class="feishu-col">
-          <div class="updates-head">
-            <span class="kicker">EVERGREEN WIKI · 飞书资料库 3.0</span>
-            <h2 class="updates-title">跨周期常青精华摘录</h2>
-            <p class="updates-desc">
-              旧资料库中依赖特定年份后台的打法已经失效。这里只保留经过 3 年验证的底层财务、货品、大促倒排与面试晋升框架（来源：{FEISHU_CURATED_META.sourceTitle}）。
-            </p>
-          </div>
-
-          <div class="feishu-compact-list">
-            {feishuItems.map((item, idx) => (
-              <a href={withBase('/wiki')} class="feishu-compact-row">
-                <div class="fc-left">
-                  <span class="fc-idx mono tabular-nums">0{idx + 1}</span>
-                  <div class="fc-copy">
-                    <span class="fc-title">{item.title}</span>
-                    <span class="fc-sub">{item.category} · {item.scene} · {item.access === 'public' ? '公开可读' : '会员 / 成员权限'}</span>
-                  </div>
-                </div>
-                <span class="fc-go">查阅 →</span>
-              </a>
-            ))}
-          </div>
-
-          <div class="feishu-col-foot">
-            <a href={withBase('/wiki')} class="btn">进入飞书常青专页（支持原页内嵌预览）→</a>
           </div>
         </div>
       </div>
@@ -795,26 +763,38 @@ const CAREER_CHAIN = [
         </div>
       </div>
 
-      <!-- 24h Trigger Banner: deep red × warm gold -->
-      <div class="promo-banner promo-block" data-promo>
-        <span class="promo-banner-before" data-promo-before>
-          {PROMO_CONFIG.pendingBanner}
-        </span>
-        <span class="promo-banner-live" data-promo-live hidden>
-          <strong class="promo-banner-strong">{PROMO_CONFIG.activeBanner}</strong>
-          <span class="promo-banner-timer tabular-nums" aria-label="早鸟剩余时间">
-            <span class="promo-banner-num" data-promo-unit="h">23</span>时
-            <span class="promo-banner-num" data-promo-unit="m">59</span>分
-            <span class="promo-banner-num" data-promo-unit="s">59</span>秒
+      <!-- Restrained Warm-Paper 24h Status Strip + Replay Button -->
+      <div class="promo-status-bar">
+        <div class="promo-status-left promo-block" data-promo>
+          <span class="promo-status-dot" aria-hidden="true"></span>
+          <span class="promo-status-before" data-promo-before>
+            {PROMO_CONFIG.pendingBanner}
           </span>
-          <span class="promo-banner-tail">{PROMO_CONFIG.activeBannerTail}</span>
-        </span>
-        <span class="promo-banner-fallback" data-promo-fallback hidden>
-          {PROMO_CONFIG.countdownFallback} · 已恢复原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}
-        </span>
+          <span class="promo-status-live" data-promo-live hidden>
+            <span class="promo-status-label">{PROMO_CONFIG.activeBanner}</span>
+            <span class="promo-status-timer mono tabular-nums" aria-label="早鸟剩余时间">
+              <span class="promo-status-num" data-promo-unit="h">23</span>时
+              <span class="promo-status-num" data-promo-unit="m">59</span>分
+              <span class="promo-status-num" data-promo-unit="s">59</span>秒
+            </span>
+            <span class="promo-status-tail">· {PROMO_CONFIG.activeBannerTail}</span>
+          </span>
+          <span class="promo-status-fallback" data-promo-fallback hidden>
+            {PROMO_CONFIG.countdownFallback} · 已恢复原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          class="promo-replay-btn"
+          data-promo-replay
+          title="重新播放中央限时弹出与飞落停靠动效"
+        >
+          ↺ 重播限时提示
+        </button>
       </div>
 
-      <!-- Exactly 2 Cards: Annual Anchor + Early-Bird Hero -->
+      <!-- Exactly 2 Cards: Classic Warm-Gray Annual + Matte Terracotta Early-Bird -->
       <div class="promo-price-grid">
         <article class="price-card promo-price-card">
           <div class="price-top">
@@ -862,7 +842,15 @@ const CAREER_CHAIN = [
         <article class="price-card price-card-clay promo-price-card promo-price-card-hot">
           <div class="price-top">
             <span class="price-clay-kicker">EARLY BIRD LIFETIME</span>
-            <span class="price-clay-badge">主推 · 限时 24 小时</span>
+            <span class="price-clay-dock" data-promo data-dock-pricing>
+              <span data-promo-before>主推 · 限时 24 小时</span>
+              <span class="price-clay-dock-live mono tabular-nums" data-promo-live hidden>
+                <span class="price-clay-dock-dot" aria-hidden="true"></span>
+                <span>限时</span>
+                <span data-promo-unit="h">23</span>:<span data-promo-unit="m">59</span>:<span data-promo-unit="s">59</span>
+              </span>
+              <span data-promo-fallback hidden>早鸟已结束</span>
+            </span>
           </div>
           <h3 class="price-name">早鸟永久买断</h3>
           <div class="price-num-row tabular-nums">
@@ -908,7 +896,7 @@ const CAREER_CHAIN = [
       </div>
 
       <p class="pricing-open-source-note">
-        开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）与飞书精选文章永久免费公开，无需开通任何会员即可直接获取；海外 AI 账号代充与外区礼品卡请前往 <a href={withBase('/store/')}>独立商店</a>。
+        开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）永久免费公开，无需开通任何会员即可直接使用。
       </p>
 
       <!-- Restrained Hairline Strip: Redeem Center + Companion Services -->
@@ -2459,7 +2447,7 @@ const CAREER_CHAIN = [
     color: var(--ink-2);
   }
 
-  /* SECTION 5: Changelog + Feishu 3.0 Evergreen */
+  /* SECTION 5: Weekly Iteration Changelog */
   .updates-section {
     padding: var(--section-gap) 0;
     border-top: 1px solid var(--line);
@@ -2467,13 +2455,20 @@ const CAREER_CHAIN = [
 
   .updates-grid {
     display: grid;
-    grid-template-columns: 1fr 1.08fr;
+    grid-template-columns: 0.72fr 1.28fr;
     gap: 44px;
     align-items: start;
   }
 
+  .updates-intro {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+
   .updates-head {
-    margin-bottom: 22px;
+    margin-bottom: 0;
   }
 
   .updates-title {
@@ -2541,69 +2536,7 @@ const CAREER_CHAIN = [
     line-height: 1.6;
   }
 
-  .feishu-compact-list {
-    border-top: 1px solid var(--line);
-  }
-
-  .feishu-compact-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    padding: 15px 8px;
-    border-bottom: 1px solid var(--line);
-    transition: background-color var(--t-fast);
-  }
-
-  .feishu-compact-row:hover {
-    background: var(--surface);
-  }
-
-  .fc-left {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    min-width: 0;
-  }
-
-  .fc-idx {
-    font-size: 11.5px;
-    color: var(--ink-3);
-    flex-shrink: 0;
-  }
-
-  .fc-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .fc-title {
-    font-family: var(--font-serif);
-    font-size: 15.5px;
-    font-weight: 500;
-    color: var(--ink);
-    line-height: 1.35;
-  }
-
-  .fc-sub {
-    font-size: 12px;
-    color: var(--ink-3);
-  }
-
-  .fc-go {
-    font-size: 12.5px;
-    color: var(--ink-2);
-    flex-shrink: 0;
-    white-space: nowrap;
-  }
-
-  .feishu-col-foot {
-    margin-top: 20px;
-  }
-
-  /* SECTION 6: Dual Product-Line Pricing + Minimal FAQ */
+  /* SECTION 6: Classic Anthropic Warm-Paper & Terracotta Pricing */
   .pricing-section {
     padding: var(--section-gap) 0 16px;
     border-top: 1px solid var(--line);
@@ -2674,67 +2607,111 @@ const CAREER_CHAIN = [
     color: var(--ink-3);
   }
 
-  /* Deep-red × warm-gold 24h banner */
-  .promo-banner {
+  /* Restrained warm-paper hairline status bar + replay button */
+  .promo-status-bar {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 6px 10px;
-    margin: 18px 0 16px;
-    padding: 13px 20px;
-    border: 1px solid #A8221B;
+    gap: 10px 16px;
+    margin: 16px 0 18px;
+    padding: 11px 16px;
+    border: 1px solid var(--line-strong);
+    border-left: 3px solid var(--clay-card);
     border-radius: var(--r-md);
-    background: #C82D24;
-    color: #FFD166;
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    line-height: 1.55;
-    text-align: center;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.5;
   }
 
-  .promo-banner-live {
+  .promo-status-left {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .promo-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--clay-card);
+    flex-shrink: 0;
+  }
+
+  .promo-status-before {
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+
+  .promo-status-live {
     display: inline-flex;
     align-items: baseline;
-    justify-content: center;
     flex-wrap: wrap;
-    gap: 4px 8px;
+    gap: 4px 7px;
   }
 
-  .promo-banner-strong {
-    color: #FFD166;
+  .promo-status-label {
+    color: var(--ink);
+    font-weight: 500;
   }
 
-  .promo-banner-num {
+  .promo-status-timer {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    color: var(--ink-2);
+    font-size: 12.5px;
+  }
+
+  .promo-status-num {
     display: inline-block;
     min-width: 1.9em;
     padding: 1px 5px;
     border-radius: var(--r-xs);
-    background: #FFD166;
-    color: #8E1B15;
-    font-weight: 700;
+    background: var(--ink);
+    color: var(--ink-inverse);
+    font-weight: 600;
     text-align: center;
   }
 
-  .promo-banner-tail {
-    color: #FFE6A6;
+  .promo-status-tail {
+    color: var(--ink-3);
+    font-size: 12px;
+  }
+
+  .promo-status-fallback {
+    color: var(--ink-3);
+  }
+
+  .promo-replay-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink-2);
+    font-size: 12px;
     font-weight: 500;
+    white-space: nowrap;
+    transition: border-color var(--t-fast), color var(--t-fast), background-color var(--t-fast);
   }
 
-  .promo-banner-before {
-    color: #FFD166;
+  .promo-replay-btn:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+    background: var(--surface-muted);
   }
 
-  .promo-banner-fallback {
-    color: #FFE6A6;
-  }
-
-  /* Exactly 2 cards */
+  /* Exactly 2 cards: Classic Warm-Gray & Matte Terracotta */
   .promo-price-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: 18px;
   }
 
   .promo-price-card {
@@ -2742,23 +2719,62 @@ const CAREER_CHAIN = [
   }
 
   .price-card.promo-price-card-hot {
-    border: 2px solid #C82D24;
+    border: 1px solid var(--clay-card);
     background: var(--clay-card);
-    border-color: #C82D24;
     color: var(--clay-ink);
   }
 
+  .price-clay-dock {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: var(--r-pill);
+    background: #141413;
+    color: #FAF9F5;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  :global(html[data-theme="dark"]) .price-clay-dock {
+    background: rgba(20, 20, 19, 0.72);
+    border: 1px solid rgba(243, 241, 234, 0.18);
+    color: #F3F1EA;
+  }
+
+  .price-clay-dock-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .price-clay-dock-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #D97757;
+  }
+
   .promo-ribbon {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
     align-self: flex-start;
     margin: 14px 0 0;
-    padding: 5px 10px;
-    border-radius: var(--r-xs);
-    background: #C82D24;
-    color: #FFD166;
+    padding: 5px 11px;
+    border-radius: var(--r-sm);
+    background: #141413;
+    color: #FAF9F5;
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 500;
     letter-spacing: 0.02em;
+  }
+
+  :global(html[data-theme="dark"]) .promo-ribbon {
+    background: rgba(20, 20, 19, 0.72);
+    color: #F3F1EA;
+    border: 1px solid rgba(243, 241, 234, 0.16);
   }
 
   .promo-lines {
@@ -2786,7 +2802,7 @@ const CAREER_CHAIN = [
   }
 
   .promo-line.is-yes .promo-mark {
-    color: #3F6B3C;
+    color: var(--positive);
   }
 
   .promo-line.is-no {
@@ -2794,7 +2810,7 @@ const CAREER_CHAIN = [
   }
 
   .promo-line.is-no .promo-mark {
-    color: #B84B2A;
+    color: var(--ink-3);
   }
 
   .promo-price-card-hot .promo-line {
@@ -2802,7 +2818,7 @@ const CAREER_CHAIN = [
   }
 
   .promo-price-card-hot .promo-line.is-yes .promo-mark {
-    color: #2F4A2C;
+    color: var(--clay-ink);
   }
 
   .promo-price-card-hot .promo-line.is-no {
@@ -2810,7 +2826,7 @@ const CAREER_CHAIN = [
   }
 
   .promo-price-card-hot .promo-line.is-no .promo-mark {
-    color: #8E1B15;
+    color: var(--clay-ink-muted);
   }
 
   .promo-price-card .price-foot {
@@ -2822,6 +2838,10 @@ const CAREER_CHAIN = [
     background: #141413;
     border-color: #141413;
     color: #FAF9F5;
+  }
+
+  .promo-price-card-hot .price-cta-clay:hover {
+    opacity: 0.9;
   }
 
   .price-card {
@@ -3459,9 +3479,9 @@ const CAREER_CHAIN = [
       text-align: center;
     }
 
-    .promo-banner {
-      font-size: 13px;
-      padding: 12px 14px;
+    .promo-status-bar {
+      font-size: 12.5px;
+      padding: 10px 12px;
     }
 
     .bento-card {

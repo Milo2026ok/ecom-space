@@ -46,7 +46,6 @@ export interface RoleWorkbench {
   kpiFocus: string[];
   painPoints: string[];
   axioms: RoleAxiomGate[];
-  feishuIds: string[];
   roadmap: RoleRoadmapItem[];
 }
 
@@ -154,15 +153,9 @@ export const ROLES: RoleWorkbench[] = [
         criteria: '诊断快照自动落盘至 `data/诊断存档/`，整改后复诊只看 delta，收敛即停、最多 3 轮验证实效。',
       },
     ],
-    feishuIds: [
-      'feishu-review-framework',
-      'feishu-merchandising-system',
-      'feishu-promo-rhythm',
-      'feishu-finance-foundation',
-    ],
     roadmap: [
       {
-        title: '6 套运营测算表实盘带公式 Excel / 飞书原件替换',
+        title: '6 套运营测算表实盘带公式 Excel 原件替换',
         category: '实盘原件升级',
         targetOutput: '将现有框架参考逐一替换为经真店脱敏校验、可直接套用的 .xlsx 原件，通过 /unlock/ 分发',
         stage: '实盘原件替换中',
@@ -238,7 +231,6 @@ export const ROLES: RoleWorkbench[] = [
         criteria: '次日同款同价开播对比人均停留时长、小黄车 CTR 与 GPM 变化，量化验证新版话术是否有效。',
       },
     ],
-    feishuIds: ['feishu-review-framework', 'feishu-promo-rhythm', 'feishu-team-hiring'],
     roadmap: [
       {
         title: '直播逐字稿 × 抖店罗盘分钟级掉点归因 Skill',
@@ -317,7 +309,6 @@ export const ROLES: RoleWorkbench[] = [
         criteria: '配合直通车/引力魔方测图赛马对比改稿前后的首图 CTR、加购率与返工次数，用实盘结果校准视觉规范。',
       },
     ],
-    feishuIds: ['feishu-merchandising-system', 'feishu-team-hiring'],
     roadmap: [
       {
         title: '主图 CTR 可读性与搜索瀑布流同屏竞品审计 Skill',
@@ -396,7 +387,6 @@ export const ROLES: RoleWorkbench[] = [
         criteria: '内置三方勾稽校验（订单明细—平台结算—银行流水），差异不为零即报警定位；验收看 SKU 边际贡献与实收净利率。',
       },
     ],
-    feishuIds: ['feishu-finance-foundation', 'feishu-promo-rhythm'],
     roadmap: [
       {
         title: '多平台资金结算单自动清洗与异常差异对账 Skill',
@@ -475,7 +465,6 @@ export const ROLES: RoleWorkbench[] = [
         criteria: '持续追踪 TOP 3 追问频次是否随详情页补充而下降、同类售后退货率与询单转化率是否改善、判责扣分是否收敛。',
       },
     ],
-    feishuIds: ['feishu-promo-rhythm', 'feishu-team-hiring'],
     roadmap: [
       {
         title: '脱敏聊天记录高意向流失归因与快捷话术优化 Skill',

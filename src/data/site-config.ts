@@ -7,7 +7,6 @@
  *    留空时页面运行在体验通道，支持公开演示码 `DEMO-ECOM-2026`。
  */
 
-import { FEISHU_WIKI_HOME_URL } from './feishu-curated';
 import type { RoleKey } from './roles';
 
 export interface ChangelogEntry {
@@ -83,7 +82,6 @@ export const SITE_CONFIG = {
    */
   unlockApiUrl: '',
   demoRedeemCode: 'DEMO-ECOM-2026',
-  feishuSubscribeUrl: FEISHU_WIKI_HOME_URL,
   freePrice: 0,
   earlyBirdPrice: 99,
   yearlyPrice: 199,
@@ -179,7 +177,7 @@ export const DEMO_UNLOCK_MANIFEST: {
     },
     {
       id: 'ops-real-workbooks',
-      title: '电商运营实盘带公式 Excel / 飞书原件合集（持续更新）',
+      title: '电商运营实盘带公式 Excel 原件合集（持续更新）',
       version: 'v2026.12',
       roleLabel: '01 电商运营',
       filename: 'ecom-ops-real-sheets-bundle.zip',
@@ -258,31 +256,31 @@ export const COMPANION_SERVICES: CompanionServiceItem[] = [
  */
 export const STORE_PRO_MEMBERSHIP = {
   index: 'STORE PRO',
-  kicker: '百亿补贴会员 · 全年延保',
+  kicker: '会员直供 · 下单延长质保',
   name: '商店 Pro 年度会员',
   priceLabel: `¥${SITE_CONFIG.storeProPrice} / ${SITE_CONFIG.storeProPeriod}`,
   originalPrice: 79,
   /** 价格旁的算账锚点 */
   anchor: `直降 ¥${79 - SITE_CONFIG.storeProPrice} · ${((SITE_CONFIG.storeProPrice / 79) * 10).toFixed(1)} 折`,
   tagline:
-    '仅需 ¥29/年，解锁海外 AI 官方账号代充与外区礼品卡购买通道，享会员补贴底价与全年延长质保。',
+    '仅需 ¥29/年，解锁海外 AI 官方账号代充与外区礼品卡会员专享价，全店支持下单延长质保。',
   /** 4 条 ✓ + 1 条 ✕ 权益 */
   benefits: [
     {
       ok: true,
-      text: '解锁本店购买跳转通道：仅限商店 Pro 会员进入商品货架下单',
+      text: '解锁会员直供价：ChatGPT / Claude / Cursor 官方代充与外区礼品卡均享会员专享价',
     },
     {
       ok: true,
-      text: '会员专属补贴底价：Claude / ChatGPT / Cursor 官方代充与外区礼品卡享会员折率',
+      text: '下单延长质保 · 渠道异常优先补发或按约售后：有效期内通过本店下单的订单，如遇正规渠道支付或订阅异常，优先补发或按约售后处理',
     },
     {
       ok: true,
-      text: '全年延长质保 · 异常全额退：全年通过本店下单的所有代订阅订单，发生渠道异常直接退还对应订单全部金额',
+      text: '下单即走自动发码闭环：支付核验后立即发放对应兑换卡密 / 激活凭证，历史记录本地可随时回看',
     },
     {
       ok: true,
-      text: '透明保障边界：保障覆盖正规渠道支付与订阅异常，不涵盖多人拼车共享及违规内容封号',
+      text: '透明保障边界：质保覆盖正规渠道支付与订阅异常，不涵盖多人拼车共享及违规内容封号',
     },
     {
       ok: false,
@@ -292,7 +290,7 @@ export const STORE_PRO_MEMBERSHIP = {
   boundary:
     '仅限海外账号代充与礼品卡商店权益，不包含电商策库主站知识与工具卡密；虚拟数字商品一经发出或到账即不支持无理由退换。',
   inquiryCode: SITE_CONFIG.storeProNoteCode,
-  ctaLabel: `立即开通 ¥${SITE_CONFIG.storeProPrice} 商店 Pro（解锁全部商品）`,
+  ctaLabel: `立即开通 ¥${SITE_CONFIG.storeProPrice} 商店 Pro（享会员专享价）`,
 } as const;
 
 export interface StoreProduct {
@@ -302,38 +300,49 @@ export interface StoreProduct {
   spec: string;
   badges: string[];
   memberPriceLabel: string;
+  memberPriceAmount: number;
+  nonMemberPriceAmount: number;
   referencePriceLabel: string;
   delivery: string;
   note: string;
-  /** 可配置的跳转链接；留空时打开下单核验指引 */
+  codePrefix: string;
+  usageSteps: string[];
+  /** 可配置的外部支付/发卡平台直达链接；留空时展示微信扫码支付通道 */
   ctaUrl: string;
 }
 
 /**
  * 独立海外商店（/store/）商品与会员配置
  * ------------------------------------------------------------
- * 所有商品集中在此维护：价格、标签、交付时效与跳转链接。
- * `ctaUrl` 留空时，已解锁会员点击「立即跳转购买」会打开下单核验指引；
- * 填入真实商品链接后即直接跳转。
+ * 所有商品集中在此维护：价格、标签、交付时效、卡密前缀与可选外部发卡链接。
  */
 export const STORE_CONFIG = {
-  name: '海外 AI 订阅 · 百亿补贴会员店',
+  name: '海外 AI 订阅 · 会员直供商店',
   proPrice: SITE_CONFIG.storeProPrice,
   proOriginalPrice: 79,
   demoTrialCode: 'STORE-PRO-29',
   memberStorageKey: 'ecom_space_store_pro',
-  activationNote: '扫码备注「商店Pro29」或输入会员码，核验后开通全年权益',
+  ordersStorageKey: 'ecom_space_store_orders_v1',
+  activationNote: '扫码备注「商店Pro29」或输入会员码，核验后开通会员直供与下单延长质保权限',
   products: [
     {
       id: 'chatgpt-plus',
       category: 'AI 订阅',
       name: 'ChatGPT Plus 官方月度代充',
       spec: '个人自有官方账号 · 官方渠道续费',
-      badges: ['百亿补贴', '会员专享价', '全年延保 · 异常全额退'],
+      badges: ['会员直供', '官方渠道', '下单延长质保'],
       memberPriceLabel: '¥138',
-      referencePriceLabel: '参考价 ¥168',
+      memberPriceAmount: 138,
+      nonMemberPriceAmount: 168,
+      referencePriceLabel: '常规价 ¥168',
       delivery: '15–30 分钟到账',
       note: '仅协助本人自有账号正规订阅，不接触主邮箱密码。',
+      codePrefix: 'ECOM-GPT',
+      usageSteps: [
+        '复制下方专属激活凭证码，保留本笔订单号以便售后核验。',
+        '打开官方订阅助手或添加店员微信发送凭证码与待充账号邮箱。',
+        '15–30 分钟内核对官方账单邮件到账，自动生效下单延长质保。',
+      ],
       ctaUrl: '',
     },
     {
@@ -341,11 +350,19 @@ export const STORE_CONFIG = {
       category: 'AI 订阅',
       name: 'Claude Pro 官方月度代充',
       spec: '个人自有官方账号 · 官方支付链接',
-      badges: ['百亿补贴', '会员专享价', '全年延保 · 异常全额退'],
+      badges: ['会员直供', '官方渠道', '下单延长质保'],
       memberPriceLabel: '¥148',
-      referencePriceLabel: '参考价 ¥180',
+      memberPriceAmount: 148,
+      nonMemberPriceAmount: 180,
+      referencePriceLabel: '常规价 ¥180',
       delivery: '15–30 分钟到账',
       note: '优先官方支付链接代付，尽量避免密码交接。',
+      codePrefix: 'ECOM-CLD',
+      usageSteps: [
+        '复制专属激活凭证码，并在 Claude 账单页复制官方 Checkout 链接。',
+        '提交凭证码与官方支付链接完成代付核验，全程不接触账号密码。',
+        '收到官方 Pro 账单确认后即可在 Claude Code / 网页端正常使用。',
+      ],
       ctaUrl: '',
     },
     {
@@ -353,11 +370,19 @@ export const STORE_CONFIG = {
       category: 'AI 订阅',
       name: 'Cursor Pro 官方代充',
       spec: '个人自有账号 · 官方订阅续费',
-      badges: ['百亿补贴', '会员专享价', '全年延保 · 异常全额退'],
+      badges: ['会员直供', '官方渠道', '下单延长质保'],
       memberPriceLabel: '¥118',
-      referencePriceLabel: '参考价 ¥140',
+      memberPriceAmount: 118,
+      nonMemberPriceAmount: 140,
+      referencePriceLabel: '常规价 ¥140',
       delivery: '10–20 分钟到账',
       note: '支持独立开发者与小型团队账号，按官方账单核验。',
+      codePrefix: 'ECOM-CSR',
+      usageSteps: [
+        '复制专属激活凭证码并登录你的 Cursor 账号后台 Billing 页面。',
+        '使用官方支付链接核验或联系客服凭码完成当月正规续费。',
+        '在 Cursor 客户端刷新账户状态，核对 Pro 额度与账单发票。',
+      ],
       ctaUrl: '',
     },
     {
@@ -365,11 +390,19 @@ export const STORE_CONFIG = {
       category: '礼品卡',
       name: '美区 Apple ID 礼品卡 $10 / $25 / $50',
       spec: '官方电子兑换码 · 多面额可选',
-      badges: ['百亿补贴', '会员专享价', '免密交付'],
-      memberPriceLabel: '¥75 起',
-      referencePriceLabel: '按面额实时报价',
+      badges: ['会员直供', '会员专享价', '免密交付'],
+      memberPriceLabel: '¥75',
+      memberPriceAmount: 75,
+      nonMemberPriceAmount: 88,
+      referencePriceLabel: '常规价 ¥88（$10 起）',
       delivery: '10–20 分钟发码',
       note: '卡密文本一对一交付，附美区 App Store 兑换指引。',
+      codePrefix: 'ECOM-USA',
+      usageSteps: [
+        '复制下方美区电子兑换卡密（示例面额 $10，可按需叠加）。',
+        '打开美区 App Store → 点击右上角头像 → 选择 Redeem Gift Card or Code。',
+        '粘贴卡密立即充入 Apple 账户余额，用于 iOS 端自行订阅 AI 应用。',
+      ],
       ctaUrl: '',
     },
     {
@@ -377,11 +410,19 @@ export const STORE_CONFIG = {
       category: '礼品卡',
       name: '港区 Apple 礼品卡',
       spec: '官方电子兑换码 · 港币面额',
-      badges: ['百亿补贴', '会员专享价', '免密交付'],
-      memberPriceLabel: '¥78 起',
-      referencePriceLabel: '按面额实时报价',
+      badges: ['会员直供', '会员专享价', '免密交付'],
+      memberPriceLabel: '¥78',
+      memberPriceAmount: 78,
+      nonMemberPriceAmount: 92,
+      referencePriceLabel: '常规价 ¥92',
       delivery: '10–20 分钟发码',
       note: '适合港区 App Store 订阅，无需提供 Apple ID 密码。',
+      codePrefix: 'ECOM-HKA',
+      usageSteps: [
+        '复制下方港区 Apple 电子兑换码，核对账号地区为香港区。',
+        '在港区 App Store 头像页点击「兑换礼品卡或代码」粘贴提交。',
+        '余额到账后即可直接在 App Store 绑定并按月扣费续订。',
+      ],
       ctaUrl: '',
     },
     {
@@ -389,11 +430,19 @@ export const STORE_CONFIG = {
       category: '云与 API',
       name: '海外云与 API 充值协助',
       spec: 'Anthropic / OpenAI / Cloudflare 等',
-      badges: ['会员专享价', '一对一协助', '全年延保'],
-      memberPriceLabel: '按额度核算',
-      referencePriceLabel: '小额试跑友好',
+      badges: ['会员专享价', '官方渠道', '下单延长质保'],
+      memberPriceLabel: '¥99',
+      memberPriceAmount: 99,
+      nonMemberPriceAmount: 129,
+      referencePriceLabel: '常规价 ¥129（含试跑协助）',
       delivery: '30 分钟内响应',
       note: '协助核对官方账单、额度上限与绑卡流程。',
+      codePrefix: 'ECOM-API',
+      usageSteps: [
+        '复制专属服务核销码，记录你要充值的平台（Anthropic / OpenAI / Cloudflare）。',
+        '凭核销码预约一对一协助，按官方实时汇率与小额试跑额度完成绑卡与限额设置。',
+        '核对官方 Console 余额与 Spending Limit 生效后确认收货。',
+      ],
       ctaUrl: '',
     },
   ] as StoreProduct[],
@@ -452,12 +501,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       'Windows x64 独立本地服务（127.0.0.1:8765），支持双击一键安装与 MCP 接入，把店铺复盘口径与个人履历留在本机按需检索。',
   },
   {
-    date: '2026.12.04',
-    version: 'v2026.09',
-    tag: 'WIKI 3.0',
-    title: '完成飞书资料库 3.0 免费开源常青精华二次校对',
+    date: '2026.12.14',
+    version: 'v2026.12',
+    tag: 'ROI TOOL',
+    title: '上线单品保本 ROI 专业测算器（双 SVG 图表 + 历史记忆）',
     detail:
-      '剔除已失效的旧版后台截图与过时平台玩法，保留经过 3 年跨周期验证的底层财务、货品、大促倒排与团队分工框架。',
+      '提供单笔资金流向堆叠拆解图、退款率敏感度柱状与保本线双轴图，支持本地草稿自动恢复与 30 条 SKU 测算历史回填。',
   },
 ];
 
@@ -529,7 +578,7 @@ export const ONBOARDING_STEPS = [
     index: '01',
     duration: '第 1–3 分钟',
     title: '进入对应岗位工作台查看已上线工具',
-    desc: '先跑免费开源的 ec-ops-diagnosis 与飞书资料库常青精华，确认是否契合你的日常工作流。',
+    desc: '先跑免费开源的 ec-ops-diagnosis 与免费 ROI 计算器，确认是否契合你的日常工作流。',
   },
   {
     index: '02',

@@ -1,439 +1,74 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import {
-  FEISHU_CURATED_META,
-  FEISHU_WIKI_HOME_URL,
-  getEnabledFeishuItems,
-} from '../data/feishu-curated';
 import { withBase } from '../lib/site';
 
-const items = getEnabledFeishuItems();
+const target = withBase('/');
 ---
 
-<BaseLayout
-  title="飞书资料库常青精华摘录"
-  description="仅精选张发财电商运营资料库 3.0 中跨周期不过时的底层常青模块，支持按需内嵌预览飞书原页或新窗口打开。"
-  activeNav="wiki"
->
-  <div class="container wiki-page">
-    <nav class="breadcrumbs" aria-label="面包屑导航">
-      <a href={withBase('/')}>首页</a>
-      <span>/</span>
-      <span>飞书精选</span>
-    </nav>
-
-    <header class="detail-header">
-      <div class="detail-meta-row">
-        <span class="kicker">EVERGREEN WIKI</span>
-        <span class="detail-meta-sep">/</span>
-        <span class="meta-tag tabular-nums">精选 {items.length} 个常青模块</span>
-        <span class="meta-tag">已过滤过时平台玩法</span>
-      </div>
-      <h1 class="detail-title">{FEISHU_CURATED_META.sourceTitle} · 常青精华</h1>
-      <p class="detail-summary">{FEISHU_CURATED_META.policyNote}</p>
-
-      <div class="detail-actions">
-        <button
-          type="button"
-          id="toggle-feishu-embed"
-          class="btn btn-primary"
-          aria-expanded="false"
-          aria-controls="feishu-embed-panel"
-        >
-          展开飞书原页内嵌预览
-        </button>
-        <a
-          href={FEISHU_WIKI_HOME_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="btn"
-        >
-          新窗口打开飞书原页 ↗
-        </a>
-        <a href={withBase('/submit#feishu-config')} class="btn btn-subtle">
-          维护配置说明
-        </a>
-      </div>
-    </header>
-
-    <!-- Collapsible On-Demand Feishu iframe Preview -->
-    <section id="feishu-embed-panel" class="embed-panel panel" hidden>
-      <div class="embed-toolbar">
-        <div class="embed-meta">
-          <span class="kicker">LIVE PREVIEW</span>
-          <span class="detail-meta-sep">/</span>
-          <span id="embed-current-title" class="embed-title">{FEISHU_CURATED_META.sourceTitle}</span>
-        </div>
-        <div class="embed-actions">
-          <a
-            id="embed-fallback-link"
-            href={FEISHU_WIKI_HOME_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn btn-sm"
-          >
-            加载异常？新窗口打开 ↗
-          </a>
-          <button type="button" id="close-feishu-embed" class="btn btn-sm btn-subtle">收起预览</button>
-        </div>
-      </div>
-      <div class="embed-frame-wrap">
-        <iframe
-          id="feishu-iframe"
-          title="飞书资料库 3.0 原页预览"
-          data-src={FEISHU_WIKI_HOME_URL}
-          loading="lazy"
-          referrerpolicy="no-referrer-when-downgrade"
-        ></iframe>
-      </div>
-      <div class="embed-foot">
-        提示：如遇部分子文档需登录飞书账号查看权限，请点击右上角「新窗口打开」在飞书客户端或浏览器中阅读。
-      </div>
-    </section>
-
-    <!-- Curated Evergreen Hairline Editorial List -->
-    <section class="curated-list-section" aria-label="精选常青模块列表">
-      <div class="section-head">
-        <div>
-          <span class="kicker section-kicker">CURATED MODULES</span>
-          <h2 class="section-title">跨周期常青模块索引</h2>
-          <p class="section-desc">只保留财务口径、复盘框架、货品结构、大促倒排与团队分工等长期有效内容。</p>
-        </div>
-      </div>
-
-      <div class="curated-list">
-        {items.map((item, idx) => (
-          <article class="curated-row">
-            <div class="curated-col-left">
-              <span class="kicker tabular-nums">0{idx + 1} · {item.category}</span>
-              <span class="curated-scene">{item.scene}</span>
-              <span class="curated-access">{item.access === 'public' ? '公开可读' : '成员可读'}</span>
-            </div>
-
-            <div class="curated-col-main">
-              <h3 class="curated-title">{item.title}</h3>
-              <p class="curated-reason"><strong>入选理由：</strong>{item.reason}</p>
-              <ul class="curated-highlights">
-                {item.highlights.map((h) => (
-                  <li>{h}</li>
-                ))}
-              </ul>
-              <div class="curated-note">{item.reviewNote}</div>
-            </div>
-
-            <div class="curated-col-actions">
-              <button
-                type="button"
-                class="btn btn-sm"
-                data-preview-url={item.url}
-                data-preview-title={item.title}
-              >
-                内嵌预览
-              </button>
-              <a
-                href={item.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="curated-ext-link"
-              >
-                飞书打开 ↗
-              </a>
-            </div>
-          </article>
-        ))}
-      </div>
-    </section>
-
-    <!-- Editorial Governance Note -->
-    <section class="governance-box panel">
-      <div class="gov-left">
-        <span class="kicker">EDITORIAL GOVERNANCE</span>
-        <h3 class="gov-title">为什么不做整库搬运？</h3>
-        <p class="gov-desc">
-          早期资料库包含大量针对旧版后台、老玩法的文档，整库迁移反而会误导一线运营。本站主体聚焦可落地的开源 Skill、表格模型与深度文章；飞书精选已剔除过时平台旧打法，仅保留跨周期有效的财务、复盘与货品底层框架。
-        </p>
-      </div>
-      <a href={withBase('/submit')} class="btn">提交资料线索 →</a>
-    </section>
-  </div>
-</BaseLayout>
-
-<style>
-  .wiki-page {
-    padding-top: 36px;
-    padding-bottom: 80px;
-  }
-
-  .embed-panel {
-    margin-bottom: 40px;
-    overflow: hidden;
-  }
-
-  .embed-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-    padding: 12px 18px;
-    border-bottom: 1px solid var(--line);
-    background: var(--surface);
-  }
-
-  .embed-meta {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .embed-title {
-    font-family: var(--font-serif);
-    font-size: 14.5px;
-    font-weight: 500;
-  }
-
-  .embed-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .embed-frame-wrap {
-    width: 100%;
-    height: min(74vh, 720px);
-    background: var(--bg);
-  }
-
-  .embed-frame-wrap iframe {
-    width: 100%;
-    height: 100%;
-    border: none;
-    display: block;
-    background: #FFFFFF;
-  }
-
-  .embed-foot {
-    padding: 11px 18px;
-    border-top: 1px solid var(--line);
-    font-size: 12px;
-    color: var(--ink-3);
-    background: var(--surface);
-  }
-
-  .curated-list-section {
-    margin-top: 16px;
-  }
-
-  .curated-list {
-    border-top: 1px solid var(--line);
-  }
-
-  .curated-row {
-    display: grid;
-    grid-template-columns: 168px minmax(0, 1fr) 128px;
-    align-items: start;
-    gap: 24px;
-    padding: 28px 12px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .curated-col-left {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding-top: 4px;
-  }
-
-  .curated-scene {
-    font-size: 13px;
-    color: var(--ink-2);
-  }
-
-  .curated-access {
-    font-size: 11.5px;
-    color: var(--ink-3);
-  }
-
-  .curated-col-main {
-    min-width: 0;
-  }
-
-  .curated-title {
-    margin: 0 0 10px;
-    font-family: var(--font-serif);
-    font-size: 20px;
-    font-weight: 500;
-    letter-spacing: -0.015em;
-    line-height: 1.3;
-    color: var(--ink);
-  }
-
-  .curated-reason {
-    margin: 0 0 12px;
-    font-size: 14px;
-    color: var(--ink-2);
-    line-height: 1.65;
-  }
-
-  .curated-reason strong {
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  .curated-highlights {
-    margin: 0 0 12px;
-    padding-left: 18px;
-    font-size: 13.5px;
-    color: var(--ink);
-    line-height: 1.68;
-  }
-
-  .curated-highlights li + li {
-    margin-top: 4px;
-  }
-
-  .curated-highlights li::marker {
-    color: var(--ink-3);
-  }
-
-  .curated-note {
-    font-size: 12.5px;
-    color: var(--ink-3);
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
-  }
-
-  .curated-col-actions {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 10px;
-    padding-top: 2px;
-  }
-
-  .curated-ext-link {
-    font-size: 12.5px;
-    color: var(--ink-2);
-    transition: color var(--t-fast);
-  }
-
-  .curated-ext-link:hover {
-    color: var(--clay-accent);
-  }
-
-  .governance-box {
-    margin-top: 44px;
-    padding: 26px 28px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 24px;
-    flex-wrap: wrap;
-    border-radius: var(--r-lg);
-  }
-
-  .gov-left {
-    flex: 1 1 420px;
-  }
-
-  .gov-title {
-    margin: 8px 0 8px;
-    font-family: var(--font-serif);
-    font-size: 19px;
-    font-weight: 500;
-  }
-
-  .gov-desc {
-    margin: 0;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    line-height: 1.68;
-  }
-
-  .gov-desc code {
-    font-size: 0.88em;
-    padding: 1px 5px;
-    border-radius: var(--r-xs);
-    background: var(--bg);
-    border: 1px solid var(--line);
-  }
-
-  @media (max-width: 820px) {
-    .curated-row {
-      grid-template-columns: 1fr;
-      gap: 12px;
-      padding: 22px 4px;
-    }
-
-    .curated-col-left {
-      flex-direction: row;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .curated-col-actions {
-      flex-direction: row;
-      align-items: center;
-      justify-content: flex-start;
-    }
-
-    .embed-frame-wrap {
-      height: 62vh;
-    }
-  }
-</style>
-
-<script is:inline>
-  (function () {
-    var toggleBtn = document.getElementById('toggle-feishu-embed');
-    var closeBtn = document.getElementById('close-feishu-embed');
-    var panel = document.getElementById('feishu-embed-panel');
-    var iframe = document.getElementById('feishu-iframe');
-    var titleEl = document.getElementById('embed-current-title');
-    var fallbackLink = document.getElementById('embed-fallback-link');
-
-    if (!toggleBtn || !panel || !iframe) return;
-
-    function openEmbed(url, title) {
-      var targetUrl = url || iframe.getAttribute('data-src') || '';
-      if (targetUrl && iframe.getAttribute('src') !== targetUrl) {
-        iframe.setAttribute('src', targetUrl);
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="refresh" content={`0; url=${target}`} />
+    <link rel="canonical" href={target} />
+    <meta name="robots" content="noindex" />
+    <title>页面已迁移 · 电商策库（ecom-space）</title>
+    <script is:inline define:vars={{ target }}>
+      window.location.replace(target);
+    </script>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #FAF9F5;
+        color: #141413;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
       }
-      if (title && titleEl) titleEl.textContent = title;
-      if (targetUrl && fallbackLink) fallbackLink.setAttribute('href', targetUrl);
 
-      panel.hidden = false;
-      toggleBtn.setAttribute('aria-expanded', 'true');
-      toggleBtn.textContent = '收起飞书原页内嵌预览';
-      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-
-    function closeEmbed() {
-      panel.hidden = true;
-      toggleBtn.setAttribute('aria-expanded', 'false');
-      toggleBtn.textContent = '展开飞书原页内嵌预览';
-    }
-
-    toggleBtn.addEventListener('click', function () {
-      if (panel.hidden) {
-        openEmbed(iframe.getAttribute('data-src'));
-      } else {
-        closeEmbed();
+      .redirect-card {
+        max-width: 420px;
+        padding: 24px;
+        border: 1px solid #DDD7C9;
+        border-radius: 12px;
+        background: #F0EDE4;
+        text-align: center;
       }
-    });
 
-    if (closeBtn) {
-      closeBtn.addEventListener('click', closeEmbed);
-    }
+      .redirect-card h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 500;
+      }
 
-    document.querySelectorAll('[data-preview-url]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var url = btn.getAttribute('data-preview-url');
-        var title = btn.getAttribute('data-preview-title');
-        openEmbed(url, title);
-      });
-    });
-  })();
-</script>
+      .redirect-card p {
+        margin: 10px 0 0;
+        font-size: 13px;
+        line-height: 1.65;
+        color: #57554E;
+      }
+
+      .redirect-card a {
+        display: inline-block;
+        margin-top: 16px;
+        padding: 9px 16px;
+        border-radius: 8px;
+        background: #141413;
+        color: #FAF9F5;
+        font-size: 13px;
+        font-weight: 500;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="redirect-card">
+      <h1>正在返回电商策库首页</h1>
+      <p>该历史路由已下线，所有免费开源工具与五大岗位模板均可在首页直接检索使用。</p>
+      <a href={target}>返回电商策库首页 →</a>
+    </div>
+  </body>
+</html>

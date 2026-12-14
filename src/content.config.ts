@@ -81,7 +81,7 @@ const sheets = defineCollection({
     previewRows: z.array(z.array(previewCellSchema)).min(1),
     formulaNotes: z.array(z.string()).min(1),
     downloadUrl: z.string().url(),
-    feishuUrl: z.string().url(),
+    feishuUrl: z.string().url().optional(),
     tier: tierSchema.default('pro'),
     tierLabel: z.string().optional(),
     featuredRank: z.number().int().positive().optional(),

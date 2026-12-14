@@ -66,17 +66,17 @@ const readinessLabel = resolveReadinessLabel(entry.data.readiness);
             >
               解锁会员获取完整公式原件
             </button>
-            <a href={entry.data.feishuUrl} target="_blank" rel="noopener noreferrer" class="btn">
-              飞书资料库入口 ↗
+            <a href={withBase('/unlock/')} class="btn">
+              前往卡密下载中心 →
             </a>
           </>
         ) : (
           <>
-            <a href={entry.data.feishuUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-              打开飞书模板 / 免费试领 ↗
-            </a>
-            <a href={entry.data.downloadUrl} target="_blank" rel="noopener noreferrer" class="btn">
+            <a href={entry.data.downloadUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
               获取开源模板文件 ↗
+            </a>
+            <a href={withBase('/tools/roi-calculator/')} class="btn">
+              在线 ROI 测算器 →
             </a>
           </>
         )}

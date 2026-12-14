@@ -11,7 +11,6 @@ interface Props {
     | 'skill'
     | 'sheet'
     | 'article'
-    | 'wiki'
     | 'services'
     | 'unlock'
     | 'pricing'
@@ -27,7 +26,6 @@ const navLinks = [
   { key: 'roi', label: 'ROI 计算器', href: withBase('/tools/roi-calculator/') },
   { key: 'roles', label: '五岗工作台', href: withBase('/roles/ops') },
   { key: 'directory', label: '全部工具与模板', href: withBase('/#directory') },
-  { key: 'wiki', label: '飞书常青', href: withBase('/wiki') },
   { key: 'store', label: '海外商店 ↗', href: withBase('/store/') },
 ] as const;
 
@@ -46,8 +44,9 @@ const isDirectoryActive =
         <span class="top-strip-before" data-promo-before>
           <span class="top-strip-lead">{EARLY_BIRD_PROMO.stripPending}</span>
         </span>
-        <span class="cd" data-promo-live aria-label="早鸟限时倒计时" hidden>
-          <span class="cd-lead">距早鸟结束</span>
+        <span class="cd top-strip-dock" data-promo-live data-dock-top aria-label="早鸟限时倒计时" hidden>
+          <span class="cd-dot" aria-hidden="true"></span>
+          <span class="cd-lead">早鸟限时</span>
           <span class="cd-seg"><span class="cd-num" data-promo-unit="h">23</span><span class="cd-unit">时</span></span>
           <span class="cd-seg"><span class="cd-num" data-promo-unit="m">59</span><span class="cd-unit">分</span></span>
           <span class="cd-seg"><span class="cd-num" data-promo-unit="s">59</span><span class="cd-unit">秒</span></span>
@@ -110,13 +109,33 @@ const isDirectoryActive =
         </svg>
       </button>
 
-      <button
-        type="button"
-        class="header-cta"
-        data-open-pro-modal="early-bird"
-      >
-        开通会员
-      </button>
+      <div class="header-cta-group">
+        <button
+          type="button"
+          class="header-cd-badge"
+          data-promo
+          data-promo-only-live
+          data-dock-header
+          data-open-pro-modal="early-bird"
+          data-pro-item={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（原价 ¥${SITE_CONFIG.lifetimeOriginalPrice}）`}
+          hidden
+          title="早鸟限时倒计时 · 点击锁定 ¥99 买断"
+          aria-label="早鸟限时倒计时"
+        >
+          <span class="header-cd-dot" aria-hidden="true"></span>
+          <span class="header-cd-time mono tabular-nums" data-promo-live>
+            <span data-promo-unit="h">23</span>:<span data-promo-unit="m">59</span>:<span data-promo-unit="s">59</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="header-cta"
+          data-open-pro-modal="early-bird"
+        >
+          开通会员
+        </button>
+      </div>
 
       <button
         type="button"
@@ -221,6 +240,16 @@ const isDirectoryActive =
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    padding: 1px 6px;
+    border-radius: var(--r-pill);
+  }
+
+  .cd-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #D97757;
+    flex-shrink: 0;
   }
 
   .cd-live {
@@ -406,6 +435,46 @@ const isDirectoryActive =
     display: none;
   }
 
+  .header-cta-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .header-cd-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: var(--r-md);
+    border: 1px solid rgba(217, 119, 87, 0.55);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .header-cd-badge:hover {
+    border-color: var(--clay-card);
+    background: var(--surface-muted);
+  }
+
+  .header-cd-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--clay-card);
+    flex-shrink: 0;
+  }
+
+  .header-cd-time {
+    line-height: 1;
+  }
+
   .header-cta {
     display: inline-flex;
     align-items: center;
@@ -521,6 +590,12 @@ const isDirectoryActive =
     .header-cta {
       padding: 0 12px;
       font-size: 12.5px;
+    }
+
+    .header-cd-badge {
+      padding: 0 7px;
+      font-size: 11px;
+      gap: 4px;
     }
   }
 </style>

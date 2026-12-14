@@ -2,7 +2,6 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ROLES, type RoleWorkbench } from '../../data/roles';
 import { getAllCatalogItems } from '../../lib/catalog';
-import { getEnabledFeishuItems } from '../../data/feishu-curated';
 import { SITE_CONFIG } from '../../data/site-config';
 import { withBase } from '../../lib/site';
 
@@ -22,9 +21,6 @@ const allItems = await getAllCatalogItems();
 const roleItems = allItems.filter((item) => item.roles.includes(role.key));
 const liveItems = roleItems.filter((item) => item.readiness === 'live');
 const blueprintItems = roleItems.filter((item) => item.readiness !== 'live');
-
-const allFeishu = getEnabledFeishuItems();
-const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
 ---
 
 <BaseLayout
@@ -242,41 +238,7 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
       </section>
     )}
 
-    <!-- 5. Feishu 3.0 Free Evergreen Excerpts for this Role -->
-    {roleFeishu.length > 0 && (
-      <section class="role-section" aria-label="飞书 3.0 免费开源常青摘录">
-        <div class="section-head">
-          <div>
-            <span class="kicker section-kicker">FEISHU 3.0 EVERGREEN · 飞书精选免费开源摘录</span>
-            <h2 class="section-title">本岗可复用的跨周期底层框架</h2>
-            <p class="section-desc">
-              从飞书资料库 3.0 中人工筛选保留、未随平台算法失效的常青骨架，全部免费开源开放查阅。
-            </p>
-          </div>
-          <a href={withBase('/wiki')} class="btn btn-sm">前往飞书常青专页 →</a>
-        </div>
-
-        <div class="feishu-role-list">
-          {roleFeishu.map((item, idx) => (
-            <article class="feishu-role-row">
-              <div class="fr-left">
-                <span class="kicker tabular-nums">0{idx + 1} · {item.category}</span>
-                <span class="fr-tag">飞书精选 · 免费开源</span>
-              </div>
-              <div class="fr-main">
-                <h3 class="fr-title">{item.title}</h3>
-                <p class="fr-reason">{item.reason}</p>
-              </div>
-              <div class="fr-act">
-                <a href={withBase('/wiki')} class="asset-link">查阅摘录 →</a>
-              </div>
-            </article>
-          ))}
-        </div>
-      </section>
-    )}
-
-    <!-- 6. Upcoming Roadmap -->
+    <!-- 5. Upcoming Roadmap -->
     <section class="role-section" aria-label="功能路线图">
       <div class="section-head">
         <div>
@@ -645,50 +607,6 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
     color: var(--clay-accent);
   }
 
-  /* Feishu list */
-  .feishu-role-list {
-    border-top: 1px solid var(--line);
-  }
-
-  .feishu-role-row {
-    display: grid;
-    grid-template-columns: 180px minmax(0, 1fr) 110px;
-    gap: 18px;
-    align-items: baseline;
-    padding: 18px 8px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .fr-left {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .fr-tag {
-    font-size: 11.5px;
-    color: var(--positive);
-  }
-
-  .fr-title {
-    margin: 0 0 4px;
-    font-family: var(--font-serif);
-    font-size: 17px;
-    font-weight: 500;
-    color: var(--ink);
-  }
-
-  .fr-reason {
-    margin: 0;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    line-height: 1.6;
-  }
-
-  .fr-act {
-    text-align: right;
-  }
-
   /* Roadmap */
   .roadmap-grid {
     display: grid;
@@ -791,8 +709,7 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
       grid-template-columns: 1fr;
     }
 
-    .asset-row,
-    .feishu-role-row {
+    .asset-row {
       grid-template-columns: 1fr;
       gap: 12px;
       padding: 18px 4px;

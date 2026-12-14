@@ -757,9 +757,9 @@ const serialized = JSON.stringify(items).replace(/</g, '\\u003c');
           } else if (item.type === 'skill' && item.repoUrl) {
             secondaryEl.innerHTML =
               '<a class="btn" href="' + esc(item.repoUrl) + '" target="_blank" rel="noopener noreferrer">GitHub 仓库 ↗</a>';
-          } else if (item.type === 'sheet' && item.feishuUrl) {
+          } else if (item.type === 'sheet' && item.downloadUrl) {
             secondaryEl.innerHTML =
-              '<a class="btn" href="' + esc(item.feishuUrl) + '" target="_blank" rel="noopener noreferrer">飞书模板 ↗</a>';
+              '<a class="btn" href="' + esc(item.downloadUrl) + '" target="_blank" rel="noopener noreferrer">获取模板 ↗</a>';
           } else if (item.type === 'article' && item.sourceUrl) {
             secondaryEl.innerHTML =
               '<a class="btn" href="' + esc(item.sourceUrl) + '" target="_blank" rel="noopener noreferrer">参考出处 ↗</a>';

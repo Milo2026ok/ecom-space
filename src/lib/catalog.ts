@@ -78,7 +78,6 @@ export interface CatalogItem {
   inlineMetrics?: InlineMetric[];
   formulaNotes?: string[];
   downloadUrl?: string;
-  feishuUrl?: string;
   // Article specific
   takeaway?: string;
   readingTime?: string;
@@ -291,7 +290,6 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
         inlineMetrics: buildInlineMetrics(entry.data.previewColumns, normalizedRows),
         formulaNotes: entry.data.formulaNotes,
         downloadUrl: entry.data.downloadUrl,
-        feishuUrl: entry.data.feishuUrl,
         searchText: [
           entry.data.title,
           entry.data.summary,
