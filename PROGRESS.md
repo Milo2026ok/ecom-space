@@ -13,13 +13,16 @@
 - [x] 移动端 390px 横向溢出修复：`.pb-step-name` 加 `flex: 1 1 auto; width: 0`（方案卡长标题不再撑破网格）；`.bento-card` 加 `min-width: 0`（首页卡片最小内容宽度不再超出容器）。
 - [x] 弹窗商店 Pro 锁价文案补「内」：`当日核验名额 · 14:44 内完成扫码备注 · 享会员折率与延长质保`，避免时间与文案脱节。
 - [x] 实测：390px 深色 首页 / services 均 `scrollWidth == 可视宽度`、0 溢出、0 Emoji；桌面 1440px 深色无溢出，顶栏与卡内倒计时逐秒递减；弹窗三档切换文案与锁价计时正常。
+- [x] 已提交 `bb60eba` 并推送 `origin/main`；GitHub Actions Run 49250706887 `success`。
+- [x] 线上实测 `https://milo2026ok.github.io/ecom-space/` 与 `/services/` 均 200，倒计时跳秒、席位 87%、0 控制台错误、390px 无横向溢出。
+- [x] 截图（最终构建）：`C:\Users\adnim\AppData\Roaming\orca\chat-scratch\191fbbd3328f08bc6c698ce78f9845ac\ecom-space-urgency-pricing.png` 与 `ecom-space-urgency-modal.png`。
 
 ### 下一步命令
 
 ```bash
+# 如后续调整早鸟参数，只改 src/data/site-config.ts 的 URGENCY_CONFIG，然后：
 npm run check
 MSYS_NO_PATHCONV=1 ASTRO_BASE=/ecom-space npm run build
-git add -A && git commit -m "feat(promo): 早鸟倒计时 / 席位进度 / 锁价弹窗 + 移动端溢出修复" && git push origin main
 ```
 
 ## 2026-12-14 全站文案与术语清洗 + 双产品线定价
