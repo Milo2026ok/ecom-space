@@ -2,6 +2,8 @@
 title: "大促排期与坑产测算表"
 summary: "面向 618、双11、年货节与平台超品日，拆解蓄水—预热—爆发各阶段目标 GMV、坑产缺口、赠品成本与全店付费预算分配。"
 scene: "投流转化"
+roles: ["ops","anchor"]
+readiness: "blueprint"
 platforms:
   - "淘天/阿里妈妈"
   - "抖店/千川"

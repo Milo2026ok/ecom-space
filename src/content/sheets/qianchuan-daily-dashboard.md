@@ -2,6 +2,8 @@
 title: "千川投流日复盘看板"
 summary: "标准化记录每日千川消耗、成交、直接/间接 ROI、CTR、CVR 与素材状态，自动标红异常计划，让早会复盘压缩到 15 分钟。"
 scene: "投流转化"
+roles: ["ops"]
+readiness: "blueprint"
 platforms:
   - "抖店/千川"
 formats:

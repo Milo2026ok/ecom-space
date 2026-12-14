@@ -2,6 +2,8 @@
 title: "千川 / 聚光投流日复盘诊断 Skill"
 summary: "自动读取每日导出投流报表，按计划与素材维度识别“高消耗低转化”出血点，输出次日关停、加预算与素材迭代清单。"
 scene: "投流转化"
+roles: ["ops"]
+readiness: "blueprint"
 platforms:
   - "抖店/千川"
   - "小红书/聚光"

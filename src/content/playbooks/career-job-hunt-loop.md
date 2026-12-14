@@ -3,6 +3,7 @@ order: 3
 title: "跳槽涨薪：AI 求职巡检与个人履历记忆包"
 summary: "把 job-hunter-ops 三平台求职巡检、Personal Memory 本机履历记忆库与高毛利复盘述职框架串联起来：每晚 10 分钟精准推进机会，面试直接拿出高管级作品集。"
 scene: "求职提效"
+roles: ["ops","anchor","design","finance","cs"]
 platforms:
   - "BOSS/智联/猎聘"
   - "全平台/本机"

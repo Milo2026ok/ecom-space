@@ -2,6 +2,8 @@
 title: "多 SKU 安全库存补货预警表"
 summary: "结合加权日销、供应商交期与大促系数，自动算出每个 SKU 的可售天数（DOS）、红黄绿缺货预警与建议下单量，兼顾不断货与不压现金。"
 scene: "库存补货"
+roles: ["ops","finance"]
+readiness: "blueprint"
 platforms:
   - "淘天/阿里妈妈"
   - "抖店/千川"

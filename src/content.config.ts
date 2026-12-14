@@ -1,6 +1,9 @@
 import { defineCollection, z } from 'astro:content';
 import { glob } from 'astro/loaders';
 
+export const ROLES = ['ops', 'anchor', 'design', 'finance', 'cs'] as const;
+export const READINESS = ['live', 'blueprint', 'upcoming'] as const;
+
 export const SCENES = [
   '选品测款',
   '利润财务',
@@ -21,6 +24,8 @@ export const PLATFORMS = [
   '全平台/本机',
 ] as const;
 
+const roleSchema = z.enum(ROLES);
+const readinessSchema = z.enum(READINESS);
 const sceneSchema = z.enum(SCENES);
 const platformSchema = z.enum(PLATFORMS);
 const tierSchema = z.enum(['free', 'pro']);
@@ -39,6 +44,8 @@ const skills = defineCollection({
     title: z.string(),
     summary: z.string(),
     scene: sceneSchema,
+    roles: z.array(roleSchema).min(1).default(['ops']),
+    readiness: readinessSchema.default('blueprint'),
     platforms: z.array(platformSchema).min(1),
     agents: z.array(z.string()).min(1),
     flowIn: z.string(),
@@ -66,6 +73,8 @@ const sheets = defineCollection({
     title: z.string(),
     summary: z.string(),
     scene: sceneSchema,
+    roles: z.array(roleSchema).min(1).default(['ops']),
+    readiness: readinessSchema.default('blueprint'),
     platforms: z.array(platformSchema).min(1),
     formats: z.array(z.string()).min(1),
     previewColumns: z.array(z.string()).min(2),
@@ -92,6 +101,8 @@ const articles = defineCollection({
     title: z.string(),
     summary: z.string(),
     scene: sceneSchema,
+    roles: z.array(roleSchema).min(1).default(['ops']),
+    readiness: readinessSchema.default('blueprint'),
     platforms: z.array(platformSchema).min(1),
     takeaway: z.string(),
     readingTime: z.string(),
@@ -117,6 +128,7 @@ const playbooks = defineCollection({
     title: z.string(),
     summary: z.string(),
     scene: sceneSchema,
+    roles: z.array(roleSchema).min(1).default(['ops']),
     platforms: z.array(platformSchema).min(1),
     goal: z.string(),
     duration: z.string(),

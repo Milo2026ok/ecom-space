@@ -2,6 +2,8 @@
 title: "求职巡检流水线（job-hunter-ops）"
 summary: "面向电商运营跳槽涨薪的 7 步克制求职自动化流水线：覆盖 BOSS直聘 / 智联招聘 / 猎聘，客观硬筛 + HR 视角复核 + 本人确认后双核对发送（默认 dry-run）+ 落库追踪。"
 scene: "求职提效"
+roles: ["ops","anchor","design","finance","cs"]
+readiness: "live"
 platforms:
   - "BOSS/智联/猎聘"
   - "全平台/本机"

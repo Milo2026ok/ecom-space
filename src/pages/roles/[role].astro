@@ -1,0 +1,811 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { ROLES, type RoleWorkbench } from '../../data/roles';
+import { getAllCatalogItems } from '../../lib/catalog';
+import { getEnabledFeishuItems } from '../../data/feishu-curated';
+import { SITE_CONFIG } from '../../data/site-config';
+import { withBase } from '../../lib/site';
+
+export function getStaticPaths() {
+  return ROLES.map((role) => ({
+    params: { role: role.key },
+    props: { role },
+  }));
+}
+
+interface Props {
+  role: RoleWorkbench;
+}
+
+const { role } = Astro.props;
+const allItems = await getAllCatalogItems();
+const roleItems = allItems.filter((item) => item.roles.includes(role.key));
+const liveItems = roleItems.filter((item) => item.readiness === 'live');
+const blueprintItems = roleItems.filter((item) => item.readiness !== 'live');
+
+const allFeishu = getEnabledFeishuItems();
+const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
+---
+
+<BaseLayout
+  title={`${role.name}工作台 · 五岗平权分仓`}
+  description={`${role.name}（${role.statusLabel}）— ${role.summary}`}
+  activeNav="roles"
+>
+  <div class="container role-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>首页</a>
+      <span>/</span>
+      <a href={withBase('/#roles')}>五岗平权工作台</a>
+      <span>/</span>
+      <span>{role.name}</span>
+    </nav>
+
+    <!-- Equal 5-Role Switcher Strip -->
+    <nav class="role-switcher" aria-label="切换五个平等岗位工作台">
+      {ROLES.map((item) => (
+        <a
+          href={withBase(`/roles/${item.key}`)}
+          class:list={['role-tab', { 'is-active': item.key === role.key }]}
+          aria-current={item.key === role.key ? 'page' : undefined}
+        >
+          <span class="role-tab-top tabular-nums">
+            <span class="mono">{item.index}</span>
+            <span class:list={['role-tab-dot', item.status === 'live' ? 'is-live' : 'is-polishing']}>
+              {item.status === 'live' ? '已上线' : '打磨中'}
+            </span>
+          </span>
+          <span class="role-tab-name">{item.name}</span>
+        </a>
+      ))}
+    </nav>
+
+    <!-- 1. Left-Aligned Serif Role Positioning & KPI Pain Points -->
+    <header class="role-hero">
+      <div class="detail-meta-row">
+        <span class="kicker">ROLE {role.index} · {role.enLabel}</span>
+        <span class="detail-meta-sep">/</span>
+        <span class:list={['meta-tag', role.status === 'live' ? 'tag-live' : 'tag-polishing']}>
+          {role.statusLabel}
+        </span>
+        <span class="meta-tag tabular-nums">当前可交付真货 {liveItems.length} 项</span>
+        {blueprintItems.length > 0 && (
+          <span class="meta-tag tabular-nums">口径示范参考 {blueprintItems.length} 项</span>
+        )}
+      </div>
+
+      <h1 class="detail-title">{role.name}：{role.headline}</h1>
+      <p class="detail-summary">{role.summary}</p>
+
+      <div class="kpi-pain-grid">
+        <div class="kp-block">
+          <div class="kicker kp-kicker">CORE KPI FOCUS · 核心考核指标</div>
+          <div class="kpi-tags">
+            {role.kpiFocus.map((kpi) => (
+              <span class="meta-tag meta-tag-solid">{kpi}</span>
+            ))}
+          </div>
+        </div>
+
+        <div class="kp-block">
+          <div class="kicker kp-kicker">DAILY PAIN POINTS · 一线真实痛点</div>
+          <ul class="pain-list">
+            {role.painPoints.map((pain) => (
+              <li>{pain}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. Six-Axiom Gate Card for this Role -->
+    <section class="role-section" aria-label="本岗六公理准入标准">
+      <div class="section-head">
+        <div>
+          <span class="kicker section-kicker">SIX-AXIOM GATE · 本岗真货准入标准</span>
+          <h2 class="section-title">{role.name}的交付对象如何通过六公理门禁</h2>
+          <p class="section-desc">
+            严守「真货与沉默公理」：本岗任何工具在标为「真货已上线」前，必须逐项满足以下六条可验证标准，未达标前宁可标为打磨中，绝不拿空壳充数。
+          </p>
+        </div>
+      </div>
+
+      <div class="axiom-grid">
+        {role.axioms.map((ax) => (
+          <article class="axiom-card">
+            <div class="axiom-top tabular-nums">
+              <span class="axiom-code mono">{ax.code}</span>
+              <span class="kicker">{ax.en}</span>
+            </div>
+            <h3 class="axiom-title">{ax.name}</h3>
+            <p class="axiom-desc">{ax.criteria}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- 3. Current Live Deliverables -->
+    <section class="role-section" aria-label="本岗当前可交付真货">
+      <div class="section-head">
+        <div>
+          <span class="kicker section-kicker">LIVE DELIVERABLES · 当前可交付真货</span>
+          <h2 class="section-title">本岗立即可跑通的真实工程资产</h2>
+          <p class="section-desc">
+            包含全 5 岗通用的求职巡检流水线（job-hunter-ops）与本机 AI 持久记忆库（Personal Memory），以及本岗已通过六公理校验的专岗工具。
+          </p>
+        </div>
+        <a href={withBase(`/?role=${role.key}#directory`)} class="btn btn-sm">
+          在全量武器库按本岗筛选 →
+        </a>
+      </div>
+
+      <div class="asset-list">
+        {liveItems.map((item) => (
+          <article class="asset-row">
+            <div class="asset-col-meta">
+              <span class="kicker">{item.typeKicker}</span>
+              <div class="asset-badges">
+                <span class="status-badge is-live">{item.readinessLabel}</span>
+                <span class:list={['tier-badge', item.tier === 'pro' ? 'is-pro' : 'is-free']}>
+                  {item.tierLabel}
+                </span>
+              </div>
+              <span class="asset-scope">
+                {item.roles.length === 5 ? '全 5 岗通用真货' : `适配：${item.roleNames.join(' / ')}`}
+              </span>
+            </div>
+
+            <div class="asset-col-main">
+              <a href={item.href} class="asset-title-link">
+                <h3 class="asset-title">{item.title}</h3>
+              </a>
+              <p class="asset-summary">{item.summary}</p>
+              {item.timeSaved && (
+                <div class="asset-delta tabular-nums">
+                  <span class="mono delta-k">提效</span>
+                  <span>{item.timeSaved}</span>
+                </div>
+              )}
+            </div>
+
+            <div class="asset-col-action">
+              {item.tier === 'pro' ? (
+                <>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary"
+                    data-open-pro-modal="early-bird"
+                    data-pro-item={item.title}
+                  >
+                    卡密解锁 Pro
+                  </button>
+                  <a href={item.href} class="asset-link">查看介绍 →</a>
+                </>
+              ) : item.installCmd ? (
+                <>
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    data-copy-text={item.installCmd}
+                    data-copy-msg={`已复制 ${item.slug} 安装命令`}
+                  >
+                    复制安装命令
+                  </button>
+                  <a href={item.href} class="asset-link">查看架构 →</a>
+                </>
+              ) : (
+                <a href={item.href} class="btn btn-sm btn-primary">查看详情 →</a>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- 4. Transparent Blueprint / Reference Items (if any mapped to this role) -->
+    {blueprintItems.length > 0 && (
+      <section class="role-section" aria-label="口径示范参考条目">
+        <div class="section-head">
+          <div>
+            <span class="kicker section-kicker">REFERENCE BLUEPRINTS · 口径示范与方法参考</span>
+            <h2 class="section-title">透明标注：以下为口径示范，待替换为实盘原件</h2>
+            <p class="section-desc">
+              以下条目为早期整理的计算口径、公式逻辑与复盘框架参考，目前明确标为「口径示范 · 待替换实盘原件」——可免费查阅方法思路，但不拿它冒充已交付的 Pro 实盘原件。
+            </p>
+          </div>
+        </div>
+
+        <div class="asset-list">
+          {blueprintItems.map((item) => (
+            <article class="asset-row is-blueprint">
+              <div class="asset-col-meta">
+                <span class="kicker">{item.typeKicker}</span>
+                <div class="asset-badges">
+                  <span class="status-badge is-blueprint">{item.readinessLabel}</span>
+                </div>
+                <span class="asset-scope">{item.scene} · {item.tierLabel}</span>
+              </div>
+
+              <div class="asset-col-main">
+                <a href={item.href} class="asset-title-link">
+                  <h3 class="asset-title">{item.title}</h3>
+                </a>
+                <p class="asset-summary">{item.summary}</p>
+              </div>
+
+              <div class="asset-col-action">
+                <a href={item.href} class="btn btn-sm">查阅口径 →</a>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <!-- 5. Feishu 3.0 Free Evergreen Excerpts for this Role -->
+    {roleFeishu.length > 0 && (
+      <section class="role-section" aria-label="飞书 3.0 免费开源常青摘录">
+        <div class="section-head">
+          <div>
+            <span class="kicker section-kicker">FEISHU 3.0 EVERGREEN · 飞书精选免费开源摘录</span>
+            <h2 class="section-title">本岗可复用的跨周期底层框架</h2>
+            <p class="section-desc">
+              从飞书资料库 3.0 中人工筛选保留、未随平台算法失效的常青骨架，全部免费开源开放查阅。
+            </p>
+          </div>
+          <a href={withBase('/wiki')} class="btn btn-sm">前往飞书常青专页 →</a>
+        </div>
+
+        <div class="feishu-role-list">
+          {roleFeishu.map((item, idx) => (
+            <article class="feishu-role-row">
+              <div class="fr-left">
+                <span class="kicker tabular-nums">0{idx + 1} · {item.category}</span>
+                <span class="fr-tag">飞书精选 · 免费开源</span>
+              </div>
+              <div class="fr-main">
+                <h3 class="fr-title">{item.title}</h3>
+                <p class="fr-reason">{item.reason}</p>
+              </div>
+              <div class="fr-act">
+                <a href={withBase('/wiki')} class="asset-link">查阅摘录 →</a>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    )}
+
+    <!-- 6. Transparent Upcoming Roadmap -->
+    <section class="role-section" aria-label="筹备中路线图透明状态">
+      <div class="section-head">
+        <div>
+          <span class="kicker section-kicker">ROADMAP TRANSPARENCY · 筹备中路线图</span>
+          <h2 class="section-title">本岗正在过六公理门禁的后续真货</h2>
+          <p class="section-desc">
+            以下工具尚在真实样本校验阶段，遵循「真货与沉默公理」暂未开放下载；通过全部六公理验收后，自动进入早鸟买断与 Pro 卡密下载列表。
+          </p>
+        </div>
+      </div>
+
+      <div class="roadmap-grid">
+        {role.roadmap.map((rm, idx) => (
+          <article class="roadmap-card">
+            <div class="roadmap-top tabular-nums">
+              <span class="kicker">NEXT 0{idx + 1} · {rm.category}</span>
+              <span class="roadmap-stage mono">{rm.stage}</span>
+            </div>
+            <h3 class="roadmap-title">{rm.title}</h3>
+            <p class="roadmap-desc">{rm.targetOutput}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- 7. Clear Free / Pro Unlock Entry Strip -->
+    <section class="role-cta-strip panel" aria-label="免费体验与 Pro 解锁入口">
+      <div class="cta-strip-copy">
+        <span class="kicker cta-kicker">ACCESS &amp; UNLOCK · 免费与 Pro 同步入口</span>
+        <h2 class="cta-strip-title">
+          先用开源真货跑通第一单，早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice} 一次锁定全 5 岗未来真货
+        </h2>
+        <p class="cta-strip-desc">
+          已有卡密可直接进入 <span class="mono">/unlock/</span> 验签下载；如在运行 AI Skill 时遇到海外官方账号订阅与充值障碍，可前往配套服务专区查看合规指引。
+        </p>
+      </div>
+      <div class="cta-strip-actions">
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-open-pro-modal="early-bird"
+          data-pro-item={`${role.name}工作台 · 早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}`}
+        >
+          扫码获取卡密（¥{SITE_CONFIG.earlyBirdPrice}）
+        </button>
+        <a href={withBase('/unlock')} class="btn">已有卡密 · 去解锁下载 →</a>
+        <a href={withBase('/services')} class="btn btn-subtle">AI 账号配套服务</a>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .role-page {
+    padding: 32px 0 80px;
+  }
+
+  /* Equal 5-role switcher */
+  .role-switcher {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    overflow: hidden;
+    margin-bottom: 32px;
+    background: var(--bg);
+  }
+
+  .role-tab {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 13px 16px;
+    border-right: 1px solid var(--line);
+    background: var(--bg);
+    transition: background-color var(--t-fast);
+  }
+
+  .role-tab:last-child {
+    border-right: none;
+  }
+
+  .role-tab:hover {
+    background: var(--surface);
+  }
+
+  .role-tab.is-active {
+    background: var(--ink);
+    color: var(--ink-inverse);
+  }
+
+  .role-tab-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .role-tab.is-active .role-tab-top {
+    color: var(--ink-inverse);
+    opacity: 0.78;
+  }
+
+  .role-tab-dot {
+    font-size: 10.5px;
+    letter-spacing: 0.03em;
+  }
+
+  .role-tab-dot.is-live {
+    color: var(--positive);
+    font-weight: 500;
+  }
+
+  .role-tab.is-active .role-tab-dot.is-live,
+  .role-tab.is-active .role-tab-dot.is-polishing {
+    color: var(--ink-inverse);
+  }
+
+  .role-tab-name {
+    font-family: var(--font-serif);
+    font-size: 15.5px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .role-tab.is-active .role-tab-name {
+    color: var(--ink-inverse);
+  }
+
+  /* Hero */
+  .role-hero {
+    padding-bottom: 36px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 48px;
+  }
+
+  .tag-live {
+    color: var(--positive);
+    border-color: var(--positive);
+    font-weight: 500;
+  }
+
+  .tag-polishing {
+    color: var(--clay-accent);
+    border-color: var(--clay-accent);
+    font-weight: 500;
+  }
+
+  .kpi-pain-grid {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: 0.9fr 1.35fr;
+    gap: 20px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+  }
+
+  .kp-kicker {
+    margin-bottom: 12px;
+  }
+
+  .kpi-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pain-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 14px;
+    color: var(--ink-2);
+    line-height: 1.7;
+  }
+
+  .pain-list li + li {
+    margin-top: 6px;
+  }
+
+  /* Sections */
+  .role-section {
+    padding-bottom: 52px;
+    margin-bottom: 52px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* Six-Axiom Grid */
+  .axiom-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--line);
+    border-left: 1px solid var(--line);
+  }
+
+  .axiom-card {
+    padding: 20px 22px;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .axiom-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .axiom-code {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--clay-accent);
+  }
+
+  .axiom-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .axiom-desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.66;
+  }
+
+  /* Asset Hairline List */
+  .asset-list {
+    border-top: 1px solid var(--line);
+  }
+
+  .asset-row {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr) 170px;
+    gap: 20px;
+    align-items: start;
+    padding: 22px 10px;
+    border-bottom: 1px solid var(--line);
+    transition: background-color var(--t-fast);
+  }
+
+  .asset-row:hover {
+    background: var(--surface);
+  }
+
+  .asset-col-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .asset-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line);
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .status-badge.is-live {
+    color: var(--positive);
+    border-color: var(--positive);
+    font-weight: 500;
+  }
+
+  .status-badge.is-blueprint {
+    color: var(--ink-2);
+    background: var(--surface);
+  }
+
+  .tier-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line);
+    font-size: 11px;
+    line-height: 1.3;
+  }
+
+  .tier-badge.is-pro {
+    color: var(--clay-accent);
+    border-color: var(--clay-accent);
+    font-weight: 500;
+  }
+
+  .tier-badge.is-free {
+    color: var(--ink-2);
+  }
+
+  .asset-scope {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .asset-title-link:hover .asset-title {
+    color: var(--clay-accent);
+  }
+
+  .asset-title {
+    margin: 0 0 6px;
+    font-family: var(--font-serif);
+    font-size: 19px;
+    font-weight: 500;
+    line-height: 1.32;
+    color: var(--ink);
+    transition: color var(--t-fast);
+  }
+
+  .asset-summary {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink-2);
+    line-height: 1.65;
+  }
+
+  .asset-delta {
+    margin-top: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    padding: 4px 10px;
+    border-radius: var(--r-xs);
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+
+  .delta-k {
+    color: var(--clay-accent);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .asset-col-action {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .asset-link {
+    font-size: 13px;
+    color: var(--ink-2);
+    transition: color var(--t-fast);
+  }
+
+  .asset-link:hover {
+    color: var(--clay-accent);
+  }
+
+  /* Feishu list */
+  .feishu-role-list {
+    border-top: 1px solid var(--line);
+  }
+
+  .feishu-role-row {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr) 110px;
+    gap: 18px;
+    align-items: baseline;
+    padding: 18px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .fr-left {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .fr-tag {
+    font-size: 11.5px;
+    color: var(--positive);
+  }
+
+  .fr-title {
+    margin: 0 0 4px;
+    font-family: var(--font-serif);
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .fr-reason {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.6;
+  }
+
+  .fr-act {
+    text-align: right;
+  }
+
+  /* Roadmap */
+  .roadmap-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .roadmap-card {
+    padding: 20px 22px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .roadmap-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .roadmap-stage {
+    font-size: 11.5px;
+    color: var(--clay-accent);
+  }
+
+  .roadmap-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .roadmap-desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.65;
+  }
+
+  /* Bottom CTA Strip */
+  .role-cta-strip {
+    padding: 26px 28px;
+    border-radius: var(--r-lg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .cta-strip-copy {
+    flex: 1 1 420px;
+  }
+
+  .cta-kicker {
+    color: var(--clay-accent);
+  }
+
+  .cta-strip-title {
+    margin: 8px 0 8px;
+    font-family: var(--font-serif);
+    font-size: clamp(20px, 2.2vw, 24px);
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+
+  .cta-strip-desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.65;
+  }
+
+  .cta-strip-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  @media (max-width: 960px) {
+    .role-switcher {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .role-tab {
+      border-bottom: 1px solid var(--line);
+    }
+
+    .kpi-pain-grid,
+    .axiom-grid,
+    .roadmap-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .asset-row,
+    .feishu-role-row {
+      grid-template-columns: 1fr;
+      gap: 12px;
+      padding: 18px 4px;
+    }
+
+    .asset-col-action {
+      align-items: flex-start;
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+
+    .fr-act {
+      text-align: left;
+    }
+  }
+</style>

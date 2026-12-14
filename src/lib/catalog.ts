@@ -1,5 +1,14 @@
 import { getCollection } from 'astro:content';
-import { withBase, type Platform, type ResourceTier, type Scene } from './site';
+import {
+  READINESS_LABELS,
+  withBase,
+  type Platform,
+  type ReadinessState,
+  type ResourceTier,
+  type RoleId,
+  type Scene,
+} from './site';
+import { ROLE_MAP } from '../data/roles';
 
 export type ResourceType = 'skill' | 'sheet' | 'article';
 
@@ -23,6 +32,8 @@ export interface RelatedRef {
   scene: Scene;
   tier: ResourceTier;
   tierLabel: string;
+  readiness: ReadinessState;
+  readinessLabel: string;
   href: string;
 }
 
@@ -36,6 +47,10 @@ export interface CatalogItem {
   title: string;
   summary: string;
   scene: Scene;
+  roles: RoleId[];
+  roleNames: string[];
+  readiness: ReadinessState;
+  readinessLabel: string;
   platforms: Platform[];
   href: string;
   tier: ResourceTier;
@@ -130,10 +145,14 @@ export function resolveTierLabel(
   explicit?: string
 ): string {
   if (explicit) return explicit;
-  if (tier === 'pro') return 'Pro';
+  if (tier === 'pro') return 'Pro 卡密解锁';
   if (type === 'skill') return '开源免费';
-  if (type === 'sheet') return '免费试领';
-  return '免费阅读';
+  if (type === 'sheet') return '免费口径试领';
+  return '开源免费阅读';
+}
+
+export function resolveReadinessLabel(readiness: ReadinessState): string {
+  return READINESS_LABELS[readiness];
 }
 
 function buildInlineMetrics(columns: string[], rows: PreviewCell[][]): InlineMetric[] {
@@ -153,6 +172,10 @@ function buildInlineMetrics(columns: string[], rows: PreviewCell[][]): InlineMet
   return metrics;
 }
 
+function mapRoleNames(roles: RoleId[]): string[] {
+  return roles.map((r) => ROLE_MAP[r]?.shortName ?? r);
+}
+
 export async function getAllCatalogItems(): Promise<CatalogItem[]> {
   const [skills, sheets, articles] = await Promise.all([
     getCollection('skills'),
@@ -164,6 +187,10 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
     .map((entry) => {
       const tier = entry.data.tier;
       const tierLabel = resolveTierLabel('skill', tier, entry.data.tierLabel);
+      const roles = entry.data.roles;
+      const roleNames = mapRoleNames(roles);
+      const readiness = entry.data.readiness;
+      const readinessLabel = resolveReadinessLabel(readiness);
       return {
         key: `skills/${entry.id}`,
         slug: entry.id,
@@ -174,6 +201,10 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
         title: entry.data.title,
         summary: entry.data.summary,
         scene: entry.data.scene,
+        roles,
+        roleNames,
+        readiness,
+        readinessLabel,
         platforms: entry.data.platforms,
         href: withBase(`/skills/${entry.id}`),
         tier,
@@ -196,7 +227,11 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
           entry.data.title,
           entry.data.summary,
           entry.data.scene,
-          tier === 'pro' ? 'pro 会员 买断 付费' : '免费 开源 free',
+          ...roles,
+          ...roleNames,
+          readiness,
+          readinessLabel,
+          tier === 'pro' ? 'pro 会员 买断 付费 卡密' : '免费 开源 free',
           tierLabel,
           entry.data.roleLevel ?? '',
           entry.data.timeSaved ?? '',
@@ -221,6 +256,10 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
       const normalizedRows = normalizePreviewRows(entry.data.previewRows);
       const tier = entry.data.tier;
       const tierLabel = resolveTierLabel('sheet', tier, entry.data.tierLabel);
+      const roles = entry.data.roles;
+      const roleNames = mapRoleNames(roles);
+      const readiness = entry.data.readiness;
+      const readinessLabel = resolveReadinessLabel(readiness);
       return {
         key: `sheets/${entry.id}`,
         slug: entry.id,
@@ -231,6 +270,10 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
         title: entry.data.title,
         summary: entry.data.summary,
         scene: entry.data.scene,
+        roles,
+        roleNames,
+        readiness,
+        readinessLabel,
         platforms: entry.data.platforms,
         href: withBase(`/sheets/${entry.id}`),
         tier,
@@ -253,7 +296,11 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
           entry.data.title,
           entry.data.summary,
           entry.data.scene,
-          tier === 'pro' ? 'pro 会员 买断 付费' : '免费 试领 free',
+          ...roles,
+          ...roleNames,
+          readiness,
+          readinessLabel,
+          tier === 'pro' ? 'pro 会员 买断 付费 卡密' : '免费 试领 free',
           tierLabel,
           entry.data.roleLevel ?? '',
           entry.data.timeSaved ?? '',
@@ -275,6 +322,10 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
     .map((entry) => {
       const tier = entry.data.tier;
       const tierLabel = resolveTierLabel('article', tier, entry.data.tierLabel);
+      const roles = entry.data.roles;
+      const roleNames = mapRoleNames(roles);
+      const readiness = entry.data.readiness;
+      const readinessLabel = resolveReadinessLabel(readiness);
       return {
         key: `articles/${entry.id}`,
         slug: entry.id,
@@ -285,6 +336,10 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
         title: entry.data.title,
         summary: entry.data.summary,
         scene: entry.data.scene,
+        roles,
+        roleNames,
+        readiness,
+        readinessLabel,
         platforms: entry.data.platforms,
         href: withBase(`/articles/${entry.id}`),
         tier,
@@ -305,7 +360,11 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
           entry.data.summary,
           entry.data.takeaway,
           entry.data.scene,
-          tier === 'pro' ? 'pro 会员 买断 付费' : '免费 free',
+          ...roles,
+          ...roleNames,
+          readiness,
+          readinessLabel,
+          tier === 'pro' ? 'pro 会员 买断 付费 卡密' : '免费 开源 free',
           tierLabel,
           entry.data.roleLevel ?? '',
           ...entry.data.platforms,
@@ -322,12 +381,11 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
     })
     .sort((a, b) => (a.featuredRank ?? 999) - (b.featuredRank ?? 999));
 
-  // Lead with the 3 real flagship projects, then interleave remaining skills/sheets/articles
-  // so the default Top 10 showcase on homepage is rich, balanced, and high-converting.
-  const flagshipSkills = skillItems.filter((item) => item.featuredRank !== undefined && item.featuredRank <= 3);
-  const remainingSkills = skillItems.filter((item) => item.featuredRank === undefined || item.featuredRank > 3);
+  // Lead with the 3 real flagship live projects, then interleave remaining items
+  const liveItems = skillItems.filter((item) => item.readiness === 'live');
+  const remainingSkills = skillItems.filter((item) => item.readiness !== 'live');
 
-  const rawItems: CatalogItem[] = [...flagshipSkills];
+  const rawItems: CatalogItem[] = [...liveItems];
   const maxLen = Math.max(sheetItems.length, articleItems.length, remainingSkills.length);
   for (let i = 0; i < maxLen; i += 1) {
     if (sheetItems[i]) rawItems.push(sheetItems[i]);
@@ -359,6 +417,8 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
       scene: rel.scene,
       tier: rel.tier,
       tierLabel: rel.tierLabel,
+      readiness: rel.readiness,
+      readinessLabel: rel.readinessLabel,
       href: rel.href,
     }));
   }

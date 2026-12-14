@@ -2,6 +2,8 @@
 title: "小红书达人建联与 ROI 追踪表"
 summary: "从达人筛选、寄样核销、笔记审核到聚光加热与回搜外溢转化全流程追踪，看清哪些垂类博主真正能带货而非只买假赞。"
 scene: "选品测款"
+roles: ["ops"]
+readiness: "blueprint"
 platforms:
   - "小红书/聚光"
 formats:

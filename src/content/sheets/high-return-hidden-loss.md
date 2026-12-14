@@ -2,6 +2,8 @@
 title: "高退货类目隐形损耗测算表"
 summary: "专门核算女装、鞋靴等高退货类目的正向运费、运费险、退回质检熨烫人工、污损报废与推广空耗，把“账面赚钱实际亏钱”的黑洞彻底照亮。"
 scene: "利润财务"
+roles: ["ops","finance"]
+readiness: "blueprint"
 platforms:
   - "抖店/千川"
   - "淘天/阿里妈妈"

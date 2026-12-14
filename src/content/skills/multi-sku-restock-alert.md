@@ -2,6 +2,8 @@
 title: "多 SKU 动销预测与补货预警 Skill"
 summary: "结合近 7/14/30 天加权日销、供应商交期与大促系数，自动计算每个 SKU 的断货倒计时与建议下单量，区分快反补货与滞销清仓。"
 scene: "库存补货"
+roles: ["ops","finance"]
+readiness: "blueprint"
 platforms:
   - "淘天/阿里妈妈"
   - "抖店/千川"

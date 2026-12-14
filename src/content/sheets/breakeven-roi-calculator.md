@@ -2,6 +2,8 @@
 title: "单品保本 ROI & 净利测算表"
 summary: "把售价、拿货成本、退货率、运费险、平台扣点与税负一次算清，自动反推“账面保本 ROI”与“扣退货真实保本 ROI”，开投前必算底稿。"
 scene: "利润财务"
+roles: ["ops","finance"]
+readiness: "blueprint"
 platforms:
   - "抖店/千川"
   - "淘天/阿里妈妈"

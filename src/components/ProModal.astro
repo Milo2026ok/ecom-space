@@ -1,8 +1,11 @@
 ---
-import { SITE_CONFIG } from '../data/site-config';
+import { DEMO_UNLOCK_MANIFEST, SITE_CONFIG } from '../data/site-config';
 import { withBase } from '../lib/site';
 
 const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
+const unlockHref = withBase('/unlock');
+const hasCardShop = Boolean(SITE_CONFIG.cardShopUrl);
+const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
 ---
 
 <div id="pro-unlock-modal" class="pro-modal-root" hidden aria-hidden="true">
@@ -18,7 +21,7 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
       <div class="pro-modal-head-meta">
         <span class="kicker">PRO ACCESS · {SITE_CONFIG.releaseLabel}</span>
         <span class="pro-head-sep">/</span>
-        <span id="pro-modal-context" class="pro-context-text">全站 Pro 武器库买断解锁</span>
+        <span id="pro-modal-context" class="pro-context-text">全站五岗 Pro 买断与卡密解锁</span>
       </div>
       <button
         type="button"
@@ -32,117 +35,213 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
       </button>
     </div>
 
+    <!-- Dual Tab Switcher -->
+    <div class="pro-tabs" role="tablist" aria-label="购卡或卡密解锁切换">
+      <button
+        type="button"
+        role="tab"
+        id="pro-tab-buy"
+        class="pro-tab is-active"
+        data-pro-tab="buy"
+        aria-selected="true"
+        aria-controls="pro-pane-buy"
+      >
+        01 · 扫码购买 / 获取卡密
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="pro-tab-redeem"
+        class="pro-tab"
+        data-pro-tab="redeem"
+        aria-selected="false"
+        aria-controls="pro-pane-redeem"
+      >
+        02 · 已有卡密 · 立即解锁
+      </button>
+    </div>
+
     <div class="pro-modal-body">
-      <div class="pro-modal-intro">
-        <h2 id="pro-modal-title" class="pro-modal-title">扫码或添加作者，解锁全部 Pro 实战武器</h2>
-        <p class="pro-modal-desc">
-          一次解锁 <span class="mono">job-hunter-ops</span> 三平台求职巡检旗舰包、全部 Pro 实战 Skill、6 套带公式测算表原件、全量深度实盘复盘与飞书资料库 3.0 常青成员权限。
-        </p>
-      </div>
-
-      <!-- Plan Switcher -->
-      <div class="pro-plan-switch" role="radiogroup" aria-label="选择解锁方案">
-        <button
-          type="button"
-          class="pro-plan-opt is-active"
-          data-pro-plan="early-bird"
-          aria-checked="true"
-          role="radio"
-        >
-          <span class="pro-plan-top">
-            <span class="pro-plan-name">早鸟永久买断</span>
-            <span class="pro-plan-badge">主推 · 限时</span>
-          </span>
-          <span class="pro-plan-price tabular-nums">
-            <strong class="mono">¥{SITE_CONFIG.earlyBirdPrice}</strong>
-            <del class="mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
-          </span>
-          <span class="pro-plan-sub">一次付费永久有效，后续新增 Skill 免费同步</span>
-        </button>
-
-        <button
-          type="button"
-          class="pro-plan-opt"
-          data-pro-plan="yearly"
-          aria-checked="false"
-          role="radio"
-        >
-          <span class="pro-plan-top">
-            <span class="pro-plan-name">年度会员</span>
-            <span class="pro-plan-badge is-muted">按年订阅</span>
-          </span>
-          <span class="pro-plan-price tabular-nums">
-            <strong class="mono">¥{SITE_CONFIG.yearlyPrice}</strong>
-            <span class="pro-plan-unit">/ 年</span>
-          </span>
-          <span class="pro-plan-sub">1 年内解锁全站 Pro 内容与年度内新增更新</span>
-        </button>
-      </div>
-
-      <!-- QR + Copy Grid -->
-      <div class="pro-connect-grid">
-        <div class="pro-qr-panel">
-          {qrSrc ? (
-            <img src={qrSrc} alt="添加作者微信二维码" class="pro-qr-img" />
-          ) : (
-            <div class="pro-qr-placeholder" aria-label="作者微信二维码占位">
-              <span class="qr-corner qr-tl" aria-hidden="true"></span>
-              <span class="qr-corner qr-tr" aria-hidden="true"></span>
-              <span class="qr-corner qr-bl" aria-hidden="true"></span>
-              <span class="qr-corner qr-br" aria-hidden="true"></span>
-              <span class="kicker">WECHAT QR</span>
-              <strong class="qr-placeholder-title">作者微信 / 收款码占位</strong>
-              <span class="qr-placeholder-sub">扫码备注口令，5 分钟内发包</span>
-            </div>
-          )}
-          <div class="pro-qr-caption">
-            <span>作者微信：<strong class="mono">{SITE_CONFIG.wechatId}</strong></span>
-            <button
-              type="button"
-              class="pro-inline-copy"
-              data-copy-text={SITE_CONFIG.wechatId}
-              data-copy-msg={`已复制微信号：${SITE_CONFIG.wechatId}`}
-            >
-              复制微信号
-            </button>
-          </div>
+      <!-- TAB 1: Scan to Buy / Contact -->
+      <div id="pro-pane-buy" class="pro-pane" role="tabpanel" aria-labelledby="pro-tab-buy">
+        <div class="pro-modal-intro">
+          <h2 id="pro-modal-title" class="pro-modal-title">扫码或自助获取卡密，解锁全部真货工程包</h2>
+          <p id="pro-modal-desc" class="pro-modal-desc">
+            一次解锁 <span class="mono">job-hunter-ops</span> 三平台求职巡检旗舰包、后续替换的实盘公式原件，以及主播、美工、财务、客服四岗通过六公理门禁后的全部新增真货。
+          </p>
         </div>
 
-        <div class="pro-steps-panel">
-          <div class="pro-note-box">
-            <div class="pro-note-head">
-              <span class="kicker">CONTACT CODE · 添加备注口令</span>
-            </div>
-            <div class="pro-note-row">
-              <code id="pro-note-code" class="mono">{SITE_CONFIG.earlyBirdNoteCode}</code>
+        <!-- Plan Switcher (hidden when opened for a companion service) -->
+        <div id="pro-plan-switch" class="pro-plan-switch" role="radiogroup" aria-label="选择解锁方案">
+          <button
+            type="button"
+            class="pro-plan-opt is-active"
+            data-pro-plan="early-bird"
+            aria-checked="true"
+            role="radio"
+          >
+            <span class="pro-plan-top">
+              <span class="pro-plan-name">早鸟永久买断</span>
+              <span class="pro-plan-badge">主推 · 限时早鸟</span>
+            </span>
+            <span class="pro-plan-price tabular-nums">
+              <strong class="mono">¥{SITE_CONFIG.earlyBirdPrice}</strong>
+              <del class="mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
+            </span>
+            <span class="pro-plan-sub">一次付费永久有效，锁定全 5 岗未来真货同步</span>
+          </button>
+
+          <button
+            type="button"
+            class="pro-plan-opt"
+            data-pro-plan="yearly"
+            aria-checked="false"
+            role="radio"
+          >
+            <span class="pro-plan-top">
+              <span class="pro-plan-name">年度会员</span>
+              <span class="pro-plan-badge is-muted">按年订阅</span>
+            </span>
+            <span class="pro-plan-price tabular-nums">
+              <strong class="mono">¥{SITE_CONFIG.yearlyPrice}</strong>
+              <span class="pro-plan-unit">/ 年</span>
+            </span>
+            <span class="pro-plan-sub">1 年内解锁全站 Pro 真货与年度内发版同步</span>
+          </button>
+        </div>
+
+        <!-- QR + Copy + Card Shop Grid -->
+        <div class="pro-connect-grid">
+          <div class="pro-qr-panel">
+            {qrSrc ? (
+              <img src={qrSrc} alt="添加作者微信二维码" class="pro-qr-img" />
+            ) : (
+              <div class="pro-qr-placeholder" aria-label="作者微信二维码占位">
+                <span class="qr-corner qr-tl" aria-hidden="true"></span>
+                <span class="qr-corner qr-tr" aria-hidden="true"></span>
+                <span class="qr-corner qr-bl" aria-hidden="true"></span>
+                <span class="qr-corner qr-br" aria-hidden="true"></span>
+                <span class="kicker">WECHAT QR</span>
+                <strong class="qr-placeholder-title">微信收款 / 联系码占位</strong>
+                <span class="qr-placeholder-sub">扫码备注口令，核验后发放专属卡密</span>
+              </div>
+            )}
+            <div class="pro-qr-caption">
+              <span>作者微信：<strong class="mono">{SITE_CONFIG.wechatId}</strong></span>
               <button
                 type="button"
-                id="pro-copy-note-btn"
-                class="btn btn-sm btn-primary"
-                data-copy-text={SITE_CONFIG.earlyBirdNoteCode}
-                data-copy-msg="已复制联系备注口令"
+                class="pro-inline-copy"
+                data-copy-text={SITE_CONFIG.wechatId}
+                data-copy-msg={`已复制微信号：${SITE_CONFIG.wechatId}`}
               >
-                一键复制口令
+                复制微信号
               </button>
             </div>
           </div>
 
-          <div class="pro-delivery-list">
-            <div class="kicker pro-delivery-kicker">UNLOCK DELIVERY · 解锁后 3 步交付</div>
-            {SITE_CONFIG.deliverySteps.map((step) => (
-              <div class="pro-delivery-item">
-                <span class="pro-delivery-idx mono tabular-nums">{step.index}</span>
-                <div class="pro-delivery-copy">
-                  <div class="pro-delivery-title">{step.title}</div>
-                  <div class="pro-delivery-desc">{step.desc}</div>
-                </div>
+          <div class="pro-steps-panel">
+            <div class="pro-note-box">
+              <div class="pro-note-head">
+                <span class="kicker">CONTACT CODE · 复制联系口令</span>
               </div>
-            ))}
+              <div class="pro-note-row">
+                <code id="pro-note-code" class="mono">{SITE_CONFIG.earlyBirdNoteCode}</code>
+                <button
+                  type="button"
+                  id="pro-copy-note-btn"
+                  class="btn btn-sm btn-primary"
+                  data-copy-text={SITE_CONFIG.earlyBirdNoteCode}
+                  data-copy-msg="已复制联系备注口令"
+                >
+                  一键复制口令
+                </button>
+              </div>
+            </div>
+
+            {hasCardShop ? (
+              <div class="pro-shop-bar">
+                <span class="pro-shop-label">支持自助下单秒发卡密</span>
+                <a
+                  href={SITE_CONFIG.cardShopUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-sm"
+                >
+                  {SITE_CONFIG.cardShopLabel} ↗
+                </a>
+              </div>
+            ) : (
+              <div class="pro-shop-bar is-muted">
+                <span class="pro-shop-label">
+                  可选发卡平台通道：在 <code class="mono">src/data/site-config.ts</code> 填入 <code class="mono">cardShopUrl</code> 后自动启用直达按钮。
+                </span>
+              </div>
+            )}
+
+            <div class="pro-delivery-list">
+              <div class="kicker pro-delivery-kicker">POST-PURCHASE · 购后 3 步闭环</div>
+              {SITE_CONFIG.deliverySteps.map((step) => (
+                <div class="pro-delivery-item">
+                  <span class="pro-delivery-idx mono tabular-nums">{step.index}</span>
+                  <div class="pro-delivery-copy">
+                    <div class="pro-delivery-title">{step.title}</div>
+                    <div class="pro-delivery-desc">{step.desc}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
+
+        <p class="pro-modal-footnote">{SITE_CONFIG.notice}</p>
       </div>
 
-      <p class="pro-modal-footnote">{SITE_CONFIG.notice}</p>
+      <!-- TAB 2: Already have a Redeem Key -->
+      <div id="pro-pane-redeem" class="pro-pane" role="tabpanel" aria-labelledby="pro-tab-redeem" hidden>
+        <div class="pro-modal-intro">
+          <h2 class="pro-modal-title">输入卡密校验并解锁受控下载</h2>
+          <p class="pro-modal-desc">
+            {hasRedeemApi
+              ? '当前已连接 Cloudflare Workers 线上验签接口，输入卡密后实时校验有效期并签发带时效签名的下载凭证。'
+              : '当前未配置 redeemApiUrl，处于透明标注的「前端交互演示模式」。可输入公开测试码 DEMO-ECOM-2026 体验完整状态切换，真实私有文件仅在部署 Cloudflare Workers + R2 后端后发放。'}
+          </p>
+        </div>
+
+        <form id="modal-redeem-form" class="modal-redeem-form" novalidate>
+          <label for="modal-redeem-input" class="kicker">REDEEM KEY · 卡密输入</label>
+          <div class="modal-redeem-row">
+            <input
+              id="modal-redeem-input"
+              type="text"
+              class="modal-redeem-input mono"
+              placeholder={hasRedeemApi ? '例如：ECOM-XXXX-XXXX-XXXX' : '输入卡密，或演示码 DEMO-ECOM-2026'}
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="submit" id="modal-redeem-submit" class="btn btn-primary">
+              校验解锁
+            </button>
+          </div>
+          {!hasRedeemApi && (
+            <div class="modal-demo-bar">
+              <span class="modal-demo-note">演示模式公开测试码：<code class="mono">{SITE_CONFIG.demoRedeemCode}</code></span>
+              <button type="button" id="modal-fill-demo" class="pro-inline-copy">一键填入测试码</button>
+            </div>
+          )}
+        </form>
+
+        <div id="modal-redeem-feedback" class="modal-redeem-feedback" hidden></div>
+
+        <div class="modal-unlock-jump">
+          <div class="jump-copy">
+            <span class="kicker">DOWNLOAD CENTER</span>
+            <p class="jump-desc">
+              前往独立卡密解锁与下载中心，查看已解锁权益、全部受控文件清单或清除本地缓存卡密。
+            </p>
+          </div>
+          <a href={unlockHref} class="btn btn-primary">进入 /unlock/ 下载中心 →</a>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -172,8 +271,8 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
   .pro-modal-dialog {
     position: relative;
     z-index: 1;
-    width: min(740px, 100%);
-    max-height: min(92vh, 800px);
+    width: min(760px, 100%);
+    max-height: min(92vh, 840px);
     display: flex;
     flex-direction: column;
     background: var(--bg);
@@ -189,7 +288,7 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 16px 24px;
+    padding: 15px 24px;
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
@@ -231,18 +330,55 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
     background: var(--surface);
   }
 
+  /* Dual Tabs */
+  .pro-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .pro-tab {
+    padding: 12px 18px;
+    border: none;
+    border-right: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    transition: background-color var(--t-fast), color var(--t-fast);
+  }
+
+  .pro-tab:last-child {
+    border-right: none;
+  }
+
+  .pro-tab:hover {
+    color: var(--ink);
+  }
+
+  .pro-tab.is-active {
+    background: var(--bg);
+    color: var(--ink);
+    box-shadow: inset 0 -2px 0 var(--ink);
+  }
+
   .pro-modal-body {
     overflow-y: auto;
-    padding: 18px 24px 20px;
+    padding: 20px 24px 22px;
+  }
+
+  .pro-pane {
     display: flex;
     flex-direction: column;
-    gap: 15px;
+    gap: 16px;
   }
 
   .pro-modal-title {
     margin: 0 0 8px;
     font-family: var(--font-serif);
-    font-size: clamp(21px, 2.5vw, 26px);
+    font-size: clamp(20px, 2.4vw, 25px);
     font-weight: 500;
     letter-spacing: -0.02em;
     line-height: 1.25;
@@ -439,7 +575,7 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
   .pro-steps-panel {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 13px;
   }
 
   .pro-note-box {
@@ -471,12 +607,37 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
     border: 1px solid var(--line);
   }
 
+  .pro-shop-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .pro-shop-bar.is-muted {
+    background: var(--surface);
+    color: var(--ink-3);
+    line-height: 1.55;
+  }
+
+  .pro-shop-bar code {
+    font-size: 11.5px;
+    color: var(--ink-2);
+  }
+
   .pro-delivery-list {
     border-top: 1px solid var(--line);
-    padding-top: 14px;
+    padding-top: 12px;
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 10px;
   }
 
   .pro-delivery-kicker {
@@ -511,11 +672,100 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
 
   .pro-modal-footnote {
     margin: 0;
-    padding-top: 14px;
+    padding-top: 12px;
     border-top: 1px solid var(--line);
     font-size: 12px;
     color: var(--ink-3);
     line-height: 1.62;
+  }
+
+  /* Tab 2: Redeem Form */
+  .modal-redeem-form {
+    padding: 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .modal-redeem-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .modal-redeem-input {
+    flex: 1 1 260px;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .modal-demo-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .modal-demo-bar code {
+    padding: 2px 6px;
+    border-radius: var(--r-xs);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+
+  .modal-redeem-feedback {
+    padding: 13px 15px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink);
+  }
+
+  .modal-redeem-feedback.is-ok {
+    border-color: var(--positive);
+  }
+
+  .modal-redeem-feedback.is-err {
+    border-color: var(--warn);
+    color: var(--warn);
+  }
+
+  .modal-unlock-jump {
+    padding: 16px 18px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .jump-copy {
+    flex: 1 1 260px;
+  }
+
+  .jump-desc {
+    margin: 5px 0 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.55;
   }
 
   @keyframes modal-fade-in {
@@ -539,9 +789,15 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
       padding-right: 16px;
     }
 
+    .pro-tabs,
     .pro-plan-switch,
     .pro-connect-grid {
       grid-template-columns: 1fr;
+    }
+
+    .pro-tab {
+      border-right: none;
+      border-bottom: 1px solid var(--line);
     }
 
     .pro-qr-placeholder,
@@ -557,27 +813,49 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
   define:vars={{
     earlyBirdCode: SITE_CONFIG.earlyBirdNoteCode,
     yearlyCode: SITE_CONFIG.yearlyNoteCode,
+    redeemApiUrl: SITE_CONFIG.redeemApiUrl,
+    demoCode: SITE_CONFIG.demoRedeemCode,
+    demoManifest: DEMO_UNLOCK_MANIFEST,
+    unlockHref,
   }}
 >
   (function () {
+    var STORAGE_KEY = 'ecom-space-unlock-v1';
     var root = document.getElementById('pro-unlock-modal');
     if (!root) return;
 
     var contextEl = document.getElementById('pro-modal-context');
+    var titleEl = document.getElementById('pro-modal-title');
+    var descEl = document.getElementById('pro-modal-desc');
+    var planSwitchEl = document.getElementById('pro-plan-switch');
     var noteCodeEl = document.getElementById('pro-note-code');
     var copyNoteBtn = document.getElementById('pro-copy-note-btn');
     var planBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pro-plan]'));
+    var tabBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pro-tab]'));
+    var paneBuy = document.getElementById('pro-pane-buy');
+    var paneRedeem = document.getElementById('pro-pane-redeem');
 
-    function setPlan(plan) {
-      var targetPlan = plan === 'yearly' ? 'yearly' : 'early-bird';
-      var code = targetPlan === 'yearly' ? yearlyCode : earlyBirdCode;
+    var redeemForm = document.getElementById('modal-redeem-form');
+    var redeemInput = document.getElementById('modal-redeem-input');
+    var redeemSubmit = document.getElementById('modal-redeem-submit');
+    var redeemFeedback = document.getElementById('modal-redeem-feedback');
+    var fillDemoBtn = document.getElementById('modal-fill-demo');
 
-      planBtns.forEach(function (btn) {
-        var active = btn.getAttribute('data-pro-plan') === targetPlan;
+    var defaultTitle = titleEl ? titleEl.textContent : '';
+    var defaultDescHtml = descEl ? descEl.innerHTML : '';
+
+    function setTab(tab) {
+      var target = tab === 'redeem' ? 'redeem' : 'buy';
+      tabBtns.forEach(function (btn) {
+        var active = btn.getAttribute('data-pro-tab') === target;
         btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-checked', String(active));
+        btn.setAttribute('aria-selected', String(active));
       });
+      if (paneBuy) paneBuy.hidden = target !== 'buy';
+      if (paneRedeem) paneRedeem.hidden = target !== 'redeem';
+    }
 
+    function setNoteCode(code) {
       if (noteCodeEl) noteCodeEl.textContent = code;
       if (copyNoteBtn) {
         copyNoteBtn.setAttribute('data-copy-text', code);
@@ -585,14 +863,43 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
       }
     }
 
+    function setPlan(plan) {
+      var targetPlan = plan === 'yearly' ? 'yearly' : 'early-bird';
+      var code = targetPlan === 'yearly' ? yearlyCode : earlyBirdCode;
+      planBtns.forEach(function (btn) {
+        var active = btn.getAttribute('data-pro-plan') === targetPlan;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-checked', String(active));
+      });
+      setNoteCode(code);
+    }
+
     function openProModal(opts) {
       var options = opts || {};
-      setPlan(options.plan || 'early-bird');
+      var isService = options.plan === 'service';
+
+      if (planSwitchEl) planSwitchEl.hidden = isService;
+      if (isService) {
+        if (titleEl) titleEl.textContent = '扫码或复制微信，咨询配套服务';
+        if (descEl) {
+          descEl.textContent =
+            '本专区仅协助官方正规渠道充值与正版外区礼品卡代购，请复制下方对应业务口令添加微信核对当日实时报价。';
+        }
+        setNoteCode(options.noteCode || '配套服务咨询');
+      } else {
+        if (titleEl) titleEl.textContent = defaultTitle;
+        if (descEl) descEl.innerHTML = defaultDescHtml;
+        setPlan(options.plan || 'early-bird');
+      }
+
       if (contextEl) {
         contextEl.textContent = options.itemTitle
-          ? '解锁条目：' + options.itemTitle
-          : '全站 Pro 武器库买断解锁';
+          ? (isService ? '配套服务：' : '解锁条目：') + options.itemTitle
+          : '全站五岗 Pro 买断与卡密解锁';
       }
+
+      setTab(options.tab === 'redeem' ? 'redeem' : 'buy');
+
       if (typeof window.__closeResourceDrawer === 'function') {
         window.__closeResourceDrawer();
       }
@@ -607,11 +914,112 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
       document.body.style.overflow = '';
     }
 
+    function saveUnlockState(payload) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (_) {}
+    }
+
+    function showFeedback(isOk, text) {
+      if (!redeemFeedback) return;
+      redeemFeedback.hidden = false;
+      redeemFeedback.className = 'modal-redeem-feedback ' + (isOk ? 'is-ok' : 'is-err');
+      redeemFeedback.textContent = text;
+    }
+
+    tabBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setTab(btn.getAttribute('data-pro-tab'));
+      });
+    });
+
     planBtns.forEach(function (btn) {
       btn.addEventListener('click', function () {
         setPlan(btn.getAttribute('data-pro-plan'));
       });
     });
+
+    if (fillDemoBtn && redeemInput) {
+      fillDemoBtn.addEventListener('click', function () {
+        redeemInput.value = demoCode;
+        redeemInput.focus();
+      });
+    }
+
+    if (redeemForm && redeemInput) {
+      redeemForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var raw = (redeemInput.value || '').trim().toUpperCase();
+        if (!raw) {
+          showFeedback(false, '请先输入卡密后再校验。');
+          return;
+        }
+
+        if (redeemSubmit) {
+          redeemSubmit.disabled = true;
+          redeemSubmit.textContent = '校验中...';
+        }
+
+        try {
+          if (redeemApiUrl) {
+            var base = redeemApiUrl.replace(/\/+$/, '');
+            var res = await fetch(base + '/api/redeem', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: raw }),
+            });
+            var data = await res.json();
+            if (!res.ok || !data.ok) {
+              showFeedback(false, data.error || '卡密无效、已过期或已达使用次数上限。');
+            } else {
+              saveUnlockState({
+                mode: 'live',
+                unlockedAt: new Date().toISOString(),
+                maskedCode: data.maskedCode || raw,
+                planLabel: data.planLabel || 'Pro 会员',
+                expiresAt: data.expiresAt || '永久有效',
+                remainingRedeems: data.remainingRedeems,
+                downloads: data.downloads || [],
+              });
+              showFeedback(true, '校验通过：' + (data.planLabel || 'Pro') + ' 已写入本地状态，可立即前往 /unlock/ 下载中心获取签名文件。');
+              if (typeof window.__ecomToast === 'function') {
+                window.__ecomToast('卡密校验通过，可进入 /unlock/ 下载');
+              }
+            }
+          } else {
+            if (raw === demoCode.toUpperCase()) {
+              saveUnlockState({
+                mode: 'demo',
+                unlockedAt: new Date().toISOString(),
+                maskedCode: raw,
+                planLabel: demoManifest.planLabel,
+                expiresAt: demoManifest.expiresLabel,
+                downloads: demoManifest.downloads,
+              });
+              showFeedback(
+                true,
+                '演示码校验通过（前端交互演示模式）：已保存解锁状态，请点击下方按钮进入 /unlock/ 查看完整权益展示与受控清单结构。'
+              );
+              if (typeof window.__ecomToast === 'function') {
+                window.__ecomToast('演示模式解锁成功');
+              }
+            } else {
+              showFeedback(
+                false,
+                '当前处于前端交互演示模式（未配置 redeemApiUrl），仅接受公开演示码 ' + demoCode + '。'
+              );
+            }
+          }
+        } catch (_) {
+          showFeedback(false, '验签请求失败，请检查网络连接或 Worker 接口地址配置。');
+        } finally {
+          if (redeemSubmit) {
+            redeemSubmit.disabled = false;
+            redeemSubmit.textContent = '校验解锁';
+          }
+        }
+      });
+    }
 
     root.addEventListener('click', function (e) {
       var target = e.target;
@@ -630,6 +1038,8 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
       openProModal({
         plan: trigger.getAttribute('data-open-pro-modal') || 'early-bird',
         itemTitle: trigger.getAttribute('data-pro-item') || '',
+        noteCode: trigger.getAttribute('data-pro-code') || '',
+        tab: trigger.getAttribute('data-pro-tab') || 'buy',
       });
     });
 
@@ -641,5 +1051,6 @@ const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
 
     window.__openProModal = openProModal;
     window.__closeProModal = closeProModal;
+    window.__unlockPageHref = unlockHref;
   })();
 </script>

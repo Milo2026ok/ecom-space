@@ -1,0 +1,742 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { DEMO_UNLOCK_MANIFEST, SITE_CONFIG } from '../data/site-config';
+import { GITHUB_REPO_URL, withBase } from '../lib/site';
+
+const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
+---
+
+<BaseLayout
+  title="卡密解锁与受控下载中心"
+  description="输入电商策库（ecom-space）专属卡密验签并获取受控 Pro 工程包与五岗真货同步权限。"
+  activeNav="unlock"
+>
+  <div class="container-narrow unlock-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>首页</a>
+      <span>/</span>
+      <span>卡密解锁与下载中心</span>
+    </nav>
+
+    <header class="detail-header">
+      <div class="detail-meta-row">
+        <span class="kicker">LICENSE &amp; DOWNLOAD · 卡密验签中心</span>
+        <span class="detail-meta-sep">/</span>
+        <span class:list={['meta-tag', hasRedeemApi ? 'tag-live' : 'tag-demo']}>
+          {hasRedeemApi ? 'Cloudflare Workers 在线验签' : '前端交互演示模式'}
+        </span>
+        <span class="meta-tag mono">HMAC-SHA256 + R2</span>
+      </div>
+
+      <h1 class="detail-title">卡密校验与受控真货下载</h1>
+      <p class="detail-summary">
+        本页用于校验已购买的电商策库 Pro 卡密并获取带时效签名的下载通道。所有私有工程文件均存放于受控对象存储（Cloudflare R2），绝不在前端静态代码中暴露任何私有源码或仓库密钥。
+      </p>
+
+      {!hasRedeemApi && (
+        <div class="mode-notice panel" role="note">
+          <div class="mode-notice-top">
+            <span class="kicker mode-kicker">DEMO MODE · 透明状态声明</span>
+            <span class="mono mode-code-pill">测试码：{SITE_CONFIG.demoRedeemCode}</span>
+          </div>
+          <p class="mode-notice-text">
+            当前站点 <code class="mono">src/data/site-config.ts</code> 中的 <code class="mono">redeemApiUrl</code> 为空，因此页面运行在<strong>前端交互演示模式</strong>。你可以输入公开测试码 <code class="mono">{SITE_CONFIG.demoRedeemCode}</code> 完整体验卡密解锁、状态持久化与退出清除；部署仓库自带的 <code class="mono">workers/redeem-api/</code> 并填入 Worker 地址后，立即无缝切换为真实 KV 验签与 R2 签名流式下载。
+          </p>
+        </div>
+      )}
+    </header>
+
+    <!-- Unlock Form Card -->
+    <section class="unlock-box" aria-label="卡密输入与校验">
+      <form id="unlock-form" class="unlock-form" novalidate>
+        <div class="unlock-form-head">
+          <label for="unlock-code-input" class="kicker">ENTER REDEEM CODE · 输入专属卡密</label>
+          {!hasRedeemApi && (
+            <button type="button" id="unlock-fill-demo" class="inline-action-btn">
+              一键填入演示码 {SITE_CONFIG.demoRedeemCode}
+            </button>
+          )}
+        </div>
+
+        <div class="unlock-input-row">
+          <input
+            id="unlock-code-input"
+            type="text"
+            class="unlock-input mono"
+            placeholder={hasRedeemApi ? '请输入卡密，例如 ECOM-XXXX-XXXX-XXXX' : '请输入卡密（演示体验请填 DEMO-ECOM-2026）'}
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="submit" id="unlock-submit-btn" class="btn btn-primary unlock-submit">
+            校验并解锁
+          </button>
+        </div>
+
+        <p id="unlock-error" class="unlock-error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <!-- Unlocked State Panel -->
+    <section id="unlocked-panel" class="unlocked-panel" hidden aria-live="polite">
+      <div class="license-card">
+        <div class="license-top">
+          <div class="license-meta">
+            <span class="kicker license-kicker" id="license-mode-kicker">UNLOCKED · 已解锁权益</span>
+            <h2 class="license-plan" id="license-plan-label">早鸟永久买断</h2>
+          </div>
+          <button type="button" id="unlock-clear-btn" class="btn btn-sm">
+            退出 / 清除本地卡密
+          </button>
+        </div>
+
+        <div class="license-facts tabular-nums">
+          <div class="fact-item">
+            <span class="fact-k">当前卡密</span>
+            <span class="fact-v mono" id="license-code-display">—</span>
+          </div>
+          <div class="fact-item">
+            <span class="fact-k">有效期限</span>
+            <span class="fact-v" id="license-expires-display">—</span>
+          </div>
+          <div class="fact-item">
+            <span class="fact-k">校验时间</span>
+            <span class="fact-v mono" id="license-time-display">—</span>
+          </div>
+          <div class="fact-item">
+            <span class="fact-k">通道状态</span>
+            <span class="fact-v" id="license-channel-display">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="downloads-section">
+        <div class="downloads-head">
+          <span class="kicker">CONTROLLED DELIVERABLES · 受控交付清单</span>
+          <span class="downloads-sub" id="downloads-sub-note"></span>
+        </div>
+
+        <div id="downloads-list" class="downloads-list"></div>
+      </div>
+    </section>
+
+    <!-- Locked Empty Guidance -->
+    <section id="locked-guide" class="locked-guide">
+      <div class="guide-grid">
+        <article class="guide-card">
+          <span class="kicker">01 · GET A KEY</span>
+          <h3 class="guide-title">还没有卡密？</h3>
+          <p class="guide-desc">
+            先免费试用开源旗舰 <span class="mono">ec-ops-diagnosis</span> 与飞书 3.0 常青精华，确认契合你的日常工作流后，扫码获取早鸟买断卡密（¥{SITE_CONFIG.earlyBirdPrice} 原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}）。
+          </p>
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            data-open-pro-modal="early-bird"
+            data-pro-item="早鸟永久买断 ¥99（获取卡密）"
+          >
+            扫码购买 / 获取卡密
+          </button>
+        </article>
+
+        <article class="guide-card">
+          <span class="kicker">02 · SELF-HOSTED BACKEND</span>
+          <h3 class="guide-title">零成本私有分发架构</h3>
+          <p class="guide-desc">
+            卡密校验与私有文件分发采用仓库内置的 <span class="mono">workers/redeem-api/</span>（Cloudflare Workers + KV + R2），在免费额度内即可稳定运行，支持防爆破限流、CORS 白名单与 HMAC 过期签名下载。
+          </p>
+          <a
+            href={`${GITHUB_REPO_URL}/tree/main/workers/redeem-api`}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-sm"
+          >
+            查看 Workers 后端源码 ↗
+          </a>
+        </article>
+      </div>
+    </section>
+
+    <!-- Companion Services Subtle Strip -->
+    <section class="unlock-services-strip">
+      <div>
+        <span class="kicker">COMPANION SERVICES · 海外工具运行配套</span>
+        <p class="strip-text">
+          下载 AI Skill 后如遇到 Claude / ChatGPT 官方账号订阅或外区 Apple 礼品卡支付问题，可查看合规配套协助专区。
+        </p>
+      </div>
+      <a href={withBase('/services')} class="btn btn-sm">前往配套服务专区 →</a>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .unlock-page {
+    padding: 36px 0 80px;
+  }
+
+  .tag-live {
+    color: var(--positive);
+    border-color: var(--positive);
+    font-weight: 500;
+  }
+
+  .tag-demo {
+    color: var(--clay-accent);
+    border-color: var(--clay-accent);
+    font-weight: 500;
+  }
+
+  .mode-notice {
+    margin-top: 22px;
+    padding: 16px 18px;
+  }
+
+  .mode-notice-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+
+  .mode-kicker {
+    color: var(--clay-accent);
+  }
+
+  .mode-code-pill {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+  }
+
+  .mode-notice-text {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.68;
+  }
+
+  .mode-notice-text strong {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .mode-notice-text code {
+    font-size: 0.9em;
+    padding: 1px 5px;
+    border-radius: var(--r-xs);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+
+  /* Unlock Input Box */
+  .unlock-box {
+    margin-bottom: 28px;
+  }
+
+  .unlock-form {
+    padding: 22px 24px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .unlock-form-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .inline-action-btn {
+    border: none;
+    background: transparent;
+    padding: 0;
+    font-size: 12.5px;
+    color: var(--clay-accent);
+    font-weight: 500;
+  }
+
+  .inline-action-btn:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .unlock-input-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .unlock-input {
+    flex: 1 1 320px;
+    height: 44px;
+    padding: 0 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 14.5px;
+    letter-spacing: 0.05em;
+  }
+
+  .unlock-input:focus {
+    outline: none;
+    border-color: var(--ink);
+  }
+
+  .unlock-submit {
+    height: 44px;
+    padding: 0 22px;
+  }
+
+  .unlock-error {
+    margin: 0;
+    font-size: 13px;
+    color: var(--warn);
+    line-height: 1.55;
+  }
+
+  /* Unlocked Panel */
+  .unlocked-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    margin-bottom: 36px;
+  }
+
+  .license-card {
+    padding: 22px 24px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--positive);
+    background: var(--bg);
+  }
+
+  .license-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 16px;
+  }
+
+  .license-kicker {
+    color: var(--positive);
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  .license-plan {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .license-facts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .fact-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .fact-k {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .fact-v {
+    font-size: 13.5px;
+    color: var(--ink);
+    font-weight: 500;
+    word-break: break-word;
+  }
+
+  /* Downloads List */
+  .downloads-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .downloads-sub {
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .downloads-list {
+    border-top: 1px solid var(--line);
+  }
+
+  :global(.dl-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 18px;
+    align-items: center;
+    padding: 18px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  :global(.dl-meta) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  :global(.dl-title) {
+    margin: 0 0 5px;
+    font-family: var(--font-serif);
+    font-size: 17.5px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  :global(.dl-note) {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.58;
+  }
+
+  :global(.dl-demo-pill) {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 11px;
+    border-radius: var(--r-sm);
+    border: 1px dashed var(--line-strong);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  /* Locked Guide */
+  .locked-guide {
+    margin-bottom: 36px;
+  }
+
+  .guide-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .guide-card {
+    padding: 20px 22px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .guide-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .guide-desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.66;
+    flex: 1 1 auto;
+  }
+
+  /* Services referral strip */
+  .unlock-services-strip {
+    padding: 18px 20px;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .strip-text {
+    margin: 5px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 720px) {
+    .unlock-form {
+      padding: 16px;
+    }
+
+    .license-facts,
+    .guide-grid {
+      grid-template-columns: 1fr;
+    }
+
+    :global(.dl-row) {
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+  }
+</style>
+
+<script
+  is:inline
+  define:vars={{
+    redeemApiUrl: SITE_CONFIG.redeemApiUrl,
+    demoCode: SITE_CONFIG.demoRedeemCode,
+    demoManifest: DEMO_UNLOCK_MANIFEST,
+  }}
+>
+  (function () {
+    var STORAGE_KEY = 'ecom-space-unlock-v1';
+    var form = document.getElementById('unlock-form');
+    var input = document.getElementById('unlock-code-input');
+    var submitBtn = document.getElementById('unlock-submit-btn');
+    var errorEl = document.getElementById('unlock-error');
+    var fillDemoBtn = document.getElementById('unlock-fill-demo');
+
+    var unlockedPanel = document.getElementById('unlocked-panel');
+    var clearBtn = document.getElementById('unlock-clear-btn');
+    var modeKickerEl = document.getElementById('license-mode-kicker');
+    var planLabelEl = document.getElementById('license-plan-label');
+    var codeDisplayEl = document.getElementById('license-code-display');
+    var expiresDisplayEl = document.getElementById('license-expires-display');
+    var timeDisplayEl = document.getElementById('license-time-display');
+    var channelDisplayEl = document.getElementById('license-channel-display');
+    var downloadsSubEl = document.getElementById('downloads-sub-note');
+    var downloadsListEl = document.getElementById('downloads-list');
+
+    function esc(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatTime(iso) {
+      if (!iso) return '—';
+      try {
+        var d = new Date(iso);
+        return d.toLocaleString('zh-CN', { hour12: false });
+      } catch (_) {
+        return iso;
+      }
+    }
+
+    function showError(msg) {
+      if (!errorEl) return;
+      errorEl.textContent = msg;
+      errorEl.hidden = !msg;
+    }
+
+    function renderUnlocked(state) {
+      if (!unlockedPanel || !downloadsListEl) return;
+      if (!state) {
+        unlockedPanel.hidden = true;
+        return;
+      }
+
+      var isDemo = state.mode !== 'live';
+      if (modeKickerEl) {
+        modeKickerEl.textContent = isDemo
+          ? 'DEMO UNLOCKED · 前端交互演示态（未挂载真实私有文件）'
+          : 'LIVE UNLOCKED · Cloudflare Workers 验签通过';
+      }
+      if (planLabelEl) planLabelEl.textContent = state.planLabel || 'Pro 会员';
+      if (codeDisplayEl) codeDisplayEl.textContent = state.maskedCode || '—';
+      if (expiresDisplayEl) expiresDisplayEl.textContent = state.expiresAt || '永久有效';
+      if (timeDisplayEl) timeDisplayEl.textContent = formatTime(state.unlockedAt);
+      if (channelDisplayEl) {
+        channelDisplayEl.textContent = isDemo
+          ? '演示模式（待配置 Worker）'
+          : (state.remainingRedeems !== undefined
+              ? '线上签名有效 · 剩余次数 ' + state.remainingRedeems
+              : '线上签名有效');
+      }
+      if (downloadsSubEl) {
+        downloadsSubEl.textContent = isDemo
+          ? '以下为交付清单结构演示；配置 redeemApiUrl 后显示 R2 实时签名下载链接'
+          : '签名链接具备时效限制，过期后重新校验卡密即可续签';
+      }
+
+      var list = Array.isArray(state.downloads) ? state.downloads : [];
+      downloadsListEl.innerHTML = list
+        .map(function (file) {
+          var actionHtml =
+            !isDemo && file.downloadUrl
+              ? '<a class="btn btn-sm btn-primary" href="' + esc(file.downloadUrl) + '" rel="noopener noreferrer">签名下载 ↓</a>'
+              : '<span class="dl-demo-pill mono">演示态 · 需部署 R2 后端</span>';
+
+          return (
+            '<article class="dl-row">' +
+            '  <div>' +
+            '    <div class="dl-meta tabular-nums">' +
+            '      <span class="meta-tag">' + esc(file.roleLabel || file.role || 'Pro') + '</span>' +
+            '      <span class="mono">' + esc(file.version || '') + '</span>' +
+            '      <span class="mono">' + esc(file.filename || '') + '</span>' +
+            '      <span>' + esc(file.sizeLabel || '') + '</span>' +
+            '    </div>' +
+            '    <h3 class="dl-title">' + esc(file.title) + '</h3>' +
+            '    <p class="dl-note">' + esc(file.note || '') + '</p>' +
+            '  </div>' +
+            '  <div>' + actionHtml + '</div>' +
+            '</article>'
+          );
+        })
+        .join('');
+
+      unlockedPanel.hidden = false;
+    }
+
+    function loadSaved() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function saveState(state) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (_) {}
+    }
+
+    function clearState() {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (_) {}
+      renderUnlocked(null);
+      if (input) input.value = '';
+      showError('');
+      if (typeof window.__ecomToast === 'function') {
+        window.__ecomToast('已清除本地卡密与解锁状态');
+      }
+    }
+
+    if (fillDemoBtn && input) {
+      fillDemoBtn.addEventListener('click', function () {
+        input.value = demoCode;
+        showError('');
+        input.focus();
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', clearState);
+    }
+
+    if (form && input) {
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        showError('');
+        var code = (input.value || '').trim().toUpperCase();
+        if (!code) {
+          showError('请输入卡密后再提交校验。');
+          return;
+        }
+
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = '验签中...';
+        }
+
+        try {
+          if (redeemApiUrl) {
+            var base = redeemApiUrl.replace(/\/+$/, '');
+            var res = await fetch(base + '/api/redeem', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code: code }),
+            });
+            var data = await res.json();
+            if (!res.ok || !data.ok) {
+              showError(data.error || '卡密无效、已过期或已超出兑换次数。');
+              return;
+            }
+            var liveState = {
+              mode: 'live',
+              unlockedAt: new Date().toISOString(),
+              maskedCode: data.maskedCode || code,
+              planLabel: data.planLabel || 'Pro 会员',
+              expiresAt: data.expiresAt || '永久有效',
+              remainingRedeems: data.remainingRedeems,
+              downloads: data.downloads || [],
+            };
+            saveState(liveState);
+            renderUnlocked(liveState);
+            if (typeof window.__ecomToast === 'function') {
+              window.__ecomToast('卡密验签成功，已生成签名下载清单');
+            }
+          } else {
+            if (code !== demoCode.toUpperCase()) {
+              showError(
+                '当前为前端交互演示模式（尚未配置 redeemApiUrl），请输入公开演示码 ' +
+                  demoCode +
+                  ' 进行体验。'
+              );
+              return;
+            }
+            var demoState = {
+              mode: 'demo',
+              unlockedAt: new Date().toISOString(),
+              maskedCode: code,
+              planLabel: demoManifest.planLabel,
+              expiresAt: demoManifest.expiresLabel,
+              downloads: demoManifest.downloads,
+            };
+            saveState(demoState);
+            renderUnlocked(demoState);
+            if (typeof window.__ecomToast === 'function') {
+              window.__ecomToast('演示码校验通过，已切换至解锁状态');
+            }
+          }
+        } catch (_) {
+          showError('无法连接到验签服务，请稍后重试或检查 Worker 地址配置。');
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '校验并解锁';
+          }
+        }
+      });
+    }
+
+    var existing = loadSaved();
+    if (existing) {
+      renderUnlocked(existing);
+    }
+  })();
+</script>

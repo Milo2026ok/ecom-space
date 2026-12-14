@@ -2,6 +2,8 @@
 title: "详情页首屏卖点与视觉分镜脚本 Skill"
 summary: "根据客单价与受众认知阶段，重构详情页前三屏信息层级与信任证据链，直接输出美工可执行的分镜文档与文案标注。"
 scene: "视觉详情页"
+roles: ["ops","design"]
+readiness: "blueprint"
 platforms:
   - "淘天/阿里妈妈"
   - "抖店/千川"

@@ -2,6 +2,8 @@
 title: "高退货率 SKU 利润止血审计 Skill"
 summary: "合并订单表、售后退款表与推广消耗表，穿透到 SKU 与尺码维度算出真实净利，定位“越卖越亏”的隐形出血单品。"
 scene: "利润财务"
+roles: ["ops","finance"]
+readiness: "blueprint"
 platforms:
   - "抖店/千川"
   - "淘天/阿里妈妈"

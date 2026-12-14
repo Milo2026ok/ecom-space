@@ -2,6 +2,8 @@
 title: "新品测款竞品差评与卖点挖掘 Skill"
 summary: "批量解析竞品中差评、追评与小红书笔记评论区，提炼真实痛点与高频购买决策词，生成新品测款差异化卖点卡。"
 scene: "选品测款"
+roles: ["ops"]
+readiness: "blueprint"
 platforms:
   - "抖店/千川"
   - "淘天/阿里妈妈"

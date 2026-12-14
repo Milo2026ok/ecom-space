@@ -10,7 +10,19 @@ import { SITE_DESCRIPTION, SITE_EN, SITE_NAME, withBase } from '../lib/site';
 interface Props {
   title?: string;
   description?: string;
-  activeNav?: 'square' | 'playbooks' | 'directory' | 'skill' | 'sheet' | 'article' | 'wiki' | 'pricing' | 'submit';
+  activeNav?:
+    | 'square'
+    | 'roles'
+    | 'playbooks'
+    | 'directory'
+    | 'skill'
+    | 'sheet'
+    | 'article'
+    | 'wiki'
+    | 'services'
+    | 'unlock'
+    | 'pricing'
+    | 'submit';
 }
 
 const {
@@ -21,7 +33,7 @@ const {
 
 const fullTitle = title
   ? `${title} · ${SITE_NAME} (${SITE_EN})`
-  : `${SITE_NAME} · ${SITE_EN} — 面向打工电商运营的个人效率武器库`;
+  : `${SITE_NAME} · ${SITE_EN} — 面向电商 5 大一线岗位的六公理实战武器库`;
 const canonicalUrl = Astro.site
   ? new URL(withBase(Astro.url.pathname), Astro.site).toString()
   : Astro.url.href;

@@ -3,17 +3,30 @@ import { SITE_NAME, withBase } from '../lib/site';
 import { SITE_CONFIG } from '../data/site-config';
 
 interface Props {
-  activeNav?: 'square' | 'playbooks' | 'directory' | 'skill' | 'sheet' | 'article' | 'wiki' | 'pricing' | 'submit';
+  activeNav?:
+    | 'square'
+    | 'roles'
+    | 'playbooks'
+    | 'directory'
+    | 'skill'
+    | 'sheet'
+    | 'article'
+    | 'wiki'
+    | 'services'
+    | 'unlock'
+    | 'pricing'
+    | 'submit';
 }
 
 const { activeNav } = Astro.props;
 
 const navLinks = [
   { key: 'square', label: '总览', href: withBase('/') },
-  { key: 'playbooks', label: '职场救命包', href: withBase('/#playbooks') },
+  { key: 'roles', label: '五岗工作台', href: withBase('/roles/ops') },
   { key: 'directory', label: '全量武器库', href: withBase('/#directory') },
   { key: 'wiki', label: '飞书常青', href: withBase('/wiki') },
-  { key: 'pricing', label: '定价', href: withBase('/#pricing') },
+  { key: 'services', label: '配套服务', href: withBase('/services') },
+  { key: 'unlock', label: '卡密解锁', href: withBase('/unlock') },
 ] as const;
 
 const isDirectoryActive =

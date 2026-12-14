@@ -585,10 +585,13 @@ const serialized = JSON.stringify(items).replace(/</g, '\\u003c');
 
       if (badgesEl) {
         var tierCls = item.tier === 'pro' ? 'dr-tier-pro' : 'dr-tier-free';
+        var readyCls = item.readiness === 'live' ? 'dr-tier-free' : '';
         var metaParts = [
           '<span class="dr-kicker">' + esc(item.typeKicker || item.typeLabel) + '</span>',
           '<span class="dr-sep">/</span>',
-          '<span class="' + tierCls + '">' + esc(item.tierLabel || (item.tier === 'pro' ? 'Pro' : '开源免费')) + '</span>',
+          '<span class="' + readyCls + '">' + esc(item.readinessLabel || '口径示范') + '</span>',
+          '<span class="dr-sep">/</span>',
+          '<span class="' + tierCls + '">' + esc(item.tierLabel || (item.tier === 'pro' ? 'Pro 卡密解锁' : '开源免费')) + '</span>',
           '<span class="dr-sep">/</span>',
           '<span>' + esc(item.scene) + '</span>',
         ];

@@ -2,14 +2,80 @@
 
 > 线上预览地址：**[https://milo2026ok.github.io/ecom-space/](https://milo2026ok.github.io/ecom-space/)**
 
-面向一线打工电商运营的个人效率武器库（Astro 静态站 · `anthropic-editorial-web` 暖纸衬线研究期刊美学）。
-
-- **站点定位**：把一线电商运营验证过的工程级 AI Skill（含三大真实旗舰：`ec-ops-diagnosis v1.8.0`、`job-hunter-ops`、`Personal Memory MCP`）、带公式高频经营测算表、一线实盘复盘、职场救命包（Playbooks）与飞书资料库 3.0 常青精华整合在同一张冷静克制的数字书桌上，支持按权限（`开源免费 / Pro 专享`）、平台与业务场景实时检索。
-- **飞书资料库 3.0 融合原则**：不做整库搬运（旧资料库大量玩法已过时），仅通过 `src/data/feishu-curated.ts` 配置化维护**跨周期常青精华**，并在 `/wiki` 专页提供精选列表 + 按需展开的飞书原页内嵌预览与新窗口打开兜底。
+面向电商 **5 大一线岗位** 的六公理实战武器库（Astro 静态站 · `anthropic-editorial-web` 暖纸衬线研究期刊美学）。
 
 ---
 
-## 本地开发与构建
+## 一、核心架构：五岗平权分仓与六公理真货门禁
+
+### 1. 五岗平权工作台（`src/data/roles.ts`）
+
+电商策库拒绝把运营以外的岗位降格为附属标签，而是为 5 个一线岗位设立**平等独立的工作台路由**：
+
+| 序号 | 岗位名称 | 独立路由 | 当前状态 |
+| --- | --- | --- | --- |
+| `01` | **电商运营** | `/roles/ops/` | `已上线`（含 `ec-ops-diagnosis`、`job-hunter-ops`、`Personal Memory` 及运营口径示范） |
+| `02` | **主播 / 场控** | `/roles/anchor/` | `六公理打磨中 · 早鸟锁定`（含全岗通用真货 + 专岗六公理门禁与路线图） |
+| `03` | **美工 / 视觉** | `/roles/design/` | `六公理打磨中 · 早鸟锁定`（含全岗通用真货 + 主图/详情前两段协同 + 专岗路线图） |
+| `04` | **电商财务** | `/roles/finance/` | `六公理打磨中 · 早鸟锁定`（含全岗通用真货 + 利润口径示范 + 财务对账路线图） |
+| `05` | **客服 / 售后** | `/roles/cs/` | `六公理打磨中 · 早鸟锁定`（含全岗通用真货 + 私域口径示范 + 客服聚类路线图） |
+
+### 2. 六公理准入标准与「真货与沉默公理」
+
+每项工具被标注为 `readiness: "live"`（**真货已上线**）前，必须通过六条门禁：
+
+`01 可获取` → `02 可观察` → `03 可分解` → `04 可描述` → `05 可复用` → `06 复用结果可评价`
+
+- **真货已上线（`live`）**：仅标注在经实盘验证的 3 个真实工程项目（`ec-ops-diagnosis`、`job-hunter-ops`、`personal-memory`）。
+- **口径示范 · 待替换实盘原件（`blueprint`）**：早期 MVP 整理的表格与文章均坦诚标示为口径示范，绝不拿示例文件冒充已交付的 Pro 真货。
+- **飞书资料库 3.0 免费开源常青摘录（`/wiki/`）**：通过 `src/data/feishu-curated.ts` 仅维护跨周期底层骨架，已剔除过时平台玩法。
+
+---
+
+## 二、卡密解锁与下载闭环（`/unlock/` + `workers/redeem-api/`）
+
+站点完整内置了「扫码/发卡购卡 → 输入卡密验签 → 带时效签名 R2 流式下载」前后端闭环：
+
+1. **双 Tab 暖纸弹窗（`ProModal.astro`）**：
+   - Tab 1（扫码购买 / 获取卡密）：二维码占位或真实收款码、微信号/口令一键复制、可选发卡平台直达按钮与购后 3 步说明；
+   - Tab 2（已有卡密 · 立即解锁）：直接校验并保存至 `localStorage`，一键进入 `/unlock/` 完整下载中心。
+2. **独立卡密解锁页（`/unlock/`）**：
+   - 当 `src/data/site-config.ts` 的 `redeemApiUrl` 留空时，页面明确提示处于 **「前端交互演示模式」**，可输入公开测试码 **`DEMO-ECOM-2026`** 体验解锁状态切换、权益展示与「退出/清除本地卡密」（前端绝不含任何真实私有文件或秘密）；
+   - 当填入已部署的 Cloudflare Worker 地址后，自动切换为线上 `POST <redeemApiUrl>/api/redeem` 真后端校验。
+3. **Cloudflare Workers 真后端模板（[`workers/redeem-api/`](workers/redeem-api/)）**：
+   - `src/index.ts`：`POST /api/redeem` 查 KV 校验卡密有效性/过期时间/兑换次数，签发 HMAC-SHA256 过期签名 Token；`GET /api/download?token=...` 流式读取私有 R2 文件；内置 CORS 白名单与单 IP 滑动窗口防爆破限流；
+   - `wrangler.toml`：KV + R2 绑定配置模板；
+   - `scripts/generate-codes.mjs`：批量生成卡密与 `wrangler kv bulk put` JSON 导入文件；
+   - 详细 5 分钟零门槛部署步骤（Cloudflare 免费额度即可跑）请见 [`workers/redeem-api/README.md`](workers/redeem-api/README.md)。
+
+---
+
+## 三、配套服务专区（`/services/`）与集中配置（`src/data/site-config.ts`）
+
+`/services/` 面向运行本库 AI Skill 时遇到海外账号订阅与支付障碍的国内电商从业者，提供与主站完全一致的冷静研究机构级展示，并明确列出**合规与风控红线**（仅协助官方正规渠道与正版外区礼品卡，不售共享黑号，明示密码安全边界与虚拟商品退款边界）。
+
+所有商业化参数、二维码、卡密接口与配套服务清单均集中在 [`src/data/site-config.ts`](src/data/site-config.ts)：
+
+```ts
+export const SITE_CONFIG = {
+  wechatId: '你的真实微信号',
+  qrImageUrl: '/images/wechat-qr.png',       // 放图片到 public/images/，留空则显示编辑部占位框
+  cardShopUrl: '',                           // 可选：填入发卡平台购买链接后自动显示直达按钮
+  redeemApiUrl: '',                          // 部署 workers/redeem-api/ 后填入 Worker 域名即切换真后端
+  demoRedeemCode: 'DEMO-ECOM-2026',          // 演示模式公开测试码
+  freePrice: 0,
+  earlyBirdPrice: 99,
+  yearlyPrice: 199,
+  lifetimeOriginalPrice: 299,
+  // ...
+};
+```
+
+如需增改 `/services/` 中的服务类目与合规条款，直接编辑 `src/data/site-config.ts` 中的 `COMPANION_SERVICES` 与 `SERVICE_COMPLIANCE_RULES` 数组即可。
+
+---
+
+## 四、本地开发、校验与构建
 
 要求 Node.js >= 20。
 
@@ -20,94 +86,45 @@ npm install
 # 2. 启动本地开发服务器（默认 http://localhost:4321）
 npm run dev
 
-# 3. 类型与 Astro 模板静态检查
+# 3. TypeScript 与 Astro 静态模板检查（0 错误 0 警告）
 npm run check
 
-# 4. 生产静态构建（产物输出至 dist/）
-npm run build
-
-# 5. GitHub Pages 子路径构建与预览
+# 4. GitHub Pages 子路径构建与预览
 ASTRO_BASE="/ecom-space" npm run build
 ASTRO_BASE="/ecom-space" npm run preview
 ```
 
 ---
 
-## 如何替换收款 / 联系二维码与微信号
-
-全站「解锁 Pro / 早鸟买断 ¥99 / 开通年度 ¥199」弹窗的联系配置已集中抽离在 [`src/data/site-config.ts`](src/data/site-config.ts)，只需 1 分钟即可替换为你自己的真实微信与收款码：
-
-1. 将你的微信二维码或收款码图片放入 `public/images/wechat-qr.png`（支持 `.png` / `.jpg` / `.webp`）。
-2. 打开 `src/data/site-config.ts`，修改 `SITE_CONFIG` 中的以下字段：
-
-```ts
-export const SITE_CONFIG = {
-  version: 'v2026.12',
-  releaseLabel: 'V2026.12',
-  wechatId: '你的真实微信号',
-  qrImageUrl: '/images/wechat-qr.png', // 留空则显示默认占位框；填路径自动兼容子路径
-  feishuSubscribeUrl: '你的飞书成员订阅或知识库链接',
-  earlyBirdPrice: 99,
-  yearlyPrice: 199,
-  lifetimeOriginalPrice: 299,
-  earlyBirdNoteCode: '电商策库早鸟99',
-  yearlyNoteCode: '电商策库年度199',
-  notice: '修改为你自己的交付说明...',
-  ...
-};
-```
-
-3. 运行 `npm run check` 与 `ASTRO_BASE="/ecom-space" npm run build` 校验无误后推送到 `main`，GitHub Pages 会自动更新线上弹窗。
-
----
-
-## 项目目录与内容维护
+## 五、项目目录一览
 
 ```text
-src/
-├── content.config.ts          # Astro Content Collections Schema（含 tier/featuredRank/roleLevel/timeSaved）
-├── content/
-│   ├── skills/                # 实战 Skill（含 3 大真工程旗舰 + 6 篇实战 Skill）
-│   ├── sheets/                # 表格模型（6 套带微缩预览与公式口径）
-│   ├── articles/              # 深度实盘文章（6 篇，含适用职级标注）
-│   └── playbooks/             # 3 套上班高频救命包（周一早会 / 新品冷启动 / 跳槽涨薪）
-├── data/
-│   ├── site-config.ts         # 定价、早鸟通栏、Pro 弹窗二维码/微信号、Changelog、FAQ 集中配置
-│   └── feishu-curated.ts      # 飞书资料库 3.0「常青精华摘录」配置
-├── components/                # Header / Footer / ProModal / MicroTable / ResourceDrawer 等组件
-├── layouts/                   # BaseLayout（含暖浅/暖暗主题持久化、Pro 弹窗与 Toast）
-├── styles/                    # tokens.css / global.css / markdown.css
-└── pages/                     # /、/skills/[slug]、/sheets/[slug]、/articles/[slug]、/playbooks/[slug]、/wiki、/submit
+├── src/
+│   ├── content.config.ts          # Astro Content Collections Schema（含 roles / readiness / tier）
+│   ├── content/                   # skills / sheets / articles / playbooks Markdown 内容源
+│   ├── data/
+│   │   ├── roles.ts               # 五岗平权分仓定义、六公理门禁标准与路线图
+│   │   ├── site-config.ts         # 定价、二维码、发卡链接、redeemApiUrl、配套服务与 FAQ 配置
+│   │   └── feishu-curated.ts      # 飞书资料库 3.0 免费开源常青摘录配置
+│   ├── components/                # Header / Footer / ProModal（双 Tab） / ResourceDrawer 等
+│   ├── layouts/                   # BaseLayout（暖浅/暖暗主题持久化、Pro 弹窗与 Toast）
+│   ├── styles/                    # tokens.css / global.css / markdown.css（DESIGN.md 规范）
+│   └── pages/
+│       ├── index.astro            # 首页（三大旗舰 + 五岗矩阵 + 五岗效率代差 + 全量武器库 + 定价）
+│       ├── roles/[role].astro     # 5 个平等独立岗位工作台（/roles/ops|anchor|design|finance|cs/）
+│       ├── unlock.astro           # 卡密解锁与受控下载中心（/unlock/）
+│       ├── services.astro         # AI 账号代充值与礼品卡合规配套专区（/services/）
+│       ├── wiki.astro             # 飞书资料库 3.0 常青精华专页
+│       ├── submit.astro           # 投稿共建与维护指南
+│       └── skills|sheets|articles|playbooks/[slug].astro
+├── workers/
+│   └── redeem-api/                # Cloudflare Workers + KV + R2 真后端模板与批量发码脚本
+└── .github/workflows/deploy-pages.yml
 ```
 
-### 1. 如何新增实战 Skill / 表格模型 / 深度文章
-
-1. 在对应目录新建 `.md` 文件（文件名即为页面 URL slug）：
-   - Skill：`src/content/skills/<slug>.md`
-   - 表格：`src/content/sheets/<slug>.md`
-   - 文章：`src/content/articles/<slug>.md`
-   - 救命包：`src/content/playbooks/<slug>.md`
-2. 按 `src/content.config.ts`（或访问站点 `/submit` 页面复制模板）填写 Frontmatter，并注明 `tier: "free" | "pro"`、`roleLevel` 与 `timeSaved`。
-3. 运行 `npm run check && ASTRO_BASE="/ecom-space" npm run build` 确认 Schema 校验与静态路由全部通过。
-
-### 2. 如何维护飞书资料库「常青精华」列表
-
-直接编辑 `src/data/feishu-curated.ts`：
-
-- **隐藏某条**：把对应项的 `enabled` 改为 `false`，无需删除对象；
-- **替换具体子文档链接**：修改对应项的 `url` 字段即可；
-- **新增常青模块**：按 `FeishuCuratedItem` 接口向 `feishuCuratedItems` 数组追加一条，并标明 `access: 'public' | 'member'`。
-
 ---
 
-## 部署指南
+## 六、自动部署与许可
 
-### 部署到 GitHub Pages（已配置自动部署）
-
-仓库已内置 [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)，每次推送至 `main` 分支（或手动触发 `workflow_dispatch`）时自动使用 `ASTRO_BASE=/ecom-space` 构建并部署到 `https://milo2026ok.github.io/ecom-space/`。
-
----
-
-## 许可说明
-
-站点源码采用 MIT License（`ec-ops-diagnosis`、`personal-memory`、`job-hunter-ops` 等外部或 Pro 旗舰项目遵循各自独立协议）· 仓库地址：[https://github.com/Milo2026ok/ecom-space](https://github.com/Milo2026ok/ecom-space)
+- **GitHub Pages 自动部署**：推送至 `main` 分支即触发 [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml)，使用 `ASTRO_BASE=/ecom-space` 自动构建并发布至 `https://milo2026ok.github.io/ecom-space/`。
+- **许可说明**：站点源码采用 MIT License（`ec-ops-diagnosis`、`personal-memory`、`job-hunter-ops` 等遵循各自独立协议）。仓库地址：[https://github.com/Milo2026ok/ecom-space](https://github.com/Milo2026ok/ecom-space)

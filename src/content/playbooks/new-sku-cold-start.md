@@ -3,6 +3,7 @@ order: 2
 title: "新品冷启动：7 天测款与高退货止血包"
 summary: "先用保本 ROI 表守住底线，再读高退货止血四步法避开隐形亏损黑洞，最后用竞品差评挖掘 Skill 提炼测款卖点钩子，防止新品一上线就烧穿预算。"
 scene: "选品测款"
+roles: ["ops","design","finance"]
 platforms:
   - "抖店/千川"
   - "淘天/阿里妈妈"

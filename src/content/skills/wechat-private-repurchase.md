@@ -2,6 +2,8 @@
 title: "企微私域首单转复购分层触达 Skill"
 summary: "按 RFM 与商品消耗周期对企微客户分层，自动生成包裹卡钩子、加微 7 天养熟 SOP 及复购节点 1v1 话术，避免群发骚扰拉黑。"
 scene: "私域复购"
+roles: ["ops","cs"]
+readiness: "blueprint"
 platforms:
   - "视频号/私域"
   - "小红书/聚光"

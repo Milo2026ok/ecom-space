@@ -2,6 +2,8 @@
 title: "为什么卖爆了反而没现金？中小电商库存周转与补货纪律"
 summary: "拆解“旺季盲目追单 → 季末尾货吃掉全年利润”的典型死循环，用安全库存、分批快反与滞销清理红线守住经营现金流。"
 scene: "库存补货"
+roles: ["ops","finance"]
+readiness: "blueprint"
 platforms:
   - "淘天/阿里妈妈"
   - "拼多多"
