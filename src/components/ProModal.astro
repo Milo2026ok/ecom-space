@@ -5,7 +5,7 @@ import { withBase } from '../lib/site';
 const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
 const unlockHref = withBase('/unlock');
 const hasCardShop = Boolean(SITE_CONFIG.cardShopUrl);
-const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
+const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
 ---
 
 <div id="pro-unlock-modal" class="pro-modal-root" hidden aria-hidden="true">
@@ -19,9 +19,9 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
   >
     <div class="pro-modal-head">
       <div class="pro-modal-head-meta">
-        <span class="kicker">PRO ACCESS · {SITE_CONFIG.releaseLabel}</span>
+        <span class="kicker">MEMBERSHIP &amp; ACCESS · {SITE_CONFIG.releaseLabel}</span>
         <span class="pro-head-sep">/</span>
-        <span id="pro-modal-context" class="pro-context-text">全站五岗 Pro 买断与卡密解锁</span>
+        <span id="pro-modal-context" class="pro-context-text">工具与资料会员 · 卡密解锁</span>
       </div>
       <button
         type="button"
@@ -65,14 +65,50 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
       <!-- TAB 1: Scan to Buy / Contact -->
       <div id="pro-pane-buy" class="pro-pane" role="tabpanel" aria-labelledby="pro-tab-buy">
         <div class="pro-modal-intro">
-          <h2 id="pro-modal-title" class="pro-modal-title">扫码或自助获取卡密，解锁全部真货工程包</h2>
+          <h2 id="pro-modal-title" class="pro-modal-title">扫码或自助获取卡密，解锁工具与资料</h2>
           <p id="pro-modal-desc" class="pro-modal-desc">
-            一次解锁 <span class="mono">job-hunter-ops</span> 三平台求职巡检旗舰包、后续替换的实盘公式原件，以及主播、美工、财务、客服四岗通过六公理门禁后的全部新增真货。
+            一次解锁 <span class="mono">job-hunter-ops</span> 三平台求职巡检旗舰包、后续替换的实盘公式原件，以及主播、美工、财务、客服四岗后续新增工具。
           </p>
         </div>
 
         <!-- Plan Switcher (hidden when opened for a companion service) -->
-        <div id="pro-plan-switch" class="pro-plan-switch" role="radiogroup" aria-label="选择解锁方案">
+        <div id="pro-plan-switch" class="pro-plan-switch" role="radiogroup" aria-label="选择会员方案">
+          <button
+            type="button"
+            class="pro-plan-opt"
+            data-pro-plan="store-pro"
+            aria-checked="false"
+            role="radio"
+          >
+            <span class="pro-plan-top">
+              <span class="pro-plan-name">商店 Pro 会员</span>
+              <span class="pro-plan-badge is-muted">代充与礼品卡</span>
+            </span>
+            <span class="pro-plan-price tabular-nums">
+              <strong class="mono">¥{SITE_CONFIG.storeProPrice}</strong>
+              <span class="pro-plan-unit">/ {SITE_CONFIG.storeProPeriod}</span>
+            </span>
+            <span class="pro-plan-sub">含会员折扣与延长质保，不含工具资料</span>
+          </button>
+
+          <button
+            type="button"
+            class="pro-plan-opt"
+            data-pro-plan="yearly"
+            aria-checked="false"
+            role="radio"
+          >
+            <span class="pro-plan-top">
+              <span class="pro-plan-name">年度会员</span>
+              <span class="pro-plan-badge is-muted">工具与资料</span>
+            </span>
+            <span class="pro-plan-price tabular-nums">
+              <strong class="mono">¥{SITE_CONFIG.yearlyPrice}</strong>
+              <span class="pro-plan-unit">/ 年</span>
+            </span>
+            <span class="pro-plan-sub">1 年内解锁工具包与年度内发版同步</span>
+          </button>
+
           <button
             type="button"
             class="pro-plan-opt is-active"
@@ -88,27 +124,13 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
               <strong class="mono">¥{SITE_CONFIG.earlyBirdPrice}</strong>
               <del class="mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
             </span>
-            <span class="pro-plan-sub">一次付费永久有效，锁定全 5 岗未来真货同步</span>
-          </button>
-
-          <button
-            type="button"
-            class="pro-plan-opt"
-            data-pro-plan="yearly"
-            aria-checked="false"
-            role="radio"
-          >
-            <span class="pro-plan-top">
-              <span class="pro-plan-name">年度会员</span>
-              <span class="pro-plan-badge is-muted">按年订阅</span>
-            </span>
-            <span class="pro-plan-price tabular-nums">
-              <strong class="mono">¥{SITE_CONFIG.yearlyPrice}</strong>
-              <span class="pro-plan-unit">/ 年</span>
-            </span>
-            <span class="pro-plan-sub">1 年内解锁全站 Pro 真货与年度内发版同步</span>
+            <span class="pro-plan-sub">一次付费永久有效，锁定全 5 岗后续更新</span>
           </button>
         </div>
+
+        <p id="pro-plan-boundary" class="pro-plan-boundary">
+          仅限电商知识与工具卡密解锁，不包含 ¥{SITE_CONFIG.storeProPrice} 代充商店 Pro 会员。
+        </p>
 
         <!-- QR + Copy + Card Shop Grid -->
         <div class="pro-connect-grid">
@@ -173,13 +195,13 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
             ) : (
               <div class="pro-shop-bar is-muted">
                 <span class="pro-shop-label">
-                  可选发卡平台通道：在 <code class="mono">src/data/site-config.ts</code> 填入 <code class="mono">cardShopUrl</code> 后自动启用直达按钮。
+                  发卡平台自助通道筹备中；当前请扫码或添加微信，备注上方口令获取卡密。
                 </span>
               </div>
             )}
 
             <div class="pro-delivery-list">
-              <div class="kicker pro-delivery-kicker">POST-PURCHASE · 购后 3 步闭环</div>
+              <div class="kicker pro-delivery-kicker">POST-PURCHASE · 购后 3 步流程</div>
               {SITE_CONFIG.deliverySteps.map((step) => (
                 <div class="pro-delivery-item">
                   <span class="pro-delivery-idx mono tabular-nums">{step.index}</span>
@@ -199,11 +221,11 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
       <!-- TAB 2: Already have a Redeem Key -->
       <div id="pro-pane-redeem" class="pro-pane" role="tabpanel" aria-labelledby="pro-tab-redeem" hidden>
         <div class="pro-modal-intro">
-          <h2 class="pro-modal-title">输入卡密校验并解锁受控下载</h2>
+          <h2 class="pro-modal-title">输入卡密，验证权益并下载资料包</h2>
           <p class="pro-modal-desc">
-            {hasRedeemApi
-              ? '当前已连接 Cloudflare Workers 线上验签接口，输入卡密后实时校验有效期并签发带时效签名的下载凭证。'
-              : '当前未配置 redeemApiUrl，处于透明标注的「前端交互演示模式」。可输入公开测试码 DEMO-ECOM-2026 体验完整状态切换，真实私有文件仅在部署 Cloudflare Workers + R2 后端后发放。'}
+            {hasUnlockApi
+              ? '已接入权益验证，输入卡密后实时核对有效期并生成资料包下载清单。'
+              : '当前为体验通道，可输入演示码 DEMO-ECOM-2026 预览解锁后页面；正式卡密验证后显示可下载文件。'}
           </p>
         </div>
 
@@ -214,18 +236,18 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
               id="modal-redeem-input"
               type="text"
               class="modal-redeem-input mono"
-              placeholder={hasRedeemApi ? '例如：ECOM-XXXX-XXXX-XXXX' : '输入卡密，或演示码 DEMO-ECOM-2026'}
+              placeholder={hasUnlockApi ? '例如：ECOM-XXXX-XXXX-XXXX' : '输入卡密，或演示码 DEMO-ECOM-2026'}
               autocomplete="off"
               spellcheck="false"
             />
             <button type="submit" id="modal-redeem-submit" class="btn btn-primary">
-              校验解锁
+              验证并解锁
             </button>
           </div>
-          {!hasRedeemApi && (
+          {!hasUnlockApi && (
             <div class="modal-demo-bar">
-              <span class="modal-demo-note">演示模式公开测试码：<code class="mono">{SITE_CONFIG.demoRedeemCode}</code></span>
-              <button type="button" id="modal-fill-demo" class="pro-inline-copy">一键填入测试码</button>
+              <span class="modal-demo-note">体验通道演示码：<code class="mono">{SITE_CONFIG.demoRedeemCode}</code></span>
+              <button type="button" id="modal-fill-demo" class="pro-inline-copy">一键填入演示码</button>
             </div>
           )}
         </form>
@@ -236,7 +258,7 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
           <div class="jump-copy">
             <span class="kicker">DOWNLOAD CENTER</span>
             <p class="jump-desc">
-              前往独立卡密解锁与下载中心，查看已解锁权益、全部受控文件清单或清除本地缓存卡密。
+              前往卡密下载中心，查看已解锁权益、资料包清单或清除本地缓存卡密。
             </p>
           </div>
           <a href={unlockHref} class="btn btn-primary">进入 /unlock/ 下载中心 →</a>
@@ -394,8 +416,18 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
 
   .pro-plan-switch {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .pro-plan-boundary {
+    margin: 0;
+    padding: 9px 11px;
+    border-left: 2px solid var(--line-strong);
+    background: var(--surface);
+    font-size: 12px;
+    line-height: 1.58;
+    color: var(--ink-3);
   }
 
   .pro-plan-opt {
@@ -813,7 +845,9 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
   define:vars={{
     earlyBirdCode: SITE_CONFIG.earlyBirdNoteCode,
     yearlyCode: SITE_CONFIG.yearlyNoteCode,
-    redeemApiUrl: SITE_CONFIG.redeemApiUrl,
+    storeProCode: SITE_CONFIG.storeProNoteCode,
+    storeProPrice: SITE_CONFIG.storeProPrice,
+    unlockApiUrl: SITE_CONFIG.unlockApiUrl,
     demoCode: SITE_CONFIG.demoRedeemCode,
     demoManifest: DEMO_UNLOCK_MANIFEST,
     unlockHref,
@@ -841,8 +875,15 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
     var redeemFeedback = document.getElementById('modal-redeem-feedback');
     var fillDemoBtn = document.getElementById('modal-fill-demo');
 
+    var boundaryEl = document.getElementById('pro-plan-boundary');
     var defaultTitle = titleEl ? titleEl.textContent : '';
     var defaultDescHtml = descEl ? descEl.innerHTML : '';
+
+    var STORE_TITLE = '开通商店 Pro 会员，享折扣与延长质保';
+    var STORE_DESC =
+      '¥' + storeProPrice + ' / 年 商店权益：开通代充与采购权限、会员专属折扣与延长质保。仅限海外账号代充与礼品卡商店，不含电商工具与知识资料卡密。';
+    var STORE_BOUNDARY = '仅限海外账号代充与礼品卡商店权益，不包含电商工具与知识资料卡密。';
+    var TOOL_BOUNDARY = '仅限电商知识与工具卡密解锁，不包含 ¥' + storeProPrice + ' 代充商店 Pro 会员。';
 
     function setTab(tab) {
       var target = tab === 'redeem' ? 'redeem' : 'buy';
@@ -864,14 +905,28 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
     }
 
     function setPlan(plan) {
-      var targetPlan = plan === 'yearly' ? 'yearly' : 'early-bird';
-      var code = targetPlan === 'yearly' ? yearlyCode : earlyBirdCode;
+      var targetPlan =
+        plan === 'store-pro' ? 'store-pro' : plan === 'yearly' ? 'yearly' : 'early-bird';
+      var code =
+        targetPlan === 'store-pro'
+          ? storeProCode
+          : targetPlan === 'yearly'
+            ? yearlyCode
+            : earlyBirdCode;
       planBtns.forEach(function (btn) {
         var active = btn.getAttribute('data-pro-plan') === targetPlan;
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-checked', String(active));
       });
       setNoteCode(code);
+
+      var isStore = targetPlan === 'store-pro';
+      if (titleEl) titleEl.textContent = isStore ? STORE_TITLE : defaultTitle;
+      if (descEl) {
+        if (isStore) descEl.textContent = STORE_DESC;
+        else descEl.innerHTML = defaultDescHtml;
+      }
+      if (boundaryEl) boundaryEl.textContent = isStore ? STORE_BOUNDARY : TOOL_BOUNDARY;
     }
 
     function openProModal(opts) {
@@ -879,6 +934,7 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
       var isService = options.plan === 'service';
 
       if (planSwitchEl) planSwitchEl.hidden = isService;
+      if (boundaryEl) boundaryEl.hidden = isService;
       if (isService) {
         if (titleEl) titleEl.textContent = '扫码或复制微信，咨询配套服务';
         if (descEl) {
@@ -894,8 +950,8 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
 
       if (contextEl) {
         contextEl.textContent = options.itemTitle
-          ? (isService ? '配套服务：' : '解锁条目：') + options.itemTitle
-          : '全站五岗 Pro 买断与卡密解锁';
+          ? (isService ? '配套服务：' : '已选方案：') + options.itemTitle
+          : '工具与资料会员 · 卡密解锁';
       }
 
       setTab(options.tab === 'redeem' ? 'redeem' : 'buy');
@@ -957,12 +1013,12 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
 
         if (redeemSubmit) {
           redeemSubmit.disabled = true;
-          redeemSubmit.textContent = '校验中...';
+          redeemSubmit.textContent = '验证中...';
         }
 
         try {
-          if (redeemApiUrl) {
-            var base = redeemApiUrl.replace(/\/+$/, '');
+          if (unlockApiUrl) {
+            var base = unlockApiUrl.replace(/\/+$/, '');
             var res = await fetch(base + '/api/redeem', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -976,14 +1032,14 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
                 mode: 'live',
                 unlockedAt: new Date().toISOString(),
                 maskedCode: data.maskedCode || raw,
-                planLabel: data.planLabel || 'Pro 会员',
+                planLabel: data.planLabel || '工具与资料会员',
                 expiresAt: data.expiresAt || '永久有效',
                 remainingRedeems: data.remainingRedeems,
                 downloads: data.downloads || [],
               });
-              showFeedback(true, '校验通过：' + (data.planLabel || 'Pro') + ' 已写入本地状态，可立即前往 /unlock/ 下载中心获取签名文件。');
+              showFeedback(true, '验证通过：' + (data.planLabel || '工具与资料会员') + ' 已写入本地状态，可立即前往 /unlock/ 下载资料包。');
               if (typeof window.__ecomToast === 'function') {
-                window.__ecomToast('卡密校验通过，可进入 /unlock/ 下载');
+                window.__ecomToast('卡密验证通过，可进入 /unlock/ 下载');
               }
             }
           } else {
@@ -998,24 +1054,24 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
               });
               showFeedback(
                 true,
-                '演示码校验通过（前端交互演示模式）：已保存解锁状态，请点击下方按钮进入 /unlock/ 查看完整权益展示与受控清单结构。'
+                '演示码验证通过（体验通道）：已保存解锁状态，请点击下方按钮进入 /unlock/ 查看资料包清单预览。'
               );
               if (typeof window.__ecomToast === 'function') {
-                window.__ecomToast('演示模式解锁成功');
+                window.__ecomToast('体验通道解锁成功');
               }
             } else {
               showFeedback(
                 false,
-                '当前处于前端交互演示模式（未配置 redeemApiUrl），仅接受公开演示码 ' + demoCode + '。'
+                '当前为体验通道，请输入演示码 ' + demoCode + ' 预览解锁后页面。'
               );
             }
           }
         } catch (_) {
-          showFeedback(false, '验签请求失败，请检查网络连接或 Worker 接口地址配置。');
+          showFeedback(false, '暂时无法完成验证，请检查网络后重试，或到配套服务专区说明情况。');
         } finally {
           if (redeemSubmit) {
             redeemSubmit.disabled = false;
-            redeemSubmit.textContent = '校验解锁';
+            redeemSubmit.textContent = '验证并解锁';
           }
         }
       });

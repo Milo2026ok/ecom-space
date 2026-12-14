@@ -150,18 +150,18 @@ const items = getEnabledFeishuItems();
         <span class="kicker">EDITORIAL GOVERNANCE</span>
         <h3 class="gov-title">为什么不做整库搬运？</h3>
         <p class="gov-desc">
-          早期资料库包含大量针对旧版后台、老玩法的文档，整库迁移反而会误导一线运营。本站主体聚焦可落地的开源 Skill、表格模型与深度文章，飞书部分通过
-          <code class="mono">src/data/feishu-curated.ts</code> 配置文件按需勾选增删，确保每一条露出的内容都经得起当前业务验证。
+          早期资料库包含大量针对旧版后台、老玩法的文档，整库迁移反而会误导一线运营。本站主体聚焦可落地的开源 Skill、表格模型与深度文章；飞书精选已剔除过时平台旧打法，仅保留跨周期有效的财务、复盘与货品底层框架。
         </p>
       </div>
-      <a href={withBase('/submit#feishu-config')} class="btn">查看维护配置示例 →</a>
+      <a href={withBase('/submit')} class="btn">提交资料线索 →</a>
     </section>
   </div>
 </BaseLayout>
 
 <style>
   .wiki-page {
-    padding: 36px 0 80px;
+    padding-top: 36px;
+    padding-bottom: 80px;
   }
 
   .embed-panel {

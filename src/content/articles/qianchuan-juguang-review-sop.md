@@ -14,7 +14,7 @@ sourceUrl: "https://github.com/Milo2026ok/ecom-space"
 tier: "free"
 tierLabel: "免费阅读"
 featuredRank: 1
-roleLevel: "操盘提效"
+roleLevel: "操盘进阶"
 goodFit:
   - "自己上手投千川/聚光的老板，或管理 1~5 名投手的电商运营主管"
   - "希望把每日投流复盘标准化、并交给 AI Skill 辅助出诊断单的团队"

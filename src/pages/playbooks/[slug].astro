@@ -28,7 +28,7 @@ const resolvedSteps = entry.data.steps.map((step) => ({
     <nav class="breadcrumbs" aria-label="面包屑导航">
       <a href={withBase('/')}>首页</a>
       <span>/</span>
-      <a href={withBase('/#playbooks')}>职场救命包</a>
+      <a href={withBase('/#playbooks')}>高频业务场景方案</a>
       <span>/</span>
       <span>{entry.data.title}</span>
     </nav>
@@ -53,10 +53,10 @@ const resolvedSteps = entry.data.steps.map((step) => ({
     </header>
 
     <!-- 3-Step Hairline Closed Loop -->
-    <section class="loop-section" aria-label="三步闭环资源清单">
+    <section class="loop-section" aria-label="三步配套资源清单">
       <div class="loop-head">
         <span class="kicker">EXECUTION LOOP</span>
-        <h2 class="loop-heading">三步串联：照着清单直接跑通闭环</h2>
+        <h2 class="loop-heading">三步串联：照着清单直接执行</h2>
       </div>
 
       <div class="loop-list">
@@ -83,7 +83,7 @@ const resolvedSteps = entry.data.steps.map((step) => ({
                       data-open-pro-modal="early-bird"
                       data-pro-item={step.resource.title}
                     >
-                      解锁 Pro
+                      解锁工具包
                     </button>
                   ) : step.resource.type === 'skill' && step.resource.installCmd ? (
                     <button

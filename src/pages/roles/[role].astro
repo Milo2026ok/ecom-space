@@ -28,7 +28,7 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
 ---
 
 <BaseLayout
-  title={`${role.name}工作台 · 五岗平权分仓`}
+  title={`${role.name}工作台 · 五大岗位`}
   description={`${role.name}（${role.statusLabel}）— ${role.summary}`}
   activeNav="roles"
 >
@@ -36,7 +36,7 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
     <nav class="breadcrumbs" aria-label="面包屑导航">
       <a href={withBase('/')}>首页</a>
       <span>/</span>
-      <a href={withBase('/#roles')}>五岗平权工作台</a>
+      <a href={withBase('/#roles')}>五大岗位工作台</a>
       <span>/</span>
       <span>{role.name}</span>
     </nav>
@@ -52,7 +52,7 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
           <span class="role-tab-top tabular-nums">
             <span class="mono">{item.index}</span>
             <span class:list={['role-tab-dot', item.status === 'live' ? 'is-live' : 'is-polishing']}>
-              {item.status === 'live' ? '已上线' : '打磨中'}
+              {item.status === 'live' ? '已上线' : '开发中'}
             </span>
           </span>
           <span class="role-tab-name">{item.name}</span>
@@ -68,9 +68,9 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
         <span class:list={['meta-tag', role.status === 'live' ? 'tag-live' : 'tag-polishing']}>
           {role.statusLabel}
         </span>
-        <span class="meta-tag tabular-nums">当前可交付真货 {liveItems.length} 项</span>
+        <span class="meta-tag tabular-nums">当前可交付工具 {liveItems.length} 项</span>
         {blueprintItems.length > 0 && (
-          <span class="meta-tag tabular-nums">口径示范参考 {blueprintItems.length} 项</span>
+          <span class="meta-tag tabular-nums">框架参考 {blueprintItems.length} 项</span>
         )}
       </div>
 
@@ -98,14 +98,14 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
       </div>
     </header>
 
-    <!-- 2. Six-Axiom Gate Card for this Role -->
-    <section class="role-section" aria-label="本岗六公理准入标准">
+    <!-- 2. Six Delivery Standards for this Role -->
+    <section class="role-section" aria-label="每项工具的 6 项交付标准">
       <div class="section-head">
         <div>
-          <span class="kicker section-kicker">SIX-AXIOM GATE · 本岗真货准入标准</span>
-          <h2 class="section-title">{role.name}的交付对象如何通过六公理门禁</h2>
+          <span class="kicker section-kicker">DELIVERY STANDARDS · 6 项交付标准</span>
+          <h2 class="section-title">每项工具的 6 项交付标准</h2>
           <p class="section-desc">
-            严守「真货与沉默公理」：本岗任何工具在标为「真货已上线」前，必须逐项满足以下六条可验证标准，未达标前宁可标为打磨中，绝不拿空壳充数。
+            {role.name}的每项工具在标为「已上线」前，都要按以下 6 步用真实后台数据完成验收；未通过前只标注为开发中。
           </p>
         </div>
       </div>
@@ -125,17 +125,17 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
     </section>
 
     <!-- 3. Current Live Deliverables -->
-    <section class="role-section" aria-label="本岗当前可交付真货">
+    <section class="role-section" aria-label="本岗当前可交付工具">
       <div class="section-head">
         <div>
-          <span class="kicker section-kicker">LIVE DELIVERABLES · 当前可交付真货</span>
-          <h2 class="section-title">本岗立即可跑通的真实工程资产</h2>
+          <span class="kicker section-kicker">LIVE DELIVERABLES · 当前可交付工具</span>
+          <h2 class="section-title">本岗立即可用的工具与模板</h2>
           <p class="section-desc">
-            包含全 5 岗通用的求职巡检流水线（job-hunter-ops）与本机 AI 持久记忆库（Personal Memory），以及本岗已通过六公理校验的专岗工具。
+            包含全 5 岗通用的求职巡检（job-hunter-ops）与本机记忆库（Personal Memory），以及本岗已通过验收的专岗工具。
           </p>
         </div>
         <a href={withBase(`/?role=${role.key}#directory`)} class="btn btn-sm">
-          在全量武器库按本岗筛选 →
+          在全部工具与模板中按本岗筛选 →
         </a>
       </div>
 
@@ -151,7 +151,7 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
                 </span>
               </div>
               <span class="asset-scope">
-                {item.roles.length === 5 ? '全 5 岗通用真货' : `适配：${item.roleNames.join(' / ')}`}
+                {item.roles.length === 5 ? '全 5 岗通用工具' : `适配：${item.roleNames.join(' / ')}`}
               </span>
             </div>
 
@@ -177,7 +177,7 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
                     data-open-pro-modal="early-bird"
                     data-pro-item={item.title}
                   >
-                    卡密解锁 Pro
+                    卡密解锁工具与资料
                   </button>
                   <a href={item.href} class="asset-link">查看介绍 →</a>
                 </>
@@ -204,13 +204,13 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
 
     <!-- 4. Transparent Blueprint / Reference Items (if any mapped to this role) -->
     {blueprintItems.length > 0 && (
-      <section class="role-section" aria-label="口径示范参考条目">
+      <section class="role-section" aria-label="框架参考条目">
         <div class="section-head">
           <div>
-            <span class="kicker section-kicker">REFERENCE BLUEPRINTS · 口径示范与方法参考</span>
-            <h2 class="section-title">透明标注：以下为口径示范，待替换为实盘原件</h2>
+            <span class="kicker section-kicker">REFERENCE · 框架参考</span>
+            <h2 class="section-title">以下为框架参考，实盘原件开发中</h2>
             <p class="section-desc">
-              以下条目为早期整理的计算口径、公式逻辑与复盘框架参考，目前明确标为「口径示范 · 待替换实盘原件」——可免费查阅方法思路，但不拿它冒充已交付的 Pro 实盘原件。
+              以下条目为早期整理的计算口径、公式逻辑与复盘框架，可先免费查阅方法思路；实盘原件替换后会在同一卡密下更新。
             </p>
           </div>
         </div>
@@ -276,14 +276,14 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
       </section>
     )}
 
-    <!-- 6. Transparent Upcoming Roadmap -->
-    <section class="role-section" aria-label="筹备中路线图透明状态">
+    <!-- 6. Upcoming Roadmap -->
+    <section class="role-section" aria-label="功能路线图">
       <div class="section-head">
         <div>
-          <span class="kicker section-kicker">ROADMAP TRANSPARENCY · 筹备中路线图</span>
-          <h2 class="section-title">本岗正在过六公理门禁的后续真货</h2>
+          <span class="kicker section-kicker">ROADMAP · 功能路线图</span>
+          <h2 class="section-title">本岗正在开发的后续工具</h2>
           <p class="section-desc">
-            以下工具尚在真实样本校验阶段，遵循「真货与沉默公理」暂未开放下载；通过全部六公理验收后，自动进入早鸟买断与 Pro 卡密下载列表。
+            以下工具仍在真实样本验收阶段，暂未开放下载；通过 6 项交付标准验收后，会自动进入早鸟买断与会员卡密下载列表。
           </p>
         </div>
       </div>
@@ -303,14 +303,14 @@ const roleFeishu = allFeishu.filter((f) => role.feishuIds.includes(f.id));
     </section>
 
     <!-- 7. Clear Free / Pro Unlock Entry Strip -->
-    <section class="role-cta-strip panel" aria-label="免费体验与 Pro 解锁入口">
+    <section class="role-cta-strip panel" aria-label="免费体验与会员解锁入口">
       <div class="cta-strip-copy">
-        <span class="kicker cta-kicker">ACCESS &amp; UNLOCK · 免费与 Pro 同步入口</span>
+        <span class="kicker cta-kicker">ACCESS &amp; UNLOCK · 免费与会员同步入口</span>
         <h2 class="cta-strip-title">
-          先用开源真货跑通第一单，早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice} 一次锁定全 5 岗未来真货
+          先用开源工具跑通第一单，早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice} 一次锁定五大岗位后续工具
         </h2>
         <p class="cta-strip-desc">
-          已有卡密可直接进入 <span class="mono">/unlock/</span> 验签下载；如在运行 AI Skill 时遇到海外官方账号订阅与充值障碍，可前往配套服务专区查看合规指引。
+          已有卡密可直接进入 <span class="mono">/unlock/</span> 验证权益并下载；如在运行 AI Skill 时遇到海外官方账号订阅与充值障碍，可前往配套服务专区查看合规指引。
         </p>
       </div>
       <div class="cta-strip-actions">

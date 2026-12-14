@@ -41,9 +41,9 @@ formulaNotes:
 downloadUrl: "https://github.com/Milo2026ok/ecom-space"
 feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
 tier: "pro"
-tierLabel: "Pro"
+tierLabel: "会员专享"
 featuredRank: 5
-roleLevel: "操盘提效"
+roleLevel: "操盘进阶"
 timeSaved: "旺季断货淡季压仓 → 自动算出可售天数与下单红线"
 goodFit:
   - "服装、标品日百、食品美妆等自有库存 30 个以上 SKU 的电商供应链"

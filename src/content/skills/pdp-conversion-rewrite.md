@@ -18,9 +18,9 @@ installCmd: "npx skills add Milo2026ok/ecom-space --skill pdp-conversion-rewrite
 repoUrl: "https://github.com/Milo2026ok/ecom-space"
 license: "MIT"
 tier: "pro"
-tierLabel: "Pro"
+tierLabel: "会员专享"
 featuredRank: 7
-roleLevel: "专员保命"
+roleLevel: "专员日常"
 timeSaved: "改版详情页反复返工 3 天 → 20 分钟出美工可执行分镜"
 goodFit:
   - "客单价 80 ~ 800 元、需要靠详情页承接搜索和种草流量的品牌或白牌升级店"
@@ -41,7 +41,7 @@ updatedAt: "2026-12-09"
 
 多数团队做详情页只顾着堆「设计感」和「产品参数」，却忽略了用户在手机端停留的前 6 秒只想确认三件事：**这是不是给我用的？比我原来买的强在哪？凭什么信你不是吹牛？**
 
-本 Skill 强制按照「钩子定性 → 痛点对比 → 实测证据 → 使用场景 → 规格避坑 → 售后兜底」的结构输出视觉 Brief，让设计师直接拿到画面构图、文字字数上限与需要实拍的素材清单。
+本 Skill 强制按照「钩子定性 → 痛点对比 → 实测证据 → 使用场景 → 规格避坑 → 售后保障」的结构输出视觉 Brief，让设计师直接拿到画面构图、文字字数上限与需要实拍的素材清单。
 
 ## 输出内容包含
 

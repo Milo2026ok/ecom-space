@@ -41,7 +41,7 @@ feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
 tier: "free"
 tierLabel: "免费试领"
 featuredRank: 2
-roleLevel: "操盘提效"
+roleLevel: "操盘进阶"
 timeSaved: "每天拼多张导出表 45 分钟 → 15 分钟红绿灯早会看板"
 goodFit:
   - "抖店图文/短视频/直播间千川投放团队每日例会追踪"

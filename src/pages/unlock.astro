@@ -1,46 +1,45 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { DEMO_UNLOCK_MANIFEST, SITE_CONFIG } from '../data/site-config';
-import { GITHUB_REPO_URL, withBase } from '../lib/site';
+import { withBase } from '../lib/site';
 
-const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
+const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
 ---
 
 <BaseLayout
-  title="卡密解锁与受控下载中心"
-  description="输入电商策库（ecom-space）专属卡密验签并获取受控 Pro 工程包与五岗真货同步权限。"
+  title="卡密解锁与资料下载"
+  description="输入电商策库（ecom-space）专属卡密，验证权益并下载完整资料包。"
   activeNav="unlock"
 >
   <div class="container-narrow unlock-page">
     <nav class="breadcrumbs" aria-label="面包屑导航">
       <a href={withBase('/')}>首页</a>
       <span>/</span>
-      <span>卡密解锁与下载中心</span>
+      <span>卡密解锁与资料下载</span>
     </nav>
 
     <header class="detail-header">
       <div class="detail-meta-row">
-        <span class="kicker">LICENSE &amp; DOWNLOAD · 卡密验签中心</span>
+        <span class="kicker">LICENSE &amp; DOWNLOAD · 卡密下载中心</span>
         <span class="detail-meta-sep">/</span>
-        <span class:list={['meta-tag', hasRedeemApi ? 'tag-live' : 'tag-demo']}>
-          {hasRedeemApi ? 'Cloudflare Workers 在线验签' : '前端交互演示模式'}
+        <span class:list={['meta-tag', hasUnlockApi ? 'tag-live' : 'tag-demo']}>
+          {hasUnlockApi ? '权益验证已接入' : '体验通道'}
         </span>
-        <span class="meta-tag mono">HMAC-SHA256 + R2</span>
       </div>
 
-      <h1 class="detail-title">卡密校验与受控真货下载</h1>
+      <h1 class="detail-title">输入卡密，下载完整资料包</h1>
       <p class="detail-summary">
-        本页用于校验已购买的电商策库 Pro 卡密并获取带时效签名的下载通道。所有私有工程文件均存放于受控对象存储（Cloudflare R2），绝不在前端静态代码中暴露任何私有源码或仓库密钥。
+        已购买工具与资料会员的用户在这里完成三步：输入卡密 → 验证权益 → 下载完整资料包。资料包包含 job-hunter-ops 工程包、后续替换的实盘原件，以及五大岗位新增工具。
       </p>
 
-      {!hasRedeemApi && (
+      {!hasUnlockApi && (
         <div class="mode-notice panel" role="note">
           <div class="mode-notice-top">
-            <span class="kicker mode-kicker">DEMO MODE · 透明状态声明</span>
-            <span class="mono mode-code-pill">测试码：{SITE_CONFIG.demoRedeemCode}</span>
+            <span class="kicker mode-kicker">体验通道</span>
+            <span class="mono mode-code-pill">演示码：{SITE_CONFIG.demoRedeemCode}</span>
           </div>
           <p class="mode-notice-text">
-            当前站点 <code class="mono">src/data/site-config.ts</code> 中的 <code class="mono">redeemApiUrl</code> 为空，因此页面运行在<strong>前端交互演示模式</strong>。你可以输入公开测试码 <code class="mono">{SITE_CONFIG.demoRedeemCode}</code> 完整体验卡密解锁、状态持久化与退出清除；部署仓库自带的 <code class="mono">workers/redeem-api/</code> 并填入 Worker 地址后，立即无缝切换为真实 KV 验签与 R2 签名流式下载。
+            当前为体验通道，输入演示码 <code class="mono">{SITE_CONFIG.demoRedeemCode}</code> 可预览解锁后页面。
           </p>
         </div>
       )}
@@ -51,7 +50,7 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
       <form id="unlock-form" class="unlock-form" novalidate>
         <div class="unlock-form-head">
           <label for="unlock-code-input" class="kicker">ENTER REDEEM CODE · 输入专属卡密</label>
-          {!hasRedeemApi && (
+          {!hasUnlockApi && (
             <button type="button" id="unlock-fill-demo" class="inline-action-btn">
               一键填入演示码 {SITE_CONFIG.demoRedeemCode}
             </button>
@@ -63,7 +62,7 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
             id="unlock-code-input"
             type="text"
             class="unlock-input mono"
-            placeholder={hasRedeemApi ? '请输入卡密，例如 ECOM-XXXX-XXXX-XXXX' : '请输入卡密（演示体验请填 DEMO-ECOM-2026）'}
+            placeholder={hasUnlockApi ? '请输入卡密，例如 ECOM-XXXX-XXXX-XXXX' : '请输入卡密（体验通道请填 DEMO-ECOM-2026）'}
             autocomplete="off"
             spellcheck="false"
           />
@@ -111,7 +110,7 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
 
       <div class="downloads-section">
         <div class="downloads-head">
-          <span class="kicker">CONTROLLED DELIVERABLES · 受控交付清单</span>
+          <span class="kicker">DELIVERABLES · 资料包清单</span>
           <span class="downloads-sub" id="downloads-sub-note"></span>
         </div>
 
@@ -139,19 +138,12 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
         </article>
 
         <article class="guide-card">
-          <span class="kicker">02 · SELF-HOSTED BACKEND</span>
-          <h3 class="guide-title">零成本私有分发架构</h3>
+          <span class="kicker">02 · HOW IT WORKS</span>
+          <h3 class="guide-title">三步拿到完整资料包</h3>
           <p class="guide-desc">
-            卡密校验与私有文件分发采用仓库内置的 <span class="mono">workers/redeem-api/</span>（Cloudflare Workers + KV + R2），在免费额度内即可稳定运行，支持防爆破限流、CORS 白名单与 HMAC 过期签名下载。
+            输入卡密 → 验证权益 → 下载完整资料包。卡密随购买确认发送，若未收到或提示已过期，可到配套服务专区说明订单信息，我们会核对后补发。本页仅解锁电商知识与工具资料包，不包含 ¥29 商店 Pro 会员（代充与礼品卡商店权益请在配套服务专区开通）。
           </p>
-          <a
-            href={`${GITHUB_REPO_URL}/tree/main/workers/redeem-api`}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="btn btn-sm"
-          >
-            查看 Workers 后端源码 ↗
-          </a>
+          <a href={withBase('/services')} class="btn btn-sm">前往配套服务专区 →</a>
         </article>
       </div>
     </section>
@@ -171,7 +163,8 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
 
 <style>
   .unlock-page {
-    padding: 36px 0 80px;
+    padding-top: 36px;
+    padding-bottom: 80px;
   }
 
   .tag-live {
@@ -511,7 +504,7 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
 <script
   is:inline
   define:vars={{
-    redeemApiUrl: SITE_CONFIG.redeemApiUrl,
+    unlockApiUrl: SITE_CONFIG.unlockApiUrl,
     demoCode: SITE_CONFIG.demoRedeemCode,
     demoManifest: DEMO_UNLOCK_MANIFEST,
   }}
@@ -569,24 +562,24 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
       var isDemo = state.mode !== 'live';
       if (modeKickerEl) {
         modeKickerEl.textContent = isDemo
-          ? 'DEMO UNLOCKED · 前端交互演示态（未挂载真实私有文件）'
-          : 'LIVE UNLOCKED · Cloudflare Workers 验签通过';
+          ? 'DEMO UNLOCKED · 体验通道（页面预览）'
+          : 'UNLOCKED · 权益验证通过';
       }
-      if (planLabelEl) planLabelEl.textContent = state.planLabel || 'Pro 会员';
+      if (planLabelEl) planLabelEl.textContent = state.planLabel || '工具与资料会员';
       if (codeDisplayEl) codeDisplayEl.textContent = state.maskedCode || '—';
       if (expiresDisplayEl) expiresDisplayEl.textContent = state.expiresAt || '永久有效';
       if (timeDisplayEl) timeDisplayEl.textContent = formatTime(state.unlockedAt);
       if (channelDisplayEl) {
         channelDisplayEl.textContent = isDemo
-          ? '演示模式（待配置 Worker）'
+          ? '体验通道'
           : (state.remainingRedeems !== undefined
-              ? '线上签名有效 · 剩余次数 ' + state.remainingRedeems
-              : '线上签名有效');
+              ? '权益有效 · 剩余次数 ' + state.remainingRedeems
+              : '权益有效');
       }
       if (downloadsSubEl) {
         downloadsSubEl.textContent = isDemo
-          ? '以下为交付清单结构演示；配置 redeemApiUrl 后显示 R2 实时签名下载链接'
-          : '签名链接具备时效限制，过期后重新校验卡密即可续签';
+          ? '以下为资料包清单预览；正式卡密验证后显示可下载文件'
+          : '下载链接有时效，过期后重新输入卡密即可续签';
       }
 
       var list = Array.isArray(state.downloads) ? state.downloads : [];
@@ -594,14 +587,14 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
         .map(function (file) {
           var actionHtml =
             !isDemo && file.downloadUrl
-              ? '<a class="btn btn-sm btn-primary" href="' + esc(file.downloadUrl) + '" rel="noopener noreferrer">签名下载 ↓</a>'
-              : '<span class="dl-demo-pill mono">演示态 · 需部署 R2 后端</span>';
+              ? '<a class="btn btn-sm btn-primary" href="' + esc(file.downloadUrl) + '" rel="noopener noreferrer">下载 ↓</a>'
+              : '<span class="dl-demo-pill mono">体验通道 · 预览清单</span>';
 
           return (
             '<article class="dl-row">' +
             '  <div>' +
             '    <div class="dl-meta tabular-nums">' +
-            '      <span class="meta-tag">' + esc(file.roleLabel || file.role || 'Pro') + '</span>' +
+            '      <span class="meta-tag">' + esc(file.roleLabel || file.role || '资料') + '</span>' +
             '      <span class="mono">' + esc(file.version || '') + '</span>' +
             '      <span class="mono">' + esc(file.filename || '') + '</span>' +
             '      <span>' + esc(file.sizeLabel || '') + '</span>' +
@@ -670,12 +663,12 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
 
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.textContent = '验签中...';
+          submitBtn.textContent = '验证中...';
         }
 
         try {
-          if (redeemApiUrl) {
-            var base = redeemApiUrl.replace(/\/+$/, '');
+          if (unlockApiUrl) {
+            var base = unlockApiUrl.replace(/\/+$/, '');
             var res = await fetch(base + '/api/redeem', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -690,7 +683,7 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
               mode: 'live',
               unlockedAt: new Date().toISOString(),
               maskedCode: data.maskedCode || code,
-              planLabel: data.planLabel || 'Pro 会员',
+              planLabel: data.planLabel || '工具与资料会员',
               expiresAt: data.expiresAt || '永久有效',
               remainingRedeems: data.remainingRedeems,
               downloads: data.downloads || [],
@@ -698,14 +691,12 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
             saveState(liveState);
             renderUnlocked(liveState);
             if (typeof window.__ecomToast === 'function') {
-              window.__ecomToast('卡密验签成功，已生成签名下载清单');
+              window.__ecomToast('卡密验证成功，已生成资料包下载清单');
             }
           } else {
             if (code !== demoCode.toUpperCase()) {
               showError(
-                '当前为前端交互演示模式（尚未配置 redeemApiUrl），请输入公开演示码 ' +
-                  demoCode +
-                  ' 进行体验。'
+                '当前为体验通道，请输入演示码 ' + demoCode + ' 预览解锁后页面。'
               );
               return;
             }
@@ -724,7 +715,7 @@ const hasRedeemApi = Boolean(SITE_CONFIG.redeemApiUrl);
             }
           }
         } catch (_) {
-          showError('无法连接到验签服务，请稍后重试或检查 Worker 地址配置。');
+          showError('暂时无法完成验证，请稍后重试；若持续失败可到配套服务专区说明情况。');
         } finally {
           if (submitBtn) {
             submitBtn.disabled = false;

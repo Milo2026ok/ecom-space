@@ -45,9 +45,9 @@ formulaNotes:
 downloadUrl: "https://github.com/Milo2026ok/ecom-space"
 feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
 tier: "pro"
-tierLabel: "Pro"
+tierLabel: "会员专享"
 featuredRank: 4
-roleLevel: "主管汇报"
+roleLevel: "团队汇报"
 timeSaved: "账面盈利月底亏钱难解释 → 5 分钟照亮隐形退货黑洞"
 goodFit:
   - "退货率超过 30% 的服饰、鞋靴、箱包、家居软装类目店铺"

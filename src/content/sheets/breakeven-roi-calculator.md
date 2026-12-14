@@ -43,7 +43,7 @@ feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
 tier: "free"
 tierLabel: "免费试领"
 featuredRank: 1
-roleLevel: "专员保命"
+roleLevel: "专员日常"
 timeSaved: "手算毛利漏退货踩坑 → 3 分钟算出扣退货真保本 ROI"
 goodFit:
   - "所有准备上付费投流的新品与主推款，开计划前 5 分钟核对红线"

@@ -23,10 +23,10 @@ const { activeNav } = Astro.props;
 const navLinks = [
   { key: 'square', label: '总览', href: withBase('/') },
   { key: 'roles', label: '五岗工作台', href: withBase('/roles/ops') },
-  { key: 'directory', label: '全量武器库', href: withBase('/#directory') },
+  { key: 'directory', label: '全部工具与模板', href: withBase('/#directory') },
   { key: 'wiki', label: '飞书常青', href: withBase('/wiki') },
   { key: 'services', label: '配套服务', href: withBase('/services') },
-  { key: 'unlock', label: '卡密解锁', href: withBase('/unlock') },
+  { key: 'unlock', label: '卡密下载', href: withBase('/unlock') },
 ] as const;
 
 const isDirectoryActive =
@@ -90,7 +90,7 @@ const isDirectoryActive =
         class="header-cta"
         data-open-pro-modal="early-bird"
       >
-        解锁 Pro
+        开通会员
       </button>
 
       <button
@@ -128,7 +128,7 @@ const isDirectoryActive =
         class="nav-mobile-link nav-mobile-pro"
         data-open-pro-modal="early-bird"
       >
-        解锁 Pro · 早鸟永久买断 ¥{SITE_CONFIG.earlyBirdPrice}
+        工具与资料会员 · 早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice}
       </button>
     </div>
   </nav>

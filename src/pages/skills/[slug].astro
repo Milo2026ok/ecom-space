@@ -72,7 +72,7 @@ const readinessLabel = resolveReadinessLabel(entry.data.readiness);
               data-open-pro-modal="early-bird"
               data-pro-item={entry.data.title}
             >
-              {entry.data.ctaLabel ?? 'Pro 专享 · 买断解锁完整代码包与上手向导'}
+              {entry.data.ctaLabel ?? '会员专享 · 买断解锁完整代码包与上手向导'}
             </button>
             <a href={withBase('/#pricing')} class="btn">查看三档权益对比 →</a>
           </>
@@ -129,7 +129,7 @@ const readinessLabel = resolveReadinessLabel(entry.data.readiness);
           <div class="pro-bar-copy">
             <span class="kicker pro-bar-kicker">PRIVATE DELIVERY · PRO 旗舰交付</span>
             <p class="pro-bar-desc">
-              {entry.data.ctaLabel ?? 'Pro 专享 · 买断解锁完整代码包与上手向导'}。私有工程源码不在公开站暴露，早鸟永久买断 ¥99 一次解锁全部 Pro 武器。
+              {entry.data.ctaLabel ?? '会员专享 · 买断解锁完整代码包与上手向导'}。私有工程源码不在公开站暴露，工具与资料会员年度 ¥199 / 早鸟买断 ¥99，一次解锁全部私有工具与资料包。
             </p>
           </div>
           <button
@@ -138,7 +138,7 @@ const readinessLabel = resolveReadinessLabel(entry.data.readiness);
             data-open-pro-modal="early-bird"
             data-pro-item={entry.data.title}
           >
-            解锁 Pro 完整包
+            解锁会员完整包
           </button>
         </div>
       ) : entry.data.installCmd ? (

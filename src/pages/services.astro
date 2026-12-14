@@ -4,6 +4,7 @@ import {
   COMPANION_SERVICES,
   SERVICE_COMPLIANCE_RULES,
   SITE_CONFIG,
+  STORE_PRO_MEMBERSHIP,
 } from '../data/site-config';
 import { withBase } from '../lib/site';
 ---
@@ -32,7 +33,7 @@ import { withBase } from '../lib/site';
 
       <h1 class="detail-title">解决运行本库 AI Skill 时的海外账号订阅与支付最后一公里</h1>
       <p class="detail-summary">
-        面向国内电商从业者的合规效率配套：很多一线运营、美工与财务已经配好了 Claude Code、Codex 或本机 MCP，却卡在海外官方账号订阅、外币卡绑卡或外区 App Store 充值环节。本专区与主站保持完全一致的克制与透明，仅提供官方正规渠道协助与正版外区礼品卡代购，所有服务项均由 <code class="mono">src/data/site-config.ts</code> 统一维护。
+        面向国内电商从业者的合规效率配套：很多一线运营、美工与财务已经配好了 Claude Code、Codex 或本机 MCP，却卡在海外官方账号订阅、外币卡绑卡或外区 App Store 充值环节。本专区与主站保持完全一致的克制与透明，仅提供官方正规渠道协助与正版外区礼品卡代购。服务类目与当日汇率报价随官方渠道更新，办理前先核对透明明细。
       </p>
 
       <div class="detail-actions">
@@ -41,6 +42,41 @@ import { withBase } from '../lib/site';
         <a href={withBase('/unlock')} class="btn btn-subtle">前往卡密解锁中心 →</a>
       </div>
     </header>
+
+    <!-- STORE PRO MEMBERSHIP: independent product line -->
+    <section class="store-pro-section panel" aria-label="商店 Pro 会员权益与延长质保条款">
+      <div class="store-pro-head">
+        <div>
+          <span class="kicker store-pro-kicker">{STORE_PRO_MEMBERSHIP.index} · {STORE_PRO_MEMBERSHIP.kicker}</span>
+          <h2 class="store-pro-title">{STORE_PRO_MEMBERSHIP.name}</h2>
+          <p class="store-pro-tagline">{STORE_PRO_MEMBERSHIP.tagline}</p>
+        </div>
+        <div class="store-pro-price tabular-nums">
+          <strong class="mono">{STORE_PRO_MEMBERSHIP.priceLabel}</strong>
+        </div>
+      </div>
+
+      <ul class="store-pro-benefits">
+        {STORE_PRO_MEMBERSHIP.benefits.map((line) => (
+          <li>{line}</li>
+        ))}
+      </ul>
+
+      <p class="store-pro-boundary">{STORE_PRO_MEMBERSHIP.boundary}</p>
+
+      <div class="store-pro-actions">
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-open-pro-modal="store-pro"
+          data-pro-item="商店 Pro 会员 ¥29 / 年"
+          data-pro-code={STORE_PRO_MEMBERSHIP.inquiryCode}
+        >
+          {STORE_PRO_MEMBERSHIP.ctaLabel}
+        </button>
+        <span class="store-pro-note">已在首页定价区展示，与年度 ¥199 / 早鸟买断 ¥99 的工具与资料会员互不包含。</span>
+      </div>
+    </section>
 
     <!-- Service Spec Hairline Index -->
     <section id="service-catalog" class="services-section" aria-label="可配置配套服务类目">
@@ -148,7 +184,7 @@ import { withBase } from '../lib/site';
         <span class="kicker sfs-kicker">DIRECT CONTACT · 核对当日汇率与办理方式</span>
         <h2 class="sfs-title">添加作者微信（<span class="mono">{SITE_CONFIG.wechatId}</span>），备注对应业务口令</h2>
         <p class="sfs-desc">
-          如需同时解锁电商策库 Pro 全五岗武器库，可在同一窗口了解早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice} 权益；无任何捆绑消费，按需单选。
+          如需解锁电商知识与工具资料包，可另了解工具与资料会员（年度 ¥{SITE_CONFIG.yearlyPrice} / 早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice}）；它与上方 ¥{SITE_CONFIG.storeProPrice} 商店 Pro 会员互不包含，无任何捆绑消费，按需单选。
         </p>
       </div>
       <div class="sfs-actions">
@@ -169,7 +205,8 @@ import { withBase } from '../lib/site';
 
 <style>
   .services-page {
-    padding: 36px 0 80px;
+    padding-top: 36px;
+    padding-bottom: 80px;
   }
 
   .services-hero code {
@@ -192,6 +229,95 @@ import { withBase } from '../lib/site';
     margin-bottom: 52px;
     border-bottom: 1px solid var(--line);
     scroll-margin-top: calc(var(--header-h) + 20px);
+  }
+
+  /* Store Pro membership panel */
+  .store-pro-section {
+    margin: 26px 0 52px;
+    padding: 26px 28px;
+  }
+
+  .store-pro-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+
+  .store-pro-kicker {
+    color: var(--clay-accent);
+  }
+
+  .store-pro-title {
+    margin: 8px 0 8px;
+    font-family: var(--font-serif);
+    font-size: 24px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .store-pro-tagline {
+    margin: 0;
+    max-width: 620px;
+    font-size: 13.5px;
+    line-height: 1.66;
+    color: var(--ink-2);
+  }
+
+  .store-pro-price strong {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .store-pro-benefits {
+    margin: 18px 0 0;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--line);
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 13.5px;
+    line-height: 1.62;
+    color: var(--ink);
+  }
+
+  .store-pro-benefits li {
+    position: relative;
+    padding-left: 16px;
+  }
+
+  .store-pro-benefits li::before {
+    content: '—';
+    position: absolute;
+    left: 0;
+    color: var(--ink-3);
+  }
+
+  .store-pro-boundary {
+    margin: 16px 0 0;
+    padding: 10px 12px;
+    border-left: 2px solid var(--clay-line);
+    background: var(--surface);
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--ink-3);
+  }
+
+  .store-pro-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 18px;
+  }
+
+  .store-pro-note {
+    font-size: 12px;
+    color: var(--ink-3);
   }
 
   /* Service Hairline Rows */

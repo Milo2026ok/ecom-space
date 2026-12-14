@@ -42,7 +42,7 @@ export const FEISHU_CURATED_META = {
   sourceTitle: '张发财的电商运营资料库 3.0',
   subtitle: '仅精选不易过时的底层常青模块，已过滤老旧平台玩法',
   policyNote:
-    '平台投放规则每季度都在变，但单品账本、复盘口径、货品结构与团队分工是跨周期复用的基本功。以下清单由维护者人工筛选自原飞书资料库 3.0，可通过修改 src/data/feishu-curated.ts 随时勾选增删。',
+    '平台投放规则每季度都在变，但单品账本、复盘口径、货品结构与团队分工是跨周期复用的基本功。已剔除过时平台旧打法，仅保留跨周期有效的财务、复盘与货品底层框架。',
 };
 
 export const feishuCuratedItems: FeishuCuratedItem[] = [

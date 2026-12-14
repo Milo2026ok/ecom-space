@@ -1,6 +1,6 @@
 ---
 order: 1
-title: "周一早会：15 分钟交出高管级诊断与复盘包"
+title: "周一早会：15 分钟交出带数据归因与次日调优动作的周复盘"
 summary: "串联 ec-ops-diagnosis 五段诊断、千川投流日复盘看板与衰退归因文章，把周一早会 2 小时拼表压缩到 15 分钟，交出有据可查的六槽位决策卡。"
 scene: "投流转化"
 roles: ["ops"]
@@ -8,10 +8,10 @@ platforms:
   - "抖店/千川"
   - "淘天/阿里妈妈"
   - "小红书/聚光"
-goal: "周一早会前 15 分钟产出带来源标注的全链路诊断卡与止损放量动作单，不再靠拍脑袋挨骂"
-duration: "每周一 15 分钟闭环"
+goal: "周一早会前 15 分钟产出带来源标注的全链路诊断卡与止损放量动作单，不再靠拍脑袋做决定"
+duration: "每周一 15 分钟复盘"
 tier: "free"
-roleLevel: "操盘提效 · 主管汇报"
+roleLevel: "操盘进阶 · 团队汇报"
 itemIds:
   - "skills/ec-ops-diagnosis"
   - "sheets/qianchuan-daily-dashboard"

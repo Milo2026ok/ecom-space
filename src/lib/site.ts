@@ -1,8 +1,8 @@
 export const SITE_NAME = '电商策库';
 export const SITE_EN = 'ecom-space';
-export const SITE_TAGLINE = '面向电商 5 大一线岗位的六公理实战武器库';
+export const SITE_TAGLINE = '面向电商 5 大一线岗位的实战工具与模板库';
 export const SITE_DESCRIPTION =
-  '电商策库（ecom-space）以五岗平权分仓（电商运营 / 主播场控 / 美工视觉 / 电商财务 / 客服售后）与六公理真货门禁为基准，整合工程级 AI Skill、透明口径示范、飞书 3.0 免费开源常青精华、卡密解锁下载与 AI 配套服务。';
+  '电商策库（ecom-space）按电商运营、主播场控、美工视觉、电商财务、客服售后五大岗位分设工作台，整合可直接运行的 AI Skill、带公式的测算表、深度复盘文章、飞书资料库常青精华与卡密下载；¥29 商店 Pro 会员独立提供海外账号代充折扣与延长质保。';
 export const GITHUB_REPO_URL = 'https://github.com/Milo2026ok/ecom-space';
 export const GITHUB_NEW_ISSUE_URL = 'https://github.com/Milo2026ok/ecom-space/issues/new';
 
@@ -13,9 +13,9 @@ export const READINESS_STATES = ['live', 'blueprint', 'upcoming'] as const;
 export type ReadinessState = (typeof READINESS_STATES)[number];
 
 export const READINESS_LABELS: Record<ReadinessState, string> = {
-  live: '真货已上线',
-  blueprint: '口径示范 · 待替换实盘原件',
-  upcoming: '六公理打磨中',
+  live: '已上线',
+  blueprint: '框架参考（实盘原件开发中）',
+  upcoming: '开发中',
 };
 
 export const SCENES = [

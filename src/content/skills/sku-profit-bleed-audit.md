@@ -18,9 +18,9 @@ installCmd: "npx skills add Milo2026ok/ecom-space --skill sku-profit-bleed-audit
 repoUrl: "https://github.com/Milo2026ok/ecom-space"
 license: "MIT"
 tier: "pro"
-tierLabel: "Pro"
+tierLabel: "会员专享"
 featuredRank: 6
-roleLevel: "主管汇报"
+roleLevel: "团队汇报"
 timeSaved: "财务三表手工核对半天 → 8 分钟定位亏损 Top 10 SKU"
 goodFit:
   - "女装、鞋靴、配饰、家居等退货率超过 25% 的多 SKU 店铺"

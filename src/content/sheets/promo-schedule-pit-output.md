@@ -40,9 +40,9 @@ formulaNotes:
 downloadUrl: "https://github.com/Milo2026ok/ecom-space"
 feishuUrl: "https://my.feishu.cn/wiki/Dr5Mws07OiLf9KkNvsxcuxRbnfd"
 tier: "pro"
-tierLabel: "Pro"
+tierLabel: "会员专享"
 featuredRank: 6
-roleLevel: "主管汇报"
+roleLevel: "团队汇报"
 timeSaved: "大促目标拍脑袋拆解 → 10 分钟倒排坑产与预算缺口"
 goodFit:
   - "单场大促目标 30 万 ~ 2,000 万、需要运营/投手/美工/供应链协同的店铺"

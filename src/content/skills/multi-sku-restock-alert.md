@@ -18,9 +18,9 @@ installCmd: "npx skills add Milo2026ok/ecom-space --skill multi-sku-restock-aler
 repoUrl: "https://github.com/Milo2026ok/ecom-space"
 license: "MIT"
 tier: "pro"
-tierLabel: "Pro"
+tierLabel: "会员专享"
 featuredRank: 8
-roleLevel: "操盘提效"
+roleLevel: "操盘进阶"
 timeSaved: "手工算百款 SKU 安全库存 2 小时 → 5 分钟红绿补货单"
 goodFit:
   - "管理 50 ~ 2,000 个 SKU、经常“爆款断货、滞销款堆满仓”的供应链与运营团队"

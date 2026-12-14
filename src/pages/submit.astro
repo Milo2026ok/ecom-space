@@ -65,7 +65,7 @@ relatedIds: []
 
 ## 核心方法论与执行步骤`;
 
-const feishuSnippet = `// src/data/feishu-curated.ts
+const feishuSnippet = `// 飞书精选配置
 {
   id: 'feishu-custom-module',
   enabled: true, // 改为 false 即可立即从前台隐藏，无需删代码
@@ -120,22 +120,22 @@ const feishuSnippet = `// src/data/feishu-curated.ts
       <div class="dir-list">
         <div class="dir-row">
           <span class="kicker">OPEN SKILL</span>
-          <code class="dir-path mono">src/content/skills/*.md</code>
+          <code class="dir-path mono">Skill 内容目录</code>
           <p class="dir-desc">新增一份 Markdown 文件即自动出现在首页索引并生成独立详情页。</p>
         </div>
         <div class="dir-row">
           <span class="kicker">FINANCIAL SHEET</span>
-          <code class="dir-path mono">src/content/sheets/*.md</code>
+          <code class="dir-path mono">表格模型内容目录</code>
           <p class="dir-desc">通过 frontmatter 填写 previewColumns 与 previewRows 自动渲染指标微预览与详情表。</p>
         </div>
         <div class="dir-row">
           <span class="kicker">FIELD NOTE</span>
-          <code class="dir-path mono">src/content/articles/*.md</code>
+          <code class="dir-path mono">深度文章内容目录</code>
           <p class="dir-desc">提炼一句 takeaway 编者核心判断，并通过 relatedIds 关联同场景配套工具。</p>
         </div>
         <div class="dir-row">
           <span class="kicker">EVERGREEN WIKI</span>
-          <code class="dir-path mono">src/data/feishu-curated.ts</code>
+          <code class="dir-path mono">飞书精选配置</code>
           <p class="dir-desc">集中管理飞书资料库 3.0 的常青摘录清单与单条露出开关。</p>
         </div>
       </div>
@@ -151,7 +151,7 @@ const feishuSnippet = `// src/data/feishu-curated.ts
           <div class="tpl-title-wrap">
             <span class="kicker">OPEN SKILL</span>
             <span class="detail-meta-sep">/</span>
-            <span class="mono tpl-file">src/content/skills/my-skill.md</span>
+            <span class="mono tpl-file">Skill 条目示例</span>
           </div>
           <button type="button" class="btn btn-sm" data-copy-text={skillTemplate} data-copy-msg="已复制 Skill Frontmatter 模板">
             复制模板
@@ -165,7 +165,7 @@ const feishuSnippet = `// src/data/feishu-curated.ts
           <div class="tpl-title-wrap">
             <span class="kicker">FINANCIAL SHEET</span>
             <span class="detail-meta-sep">/</span>
-            <span class="mono tpl-file">src/content/sheets/my-sheet.md</span>
+            <span class="mono tpl-file">表格条目示例</span>
           </div>
           <button type="button" class="btn btn-sm" data-copy-text={sheetTemplate} data-copy-msg="已复制表格模型 Frontmatter">
             复制模板
@@ -179,7 +179,7 @@ const feishuSnippet = `// src/data/feishu-curated.ts
           <div class="tpl-title-wrap">
             <span class="kicker">FIELD NOTE</span>
             <span class="detail-meta-sep">/</span>
-            <span class="mono tpl-file">src/content/articles/my-article.md</span>
+            <span class="mono tpl-file">文章条目示例</span>
           </div>
           <button type="button" class="btn btn-sm" data-copy-text={articleTemplate} data-copy-msg="已复制文章 Frontmatter 模板">
             复制模板
@@ -194,15 +194,15 @@ const feishuSnippet = `// src/data/feishu-curated.ts
       <span class="kicker">03 · FEISHU CURATION</span>
       <h2 class="sub-h2">维护飞书资料库「常青精华」露出</h2>
       <p class="section-intro">
-        打开仓库中的 <code class="mono">src/data/feishu-curated.ts</code>，无需改动页面组件，只需要修改数组项的
-        <code class="mono">enabled</code> 开关或更新 <code class="mono">url</code> 为具体子文档链接即可控制首页与 <a href={withBase('/wiki')} class="inline-link">/wiki</a> 的展示列表：
+        飞书精选条目集中维护在站点数据目录中，无需改动页面组件；调整条目的
+        <code class="mono">enabled</code> 开关，或把 <code class="mono">url</code> 更新为具体子文档链接，即可控制首页与 <a href={withBase('/wiki')} class="inline-link">/wiki</a> 的展示列表：
       </p>
       <div class="tpl-card">
         <div class="tpl-head">
           <div class="tpl-title-wrap">
             <span class="kicker">EVERGREEN WIKI</span>
             <span class="detail-meta-sep">/</span>
-            <span class="mono tpl-file">src/data/feishu-curated.ts</span>
+            <span class="mono tpl-file">飞书精选配置</span>
           </div>
           <button type="button" class="btn btn-sm" data-copy-text={feishuSnippet} data-copy-msg="已复制飞书配置片段">
             复制配置片段

@@ -90,10 +90,10 @@ npx wrangler deploy
 部署成功后终端会打印类似 `https://ecom-space-redeem-api.<你的子域>.workers.dev` 的地址。
 
 1. 先核验健康接口：`GET https://<你的Worker地址>/api/health` 返回 `{"ok":true,...}`。
-2. 打开主站仓库根目录的 `src/data/site-config.ts`，将 `redeemApiUrl` 修改为你的 Worker 地址（不含末尾斜杠）：
+2. 打开主站仓库根目录的 `src/data/site-config.ts`，将 `unlockApiUrl` 修改为你的 Worker 地址（不含末尾斜杠）：
 
 ```ts
-redeemApiUrl: 'https://ecom-space-redeem-api.<你的子域>.workers.dev',
+unlockApiUrl: 'https://ecom-space-redeem-api.<你的子域>.workers.dev',
 ```
 
 3. 重新构建并推送 `main`，主站 `/unlock/` 与全局双 Tab 弹窗立即自动切换为**线上 Cloudflare Workers 验签与 R2 签名下载模式**。

@@ -40,8 +40,8 @@
    - Tab 1（扫码购买 / 获取卡密）：二维码占位或真实收款码、微信号/口令一键复制、可选发卡平台直达按钮与购后 3 步说明；
    - Tab 2（已有卡密 · 立即解锁）：直接校验并保存至 `localStorage`，一键进入 `/unlock/` 完整下载中心。
 2. **独立卡密解锁页（`/unlock/`）**：
-   - 当 `src/data/site-config.ts` 的 `redeemApiUrl` 留空时，页面明确提示处于 **「前端交互演示模式」**，可输入公开测试码 **`DEMO-ECOM-2026`** 体验解锁状态切换、权益展示与「退出/清除本地卡密」（前端绝不含任何真实私有文件或秘密）；
-   - 当填入已部署的 Cloudflare Worker 地址后，自动切换为线上 `POST <redeemApiUrl>/api/redeem` 真后端校验。
+   - 当 `src/data/site-config.ts` 的 `unlockApiUrl` 留空时，页面明确提示处于 **「体验通道」**，可输入公开测试码 **`DEMO-ECOM-2026`** 体验解锁状态切换、权益展示与「退出/清除本地卡密」（前端绝不含任何真实私有文件或秘密）；
+   - 当填入已部署的 Cloudflare Worker 地址后，自动切换为线上 `POST <unlockApiUrl>/api/redeem` 真后端校验。
 3. **Cloudflare Workers 真后端模板（[`workers/redeem-api/`](workers/redeem-api/)）**：
    - `src/index.ts`：`POST /api/redeem` 查 KV 校验卡密有效性/过期时间/兑换次数，签发 HMAC-SHA256 过期签名 Token；`GET /api/download?token=...` 流式读取私有 R2 文件；内置 CORS 白名单与单 IP 滑动窗口防爆破限流；
    - `wrangler.toml`：KV + R2 绑定配置模板；
@@ -61,7 +61,7 @@ export const SITE_CONFIG = {
   wechatId: '你的真实微信号',
   qrImageUrl: '/images/wechat-qr.png',       // 放图片到 public/images/，留空则显示编辑部占位框
   cardShopUrl: '',                           // 可选：填入发卡平台购买链接后自动显示直达按钮
-  redeemApiUrl: '',                          // 部署 workers/redeem-api/ 后填入 Worker 域名即切换真后端
+  unlockApiUrl: '',                          // 部署 workers/redeem-api/ 后填入 Worker 域名即切换真后端
   demoRedeemCode: 'DEMO-ECOM-2026',          // 演示模式公开测试码
   freePrice: 0,
   earlyBirdPrice: 99,
@@ -104,7 +104,7 @@ ASTRO_BASE="/ecom-space" npm run preview
 │   ├── content/                   # skills / sheets / articles / playbooks Markdown 内容源
 │   ├── data/
 │   │   ├── roles.ts               # 五岗平权分仓定义、六公理门禁标准与路线图
-│   │   ├── site-config.ts         # 定价、二维码、发卡链接、redeemApiUrl、配套服务与 FAQ 配置
+│   │   ├── site-config.ts         # 定价、二维码、发卡链接、unlockApiUrl、配套服务与 FAQ 配置
 │   │   └── feishu-curated.ts      # 飞书资料库 3.0 免费开源常青摘录配置
 │   ├── components/                # Header / Footer / ProModal（双 Tab） / ResourceDrawer 等
 │   ├── layouts/                   # BaseLayout（暖浅/暖暗主题持久化、Pro 弹窗与 Toast）

@@ -120,7 +120,7 @@ export function getTypeLabel(type: ResourceType): string {
 export function getTypeKicker(type: ResourceType, tier?: ResourceTier): string {
   switch (type) {
     case 'skill':
-      return tier === 'pro' ? 'PRO SKILL' : 'OPEN SKILL';
+      return tier === 'pro' ? 'MEMBER SKILL' : 'OPEN SKILL';
     case 'sheet':
       return 'FINANCIAL SHEET';
     case 'article':
@@ -145,7 +145,7 @@ export function resolveTierLabel(
   explicit?: string
 ): string {
   if (explicit) return explicit;
-  if (tier === 'pro') return 'Pro 卡密解锁';
+  if (tier === 'pro') return '会员卡密解锁';
   if (type === 'skill') return '开源免费';
   if (type === 'sheet') return '免费口径试领';
   return '开源免费阅读';

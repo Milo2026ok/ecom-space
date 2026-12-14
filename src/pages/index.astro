@@ -5,7 +5,7 @@ import ResourceDrawer from '../components/ResourceDrawer.astro';
 import { getAllCatalogItems } from '../lib/catalog';
 import { PLATFORMS, SCENES, withBase } from '../lib/site';
 import { FEISHU_CURATED_META, getEnabledFeishuItems } from '../data/feishu-curated';
-import { ROLES, SIX_AXIOMS } from '../data/roles';
+import { DELIVERY_STANDARDS, ROLES } from '../data/roles';
 import {
   CHANGELOG_ENTRIES,
   EFFICIENCY_DELTA_ROWS,
@@ -58,28 +58,28 @@ const DEFAULT_VISIBLE_LIMIT = 10;
           把一线电商运营的测算表、复盘口径与 AI 工作流，<br class="hero-br" />装进你的电脑
         </h1>
         <p class="hero-subtitle">
-          面向电商 5 大一线岗位（运营 / 主播场控 / 美工视觉 / 财务 / 客服售后）的六公理实战武器库：已上线真货立即可跑，未过门禁的岗位与示范绝不充数。
+          面向电商运营、主播场控、美工视觉、电商财务、客服售后五大岗位的工作台：已上线的工具可直接运行，开发中的条目如实标注。
         </p>
 
         <div class="hero-cta-row">
-          <a href="#roles" class="btn">进入五岗平权工作台 →</a>
+          <a href="#roles" class="btn">进入五大岗位工作台 →</a>
           <button
             type="button"
             class="btn btn-primary"
             data-open-pro-modal="early-bird"
           >
-            扫码解锁 Pro / 已有卡密
+            扫码开通会员 / 已有卡密
           </button>
           <a href={withBase('/unlock')} class="btn btn-subtle">卡密下载中心</a>
         </div>
 
         <p class="hero-manifest tabular-nums">
-          {liveCount} 个真工程旗舰已上线 · {blueprintCount} 项透明标注口径示范 · 5 个平等岗位分仓 · 飞书 3.0 免费开源常青精华
+          {liveCount} 项工具已上线 · {blueprintCount} 项框架参考（实盘原件开发中）· 5 个岗位工作台 · 飞书资料库常青精华免费查阅
         </p>
       </div>
 
       <!-- Asymmetric 3-Color Matte Flagship Collage (Clay / Sage / Oat) -->
-      <div class="bento-grid" aria-label="三大真工程旗舰项目">
+      <div class="bento-grid" aria-label="三个真实工程旗舰项目">
         <!-- Clay Card: ec-ops-diagnosis (Open Free) -->
         <article class="bento-card bento-clay">
           <div class="bento-top">
@@ -115,17 +115,17 @@ const DEFAULT_VISIBLE_LIMIT = 10;
         <!-- Sage Card: job-hunter-ops (Pro Flagship) -->
         <article class="bento-card bento-sage">
           <div class="bento-top">
-            <span class="bento-kicker">PRO · 跳槽涨薪</span>
+            <span class="bento-kicker">会员 · 求职投递与复盘</span>
             <span class="bento-meta mono">11脚本 · 8 SOP</span>
           </div>
           <a href={flagshipJobHunter.href} class="bento-title-link">
             <h2 class="bento-title">
-              求职巡检流水线
-              <span class="bento-title-sub mono">job-hunter-ops · 三平台安全门禁</span>
+              求职巡检流程
+              <span class="bento-title-sub mono">job-hunter-ops · 三平台发前校验</span>
             </h2>
           </a>
           <p class="bento-desc">
-            覆盖 BOSS直聘 / 智联 / 猎聘 7 步安全门禁流水线：客观硬筛 + HR 复核 + 默认 dry-run 双核对发送 + 三层模型降本。
+            覆盖 BOSS直聘 / 智联 / 猎聘 7 步发前校验流程：客观硬筛 + HR 复核 + 默认 dry-run 双核对发送 + 三层模型降本。
           </p>
           <div class="sage-spec-rows tabular-nums">
             <div class="sage-spec-row">
@@ -144,7 +144,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
               data-open-pro-modal="early-bird"
               data-pro-item={flagshipJobHunter.title}
             >
-              买断解锁 Pro
+              买断解锁工具包
             </button>
             <a href={flagshipJobHunter.href} class="bento-cta">产品介绍 →</a>
           </div>
@@ -193,11 +193,11 @@ const DEFAULT_VISIBLE_LIMIT = 10;
       <div id="roles" class="roles-hub">
         <div class="roles-hub-head">
           <div>
-            <span class="kicker section-kicker">FIVE ROLES · 五岗平权工作台</span>
-            <h2 class="section-title">五个平等独立岗位分仓，严守六公理真货门禁</h2>
+            <span class="kicker section-kicker">FIVE ROLES · 五大岗位工作台</span>
+            <h2 class="section-title">五个岗位独立成台，按真实后台与业务指标组织工具</h2>
           </div>
-          <div class="axiom-ribbon tabular-nums" aria-label="六公理真货门禁链条">
-            {SIX_AXIOMS.map((ax, idx) => (
+          <div class="axiom-ribbon tabular-nums" aria-label="每项工具的 6 项交付标准">
+            {DELIVERY_STANDARDS.map((ax, idx) => (
               <>
                 {idx > 0 && <span class="axiom-arrow" aria-hidden="true">→</span>}
                 <span class="axiom-step">
@@ -218,13 +218,13 @@ const DEFAULT_VISIBLE_LIMIT = 10;
                 <div class="role-cell-top tabular-nums">
                   <span class="role-cell-idx mono">{role.index}</span>
                   <span class:list={['role-cell-status', role.status === 'live' ? 'is-live' : 'is-polishing']}>
-                    {role.status === 'live' ? '已上线' : '打磨中 · 早鸟锁定'}
+                    {role.status === 'live' ? '已上线' : '开发中 · 早鸟锁定'}
                   </span>
                 </div>
                 <h3 class="role-cell-name">{role.name}</h3>
                 <p class="role-cell-progress">{role.progressSummary}</p>
                 <div class="role-cell-foot tabular-nums">
-                  <span class="role-cell-count">当前可用真货 {roleLiveCount} 项</span>
+                  <span class="role-cell-count">当前可用工具 {roleLiveCount} 项</span>
                   <span class="role-cell-go">进入工作台 →</span>
                 </div>
               </a>
@@ -240,10 +240,10 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     <div class="container">
       <div class="section-head">
         <div>
-          <span class="kicker section-kicker">EFFICIENCY DELTA · 五岗新旧效率代差</span>
-          <h2 class="section-title">覆盖电商 5 大一线岗位，把高频手工消耗换代为确定性流水线</h2>
+          <span class="kicker section-kicker">EFFICIENCY DELTA · 五岗新旧做法对照</span>
+          <h2 class="section-title">覆盖五大岗位的高频动作，把重复导表与手工核算换成标准化工作流</h2>
           <p class="section-desc">
-            诚实标明当前进度：电商运营 3 项真工程旗舰已可直接投入使用；主播、美工、财务、客服四岗正按六公理逐项实测打磨。
+            电商运营已有 3 项工具可直接使用；主播场控、美工视觉、电商财务、客服售后四岗的专岗工具正在开发中，页面如实标注进度。
           </p>
         </div>
       </div>
@@ -253,7 +253,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
         <div class="delta-row delta-head" role="row">
           <div class="delta-col-scene" role="columnheader">岗位与高频动作</div>
           <div class="delta-col-old" role="columnheader">纯手工硬扛的传统做法</div>
-          <div class="delta-col-new" role="columnheader">装备电商策库 + 六公理工作台</div>
+          <div class="delta-col-new" role="columnheader">使用电商策库岗位工作台</div>
         </div>
         {EFFICIENCY_DELTA_ROWS.map((row) => (
           <div class="delta-row" role="row">
@@ -303,10 +303,10 @@ const DEFAULT_VISIBLE_LIMIT = 10;
       <div id="playbooks" class="playbooks-block">
         <div class="section-head">
           <div>
-            <span class="kicker section-kicker">WORKPLACE PLAYBOOKS · 上班高频救命包</span>
-            <h2 class="section-title">按职场燃眉之急打包，直接照着跑闭环</h2>
+            <span class="kicker section-kicker">WORKPLACE PLAYBOOKS · 高频业务场景方案</span>
+            <h2 class="section-title">按一线高频业务痛点打包，照着清单逐步执行</h2>
             <p class="section-desc">
-              围绕周一早会汇报、新品测款止血与跳槽涨薪三个最高频场景，串联旗舰 Skill、测算表与实盘复盘。
+              围绕周一早会复盘、新品测款止损与求职投递三个高频场景，串联工具、测算表与复盘文章。
             </p>
           </div>
         </div>
@@ -332,7 +332,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
 
               <div class="pb-foot">
                 <span class="pb-role">{pb.data.roleLevel ?? pb.data.scene}</span>
-                <span class="pb-go">进入救命包 →</span>
+                <span class="pb-go">查看方案 →</span>
               </div>
             </a>
           ))}
@@ -346,10 +346,10 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     <div class="container">
       <div class="section-head directory-head">
         <div>
-          <span class="kicker section-kicker">ARMORY INDEX · 全量武器库索引</span>
+          <span class="kicker section-kicker">TOOL INDEX · 全部工具与模板索引</span>
           <h2 class="section-title">按岗位、权限、场景与平台即时检索</h2>
           <p class="section-desc">
-            严守「真货与沉默公理」：清晰区分<strong>真货已上线</strong>与<strong>口径示范 · 待替换实盘原件</strong>，并标明开源免费、飞书精选免费开源（<a href={withBase('/wiki')} class="inline-accent-link">前往 /wiki</a>）与 Pro 卡密解锁；支持 <span class="mono">⌘K</span> 全量秒搜。
+            按<strong>已上线</strong>与<strong>框架参考（实盘原件开发中）</strong>标注交付状态，并标明开源免费、飞书精选免费（<a href={withBase('/wiki')} class="inline-accent-link">前往 /wiki</a>）与工具与资料会员卡密解锁；支持 <span class="mono">⌘K</span> 全量秒搜。
           </p>
         </div>
       </div>
@@ -397,11 +397,11 @@ const DEFAULT_VISIBLE_LIMIT = 10;
           ))}
         </div>
 
-        <div class="filter-group" role="group" aria-label="按开源免费或 Pro 筛选">
+        <div class="filter-group" role="group" aria-label="按开源免费或会员内容筛选">
           <span class="filter-label">权限</span>
           <button type="button" class="filter-chip is-active" data-tier="all">全部</button>
           <button type="button" class="filter-chip" data-tier="free">开源免费 ({freeCount})</button>
-          <button type="button" class="filter-chip" data-tier="pro">Pro 卡密解锁 ({proCount})</button>
+          <button type="button" class="filter-chip" data-tier="pro">会员卡密解锁 ({proCount})</button>
           <a href={withBase('/wiki')} class="filter-chip filter-chip-link">飞书精选免费开源 ({feishuItems.length}) ↗</a>
         </div>
 
@@ -545,7 +545,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
                   data-open-pro-modal="early-bird"
                   data-pro-item={item.title}
                 >
-                  解锁 Pro
+                  解锁工具包
                 </button>
               ) : item.type === 'skill' && item.installCmd ? (
                 <button
@@ -575,7 +575,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
       {catalogItems.length > DEFAULT_VISIBLE_LIMIT && (
         <div id="expand-wrap" class="expand-wrap">
           <button type="button" id="expand-all-btn" class="btn">
-            展开全部 {catalogItems.length} 项武器
+            展开全部 {catalogItems.length} 项工具
           </button>
         </div>
       )}
@@ -597,9 +597,9 @@ const DEFAULT_VISIBLE_LIMIT = 10;
         <div class="changelog-col">
           <div class="updates-head">
             <span class="kicker">CHANGELOG · 持续迭代日志</span>
-            <h2 class="updates-title">武器库每周在进化，紧跟一线实战变化</h2>
+            <h2 class="updates-title">工具与模板每周更新，跟随一线平台规则变化</h2>
             <p class="updates-desc">
-              不做一次性割韭菜资料包；每次版本迭代都有明确工程产出与口径升级，早鸟买断持续免费同步。
+              不做一次性资料包；每次版本迭代都有明确的工具产出与口径更新，早鸟买断持续免费同步。
             </p>
           </div>
 
@@ -625,7 +625,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
             <span class="kicker">EVERGREEN WIKI · 飞书资料库 3.0</span>
             <h2 class="updates-title">跨周期常青精华摘录</h2>
             <p class="updates-desc">
-              坦诚说明：旧资料库中大量依赖特定年份后台的打法已失效。我们主动剔除过时平台玩法，只留经过 3 年验证的底层财务、货品、大促倒排与面试晋升框架（来源：{FEISHU_CURATED_META.sourceTitle}）。
+              旧资料库中依赖特定年份后台的打法已经失效。这里只保留经过 3 年验证的底层财务、货品、大促倒排与面试晋升框架（来源：{FEISHU_CURATED_META.sourceTitle}）。
             </p>
           </div>
 
@@ -636,7 +636,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
                   <span class="fc-idx mono tabular-nums">0{idx + 1}</span>
                   <div class="fc-copy">
                     <span class="fc-title">{item.title}</span>
-                    <span class="fc-sub">{item.category} · {item.scene} · {item.access === 'public' ? '公开可读' : 'Pro / 成员权限'}</span>
+                    <span class="fc-sub">{item.category} · {item.scene} · {item.access === 'public' ? '公开可读' : '会员 / 成员权限'}</span>
                   </div>
                 </div>
                 <span class="fc-go">查阅 →</span>
@@ -652,120 +652,149 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     </div>
   </section>
 
-  <!-- SECTION 6: Restrained 3-Tier Editorial Pricing (#pricing) + Minimal 4-Question FAQ -->
+  <!-- SECTION 6: Dual Product Lines Pricing (#pricing) + Minimal FAQ -->
   <section id="pricing" class="pricing-section">
     <div class="container">
       <div class="section-head">
         <div>
           <span class="kicker section-kicker">MEMBERSHIP &amp; ACCESS · 定价与权益</span>
-          <h2 class="section-title">先免费跑通开源工具，确认顺手再一次买断全部武器</h2>
+          <h2 class="section-title">两条独立产品线：代充商店会员，与电商工具资料会员</h2>
           <p class="section-desc">
-            面向打工电商运营个人定价：不玩复杂续费套路，早鸟阶段永久买断比年度更划算，省下的加班与试错成本一周回本。
+            代充与礼品卡商店、电商知识与工具消费分别定价、互不包含。按你当下要解决的问题单选即可，无捆绑消费。
           </p>
         </div>
       </div>
 
-      <!-- 3-Column Warm Paper Pricing Grid (Zero box-shadow) -->
-      <div class="pricing-grid">
-        <!-- Tier 1: Free ¥0 -->
-        <article class="price-card">
-          <div class="price-top">
-            <span class="kicker">OPEN ACCESS</span>
-            <span class="price-tag">永久免费</span>
-          </div>
-          <h3 class="price-name">免费体验</h3>
-          <div class="price-num-row tabular-nums">
-            <span class="price-amount mono">¥0</span>
-            <span class="price-period">零门槛上手</span>
-          </div>
-          <p class="price-summary">
-            直接拿走开源旗舰项目与核心试领表格，先验证这套方法论能不能帮你少加 2 小时班。
-          </p>
-          <ul class="price-features">
-            <li>浏览全站武器库目录与完整口径拆解</li>
-            <li>免费获取 <span class="mono">ec-ops-diagnosis v1.8.0</span>（真货已上线）</li>
-            <li>免费下载 <span class="mono">Personal Memory</span> 本机 MCP 预览版（真货已上线）</li>
-            <li>免费查阅飞书资料库 3.0 开源常青精华与透明口径示范</li>
-            <li>可在 <span class="mono">/unlock/</span> 使用测试码体验卡密解锁闭环</li>
-          </ul>
-          <div class="price-foot">
-            <a href="#roles" class="btn price-cta">进入五岗工作台体验 →</a>
-          </div>
-        </article>
+      <!-- PRODUCT LINE 01: Top-up & Gift Card Store -->
+      <div class="product-line">
+        <div class="product-line-head">
+          <span class="kicker product-line-kicker">PRODUCT 01 · 代充与礼品卡商店</span>
+          <span class="product-line-note">独立商品 · 不含电商工具与知识资料卡密</span>
+        </div>
 
-        <!-- Tier 2: Yearly ¥199 / 年 -->
-        <article class="price-card">
-          <div class="price-top">
-            <span class="kicker">ANNUAL PASS</span>
-            <span class="price-tag">按年订阅</span>
-          </div>
-          <h3 class="price-name">年度会员</h3>
-          <div class="price-num-row tabular-nums">
-            <span class="price-amount mono">¥{SITE_CONFIG.yearlyPrice}</span>
-            <span class="price-period">/ 年</span>
-          </div>
-          <p class="price-summary">
-            1 年内凭专属卡密解锁全站 Pro 真货工程包与年度内新过六公理门禁的五岗更新。
-          </p>
-          <ul class="price-features">
-            <li>解锁 Pro 旗舰 <span class="mono">job-hunter-ops</span> 完整工程包与上手向导</li>
-            <li>凭卡密在 <span class="mono">/unlock/</span> 获取受控 R2 签名下载通道</li>
-            <li>同步年度内替换为实盘原件的测算表与深度复盘</li>
-            <li>同步年度内主播/美工/财务/客服新过六公理工具</li>
-          </ul>
-          <div class="price-foot">
-            <button
-              type="button"
-              class="btn price-cta"
-              data-open-pro-modal="yearly"
-              data-pro-item="年度会员 ¥199 / 年"
-            >
-              开通年度 ¥{SITE_CONFIG.yearlyPrice}
-            </button>
-          </div>
-        </article>
-
-        <!-- Tier 3: Early Bird Lifetime ¥99 (Original ¥299) — Clay Highlight -->
-        <article class="price-card price-card-clay">
-          <div class="price-top">
-            <span class="price-clay-kicker">EARLY BIRD LIFETIME</span>
-            <span class="price-clay-badge">主推 · 限时早鸟</span>
-          </div>
-          <h3 class="price-name">早鸟永久买断</h3>
-          <div class="price-num-row tabular-nums">
-            <span class="price-amount mono">¥{SITE_CONFIG.earlyBirdPrice}</span>
-            <del class="price-origin mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
-          </div>
-          <p class="price-summary">
-            早鸟阶段一次买断，永久锁定当前真货及后续全部 5 岗通过六公理门禁后的新增交付，无二次续费。
-          </p>
-          <ul class="price-features">
-            <li><strong>一次买断永久有效</strong>，锁定运营 + 其余 4 岗未来全部真货同步</li>
-            <li>立即可用 <span class="mono">job-hunter-ops</span> 完整代码包（11 脚本 + 8 SOP）</li>
-            <li>现有口径示范逐套替换为实盘原件后，同卡密直接下载</li>
-            <li>附 <span class="mono">/unlock/</span> 专属卡密通道与飞书 3.0 持续校对同步</li>
-          </ul>
-          <div class="price-foot">
-            <button
-              type="button"
-              class="btn btn-primary price-cta price-cta-clay"
-              data-open-pro-modal="early-bird"
-              data-pro-item="早鸟永久买断 ¥99（原价 ¥299）"
-            >
-              早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice}
-            </button>
-          </div>
-        </article>
+        <div class="pricing-grid pricing-grid-single">
+          <article class="price-card">
+            <div class="price-top">
+              <span class="kicker">STORE PRO</span>
+              <span class="price-tag">商店权益 · 按{SITE_CONFIG.storeProPeriod}</span>
+            </div>
+            <h3 class="price-name">商店 Pro 会员</h3>
+            <div class="price-num-row tabular-nums">
+              <span class="price-amount mono">¥{SITE_CONFIG.storeProPrice}</span>
+              <span class="price-period">/ {SITE_CONFIG.storeProPeriod} · 商店权益</span>
+            </div>
+            <p class="price-summary">
+              开通本站代充与采购权限，享会员专属折扣与延长质保；适合长期自行订阅海外 AI 工具的用户。
+            </p>
+            <ul class="price-features">
+              <li>开通本站代充与采购权限：海外 AI 官方账号代充值、美区/港区礼品卡直购与代付通道</li>
+              <li>会员专属折扣：享会员专属汇率折率或代充服务费减免</li>
+              <li>延长质保：官方基础核验之外延长质保期；渠道或支付异常导致掉订阅、兑换失败，优先免费补单或按剩余周期比例赔付</li>
+              <li>免责边界：质保覆盖正规渠道支付异常，不包含多人共享拼车、高频更换高风险 IP 触发官方风控或违规内容导致的封号</li>
+            </ul>
+            <p class="price-boundary">仅限海外账号代充与礼品卡商店权益，不包含电商工具与知识资料卡密。</p>
+            <div class="price-foot">
+              <button
+                type="button"
+                class="btn price-cta"
+                data-open-pro-modal="store-pro"
+                data-pro-item="商店 Pro 会员 ¥29 / 年"
+              >
+                开通商店 Pro · ¥{SITE_CONFIG.storeProPrice}
+              </button>
+            </div>
+          </article>
+        </div>
       </div>
+
+      <!-- PRODUCT LINE 02: Knowledge & Tools -->
+      <div class="product-line">
+        <div class="product-line-head">
+          <span class="kicker product-line-kicker">PRODUCT 02 · 知识与工具消费</span>
+          <span class="product-line-note">独立商品 · 不含 ¥{SITE_CONFIG.storeProPrice} 商店 Pro 会员</span>
+        </div>
+
+        <div class="pricing-grid">
+          <!-- Annual ¥199 / 年 -->
+          <article class="price-card">
+            <div class="price-top">
+              <span class="kicker">ANNUAL PASS</span>
+              <span class="price-tag">按年订阅</span>
+            </div>
+            <h3 class="price-name">年度会员</h3>
+            <div class="price-num-row tabular-nums">
+              <span class="price-amount mono">¥{SITE_CONFIG.yearlyPrice}</span>
+              <span class="price-period">/ 年</span>
+            </div>
+            <p class="price-summary">
+              1 年内凭专属卡密解锁站内私有工具包、实盘表格原件与年度内五大岗位新增工具。
+            </p>
+            <ul class="price-features">
+              <li>解锁 <span class="mono">job-hunter-ops</span> 完整工程包与上手向导</li>
+              <li>凭卡密在 <span class="mono">/unlock/</span> 验证权益并下载完整资料包</li>
+              <li>同步年度内替换为实盘原件的测算表与深度复盘</li>
+              <li>同步年度内主播/美工/财务/客服四岗新增工具</li>
+            </ul>
+            <p class="price-boundary">仅限电商知识与工具卡密解锁，不包含 ¥{SITE_CONFIG.storeProPrice} 代充商店 Pro 会员。</p>
+            <div class="price-foot">
+              <button
+                type="button"
+                class="btn price-cta"
+                data-open-pro-modal="yearly"
+                data-pro-item="年度会员 ¥199 / 年"
+              >
+                开通年度 ¥{SITE_CONFIG.yearlyPrice}
+              </button>
+            </div>
+          </article>
+
+          <!-- Early Bird Lifetime ¥99 (Original ¥299) — Clay Highlight -->
+          <article class="price-card price-card-clay">
+            <div class="price-top">
+              <span class="price-clay-kicker">EARLY BIRD LIFETIME</span>
+              <span class="price-clay-badge">主推 · 限时早鸟</span>
+            </div>
+            <h3 class="price-name">早鸟永久买断</h3>
+            <div class="price-num-row tabular-nums">
+              <span class="price-amount mono">¥{SITE_CONFIG.earlyBirdPrice}</span>
+              <del class="price-origin mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
+            </div>
+            <p class="price-summary">
+              早鸟阶段一次买断，永久锁定当前已上线工具及后续五大岗位新增交付，无二次续费。
+            </p>
+            <ul class="price-features">
+              <li><strong>一次买断永久有效</strong>，锁定运营 + 其余 4 岗后续全部新增工具</li>
+              <li>立即可用 <span class="mono">job-hunter-ops</span> 完整代码包（11 脚本 + 8 SOP）</li>
+              <li>现有框架参考逐套替换为实盘原件后，同卡密直接下载</li>
+              <li>附 <span class="mono">/unlock/</span> 专属卡密通道与飞书资料库持续校对同步</li>
+            </ul>
+            <p class="price-boundary">仅限电商知识与工具卡密解锁，不包含 ¥{SITE_CONFIG.storeProPrice} 代充商店 Pro 会员。</p>
+            <div class="price-foot">
+              <button
+                type="button"
+                class="btn btn-primary price-cta price-cta-clay"
+                data-open-pro-modal="early-bird"
+                data-pro-item="早鸟永久买断 ¥99（原价 ¥299）"
+              >
+                早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice}
+              </button>
+            </div>
+          </article>
+        </div>
+      </div>
+
+      <p class="pricing-open-source-note">
+        开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）与飞书精选文章永久免费公开，无需开通任何会员即可直接获取。
+      </p>
 
       <!-- Restrained Hairline Strip: Redeem Center + Companion Services -->
       <div class="ecosystem-strip">
         <div class="eco-cell">
           <div>
-            <span class="kicker">ALREADY HAVE A KEY · 卡密下载闭环</span>
-            <h3 class="eco-title">已获取卡密？前往独立验签下载中心</h3>
+            <span class="kicker">ALREADY HAVE A KEY · 卡密下载</span>
+            <h3 class="eco-title">已获取卡密？前往卡密下载中心</h3>
             <p class="eco-desc">
-              输入专属卡密校验权限并获取受控下载；亦可使用公开测试码 <code class="mono">DEMO-ECOM-2026</code> 体验前端交互演示模式。
+              输入卡密验证权益并下载完整资料包；亦可使用演示码 <code class="mono">DEMO-ECOM-2026</code> 预览解锁后的页面。
             </p>
           </div>
           <a href={withBase('/unlock')} class="btn btn-sm">前往 /unlock/ →</a>
@@ -787,7 +816,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
       <div class="faq-block" id="faq">
         <div class="faq-head">
           <span class="kicker">FAQ · 常见问题</span>
-          <h3 class="faq-heading">解锁前你最关心的 4 个问题</h3>
+          <h3 class="faq-heading">解锁前你最关心的 {FAQ_ITEMS.length} 个问题</h3>
         </div>
 
         <div class="faq-list">
@@ -2198,18 +2227,75 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     margin-top: 20px;
   }
 
-  /* SECTION 6: 3-Tier Editorial Pricing + Minimal FAQ */
+  /* SECTION 6: Dual Product-Line Pricing + Minimal FAQ */
   .pricing-section {
     padding: var(--section-gap) 0 16px;
     border-top: 1px solid var(--line);
     scroll-margin-top: calc(var(--header-h) + 16px);
   }
 
+  .product-line + .product-line {
+    margin-top: 44px;
+    padding-top: 36px;
+    border-top: 1px solid var(--line);
+  }
+
+  .product-line-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px 18px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .product-line-kicker {
+    color: var(--ink);
+  }
+
+  .product-line-note {
+    font-size: 12px;
+    color: var(--ink-3);
+    letter-spacing: 0.01em;
+  }
+
   .pricing-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 18px;
     align-items: stretch;
+  }
+
+  .pricing-grid-single {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 760px;
+  }
+
+  .price-boundary {
+    margin: 18px 0 0;
+    padding: 10px 12px;
+    border-left: 2px solid var(--line-strong);
+    background: var(--bg);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-3);
+  }
+
+  .price-card-clay .price-boundary {
+    background: rgba(20, 20, 19, 0.06);
+    border-left-color: var(--clay-line);
+    color: var(--clay-ink-muted);
+  }
+
+  .pricing-open-source-note {
+    margin: 22px 0 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: var(--ink-3);
   }
 
   .price-card {
@@ -2707,7 +2793,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
         var shouldShowExpand = !isFiltered && !state.expanded && matchedRows.length > DEFAULT_VISIBLE_LIMIT;
         expandWrap.hidden = !shouldShowExpand;
         if (shouldShowExpand) {
-          expandBtn.textContent = '展开全部 ' + matchedRows.length + ' 项武器';
+          expandBtn.textContent = '展开全部 ' + matchedRows.length + ' 项工具';
         }
       }
 
@@ -2723,7 +2809,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
           resultSummary.innerHTML =
             '共检索到 <strong>' +
             matchedRows.length +
-            '</strong> 项武器 · 点击任意一行展开暖纸抽屉速览';
+            '</strong> 项工具 · 点击任意一行展开暖纸抽屉速览';
         }
       }
     }

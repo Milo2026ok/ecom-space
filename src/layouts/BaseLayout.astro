@@ -33,7 +33,7 @@ const {
 
 const fullTitle = title
   ? `${title} · ${SITE_NAME} (${SITE_EN})`
-  : `${SITE_NAME} · ${SITE_EN} — 面向电商 5 大一线岗位的六公理实战武器库`;
+  : `${SITE_NAME} · ${SITE_EN} — 面向电商 5 大一线岗位的实战工具与模板库`;
 const canonicalUrl = Astro.site
   ? new URL(withBase(Astro.url.pathname), Astro.site).toString()
   : Astro.url.href;
@@ -109,7 +109,7 @@ const canonicalUrl = Astro.site
               ta.style.opacity = '0';
               document.body.appendChild(ta);
               ta.select();
-              document.execCommand('copy');
+              /** @type {{ execCommand: (command: string) => boolean }} */ (document).execCommand('copy');
               ta.remove();
             }
             showToast(successMsg || '已复制到剪贴板');

@@ -13,9 +13,9 @@ readingTime: "9 分钟"
 sourceName: "电商策库编委会 · 财务经营"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
 tier: "pro"
-tierLabel: "Pro"
+tierLabel: "会员专享"
 featuredRank: 4
-roleLevel: "主管汇报"
+roleLevel: "团队汇报"
 goodFit:
   - "女装、鞋靴、箱包、内衣等退货率常年 35%~65% 的店铺负责人"
   - "月 GMV 破百万但年底盘账利润微薄的操盘手"

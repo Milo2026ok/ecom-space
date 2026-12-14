@@ -1,0 +1,19 @@
+# PROGRESS
+
+## 2026-12-14 全站文案与术语清洗 + 双产品线定价
+
+- [x] `src/lib/site.ts`：站点副标题/描述改为「五大岗位」「实战工具与模板库」，状态标签统一为 已上线 / 框架参考（实盘原件开发中）/ 开发中。
+- [x] `src/data/roles.ts`：六公理改为「6 项交付标准」，五岗补齐国内电商一线术语（生意参谋、抖店罗盘、巨量千川、万相台无界、小红书聚光等）。
+- [x] `src/data/site-config.ts`：新增 `storeProPrice/storeProPeriod/storeProNoteCode`、`STORE_PRO_MEMBERSHIP`、双产品线 FAQ；`redeemApiUrl` → `unlockApiUrl`；效率对照表五岗术语重写。
+- [x] `src/pages/index.astro`：定价区拆为 PRODUCT 01（商店 Pro ¥29）与 PRODUCT 02（年度 ¥199 / 早鸟买断 ¥99），开源内容改为脚注；修复水平内边距被覆盖的问题。
+- [x] `src/pages/services.astro` `/unlock.astro` `/wiki.astro`：删除全部内部实现说明；`padding: 36px 0 80px` 改为 `padding-top/bottom` 以保留 `.container` 横向留白。
+- [x] `src/components/{Header,Footer,ProModal,ResourceDrawer}.astro`：三档方案切换（商店 Pro / 年度 / 早鸟买断）、边界文案、导航与按钮命名统一。
+- [x] 内容集合与文档：`专员保命/操盘提效/主管汇报` 映射为 `专员日常/操盘进阶/团队汇报`；`武器库/救命包/门禁/流水线` 等词清除；README 与 Worker README 只改文档，后端代码未动。
+
+### 下一步命令
+
+```bash
+npm run check
+MSYS_NO_PATHCONV=1 ASTRO_BASE=/ecom-space npm run build
+git add -A && git commit -m "..." && git push origin main
+```

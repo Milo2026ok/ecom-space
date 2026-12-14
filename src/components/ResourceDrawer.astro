@@ -589,7 +589,7 @@ const serialized = JSON.stringify(items).replace(/</g, '\\u003c');
         var metaParts = [
           '<span class="dr-kicker">' + esc(item.typeKicker || item.typeLabel) + '</span>',
           '<span class="dr-sep">/</span>',
-          '<span class="' + readyCls + '">' + esc(item.readinessLabel || '口径示范') + '</span>',
+          '<span class="' + readyCls + '">' + esc(item.readinessLabel || '框架参考（实盘原件开发中）') + '</span>',
           '<span class="dr-sep">/</span>',
           '<span class="' + tierCls + '">' + esc(item.tierLabel || (item.tier === 'pro' ? 'Pro 卡密解锁' : '开源免费')) + '</span>',
           '<span class="dr-sep">/</span>',
@@ -633,7 +633,7 @@ const serialized = JSON.stringify(items).replace(/</g, '\\u003c');
           if (item.tier === 'pro') {
             installBlock =
               '<div class="dr-pro-note">' +
-              '  <strong>' + esc(item.ctaLabel || 'Pro 专享 · 买断解锁完整代码包与上手向导') + '</strong><br />' +
+              '  <strong>' + esc(item.ctaLabel || '会员专享 · 买断解锁完整代码包与上手向导') + '</strong><br />' +
               '  含完整工程脚本、SOP 文档与上手指引；早鸟买断 ¥99 一次解锁，无二次续费。' +
               '</div>';
           } else if (item.installCmd) {

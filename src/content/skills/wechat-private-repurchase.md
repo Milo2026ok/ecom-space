@@ -17,9 +17,9 @@ installCmd: "npx skills add Milo2026ok/ecom-space --skill wechat-private-repurch
 repoUrl: "https://github.com/Milo2026ok/ecom-space"
 license: "MIT"
 tier: "pro"
-tierLabel: "Pro"
+tierLabel: "会员专享"
 featuredRank: 9
-roleLevel: "操盘提效"
+roleLevel: "操盘进阶"
 timeSaved: "从零写企微 7 天养熟 SOP 1 天 → 10 分钟生成分层触达稿"
 goodFit:
   - "美妆护肤、食品保健、宠物、母婴、茶饮等具备天然复购周期的品牌"

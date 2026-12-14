@@ -19,7 +19,7 @@ license: "MIT"
 tier: "free"
 tierLabel: "开源免费"
 featuredRank: 4
-roleLevel: "操盘提效"
+roleLevel: "操盘进阶"
 timeSaved: "1 小时翻千川报表 → 10 分钟红黄绿止损动作单"
 goodFit:
   - "日消耗 2,000 ~ 100,000 元、同时跑 15 条以上计划的抖店或小红书团队"
