@@ -1,5 +1,22 @@
 # PROGRESS
 
+## 2026-12-15 合并 backend-alipay-monitor（供应商监控台 + 支付宝商店 Worker）
+
+- [x] `git merge --no-ff origin/Milo2026ok/backend-alipay-monitor` 干净合并 `8fadf23` → `main`（merge commit `c4755dd`），仅新增 `tools/supplier-monitor/` 与 `workers/alipay-store-api/` 共 19 个文件，`src/` 零改动、零冲突。
+- [x] `npm run check`：exit 0，0 errors / 0 warnings / 1 hint（`tools/supplier-monitor/parser.mjs:412` 未使用函数 `removeLastNumberOccurrence`，未改动）。
+- [x] `MSYS_NO_PATHCONV=1 ASTRO_BASE=/ecom-space npm run build`：exit 0，36 页构建成功。
+- [x] 离线自测：`node tools/supplier-monitor/self-test.mjs` 24/24 PASS；`node workers/alipay-store-api/tests/self-test.mjs` 33/33 PASS。
+- [x] 已推送 `origin/main`（`e9ab3e0..c4755dd`）；GitHub Actions Run `49330689140`「Deploy to GitHub Pages」conclusion `success`。
+- [x] 线上实测 `https://milo2026ok.github.io/ecom-space/`、`/store/`、`/tools/roi-calculator/` 均 HTTP 200。
+
+### 下一步命令
+
+```bash
+# 后端模块改动时重跑离线自测：
+node tools/supplier-monitor/self-test.mjs
+node workers/alipay-store-api/tests/self-test.mjs
+```
+
 ## 2026-12-14 促销紧迫感改造（早鸟倒计时 / 席位进度 / 锁价弹窗）
 
 - [x] `src/data/site-config.ts`：新增 `URGENCY_CONFIG`（截止时间 / 席位 173/200 / 阶梯价 / 锁价 15 分钟）、`PROMO_MATH`、`EARLY_BIRD_PROMO`、`PROMO_TIERS`；商店 Pro 增加 `anchor` 与 2 行 `comparison`，CTA 改为「首单即回本」。
