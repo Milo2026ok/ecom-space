@@ -119,6 +119,60 @@ export const SITE_CONFIG = {
 } as const;
 
 /**
+ * 促销紧迫感统一配置（顶栏 / 定价卡 / 扫码弹窗共用）
+ * ------------------------------------------------------------
+ * 老板只需改这一处：截止时间、席位进度、阶梯价与弹窗锁价时长会自动同步全站。
+ * 注意：`earlyBirdDeadline` 为含时区的 ISO 时间，过期后页面自动切换为
+ * 「早鸟通道即将关闭」的优雅回退文案，不会出现负数或 00:00:00 假倒计时。
+ */
+export const URGENCY_CONFIG = {
+  /** 本期早鸟调价截止时间（北京时间）。建议维护为「当前日期 + 3 天」左右的真实档期。 */
+  earlyBirdDeadline: '2026-12-17T23:59:59+08:00',
+  /** 第 1 批早鸟席位总数 */
+  seatsTotal: 200,
+  /** 第 1 批已被锁定（已售）的席位数量 */
+  seatsClaimed: 173,
+  /** 第 2 批早鸟价（满席后自动涨至此价） */
+  secondBatchPrice: 149,
+  /** 扫码购买弹窗的锁价分钟数：每次打开重置，关闭后失效 */
+  lockMinutes: 15,
+  /** 倒计时结束后的优雅回退文案 */
+  countdownFallback: '早鸟通道即将关闭',
+} as const;
+
+/** 由价格与席位自动推导的算账数字，避免多处手改导致口径不一致 */
+export const PROMO_MATH = {
+  seatsRemaining: Math.max(URGENCY_CONFIG.seatsTotal - URGENCY_CONFIG.seatsClaimed, 0),
+  seatsPercent: Math.min(
+    Math.round((URGENCY_CONFIG.seatsClaimed / URGENCY_CONFIG.seatsTotal) * 100),
+    100
+  ),
+  earlyBirdSavings: SITE_CONFIG.lifetimeOriginalPrice - SITE_CONFIG.earlyBirdPrice,
+  yearlySavings: SITE_CONFIG.yearlyPrice - SITE_CONFIG.earlyBirdPrice,
+  /** 99 / 299 → 3.3 折 */
+  discountLabel: ((SITE_CONFIG.earlyBirdPrice / SITE_CONFIG.lifetimeOriginalPrice) * 10).toFixed(1),
+} as const;
+
+/** 早鸟卡 4 重催单文案（价格、折扣与席位全部来自上面的配置） */
+export const EARLY_BIRD_PROMO = {
+  anchor: `立省 ¥${PROMO_MATH.earlyBirdSavings} · ${PROMO_MATH.discountLabel} 折 · 比年卡还省 ¥${PROMO_MATH.yearlySavings}`,
+  cardCountdownPrefix: `本期早鸟价倒计时`,
+  cardCountdownSuffix: `截止自动调价`,
+  seatsLabel: `第 1 批早鸟席位：已锁 ${URGENCY_CONFIG.seatsClaimed} / ${URGENCY_CONFIG.seatsTotal} 席`,
+  seatsRemainingLabel: `仅剩 ${PROMO_MATH.seatsRemaining} 席`,
+  ctaLabel: `立即锁定 ¥${SITE_CONFIG.earlyBirdPrice} 早鸟价（立省 ¥${PROMO_MATH.earlyBirdSavings}）`,
+  ctaNote: `一次买断永久有效 · 满 ${URGENCY_CONFIG.seatsTotal} 席自动涨至 ¥${URGENCY_CONFIG.secondBatchPrice} · 后续 4 岗上线自动同步不加价`,
+  annualAnchor: `常规按年订阅 · 当前早鸟买断更划算（立省 ¥${PROMO_MATH.yearlySavings}）`,
+} as const;
+
+/** 早鸟阶梯涨价轴：第 1 批 → 第 2 批 → 正式版 */
+export const PROMO_TIERS = [
+  { key: 'batch-1', label: '第 1 批', price: SITE_CONFIG.earlyBirdPrice, current: true },
+  { key: 'batch-2', label: '第 2 批', price: URGENCY_CONFIG.secondBatchPrice, current: false },
+  { key: 'official', label: '正式版', price: SITE_CONFIG.lifetimeOriginalPrice, current: false },
+] as const;
+
+/**
  * 体验通道下的展示清单（仅作页面结构与交互演示，不包含任何真实私有文件或密钥）
  */
 export const DEMO_UNLOCK_MANIFEST: {
@@ -222,6 +276,17 @@ export const STORE_PRO_MEMBERSHIP = {
   kicker: 'STORE PRO · 代充与礼品卡商店会员',
   name: '商店 Pro 会员',
   priceLabel: `¥${SITE_CONFIG.storeProPrice} / ${SITE_CONFIG.storeProPeriod} · 商店权益`,
+  /** 价格旁的回本锚点（拼多多式算账，但不使用廉价红黄） */
+  anchor: '首笔代充即回本 · 延保名额开放中',
+  /** 极简 2 行权益对照：非会员 vs 商店 Pro */
+  comparison: [
+    { label: '非会员', value: '标准汇率 · 基础核验', isPro: false },
+    {
+      label: `商店 Pro ¥${SITE_CONFIG.storeProPrice}`,
+      value: '会员折扣汇率 · 延长质保异常优先补单',
+      isPro: true,
+    },
+  ],
   tagline:
     '适合长期自行订阅海外 AI 工具的用户：开通代充与采购权限，享会员折扣，并在官方基础核验之外获得延长质保。',
   benefits: [
@@ -232,7 +297,7 @@ export const STORE_PRO_MEMBERSHIP = {
   ],
   boundary: '仅限海外账号代充与礼品卡商店权益，不包含电商工具与知识资料卡密。',
   inquiryCode: SITE_CONFIG.storeProNoteCode,
-  ctaLabel: `开通商店 Pro · ¥${SITE_CONFIG.storeProPrice}`,
+  ctaLabel: `立即开通 ¥${SITE_CONFIG.storeProPrice} 商店 Pro（首单即回本）`,
 } as const;
 
 export const SERVICE_COMPLIANCE_RULES: ComplianceRule[] = [

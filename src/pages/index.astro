@@ -8,10 +8,15 @@ import { FEISHU_CURATED_META, getEnabledFeishuItems } from '../data/feishu-curat
 import { DELIVERY_STANDARDS, ROLES } from '../data/roles';
 import {
   CHANGELOG_ENTRIES,
+  EARLY_BIRD_PROMO,
   EFFICIENCY_DELTA_ROWS,
   FAQ_ITEMS,
   ONBOARDING_STEPS,
+  PROMO_MATH,
+  PROMO_TIERS,
   SITE_CONFIG,
+  STORE_PRO_MEMBERSHIP,
+  URGENCY_CONFIG,
 } from '../data/site-config';
 
 const catalogItems = await getAllCatalogItems();
@@ -683,9 +688,21 @@ const DEFAULT_VISIBLE_LIMIT = 10;
               <span class="price-amount mono">¥{SITE_CONFIG.storeProPrice}</span>
               <span class="price-period">/ {SITE_CONFIG.storeProPeriod} · 商店权益</span>
             </div>
+            <p class="store-anchor">
+              <span class="store-anchor-tag">回本锚点</span>
+              <span class="store-anchor-text">{STORE_PRO_MEMBERSHIP.anchor}</span>
+            </p>
             <p class="price-summary">
               开通本站代充与采购权限，享会员专属折扣与延长质保；适合长期自行订阅海外 AI 工具的用户。
             </p>
+            <div class="store-compare" aria-label="非会员与商店 Pro 权益对照">
+              {STORE_PRO_MEMBERSHIP.comparison.map((row) => (
+                <div class:list={['store-compare-row', { 'is-pro': row.isPro }]}>
+                  <span class="sc-k">{row.label}</span>
+                  <span class="sc-v">{row.value}</span>
+                </div>
+              ))}
+            </div>
             <ul class="price-features">
               <li>开通本站代充与采购权限：海外 AI 官方账号代充值、美区/港区礼品卡直购与代付通道</li>
               <li>会员专属折扣：享会员专属汇率折率或代充服务费减免</li>
@@ -700,7 +717,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
                 data-open-pro-modal="store-pro"
                 data-pro-item="商店 Pro 会员 ¥29 / 年"
               >
-                开通商店 Pro · ¥{SITE_CONFIG.storeProPrice}
+                立即开通 ¥{SITE_CONFIG.storeProPrice} 商店 Pro（首单即回本）→
               </button>
             </div>
           </article>
@@ -726,6 +743,10 @@ const DEFAULT_VISIBLE_LIMIT = 10;
               <span class="price-amount mono">¥{SITE_CONFIG.yearlyPrice}</span>
               <span class="price-period">/ 年</span>
             </div>
+            <p class="annual-anchor">
+              <span class="annual-anchor-line" aria-hidden="true"></span>
+              {EARLY_BIRD_PROMO.annualAnchor}
+            </p>
             <p class="price-summary">
               1 年内凭专属卡密解锁站内私有工具包、实盘表格原件与年度内五大岗位新增工具。
             </p>
@@ -759,6 +780,60 @@ const DEFAULT_VISIBLE_LIMIT = 10;
               <span class="price-amount mono">¥{SITE_CONFIG.earlyBirdPrice}</span>
               <del class="price-origin mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
             </div>
+
+            <!-- 1. 算账锚点：一眼觉得不买就亏 -->
+            <p class="eb-anchor tabular-nums">{EARLY_BIRD_PROMO.anchor}</p>
+
+            <!-- 2. 卡内实时跳秒倒计时条 -->
+            <div class="eb-countdown">
+              <span class="eb-cd-prefix">{EARLY_BIRD_PROMO.cardCountdownPrefix}</span>
+              <span
+                class="cd cd--card"
+                data-countdown={URGENCY_CONFIG.earlyBirdDeadline}
+                aria-label="本期早鸟价倒计时"
+              >
+                <span class="cd-live" data-cd-live aria-hidden="true">
+                  <span class="cd-seg"><span class="cd-num" data-cd="d">03</span><span class="cd-unit">天</span></span>
+                  <span class="cd-seg"><span class="cd-num" data-cd="h">00</span><span class="cd-unit">时</span></span>
+                  <span class="cd-seg"><span class="cd-num" data-cd="m">00</span><span class="cd-unit">分</span></span>
+                  <span class="cd-seg"><span class="cd-num" data-cd="s">00</span><span class="cd-unit">秒</span></span>
+                </span>
+                <span class="cd-fallback" data-cd-fallback hidden>{URGENCY_CONFIG.countdownFallback}</span>
+              </span>
+              <span class="eb-cd-suffix">· {EARLY_BIRD_PROMO.cardCountdownSuffix}</span>
+            </div>
+
+            <!-- 3. 阶梯涨价轴 + 席位进度 -->
+            <div class="eb-ladder tabular-nums" aria-label="早鸟阶梯价格">
+              {PROMO_TIERS.map((tier, index) => (
+                <>
+                  {index > 0 && <span class="eb-ladder-arrow" aria-hidden="true">→</span>}
+                  <div class:list={['eb-tier', { 'is-current': tier.current }]}>
+                    <span class="eb-tier-label">{tier.label}</span>
+                    <span class="eb-tier-price mono">¥{tier.price}</span>
+                    {tier.current && <span class="eb-tier-flag">当前</span>}
+                  </div>
+                </>
+              ))}
+            </div>
+
+            <div class="eb-seats">
+              <div class="eb-seats-row tabular-nums">
+                <span class="eb-seats-label">{EARLY_BIRD_PROMO.seatsLabel}</span>
+                <span class="eb-seats-left">{EARLY_BIRD_PROMO.seatsRemainingLabel}</span>
+              </div>
+              <div
+                class="eb-seats-track"
+                role="progressbar"
+                aria-label="第 1 批早鸟席位锁定进度"
+                aria-valuemin={0}
+                aria-valuemax={URGENCY_CONFIG.seatsTotal}
+                aria-valuenow={URGENCY_CONFIG.seatsClaimed}
+              >
+                <span class="eb-seats-fill" style={`width: ${PROMO_MATH.seatsPercent}%`}></span>
+              </div>
+            </div>
+
             <p class="price-summary">
               早鸟阶段一次买断，永久锁定当前已上线工具及后续五大岗位新增交付，无二次续费。
             </p>
@@ -774,10 +849,11 @@ const DEFAULT_VISIBLE_LIMIT = 10;
                 type="button"
                 class="btn btn-primary price-cta price-cta-clay"
                 data-open-pro-modal="early-bird"
-                data-pro-item="早鸟永久买断 ¥99（原价 ¥299）"
+                data-pro-item={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（原价 ¥${SITE_CONFIG.lifetimeOriginalPrice}）`}
               >
-                早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice}
+                {EARLY_BIRD_PROMO.ctaLabel} →
               </button>
+              <p class="eb-cta-note">{EARLY_BIRD_PROMO.ctaNote}</p>
             </div>
           </article>
         </div>
@@ -902,6 +978,7 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     flex-direction: column;
     border-radius: var(--r-lg);
     padding: 24px;
+    min-width: 0;
     min-height: 262px;
     box-shadow: none;
     transition: transform var(--t-fast);
@@ -1579,6 +1656,8 @@ const DEFAULT_VISIBLE_LIMIT = 10;
   }
 
   .pb-step-name {
+    flex: 1 1 auto;
+    width: 0;
     font-size: 13px;
     color: var(--ink);
     overflow: hidden;
@@ -2383,6 +2462,273 @@ const DEFAULT_VISIBLE_LIMIT = 10;
     color: var(--clay-ink-muted);
   }
 
+  /* PRODUCT 01 · 商店 Pro 回本锚点与 2 行权益对照 */
+  .store-anchor {
+    margin: 12px 0 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .store-anchor-tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    color: var(--clay-accent);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-xs);
+    padding: 1px 5px;
+    line-height: 1.5;
+  }
+
+  .store-anchor-text {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink);
+    letter-spacing: 0.01em;
+  }
+
+  .store-compare {
+    margin-top: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .store-compare-row {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 10px;
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .store-compare-row:last-child {
+    border-bottom: none;
+  }
+
+  .sc-k {
+    color: var(--ink-3);
+    font-weight: 500;
+  }
+
+  .sc-v {
+    color: var(--ink-2);
+  }
+
+  .store-compare-row.is-pro .sc-k {
+    color: var(--clay-accent);
+  }
+
+  .store-compare-row.is-pro .sc-v {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  /* PRODUCT 02 · 年度卡对比锚点 */
+  .annual-anchor {
+    margin: 10px 0 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--ink-3);
+  }
+
+  .annual-anchor-line {
+    flex: none;
+    width: 2px;
+    height: 13px;
+    border-radius: 1px;
+    background: var(--clay-accent);
+  }
+
+  /* PRODUCT 02 · 早鸟买断 4 重催单 */
+  .eb-anchor {
+    margin: 12px 0 0;
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    max-width: 100%;
+    padding: 5px 10px;
+    border-radius: var(--r-sm);
+    background: var(--ink);
+    color: var(--ink-inverse);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+  }
+
+  .eb-countdown {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 7px 10px;
+    border-radius: var(--r-sm);
+    background: #141413;
+    color: #FAF9F5;
+    font-size: 11.5px;
+    line-height: 1.4;
+    border: 1px solid rgba(250, 249, 245, 0.12);
+  }
+
+  .eb-cd-prefix {
+    color: rgba(250, 249, 245, 0.78);
+  }
+
+  .eb-cd-suffix {
+    color: rgba(250, 249, 245, 0.6);
+  }
+
+  .eb-countdown .cd {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .eb-countdown .cd-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .eb-countdown .cd-seg {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 2px;
+  }
+
+  .eb-countdown .cd-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0.02em;
+    color: #FAF9F5;
+    background: rgba(250, 249, 245, 0.1);
+    border: 1px solid rgba(250, 249, 245, 0.18);
+    border-radius: var(--r-xs);
+    padding: 0 4px;
+    min-width: 23px;
+    text-align: center;
+  }
+
+  .eb-countdown .cd-unit {
+    font-size: 10.5px;
+    color: rgba(250, 249, 245, 0.64);
+  }
+
+  .eb-countdown .cd-fallback {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #E8B49E;
+  }
+
+  .eb-ladder {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto 1fr;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 0;
+    border-top: 1px solid var(--clay-line);
+    border-bottom: 1px solid var(--clay-line);
+  }
+
+  .eb-tier {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    text-align: center;
+  }
+
+  .eb-tier-label {
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+    color: var(--clay-ink-muted);
+  }
+
+  .eb-tier-price {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--clay-ink);
+    line-height: 1.25;
+  }
+
+  .eb-tier.is-current .eb-tier-price {
+    border-bottom: 1.5px solid var(--clay-ink);
+  }
+
+  .eb-tier-flag {
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    line-height: 1.4;
+    padding: 0 3px;
+    border: 1px solid var(--clay-line);
+    border-radius: 3px;
+    color: var(--clay-ink-muted);
+  }
+
+  .eb-ladder-arrow {
+    font-size: 12px;
+    color: var(--clay-ink-muted);
+    opacity: 0.7;
+  }
+
+  .eb-seats {
+    margin-top: 10px;
+  }
+
+  .eb-seats-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--clay-ink-muted);
+  }
+
+  .eb-seats-left {
+    font-weight: 600;
+    color: var(--clay-ink);
+  }
+
+  .eb-seats-track {
+    margin-top: 6px;
+    height: 4px;
+    border-radius: var(--r-pill);
+    background: var(--clay-line);
+    overflow: hidden;
+  }
+
+  .eb-seats-fill {
+    display: block;
+    height: 100%;
+    min-width: 4px;
+    border-radius: inherit;
+    background: var(--clay-ink);
+  }
+
+  .eb-cta-note {
+    margin: 8px 0 0;
+    font-size: 11.5px;
+    line-height: 1.6;
+    text-align: center;
+    color: var(--clay-ink-muted);
+  }
+
   .price-summary {
     margin: 14px 0 0;
     font-size: 13.5px;
@@ -2439,6 +2785,11 @@ const DEFAULT_VISIBLE_LIMIT = 10;
   }
 
   .price-cta-clay {
+    height: auto;
+    min-height: 44px;
+    padding: 10px 14px;
+    line-height: 1.35;
+    white-space: normal;
     background: #141413;
     color: #FAF9F5;
     border-color: #141413;

@@ -1,6 +1,6 @@
 ---
 import { SITE_NAME, withBase } from '../lib/site';
-import { SITE_CONFIG } from '../data/site-config';
+import { PROMO_MATH, SITE_CONFIG, URGENCY_CONFIG } from '../data/site-config';
 
 interface Props {
   activeNav?:
@@ -36,11 +36,36 @@ const isDirectoryActive =
   activeNav === 'article';
 ---
 
-<!-- Ultra-thin Charcoal Early-Bird Strip -->
-<div class="top-strip" role="region" aria-label="早鸟权益提示">
+<!-- Ultra-thin Charcoal Early-Bird Strip · 实时跳秒倒计时 -->
+<div class="top-strip" role="region" aria-label="早鸟调价倒计时">
   <div class="container top-strip-inner">
-    <p class="top-strip-text tabular-nums">{SITE_CONFIG.announcementText}</p>
-    <a href={withBase('/#pricing')} class="top-strip-link">查看权益 →</a>
+    <p class="top-strip-text">
+      <span class="top-strip-lead">距本期早鸟调价仅剩</span>
+      <span
+        class="cd cd--strip"
+        data-countdown={URGENCY_CONFIG.earlyBirdDeadline}
+        aria-label="早鸟调价倒计时"
+      >
+        <span class="cd-live" data-cd-live aria-hidden="true">
+          <span class="cd-seg"><span class="cd-num" data-cd="d">03</span><span class="cd-unit">天</span></span>
+          <span class="cd-seg"><span class="cd-num" data-cd="h">00</span><span class="cd-unit">时</span></span>
+          <span class="cd-seg"><span class="cd-num" data-cd="m">00</span><span class="cd-unit">分</span></span>
+          <span class="cd-seg"><span class="cd-num" data-cd="s">00</span><span class="cd-unit">秒</span></span>
+        </span>
+        <span class="cd-fallback" data-cd-fallback hidden>{URGENCY_CONFIG.countdownFallback}</span>
+      </span>
+      <span class="top-strip-detail">
+        · 早鸟永久买断 ¥{SITE_CONFIG.earlyBirdPrice}（立省 ¥{PROMO_MATH.earlyBirdSavings}）
+      </span>
+    </p>
+    <button
+      type="button"
+      class="top-strip-cta"
+      data-open-pro-modal="early-bird"
+      data-pro-item={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（原价 ¥${SITE_CONFIG.lifetimeOriginalPrice}）`}
+    >
+      立即锁 ¥{SITE_CONFIG.earlyBirdPrice} →
+    </button>
   </div>
 </div>
 
@@ -162,22 +187,90 @@ const isDirectoryActive =
 
   .top-strip-text {
     margin: 0;
-    color: rgba(250, 249, 245, 0.88);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px 8px;
+    color: rgba(250, 249, 245, 0.9);
     letter-spacing: 0.01em;
   }
 
-  .top-strip-link {
-    color: #FAF9F5;
-    font-weight: 500;
+  .top-strip-lead {
     white-space: nowrap;
-    border-bottom: 1px solid rgba(250, 249, 245, 0.35);
-    padding-bottom: 1px;
-    transition: border-color var(--t-fast), opacity var(--t-fast);
   }
 
-  .top-strip-link:hover {
-    border-bottom-color: #FAF9F5;
-    opacity: 0.92;
+  .top-strip-detail {
+    color: rgba(250, 249, 245, 0.62);
+  }
+
+  /* 实时跳秒倒计时块 */
+  .cd {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cd-live {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .cd-seg {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 2px;
+  }
+
+  .cd-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0.02em;
+    color: #FAF9F5;
+    background: rgba(250, 249, 245, 0.1);
+    border: 1px solid rgba(250, 249, 245, 0.18);
+    border-radius: 4px;
+    padding: 1px 4px;
+    min-width: 23px;
+    text-align: center;
+  }
+
+  .cd-unit {
+    font-size: 10.5px;
+    color: rgba(250, 249, 245, 0.66);
+    letter-spacing: 0;
+  }
+
+  .cd-fallback {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #E8B49E;
+    letter-spacing: 0.02em;
+  }
+
+  .top-strip-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid rgba(250, 249, 245, 0.34);
+    background: transparent;
+    color: #FAF9F5;
+    font-size: 11.5px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    transition: background-color var(--t-fast), border-color var(--t-fast);
+  }
+
+  .top-strip-cta:hover {
+    background: rgba(250, 249, 245, 0.1);
+    border-color: rgba(250, 249, 245, 0.6);
   }
 
   .site-header {
@@ -384,7 +477,25 @@ const isDirectoryActive =
   @media (max-width: 640px) {
     .top-strip-inner {
       font-size: 11.5px;
-      gap: 6px 12px;
+      gap: 6px 10px;
+      padding-top: 6px;
+      padding-bottom: 6px;
+    }
+
+    .top-strip-detail {
+      display: none;
+    }
+  }
+
+  @media (max-width: 400px) {
+    .cd-num {
+      min-width: 21px;
+      padding: 1px 3px;
+      font-size: 11px;
+    }
+
+    .cd-unit {
+      font-size: 10px;
     }
   }
 

@@ -78,6 +78,11 @@ const canonicalUrl = Astro.site
     <ProModal />
     <div id="toast-root" class="toast-root" aria-live="polite"></div>
 
+    <script>
+      import { mountCountdowns } from '../scripts/urgency';
+      mountCountdowns();
+    </script>
+
     <script is:inline>
       (function () {
         function showToast(message) {

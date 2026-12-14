@@ -53,7 +53,17 @@ import { withBase } from '../lib/site';
         </div>
         <div class="store-pro-price tabular-nums">
           <strong class="mono">{STORE_PRO_MEMBERSHIP.priceLabel}</strong>
+          <span class="store-pro-anchor">{STORE_PRO_MEMBERSHIP.anchor}</span>
         </div>
+      </div>
+
+      <div class="store-compare" aria-label="非会员与商店 Pro 权益对照">
+        {STORE_PRO_MEMBERSHIP.comparison.map((row) => (
+          <div class:list={['store-compare-row', { 'is-pro': row.isPro }]}>
+            <span class="sc-k">{row.label}</span>
+            <span class="sc-v">{row.value}</span>
+          </div>
+        ))}
       </div>
 
       <ul class="store-pro-benefits">
@@ -72,7 +82,7 @@ import { withBase } from '../lib/site';
           data-pro-item="商店 Pro 会员 ¥29 / 年"
           data-pro-code={STORE_PRO_MEMBERSHIP.inquiryCode}
         >
-          {STORE_PRO_MEMBERSHIP.ctaLabel}
+          {STORE_PRO_MEMBERSHIP.ctaLabel} →
         </button>
         <span class="store-pro-note">已在首页定价区展示，与年度 ¥199 / 早鸟买断 ¥99 的工具与资料会员互不包含。</span>
       </div>
@@ -265,11 +275,70 @@ import { withBase } from '../lib/site';
     color: var(--ink-2);
   }
 
+  .store-pro-price {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    text-align: right;
+  }
+
   .store-pro-price strong {
     font-size: 20px;
     font-weight: 600;
     color: var(--ink);
     white-space: nowrap;
+  }
+
+  .store-pro-anchor {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--clay-accent);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-xs);
+    padding: 2px 7px;
+    white-space: nowrap;
+  }
+
+  .store-compare {
+    margin-top: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .store-compare-row {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 10px;
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .store-compare-row:last-child {
+    border-bottom: none;
+  }
+
+  .sc-k {
+    color: var(--ink-3);
+    font-weight: 500;
+  }
+
+  .sc-v {
+    color: var(--ink-2);
+  }
+
+  .store-compare-row.is-pro .sc-k {
+    color: var(--clay-accent);
+  }
+
+  .store-compare-row.is-pro .sc-v {
+    color: var(--ink);
+    font-weight: 500;
   }
 
   .store-pro-benefits {
@@ -546,6 +615,11 @@ import { withBase } from '../lib/site';
   }
 
   @media (max-width: 960px) {
+    .store-pro-price {
+      align-items: flex-start;
+      text-align: left;
+    }
+
     .service-row {
       grid-template-columns: 1fr;
       gap: 14px;

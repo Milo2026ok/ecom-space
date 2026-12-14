@@ -1,11 +1,12 @@
 ---
-import { DEMO_UNLOCK_MANIFEST, SITE_CONFIG } from '../data/site-config';
+import { DEMO_UNLOCK_MANIFEST, PROMO_MATH, SITE_CONFIG, URGENCY_CONFIG } from '../data/site-config';
 import { withBase } from '../lib/site';
 
 const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
 const unlockHref = withBase('/unlock');
 const hasCardShop = Boolean(SITE_CONFIG.cardShopUrl);
 const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
+const lockInitial = `${String(URGENCY_CONFIG.lockMinutes).padStart(2, '0')}:00`;
 ---
 
 <div id="pro-unlock-modal" class="pro-modal-root" hidden aria-hidden="true">
@@ -33,6 +34,19 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
           <path d="M18 6 6 18M6 6l12 12"></path>
         </svg>
       </button>
+    </div>
+
+    <!-- 锁价倒计时条：打开弹窗即锁定当前价，每次打开重置 -->
+    <div id="pro-lock-bar" class="pro-lock-bar" hidden aria-label="锁价倒计时">
+      <span class="pro-lock-live" data-pro-lock-live>
+        <span id="pro-lock-copy">已为你锁定当前 ¥{SITE_CONFIG.earlyBirdPrice} 早鸟价（立省 ¥{PROMO_MATH.earlyBirdSavings}）</span>
+        <span class="pro-lock-dot" aria-hidden="true">·</span>
+        <span id="pro-lock-timer" class="pro-lock-timer mono tabular-nums" aria-label="锁价剩余时间">{lockInitial}</span>
+        <span id="pro-lock-tail">内扫码备注即可按早鸟价核验</span>
+      </span>
+      <span id="pro-lock-expired" class="pro-lock-expired" hidden>
+        锁价窗口已结束 · 重新打开弹窗可再次锁定
+      </span>
     </div>
 
     <!-- Dual Tab Switcher -->
@@ -350,6 +364,50 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     border-color: var(--line-strong);
     color: var(--ink);
     background: var(--surface);
+  }
+
+  /* 锁价倒计时条（暖炭黑，零阴影） */
+  .pro-lock-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 9px 24px;
+    background: #1B1917;
+    color: #FAF9F5;
+    border-bottom: 1px solid rgba(250, 249, 245, 0.1);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  :global(html[data-theme="dark"]) .pro-lock-bar {
+    background: #24211D;
+  }
+
+  .pro-lock-live {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .pro-lock-dot {
+    color: rgba(250, 249, 245, 0.4);
+  }
+
+  .pro-lock-timer {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.45;
+    padding: 0 5px;
+    border-radius: var(--r-xs);
+    background: rgba(250, 249, 245, 0.1);
+    border: 1px solid rgba(250, 249, 245, 0.18);
+    color: #FAF9F5;
+  }
+
+  .pro-lock-expired {
+    color: rgba(250, 249, 245, 0.72);
   }
 
   /* Dual Tabs */
@@ -816,7 +874,8 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     }
 
     .pro-modal-head,
-    .pro-modal-body {
+    .pro-modal-body,
+    .pro-lock-bar {
       padding-left: 16px;
       padding-right: 16px;
     }
@@ -847,6 +906,10 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     yearlyCode: SITE_CONFIG.yearlyNoteCode,
     storeProCode: SITE_CONFIG.storeProNoteCode,
     storeProPrice: SITE_CONFIG.storeProPrice,
+    earlyBirdPrice: SITE_CONFIG.earlyBirdPrice,
+    yearlyPrice: SITE_CONFIG.yearlyPrice,
+    earlyBirdSavings: PROMO_MATH.earlyBirdSavings,
+    lockMinutes: URGENCY_CONFIG.lockMinutes,
     unlockApiUrl: SITE_CONFIG.unlockApiUrl,
     demoCode: SITE_CONFIG.demoRedeemCode,
     demoManifest: DEMO_UNLOCK_MANIFEST,
@@ -869,6 +932,17 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     var paneBuy = document.getElementById('pro-pane-buy');
     var paneRedeem = document.getElementById('pro-pane-redeem');
 
+    var lockBar = document.getElementById('pro-lock-bar');
+    var lockCopy = document.getElementById('pro-lock-copy');
+    var lockTail = document.getElementById('pro-lock-tail');
+    var lockTimerEl = document.getElementById('pro-lock-timer');
+    var lockLiveEl = root.querySelector('[data-pro-lock-live]');
+    var lockExpiredEl = document.getElementById('pro-lock-expired');
+    var activeTab = 'buy';
+    var activePlan = 'early-bird';
+    var lockTimerId = null;
+    var lockDeadline = 0;
+
     var redeemForm = document.getElementById('modal-redeem-form');
     var redeemInput = document.getElementById('modal-redeem-input');
     var redeemSubmit = document.getElementById('modal-redeem-submit');
@@ -885,8 +959,75 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     var STORE_BOUNDARY = '仅限海外账号代充与礼品卡商店权益，不包含电商工具与知识资料卡密。';
     var TOOL_BOUNDARY = '仅限电商知识与工具卡密解锁，不包含 ¥' + storeProPrice + ' 代充商店 Pro 会员。';
 
+    function pad2(n) {
+      return n < 10 ? '0' + n : String(n);
+    }
+
+    function renderLock() {
+      if (!lockTimerEl) return;
+      var diff = lockDeadline - Date.now();
+      if (diff <= 0) {
+        if (lockTimerId) {
+          window.clearInterval(lockTimerId);
+          lockTimerId = null;
+        }
+        if (lockLiveEl) lockLiveEl.hidden = true;
+        if (lockExpiredEl) lockExpiredEl.hidden = false;
+        return;
+      }
+      var total = Math.floor(diff / 1000);
+      lockTimerEl.textContent = pad2(Math.floor(total / 60)) + ':' + pad2(total % 60);
+      if (lockLiveEl) lockLiveEl.hidden = false;
+      if (lockExpiredEl) lockExpiredEl.hidden = true;
+    }
+
+    function startLock() {
+      if (lockTimerId) {
+        window.clearInterval(lockTimerId);
+        lockTimerId = null;
+      }
+      lockDeadline = Date.now() + lockMinutes * 60 * 1000;
+      renderLock();
+      lockTimerId = window.setInterval(renderLock, 1000);
+    }
+
+    function stopLock() {
+      if (lockTimerId) {
+        window.clearInterval(lockTimerId);
+        lockTimerId = null;
+      }
+      if (lockBar) lockBar.hidden = true;
+    }
+
+    function setLockPlan(plan) {
+      if (!lockCopy || !lockTail) return;
+      if (plan === 'store-pro') {
+        lockCopy.textContent = '已为你保留 ¥' + storeProPrice + ' 商店 Pro 当日核验名额';
+        lockTail.textContent = '内完成扫码备注 · 享会员折率与延长质保';
+      } else if (plan === 'yearly') {
+        lockCopy.textContent = '已为你保留年度 ¥' + yearlyPrice + ' 会员当日开通名额';
+        lockTail.textContent = '内扫码备注即可按年度权益核验';
+      } else {
+        lockCopy.textContent =
+          '已为你锁定当前 ¥' + earlyBirdPrice + ' 早鸟价（立省 ¥' + earlyBirdSavings + '）';
+        lockTail.textContent = '内扫码备注即可按早鸟价核验';
+      }
+    }
+
+    function syncLockBar() {
+      if (!lockBar) return;
+      var visible = activeTab === 'buy' && activePlan !== 'service';
+      if (!visible) {
+        lockBar.hidden = true;
+        return;
+      }
+      setLockPlan(activePlan);
+      lockBar.hidden = false;
+    }
+
     function setTab(tab) {
       var target = tab === 'redeem' ? 'redeem' : 'buy';
+      activeTab = target;
       tabBtns.forEach(function (btn) {
         var active = btn.getAttribute('data-pro-tab') === target;
         btn.classList.toggle('is-active', active);
@@ -894,19 +1035,29 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
       });
       if (paneBuy) paneBuy.hidden = target !== 'buy';
       if (paneRedeem) paneRedeem.hidden = target !== 'redeem';
+      syncLockBar();
     }
 
-    function setNoteCode(code) {
+    function setNoteCode(code, plan) {
       if (noteCodeEl) noteCodeEl.textContent = code;
       if (copyNoteBtn) {
+        var msg = '已复制备注口令：' + code;
+        if (plan === 'early-bird') {
+          msg = '口令已复制 · 请在倒计时结束前扫码备注锁价';
+        } else if (plan === 'yearly') {
+          msg = '口令已复制 · 请在倒计时结束前扫码备注开通';
+        } else if (plan === 'store-pro') {
+          msg = '口令已复制 · 请当日核验名额关闭前扫码备注';
+        }
         copyNoteBtn.setAttribute('data-copy-text', code);
-        copyNoteBtn.setAttribute('data-copy-msg', '已复制备注口令：' + code);
+        copyNoteBtn.setAttribute('data-copy-msg', msg);
       }
     }
 
     function setPlan(plan) {
       var targetPlan =
         plan === 'store-pro' ? 'store-pro' : plan === 'yearly' ? 'yearly' : 'early-bird';
+      activePlan = targetPlan;
       var code =
         targetPlan === 'store-pro'
           ? storeProCode
@@ -918,7 +1069,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-checked', String(active));
       });
-      setNoteCode(code);
+      setNoteCode(code, targetPlan);
 
       var isStore = targetPlan === 'store-pro';
       if (titleEl) titleEl.textContent = isStore ? STORE_TITLE : defaultTitle;
@@ -927,6 +1078,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
         else descEl.innerHTML = defaultDescHtml;
       }
       if (boundaryEl) boundaryEl.textContent = isStore ? STORE_BOUNDARY : TOOL_BOUNDARY;
+      syncLockBar();
     }
 
     function openProModal(opts) {
@@ -936,12 +1088,13 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
       if (planSwitchEl) planSwitchEl.hidden = isService;
       if (boundaryEl) boundaryEl.hidden = isService;
       if (isService) {
+        activePlan = 'service';
         if (titleEl) titleEl.textContent = '扫码或复制微信，咨询配套服务';
         if (descEl) {
           descEl.textContent =
             '本专区仅协助官方正规渠道充值与正版外区礼品卡代购，请复制下方对应业务口令添加微信核对当日实时报价。';
         }
-        setNoteCode(options.noteCode || '配套服务咨询');
+        setNoteCode(options.noteCode || '配套服务咨询', 'service');
       } else {
         if (titleEl) titleEl.textContent = defaultTitle;
         if (descEl) descEl.innerHTML = defaultDescHtml;
@@ -956,6 +1109,14 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
 
       setTab(options.tab === 'redeem' ? 'redeem' : 'buy');
 
+      // 每次打开弹窗重新锁定当前价位（关闭即失效）
+      if (isService) {
+        stopLock();
+      } else {
+        startLock();
+      }
+      syncLockBar();
+
       if (typeof window.__closeResourceDrawer === 'function') {
         window.__closeResourceDrawer();
       }
@@ -965,6 +1126,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     }
 
     function closeProModal() {
+      stopLock();
       root.hidden = true;
       root.setAttribute('aria-hidden', 'true');
       document.body.style.overflow = '';
