@@ -1,14 +1,35 @@
 ---
-import { DEMO_UNLOCK_MANIFEST, PROMO_MATH, SITE_CONFIG } from '../data/site-config';
+import {
+  PAYMENT_API_BASE,
+  PROMO_CONFIG,
+  PROMO_MATH,
+  SITE_CONFIG,
+} from '../data/site-config';
 import { withBase } from '../lib/site';
 
 const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
-const unlockHref = withBase('/unlock');
+const unlockHref = withBase('/unlock/');
+const payResultHref = withBase('/pay/result/');
 const hasCardShop = Boolean(SITE_CONFIG.cardShopUrl);
 const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
+const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 ---
 
-<div id="pro-unlock-modal" class="pro-modal-root" hidden aria-hidden="true">
+<div
+  id="pro-unlock-modal"
+  class="pro-modal-root"
+  hidden
+  aria-hidden="true"
+  data-pay-result-href={payResultHref}
+  data-unlock-href={unlockHref}
+  data-early-bird-code={SITE_CONFIG.earlyBirdNoteCode}
+  data-yearly-code={SITE_CONFIG.yearlyNoteCode}
+  data-early-bird-price={String(SITE_CONFIG.earlyBirdPrice)}
+  data-yearly-price={String(SITE_CONFIG.yearlyPrice)}
+  data-regular-price={String(SITE_CONFIG.lifetimeOriginalPrice)}
+  data-promo-key={PROMO_CONFIG.storageKey}
+  data-promo-hours={String(PROMO_CONFIG.earlyBirdTriggerHours)}
+>
   <div class="pro-modal-backdrop" data-pro-modal-close></div>
 
   <div
@@ -19,15 +40,15 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
   >
     <div class="pro-modal-head">
       <div class="pro-modal-head-meta">
-        <span class="kicker">MEMBERSHIP &amp; ACCESS · {SITE_CONFIG.releaseLabel}</span>
+        <span class="kicker">MEMBERSHIP &amp; CHECKOUT · {SITE_CONFIG.releaseLabel}</span>
         <span class="pro-head-sep">/</span>
-        <span id="pro-modal-context" class="pro-context-text">工具与资料会员 · 卡密解锁</span>
+        <span id="pro-modal-context" class="pro-context-text">工具与资料会员 · 支付宝在线开通</span>
       </div>
       <button
         type="button"
         class="pro-modal-close"
         data-pro-modal-close
-        aria-label="关闭解锁弹窗"
+        aria-label="关闭开通会员弹窗"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12"></path>
@@ -55,7 +76,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     </div>
 
     <!-- Dual Tab Switcher -->
-    <div class="pro-tabs" role="tablist" aria-label="购卡或卡密解锁切换">
+    <div class="pro-tabs" role="tablist" aria-label="在线开通或卡密解锁切换">
       <button
         type="button"
         role="tab"
@@ -65,7 +86,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
         aria-selected="true"
         aria-controls="pro-pane-buy"
       >
-        01 · 扫码购买 / 获取卡密
+        01 · 支付宝在线开通 / 获取卡密
       </button>
       <button
         type="button"
@@ -81,10 +102,10 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     </div>
 
     <div class="pro-modal-body">
-      <!-- TAB 1: Scan to Buy / Contact -->
+      <!-- TAB 1: Online Alipay Checkout & Manual Fallback -->
       <div id="pro-pane-buy" class="pro-pane" role="tabpanel" aria-labelledby="pro-tab-buy">
         <div class="pro-modal-intro">
-          <h2 id="pro-modal-title" class="pro-modal-title">扫码或自助获取卡密，解锁工具与资料</h2>
+          <h2 id="pro-modal-title" class="pro-modal-title">选择会员档位，通过支付宝官方收银台付款并自动获取卡密</h2>
           <p id="pro-modal-desc" class="pro-modal-desc">
             一次解锁 <span class="mono">job-hunter-ops</span> 三平台求职巡检旗舰包、后续替换的实盘公式原件，以及主播、美工、财务、客服四岗后续新增工具。
           </p>
@@ -101,13 +122,13 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
           >
             <span class="pro-plan-top">
               <span class="pro-plan-name">年度会员</span>
-              <span class="pro-plan-badge is-muted">工具与资料</span>
+              <span class="pro-plan-badge is-muted">按年订阅</span>
             </span>
             <span class="pro-plan-price tabular-nums">
               <strong class="mono">¥{SITE_CONFIG.yearlyPrice}</strong>
               <span class="pro-plan-unit">/ 年</span>
             </span>
-            <span class="pro-plan-sub">1 年内解锁工具包与年度内发版同步</span>
+            <span class="pro-plan-sub">1 年内解锁工具包与年度内发版同步，到期不自动扣费</span>
           </button>
 
           <button
@@ -118,100 +139,170 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
             role="radio"
           >
             <span class="pro-plan-top">
-              <span class="pro-plan-name">早鸟永久买断</span>
-              <span class="pro-plan-badge">主推 · 限时早鸟</span>
+              <span class="pro-plan-name" id="pro-eb-plan-name">早鸟永久买断</span>
+              <span class="pro-plan-badge" id="pro-eb-plan-badge">主推 · 限时早鸟</span>
             </span>
             <span class="pro-plan-price tabular-nums">
-              <strong class="mono">¥{SITE_CONFIG.earlyBirdPrice}</strong>
-              <del class="mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
+              <strong class="mono" id="pro-eb-plan-price">¥{SITE_CONFIG.earlyBirdPrice}</strong>
+              <del class="mono" id="pro-eb-plan-origin">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
             </span>
-            <span class="pro-plan-sub">一次付费永久有效，锁定全 5 岗后续更新</span>
+            <span class="pro-plan-sub" id="pro-eb-plan-sub">一次付费永久有效，锁定全 5 岗后续更新</span>
           </button>
         </div>
 
-        <p id="pro-plan-boundary" class="pro-plan-boundary">
-          仅限电商知识与工具卡密解锁；海外账号代充与外区礼品卡请前往独立商店。
-        </p>
+        <!-- Alipay Official Cashier Checkout Box (hidden when opened for service inquiry) -->
+        <section id="pro-pay-section" class="pro-pay-section" aria-label="支付宝官方收银台付款">
+          <div class="pro-pay-head">
+            <span class="kicker">PAYMENT METHOD · 付款方式</span>
+            <span class="pro-pay-meta-tag">到账自动跳转发卡密</span>
+          </div>
 
-        <!-- QR + Copy + Card Shop Grid -->
-        <div class="pro-connect-grid">
-          <div class="pro-qr-panel">
-            {qrSrc ? (
-              <img src={qrSrc} alt="添加作者微信二维码" class="pro-qr-img" />
-            ) : (
-              <div class="pro-qr-placeholder" aria-label="作者微信二维码占位">
-                <span class="qr-corner qr-tl" aria-hidden="true"></span>
-                <span class="qr-corner qr-tr" aria-hidden="true"></span>
-                <span class="qr-corner qr-bl" aria-hidden="true"></span>
-                <span class="qr-corner qr-br" aria-hidden="true"></span>
-                <span class="kicker">WECHAT QR</span>
-                <strong class="qr-placeholder-title">微信收款 / 联系码占位</strong>
-                <span class="qr-placeholder-sub">扫码备注口令，核验后发放专属卡密</span>
+          <div class="pro-alipay-method" role="group" aria-label="已选付款方式：支付宝官方收银台">
+            <div class="pro-alipay-left">
+              <span class="pro-alipay-mark" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                  <rect x="2" y="2" width="20" height="20" rx="5" fill="#1677FF"></rect>
+                  <path
+                    d="M7.2 8.2h9.6M12 6.2v4.6M7.8 10.8h8.4M15.1 11.2c-.8 2.2-2.2 4-4.2 5.1-1.3.7-2.6.9-3.4.3-.8-.5-.9-1.6-.2-2.4.7-.8 2-.9 3.6-.3 2.1.8 4.4 2 6.7 3.2"
+                    stroke="#FFFFFF"
+                    stroke-width="1.55"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  ></path>
+                </svg>
+              </span>
+              <div class="pro-alipay-copy">
+                <div class="pro-alipay-title">支付宝官方收银台（扫码 / 账号登录，PC 与手机通用）</div>
+                <div class="pro-alipay-desc">
+                  支持支付宝 App 扫码或网页登录付款；服务端核验实付金额后自动回跳 <span class="mono">/pay/result/</span> 发放激活卡密。
+                </div>
               </div>
-            )}
-            <div class="pro-qr-caption">
-              <span>作者微信：<strong class="mono">{SITE_CONFIG.wechatId}</strong></span>
+            </div>
+            <div class="pro-alipay-right tabular-nums">
+              <span class="pro-alipay-selected-pill">已选</span>
+              <strong id="pro-pay-amount" class="pro-alipay-amount mono">¥{SITE_CONFIG.earlyBirdPrice}.00</strong>
+            </div>
+          </div>
+
+          <div class="pro-pay-form-row">
+            <div class="pro-pay-field">
+              <label for="pro-pay-contact" class="pro-pay-label">接收凭证 / 售后联系方式（选填）</label>
+              <input
+                id="pro-pay-contact"
+                type="text"
+                class="pro-pay-input"
+                placeholder="邮箱或微信号，便于卡密补发与售后核对"
+                maxlength="128"
+                autocomplete="email"
+              />
+            </div>
+            <div class="pro-pay-cta-wrap">
               <button
                 type="button"
-                class="pro-inline-copy"
-                data-copy-text={SITE_CONFIG.wechatId}
-                data-copy-msg={`已复制微信号：${SITE_CONFIG.wechatId}`}
+                id="pro-alipay-submit-btn"
+                class="btn btn-primary pro-alipay-cta"
               >
-                复制微信号
+                前往支付宝付款（¥{SITE_CONFIG.earlyBirdPrice}）→
               </button>
             </div>
           </div>
 
-          <div class="pro-steps-panel">
-            <div class="pro-note-box">
-              <div class="pro-note-head">
-                <span class="kicker">CONTACT CODE · 复制联系口令</span>
+          <div id="pro-pay-status" class="pro-pay-status" hidden role="status" aria-live="polite"></div>
+
+          <div class="pro-pay-foot-bar">
+            <span id="pro-pay-channel-note" class="pro-pay-channel-note">
+              {hasPaymentApi
+                ? '在线收银台已就绪：点击后将跳转至支付宝官方收银台，支付完成自动返回结果页领取卡密。'
+                : '待后端支付接口配置上线后，点击按钮将自动跳转支付宝官方收银台；当前亦可直接通过下方扫码备注人工获取卡密。'}
+            </span>
+            <a href={payResultHref} class="pro-inline-link">查询历史订单与卡密 →</a>
+          </div>
+        </section>
+
+        <!-- 3-Step Auto Delivery Strip -->
+        <div id="pro-auto-flow" class="pro-flow-strip" aria-label="购后自动发卡密 3 步流程">
+          {SITE_CONFIG.deliverySteps.map((step) => (
+            <div class="pro-flow-item">
+              <span class="pro-flow-idx mono tabular-nums">{step.index}</span>
+              <div class="pro-flow-body">
+                <div class="pro-flow-title">{step.title}</div>
+                <div class="pro-flow-desc">{step.desc}</div>
               </div>
-              <div class="pro-note-row">
-                <code id="pro-note-code" class="mono">{SITE_CONFIG.earlyBirdNoteCode}</code>
+            </div>
+          ))}
+        </div>
+
+        <!-- Manual QR / Contact Code Fallback Grid -->
+        <div id="pro-manual-wrap" class="pro-manual-wrap">
+          <div id="pro-manual-head" class="pro-manual-head">
+            <span class="kicker">MANUAL CHANNEL · 备用人工通道与备注口令</span>
+            <span class="pro-manual-hint">如需人工协助或线下扫码核验，可复制口令添加作者微信</span>
+          </div>
+
+          <div class="pro-connect-grid">
+            <div class="pro-qr-panel">
+              {qrSrc ? (
+                <img src={qrSrc} alt="添加作者微信二维码" class="pro-qr-img" />
+              ) : (
+                <div class="pro-qr-placeholder" aria-label="收款与联系二维码占位">
+                  <span class="qr-corner qr-tl" aria-hidden="true"></span>
+                  <span class="qr-corner qr-tr" aria-hidden="true"></span>
+                  <span class="qr-corner qr-bl" aria-hidden="true"></span>
+                  <span class="qr-corner qr-br" aria-hidden="true"></span>
+                  <span class="kicker">CONTACT QR</span>
+                  <strong class="qr-placeholder-title">收款 / 联系码占位</strong>
+                  <span class="qr-placeholder-sub">扫码备注口令，人工核验发卡密</span>
+                </div>
+              )}
+              <div class="pro-qr-caption">
+                <span>微信号：<strong class="mono">{SITE_CONFIG.wechatId}</strong></span>
                 <button
                   type="button"
-                  id="pro-copy-note-btn"
-                  class="btn btn-sm btn-primary"
-                  data-copy-text={SITE_CONFIG.earlyBirdNoteCode}
-                  data-copy-msg="已复制联系备注口令"
+                  class="pro-inline-copy"
+                  data-copy-text={SITE_CONFIG.wechatId}
+                  data-copy-msg={`已复制微信号：${SITE_CONFIG.wechatId}`}
                 >
-                  一键复制口令
+                  复制
                 </button>
               </div>
             </div>
 
-            {hasCardShop ? (
-              <div class="pro-shop-bar">
-                <span class="pro-shop-label">支持自助下单秒发卡密</span>
-                <a
-                  href={SITE_CONFIG.cardShopUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="btn btn-sm"
-                >
-                  {SITE_CONFIG.cardShopLabel} ↗
-                </a>
-              </div>
-            ) : (
-              <div class="pro-shop-bar is-muted">
-                <span class="pro-shop-label">
-                  发卡平台自助通道筹备中；当前请扫码或添加微信，备注上方口令获取卡密。
-                </span>
-              </div>
-            )}
-
-            <div class="pro-delivery-list">
-              <div class="kicker pro-delivery-kicker">POST-PURCHASE · 购后 3 步流程</div>
-              {SITE_CONFIG.deliverySteps.map((step) => (
-                <div class="pro-delivery-item">
-                  <span class="pro-delivery-idx mono tabular-nums">{step.index}</span>
-                  <div class="pro-delivery-copy">
-                    <div class="pro-delivery-title">{step.title}</div>
-                    <div class="pro-delivery-desc">{step.desc}</div>
-                  </div>
+            <div class="pro-steps-panel">
+              <div class="pro-note-box">
+                <div class="pro-note-head">
+                  <span class="kicker">CONTACT CODE · 当前档位备注口令</span>
                 </div>
-              ))}
+                <div class="pro-note-row">
+                  <code id="pro-note-code" class="mono">{SITE_CONFIG.earlyBirdNoteCode}</code>
+                  <button
+                    type="button"
+                    id="pro-copy-note-btn"
+                    class="btn btn-sm"
+                    data-copy-text={SITE_CONFIG.earlyBirdNoteCode}
+                    data-copy-msg="已复制联系备注口令"
+                  >
+                    一键复制口令
+                  </button>
+                </div>
+              </div>
+
+              {hasCardShop && (
+                <div class="pro-shop-bar">
+                  <span class="pro-shop-label">支持自助发卡平台购卡</span>
+                  <a
+                    href={SITE_CONFIG.cardShopUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-sm"
+                  >
+                    {SITE_CONFIG.cardShopLabel} ↗
+                  </a>
+                </div>
+              )}
+
+              <p id="pro-plan-boundary" class="pro-plan-boundary">
+                仅限电商知识与工具卡密解锁；海外账号代充与外区礼品卡请前往独立商店。
+              </p>
             </div>
           </div>
         </div>
@@ -257,12 +348,15 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
 
         <div class="modal-unlock-jump">
           <div class="jump-copy">
-            <span class="kicker">DOWNLOAD CENTER</span>
+            <span class="kicker">DOWNLOAD CENTER &amp; ORDERS</span>
             <p class="jump-desc">
-              前往卡密下载中心，查看已解锁权益、资料包清单或清除本地缓存卡密。
+              前往卡密下载中心查看已解锁权益与下载清单，或前往支付结果页查询历史支付宝订单。
             </p>
           </div>
-          <a href={unlockHref} class="btn btn-primary">进入 /unlock/ 下载中心 →</a>
+          <div class="jump-actions">
+            <a href={payResultHref} class="btn btn-sm">查询订单与卡密</a>
+            <a href={unlockHref} class="btn btn-sm btn-primary">进入 /unlock/ 下载中心 →</a>
+          </div>
         </div>
       </div>
     </div>
@@ -294,8 +388,8 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
   .pro-modal-dialog {
     position: relative;
     z-index: 1;
-    width: min(760px, 100%);
-    max-height: min(92vh, 840px);
+    width: min(780px, 100%);
+    max-height: min(92vh, 880px);
     display: flex;
     flex-direction: column;
     background: var(--bg);
@@ -311,7 +405,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 15px 24px;
+    padding: 14px 24px;
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }
@@ -378,10 +472,6 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     gap: 4px 6px;
   }
 
-  .pro-lock-dot {
-    color: rgba(250, 249, 245, 0.4);
-  }
-
   .pro-lock-timer {
     font-size: 12.5px;
     font-weight: 600;
@@ -406,7 +496,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
   }
 
   .pro-tab {
-    padding: 12px 18px;
+    padding: 11px 18px;
     border: none;
     border-right: 1px solid var(--line);
     background: transparent;
@@ -433,55 +523,46 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
 
   .pro-modal-body {
     overflow-y: auto;
-    padding: 20px 24px 22px;
+    padding: 18px 24px 20px;
   }
 
   .pro-pane {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
   }
 
   .pro-modal-title {
-    margin: 0 0 8px;
+    margin: 0 0 6px;
     font-family: var(--font-serif);
-    font-size: clamp(20px, 2.4vw, 25px);
+    font-size: clamp(19px, 2.2vw, 23px);
     font-weight: 500;
     letter-spacing: -0.02em;
-    line-height: 1.25;
+    line-height: 1.26;
     color: var(--ink);
   }
 
   .pro-modal-desc {
     margin: 0;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--ink-2);
-    line-height: 1.65;
+    line-height: 1.62;
   }
 
+  /* Plan Switcher */
   .pro-plan-switch {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
-  .pro-plan-boundary {
-    margin: 0;
-    padding: 9px 11px;
-    border-left: 2px solid var(--line-strong);
-    background: var(--surface);
-    font-size: 12px;
-    line-height: 1.58;
-    color: var(--ink-3);
-  }
-
   .pro-plan-opt {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+    gap: 5px;
     text-align: left;
-    padding: 14px 16px;
+    padding: 12px 14px;
     border-radius: var(--r-md);
     border: 1px solid var(--line);
     background: var(--surface);
@@ -512,7 +593,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
 
   .pro-plan-name {
     font-family: var(--font-serif);
-    font-size: 16px;
+    font-size: 15.5px;
     font-weight: 500;
   }
 
@@ -534,14 +615,14 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
   }
 
   .pro-plan-price strong {
-    font-size: 22px;
+    font-size: 21px;
     font-weight: 600;
     color: var(--ink);
   }
 
   .pro-plan-price del,
   .pro-plan-unit {
-    font-size: 12.5px;
+    font-size: 12px;
     color: var(--ink-3);
   }
 
@@ -551,17 +632,277 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     line-height: 1.45;
   }
 
+  /* Alipay Official Cashier Checkout Box */
+  .pro-pay-section {
+    padding: 15px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .pro-pay-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .pro-pay-meta-tag {
+    font-size: 11.5px;
+    color: var(--positive);
+    font-weight: 500;
+  }
+
+  .pro-alipay-method {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--ink);
+    background: var(--bg);
+  }
+
+  .pro-alipay-left {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    min-width: 0;
+  }
+
+  .pro-alipay-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+
+  .pro-alipay-copy {
+    min-width: 0;
+  }
+
+  .pro-alipay-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.38;
+  }
+
+  .pro-alipay-desc {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--ink-2);
+    line-height: 1.52;
+  }
+
+  .pro-alipay-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  .pro-alipay-selected-pill {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line-strong);
+    color: var(--ink-2);
+    background: var(--surface);
+  }
+
+  .pro-alipay-amount {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .pro-pay-form-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: end;
+  }
+
+  .pro-pay-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .pro-pay-label {
+    font-size: 12px;
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+
+  .pro-pay-input {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .pro-pay-input:focus {
+    outline: none;
+    border-color: var(--ink);
+  }
+
+  .pro-pay-cta-wrap {
+    display: flex;
+    align-items: flex-end;
+  }
+
+  .pro-alipay-cta {
+    height: 40px;
+    padding: 0 18px;
+    font-size: 13.5px;
+  }
+
+  .pro-alipay-cta[disabled] {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+
+  .pro-pay-status {
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    font-size: 12.5px;
+    line-height: 1.58;
+    color: var(--ink-2);
+  }
+
+  .pro-pay-status.is-info {
+    border-left: 2.5px solid var(--clay-accent);
+    color: var(--ink);
+  }
+
+  .pro-pay-status.is-err {
+    border-left: 2.5px solid var(--warn);
+    color: var(--warn);
+  }
+
+  .pro-pay-foot-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+  }
+
+  .pro-pay-channel-note {
+    color: var(--ink-3);
+    line-height: 1.5;
+    flex: 1 1 280px;
+  }
+
+  .pro-inline-link {
+    color: var(--clay-accent);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .pro-inline-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  /* 3-Step Auto Delivery Strip */
+  .pro-flow-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .pro-flow-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .pro-flow-idx {
+    font-size: 11px;
+    color: var(--clay-accent);
+    font-weight: 600;
+    padding-top: 2px;
+    flex-shrink: 0;
+  }
+
+  .pro-flow-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1.4;
+  }
+
+  .pro-flow-desc {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--ink-3);
+    line-height: 1.48;
+  }
+
+  /* Manual Fallback Channel */
+  .pro-manual-wrap {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pro-manual-wrap.is-highlighted {
+    padding: 12px 14px;
+    border: 1px solid var(--clay-accent);
+    border-radius: var(--r-md);
+    background: var(--surface);
+  }
+
+  .pro-manual-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .pro-manual-hint {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
   .pro-connect-grid {
     display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: 20px;
+    grid-template-columns: 164px minmax(0, 1fr);
+    gap: 14px;
     align-items: start;
   }
 
   .pro-qr-panel {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
   .pro-qr-img {
@@ -585,47 +926,47 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     align-items: center;
     justify-content: center;
     text-align: center;
-    padding: 18px;
-    gap: 6px;
+    padding: 12px;
+    gap: 4px;
   }
 
   .qr-corner {
     position: absolute;
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     border-color: var(--ink-3);
     border-style: solid;
     border-width: 0;
   }
 
-  .qr-tl { top: 10px; left: 10px; border-top-width: 1.5px; border-left-width: 1.5px; }
-  .qr-tr { top: 10px; right: 10px; border-top-width: 1.5px; border-right-width: 1.5px; }
-  .qr-bl { bottom: 10px; left: 10px; border-bottom-width: 1.5px; border-left-width: 1.5px; }
-  .qr-br { bottom: 10px; right: 10px; border-bottom-width: 1.5px; border-right-width: 1.5px; }
+  .qr-tl { top: 8px; left: 8px; border-top-width: 1.5px; border-left-width: 1.5px; }
+  .qr-tr { top: 8px; right: 8px; border-top-width: 1.5px; border-right-width: 1.5px; }
+  .qr-bl { bottom: 8px; left: 8px; border-bottom-width: 1.5px; border-left-width: 1.5px; }
+  .qr-br { bottom: 8px; right: 8px; border-bottom-width: 1.5px; border-right-width: 1.5px; }
 
   .qr-placeholder-title {
     font-family: var(--font-serif);
-    font-size: 14.5px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--ink);
   }
 
   .qr-placeholder-sub {
-    font-size: 12px;
+    font-size: 11px;
     color: var(--ink-3);
-    line-height: 1.5;
+    line-height: 1.45;
   }
 
   .pro-qr-caption {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 9px 11px;
+    gap: 6px;
+    padding: 7px 9px;
     border-radius: var(--r-sm);
     border: 1px solid var(--line);
-    background: var(--surface);
-    font-size: 12px;
+    background: var(--bg);
+    font-size: 11.5px;
     color: var(--ink-2);
   }
 
@@ -652,18 +993,18 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
   .pro-steps-panel {
     display: flex;
     flex-direction: column;
-    gap: 13px;
+    gap: 10px;
   }
 
   .pro-note-box {
-    padding: 13px 14px;
+    padding: 11px 13px;
     border-radius: var(--r-md);
     border: 1px solid var(--line);
     background: var(--surface);
   }
 
   .pro-note-head {
-    margin-bottom: 8px;
+    margin-bottom: 7px;
   }
 
   .pro-note-row {
@@ -675,7 +1016,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
   }
 
   .pro-note-row code {
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 500;
     color: var(--ink);
     padding: 4px 9px;
@@ -690,7 +1031,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     justify-content: space-between;
     gap: 10px;
     flex-wrap: wrap;
-    padding: 10px 12px;
+    padding: 9px 12px;
     border-radius: var(--r-sm);
     border: 1px solid var(--line);
     background: var(--bg);
@@ -698,62 +1039,23 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     color: var(--ink-2);
   }
 
-  .pro-shop-bar.is-muted {
+  .pro-plan-boundary {
+    margin: 0;
+    padding: 8px 11px;
+    border-left: 2px solid var(--line-strong);
     background: var(--surface);
+    font-size: 12px;
+    line-height: 1.56;
     color: var(--ink-3);
-    line-height: 1.55;
-  }
-
-  .pro-shop-bar code {
-    font-size: 11.5px;
-    color: var(--ink-2);
-  }
-
-  .pro-delivery-list {
-    border-top: 1px solid var(--line);
-    padding-top: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .pro-delivery-kicker {
-    margin-bottom: 2px;
-  }
-
-  .pro-delivery-item {
-    display: grid;
-    grid-template-columns: 26px minmax(0, 1fr);
-    gap: 10px;
-    align-items: baseline;
-  }
-
-  .pro-delivery-idx {
-    font-size: 11.5px;
-    color: var(--clay-accent);
-    font-weight: 500;
-  }
-
-  .pro-delivery-title {
-    font-size: 13.5px;
-    font-weight: 500;
-    color: var(--ink);
-    margin-bottom: 2px;
-  }
-
-  .pro-delivery-desc {
-    font-size: 12.5px;
-    color: var(--ink-2);
-    line-height: 1.55;
   }
 
   .pro-modal-footnote {
     margin: 0;
-    padding-top: 12px;
+    padding-top: 10px;
     border-top: 1px solid var(--line);
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--ink-3);
-    line-height: 1.62;
+    line-height: 1.6;
   }
 
   /* Tab 2: Redeem Form */
@@ -835,7 +1137,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
   }
 
   .jump-copy {
-    flex: 1 1 260px;
+    flex: 1 1 240px;
   }
 
   .jump-desc {
@@ -843,6 +1145,13 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     font-size: 13px;
     color: var(--ink-2);
     line-height: 1.55;
+  }
+
+  .jump-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
   }
 
   @keyframes modal-fade-in {
@@ -855,7 +1164,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     to { opacity: 1; transform: translateY(0); }
   }
 
-  @media (max-width: 680px) {
+  @media (max-width: 720px) {
     .pro-modal-root {
       padding: 12px;
     }
@@ -869,8 +1178,28 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
 
     .pro-tabs,
     .pro-plan-switch,
+    .pro-flow-strip,
+    .pro-pay-form-row,
     .pro-connect-grid {
       grid-template-columns: 1fr;
+    }
+
+    .pro-alipay-method {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .pro-alipay-right {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+
+    .pro-alipay-cta {
+      width: 100%;
     }
 
     .pro-tab {
@@ -880,67 +1209,172 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
 
     .pro-qr-placeholder,
     .pro-qr-img {
-      max-width: 220px;
+      max-width: 180px;
       margin: 0 auto;
     }
   }
 </style>
 
-<script
-  is:inline
-  define:vars={{
-    earlyBirdCode: SITE_CONFIG.earlyBirdNoteCode,
-    yearlyCode: SITE_CONFIG.yearlyNoteCode,
-    earlyBirdPrice: SITE_CONFIG.earlyBirdPrice,
-    yearlyPrice: SITE_CONFIG.yearlyPrice,
-    earlyBirdSavings: PROMO_MATH.earlyBirdSavings,
-    unlockApiUrl: SITE_CONFIG.unlockApiUrl,
-    demoCode: SITE_CONFIG.demoRedeemCode,
-    demoManifest: DEMO_UNLOCK_MANIFEST,
-    unlockHref,
-  }}
->
+<script>
+  import {
+    DEMO_UNLOCK_MANIFEST,
+    PAYMENT_API_BASE,
+    SITE_CONFIG,
+    type PaymentSkuId,
+  } from '../data/site-config';
+  import {
+    buildPayResultReturnUrl,
+    createPaymentOrder,
+    resolvePaymentApiBase,
+    upsertPayOrder,
+  } from '../lib/payment';
+
+  declare global {
+    interface Window {
+      __openProModal?: (opts?: {
+        plan?: string;
+        itemTitle?: string;
+        noteCode?: string;
+        tab?: string;
+      }) => void;
+      __closeProModal?: () => void;
+      __unlockPageHref?: string;
+      __ecomToast?: (msg: string) => void;
+    }
+  }
+
   (function () {
-    var STORAGE_KEY = 'ecom-space-unlock-v1';
-    var root = document.getElementById('pro-unlock-modal');
+    const STORAGE_KEY = 'ecom-space-unlock-v1';
+    const root = document.getElementById('pro-unlock-modal');
     if (!root) return;
+    const modalRoot = root;
 
-    var contextEl = document.getElementById('pro-modal-context');
-    var titleEl = document.getElementById('pro-modal-title');
-    var descEl = document.getElementById('pro-modal-desc');
-    var planSwitchEl = document.getElementById('pro-plan-switch');
-    var noteCodeEl = document.getElementById('pro-note-code');
-    var copyNoteBtn = document.getElementById('pro-copy-note-btn');
-    var planBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pro-plan]'));
-    var tabBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pro-tab]'));
-    var paneBuy = document.getElementById('pro-pane-buy');
-    var paneRedeem = document.getElementById('pro-pane-redeem');
+    const payResultHref = root.getAttribute('data-pay-result-href') || '/pay/result/';
+    const unlockHref = root.getAttribute('data-unlock-href') || '/unlock/';
+    const earlyBirdCode = root.getAttribute('data-early-bird-code') || SITE_CONFIG.earlyBirdNoteCode;
+    const yearlyCode = root.getAttribute('data-yearly-code') || SITE_CONFIG.yearlyNoteCode;
+    const earlyBirdPrice = Number(root.getAttribute('data-early-bird-price')) || SITE_CONFIG.earlyBirdPrice;
+    const yearlyPrice = Number(root.getAttribute('data-yearly-price')) || SITE_CONFIG.yearlyPrice;
+    const regularPrice = Number(root.getAttribute('data-regular-price')) || SITE_CONFIG.lifetimeOriginalPrice;
+    const promoStorageKey = root.getAttribute('data-promo-key') || 'ecom_space_eb24_start';
+    const promoHours = Number(root.getAttribute('data-promo-hours')) || 24;
 
-    var lockBar = document.getElementById('pro-lock-bar');
-    var activeTab = 'buy';
-    var activePlan = 'early-bird';
+    const contextEl = document.getElementById('pro-modal-context');
+    const titleEl = document.getElementById('pro-modal-title');
+    const descEl = document.getElementById('pro-modal-desc');
+    const planSwitchEl = document.getElementById('pro-plan-switch');
+    const paySectionEl = document.getElementById('pro-pay-section');
+    const autoFlowEl = document.getElementById('pro-auto-flow');
+    const manualWrapEl = document.getElementById('pro-manual-wrap');
+    const manualHeadEl = document.getElementById('pro-manual-head');
+    const noteCodeEl = document.getElementById('pro-note-code');
+    const copyNoteBtn = document.getElementById('pro-copy-note-btn');
+    const planBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-pro-plan]'));
+    const tabBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-pro-tab]'));
+    const paneBuy = document.getElementById('pro-pane-buy');
+    const paneRedeem = document.getElementById('pro-pane-redeem');
 
-    var redeemForm = document.getElementById('modal-redeem-form');
-    var redeemInput = document.getElementById('modal-redeem-input');
-    var redeemSubmit = document.getElementById('modal-redeem-submit');
-    var redeemFeedback = document.getElementById('modal-redeem-feedback');
-    var fillDemoBtn = document.getElementById('modal-fill-demo');
+    const ebPlanNameEl = document.getElementById('pro-eb-plan-name');
+    const ebPlanBadgeEl = document.getElementById('pro-eb-plan-badge');
+    const ebPlanPriceEl = document.getElementById('pro-eb-plan-price');
+    const ebPlanOriginEl = document.getElementById('pro-eb-plan-origin');
+    const ebPlanSubEl = document.getElementById('pro-eb-plan-sub');
 
-    var boundaryEl = document.getElementById('pro-plan-boundary');
-    var defaultTitle = titleEl ? titleEl.textContent : '';
-    var defaultDescHtml = descEl ? descEl.innerHTML : '';
-    var TOOL_BOUNDARY = '仅限电商知识与工具卡密解锁；海外账号代充与外区礼品卡请前往独立商店。';
+    const payAmountEl = document.getElementById('pro-pay-amount');
+    const payContactInput = document.getElementById('pro-pay-contact') as HTMLInputElement | null;
+    const alipaySubmitBtn = document.getElementById('pro-alipay-submit-btn') as HTMLButtonElement | null;
+    const payStatusEl = document.getElementById('pro-pay-status');
+    const payChannelNoteEl = document.getElementById('pro-pay-channel-note');
+
+    const lockBar = document.getElementById('pro-lock-bar');
+    let activeTab = 'buy';
+    let activePlan = 'early-bird';
+
+    const redeemForm = document.getElementById('modal-redeem-form');
+    const redeemInput = document.getElementById('modal-redeem-input') as HTMLInputElement | null;
+    const redeemSubmit = document.getElementById('modal-redeem-submit') as HTMLButtonElement | null;
+    const redeemFeedback = document.getElementById('modal-redeem-feedback');
+    const fillDemoBtn = document.getElementById('modal-fill-demo');
+
+    const boundaryEl = document.getElementById('pro-plan-boundary');
+    const defaultTitle = titleEl ? titleEl.textContent || '' : '';
+    const defaultDescHtml = descEl ? descEl.innerHTML : '';
+    const TOOL_BOUNDARY = '仅限电商知识与工具卡密解锁；海外账号代充与外区礼品卡请前往独立商店。';
+
+    function isPromoExpired(): boolean {
+      try {
+        const raw = window.localStorage.getItem(promoStorageKey);
+        const start = raw ? Number(raw) : NaN;
+        if (!Number.isFinite(start) || start <= 0) return false;
+        return Date.now() >= start + promoHours * 3600 * 1000;
+      } catch {
+        return false;
+      }
+    }
+
+    function getCurrentPlanSpec(): { skuId: PaymentSkuId; price: number; label: string } {
+      if (activePlan === 'yearly') {
+        return { skuId: 'pro-annual', price: yearlyPrice, label: '年度会员' };
+      }
+      if (isPromoExpired()) {
+        return { skuId: 'pro-lifetime-regular', price: regularPrice, label: '永久买断（常规价）' };
+      }
+      return { skuId: 'pro-lifetime', price: earlyBirdPrice, label: '早鸟永久买断' };
+    }
+
+    function syncLifetimeDisplay() {
+      const expired = isPromoExpired();
+      if (ebPlanNameEl) ebPlanNameEl.textContent = expired ? '永久买断（原价档）' : '早鸟永久买断';
+      if (ebPlanBadgeEl) ebPlanBadgeEl.textContent = expired ? '常规买断' : '主推 · 限时早鸟';
+      if (ebPlanPriceEl) ebPlanPriceEl.textContent = `¥${expired ? regularPrice : earlyBirdPrice}`;
+      if (ebPlanOriginEl) ebPlanOriginEl.hidden = expired;
+      if (ebPlanSubEl) {
+        ebPlanSubEl.textContent = expired
+          ? '一次付费永久有效，锁定全 5 岗后续更新'
+          : '一次付费永久有效，锁定全 5 岗后续更新';
+      }
+    }
+
+    function setPayStatus(kind: 'none' | 'info' | 'err', message = '') {
+      if (!payStatusEl) return;
+      if (kind === 'none' || !message) {
+        payStatusEl.hidden = true;
+        payStatusEl.textContent = '';
+        payStatusEl.className = 'pro-pay-status';
+        return;
+      }
+      payStatusEl.hidden = false;
+      payStatusEl.className = `pro-pay-status ${kind === 'err' ? 'is-err' : 'is-info'}`;
+      payStatusEl.textContent = message;
+    }
+
+    function syncPayControls() {
+      syncLifetimeDisplay();
+      const spec = getCurrentPlanSpec();
+      if (payAmountEl) {
+        payAmountEl.textContent = `¥${spec.price}.00`;
+      }
+      if (alipaySubmitBtn && !alipaySubmitBtn.disabled) {
+        alipaySubmitBtn.textContent = `前往支付宝付款（¥${spec.price}）→`;
+      }
+      const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+      if (payChannelNoteEl) {
+        payChannelNoteEl.textContent = apiBase
+          ? '在线收银台已就绪：点击后将跳转至支付宝官方收银台，支付完成自动返回结果页领取卡密。'
+          : '待后端支付接口配置上线后，点击按钮将自动跳转支付宝官方收银台；当前亦可直接通过下方扫码备注人工获取卡密。';
+      }
+    }
 
     function syncLockBar() {
       if (!lockBar) return;
       lockBar.hidden = !(activeTab === 'buy' && activePlan !== 'service');
     }
 
-    function setTab(tab) {
-      var target = tab === 'redeem' ? 'redeem' : 'buy';
+    function setTab(tab: string) {
+      const target = tab === 'redeem' ? 'redeem' : 'buy';
       activeTab = target;
-      tabBtns.forEach(function (btn) {
-        var active = btn.getAttribute('data-pro-tab') === target;
+      tabBtns.forEach((btn) => {
+        const active = btn.getAttribute('data-pro-tab') === target;
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-selected', String(active));
       });
@@ -949,26 +1383,26 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
       syncLockBar();
     }
 
-    function setNoteCode(code, plan) {
+    function setNoteCode(code: string, plan: string) {
       if (noteCodeEl) noteCodeEl.textContent = code;
       if (copyNoteBtn) {
-        var msg = '已复制备注口令：' + code;
+        let msg = `已复制备注口令：${code}`;
         if (plan === 'early-bird') {
-          msg = '口令已复制 · 请在倒计时结束前扫码备注锁价';
+          msg = '口令已复制 · 可添加微信备注或使用支付宝在线付款';
         } else if (plan === 'yearly') {
-          msg = '口令已复制 · 请在倒计时结束前扫码备注开通';
+          msg = '口令已复制 · 可添加微信备注或使用支付宝在线付款';
         }
         copyNoteBtn.setAttribute('data-copy-text', code);
         copyNoteBtn.setAttribute('data-copy-msg', msg);
       }
     }
 
-    function setPlan(plan) {
-      var targetPlan = plan === 'yearly' ? 'yearly' : 'early-bird';
+    function setPlan(plan: string) {
+      const targetPlan = plan === 'yearly' ? 'yearly' : 'early-bird';
       activePlan = targetPlan;
-      var code = targetPlan === 'yearly' ? yearlyCode : earlyBirdCode;
-      planBtns.forEach(function (btn) {
-        var active = btn.getAttribute('data-pro-plan') === targetPlan;
+      const code = targetPlan === 'yearly' ? yearlyCode : earlyBirdCode;
+      planBtns.forEach((btn) => {
+        const active = btn.getAttribute('data-pro-plan') === targetPlan;
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-checked', String(active));
       });
@@ -976,12 +1410,20 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
       if (titleEl) titleEl.textContent = defaultTitle;
       if (descEl) descEl.innerHTML = defaultDescHtml;
       if (boundaryEl) boundaryEl.textContent = TOOL_BOUNDARY;
+      setPayStatus('none');
+      if (manualWrapEl) manualWrapEl.classList.remove('is-highlighted');
+      syncPayControls();
       syncLockBar();
     }
 
-    function openProModal(opts) {
-      var options = opts || {};
-      var isService = options.plan === 'service';
+    function openProModal(opts?: {
+      plan?: string;
+      itemTitle?: string;
+      noteCode?: string;
+      tab?: string;
+    }) {
+      const options = opts || {};
+      const isService = options.plan === 'service';
 
       // 打开购买弹窗本身也视为一次早鸟触发（与全站共用同一个 24 小时时间戳）
       if (!isService && typeof window.__ecomPromoActivate === 'function') {
@@ -989,7 +1431,13 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
       }
 
       if (planSwitchEl) planSwitchEl.hidden = isService;
+      if (paySectionEl) paySectionEl.hidden = isService;
+      if (autoFlowEl) autoFlowEl.hidden = isService;
+      if (manualHeadEl) manualHeadEl.hidden = isService;
       if (boundaryEl) boundaryEl.hidden = isService;
+      if (manualWrapEl) manualWrapEl.classList.remove('is-highlighted');
+      setPayStatus('none');
+
       if (isService) {
         activePlan = 'service';
         if (titleEl) titleEl.textContent = '扫码或复制微信，咨询配套服务';
@@ -1006,63 +1454,127 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
 
       if (contextEl) {
         contextEl.textContent = options.itemTitle
-          ? (isService ? '配套服务：' : '已选方案：') + options.itemTitle
-          : '工具与资料会员 · 卡密解锁';
+          ? `${isService ? '配套服务：' : '已选方案：'}${options.itemTitle}`
+          : '工具与资料会员 · 支付宝在线开通';
       }
 
       setTab(options.tab === 'redeem' ? 'redeem' : 'buy');
       syncLockBar();
 
-      if (typeof window.__closeResourceDrawer === 'function') {
-        window.__closeResourceDrawer();
+      const closeDrawer = (window as unknown as { __closeResourceDrawer?: () => void }).__closeResourceDrawer;
+      if (typeof closeDrawer === 'function') {
+        closeDrawer();
       }
-      root.hidden = false;
-      root.setAttribute('aria-hidden', 'false');
+      modalRoot.hidden = false;
+      modalRoot.setAttribute('aria-hidden', 'false');
       document.body.style.overflow = 'hidden';
     }
 
     function closeProModal() {
-      root.hidden = true;
-      root.setAttribute('aria-hidden', 'true');
+      modalRoot.hidden = true;
+      modalRoot.setAttribute('aria-hidden', 'true');
       document.body.style.overflow = '';
     }
 
-    function saveUnlockState(payload) {
+    function saveUnlockState(payload: Record<string, unknown>) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-      } catch (_) {}
+      } catch {
+        // ignore
+      }
     }
 
-    function showFeedback(isOk, text) {
+    function showFeedback(isOk: boolean, text: string) {
       if (!redeemFeedback) return;
       redeemFeedback.hidden = false;
-      redeemFeedback.className = 'modal-redeem-feedback ' + (isOk ? 'is-ok' : 'is-err');
+      redeemFeedback.className = `modal-redeem-feedback ${isOk ? 'is-ok' : 'is-err'}`;
       redeemFeedback.textContent = text;
     }
 
-    tabBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        setTab(btn.getAttribute('data-pro-tab'));
+    if (alipaySubmitBtn) {
+      alipaySubmitBtn.addEventListener('click', async () => {
+        const spec = getCurrentPlanSpec();
+        const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+        setPayStatus('none');
+
+        if (!apiBase) {
+          setPayStatus(
+            'info',
+            `当前为静态预览态，待后端收银台服务配置上线后，点击「前往支付宝付款」将自动跳转支付宝官方收银台（${spec.label} ¥${spec.price}）。现在可直接使用下方收款码或复制备注口令人工核验获取卡密。`
+          );
+          if (manualWrapEl) {
+            manualWrapEl.classList.add('is-highlighted');
+            manualWrapEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          return;
+        }
+
+        const contact = payContactInput ? payContactInput.value.trim() : '';
+        const returnUrl = buildPayResultReturnUrl(payResultHref);
+
+        alipaySubmitBtn.disabled = true;
+        alipaySubmitBtn.textContent = '正在创建支付宝订单…';
+
+        try {
+          const order = await createPaymentOrder(apiBase, {
+            skuId: spec.skuId,
+            quantity: 1,
+            bizType: 'membership',
+            contact,
+            returnUrl,
+          });
+
+          upsertPayOrder({
+            orderNo: order.orderNo,
+            queryToken: order.queryToken,
+            skuId: order.skuId,
+            skuTitle: order.skuTitle || order.skuName,
+            bizType: order.bizType,
+            quantity: order.quantity || 1,
+            amount: order.amount,
+            status: order.status || 'PENDING',
+            mode: order.mode,
+            contact,
+            payRedirectUrl: order.payRedirectUrl,
+            returnUrl: order.returnUrl,
+            expiresAt: order.expiresAt,
+            createdAt: new Date().toISOString(),
+          });
+
+          alipaySubmitBtn.textContent = '正在跳转支付宝收银台…';
+          window.location.href = order.payRedirectUrl;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '创建订单失败，请稍后重试';
+          setPayStatus('err', msg);
+          alipaySubmitBtn.disabled = false;
+          syncPayControls();
+        }
+      });
+    }
+
+    tabBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setTab(btn.getAttribute('data-pro-tab') || 'buy');
       });
     });
 
-    planBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        setPlan(btn.getAttribute('data-pro-plan'));
+    planBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setPlan(btn.getAttribute('data-pro-plan') || 'early-bird');
       });
     });
 
     if (fillDemoBtn && redeemInput) {
-      fillDemoBtn.addEventListener('click', function () {
-        redeemInput.value = demoCode;
+      fillDemoBtn.addEventListener('click', () => {
+        redeemInput.value = SITE_CONFIG.demoRedeemCode;
         redeemInput.focus();
       });
     }
 
     if (redeemForm && redeemInput) {
-      redeemForm.addEventListener('submit', async function (e) {
+      redeemForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-        var raw = (redeemInput.value || '').trim().toUpperCase();
+        const raw = (redeemInput.value || '').trim().toUpperCase();
         if (!raw) {
           showFeedback(false, '请先输入卡密后再校验。');
           return;
@@ -1074,14 +1586,15 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
         }
 
         try {
+          const unlockApiUrl = String(SITE_CONFIG.unlockApiUrl || '').trim();
           if (unlockApiUrl) {
-            var base = unlockApiUrl.replace(/\/+$/, '');
-            var res = await fetch(base + '/api/redeem', {
+            const base = unlockApiUrl.replace(/\/+$/, '');
+            const res = await fetch(`${base}/api/redeem`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ code: raw }),
             });
-            var data = await res.json();
+            const data = await res.json();
             if (!res.ok || !data.ok) {
               showFeedback(false, data.error || '卡密无效、已过期或已达使用次数上限。');
             } else {
@@ -1094,20 +1607,23 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
                 remainingRedeems: data.remainingRedeems,
                 downloads: data.downloads || [],
               });
-              showFeedback(true, '验证通过：' + (data.planLabel || '工具与资料会员') + ' 已写入本地状态，可立即前往 /unlock/ 下载资料包。');
+              showFeedback(
+                true,
+                `验证通过：${data.planLabel || '工具与资料会员'} 已写入本地状态，可立即前往 /unlock/ 下载资料包。`
+              );
               if (typeof window.__ecomToast === 'function') {
                 window.__ecomToast('卡密验证通过，可进入 /unlock/ 下载');
               }
             }
           } else {
-            if (raw === demoCode.toUpperCase()) {
+            if (raw === SITE_CONFIG.demoRedeemCode.toUpperCase()) {
               saveUnlockState({
                 mode: 'demo',
                 unlockedAt: new Date().toISOString(),
                 maskedCode: raw,
-                planLabel: demoManifest.planLabel,
-                expiresAt: demoManifest.expiresLabel,
-                downloads: demoManifest.downloads,
+                planLabel: DEMO_UNLOCK_MANIFEST.planLabel,
+                expiresAt: DEMO_UNLOCK_MANIFEST.expiresLabel,
+                downloads: DEMO_UNLOCK_MANIFEST.downloads,
               });
               showFeedback(
                 true,
@@ -1119,11 +1635,11 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
             } else {
               showFeedback(
                 false,
-                '当前为体验通道，请输入演示码 ' + demoCode + ' 预览解锁后页面。'
+                `当前为体验通道，请输入演示码 ${SITE_CONFIG.demoRedeemCode} 预览解锁后页面。`
               );
             }
           }
-        } catch (_) {
+        } catch {
           showFeedback(false, '暂时无法完成验证，请检查网络后重试，或到配套服务专区说明情况。');
         } finally {
           if (redeemSubmit) {
@@ -1134,17 +1650,17 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
       });
     }
 
-    root.addEventListener('click', function (e) {
-      var target = e.target;
+    root.addEventListener('click', (e) => {
+      const target = e.target;
       if (target instanceof Element && target.closest('[data-pro-modal-close]')) {
         closeProModal();
       }
     });
 
-    document.addEventListener('click', function (e) {
-      var target = e.target;
+    document.addEventListener('click', (e) => {
+      const target = e.target;
       if (!(target instanceof Element)) return;
-      var trigger = target.closest('[data-open-pro-modal]');
+      const trigger = target.closest('[data-open-pro-modal]');
       if (!trigger) return;
       e.preventDefault();
       e.stopPropagation();
@@ -1156,7 +1672,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
       });
     });
 
-    document.addEventListener('keydown', function (e) {
+    document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !root.hidden) {
         closeProModal();
       }

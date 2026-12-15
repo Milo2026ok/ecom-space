@@ -133,7 +133,7 @@ const CAREER_CHAIN = [
             class="btn btn-primary"
             data-open-pro-modal="early-bird"
           >
-            扫码开通会员 / 已有卡密
+            开通会员 · 支付宝付款
           </button>
           <a href={withBase('/unlock')} class="btn btn-subtle">卡密下载中心</a>
         </div>
@@ -896,20 +896,23 @@ const CAREER_CHAIN = [
       </div>
 
       <p class="pricing-open-source-note">
-        开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）永久免费公开，无需开通任何会员即可直接使用。
+        支持支付宝官方收银台（扫码 / 账号登录，PC 与手机通用），付款确认后自动回跳发放卡密；开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）永久免费公开，无需开通任何会员即可直接使用。
       </p>
 
       <!-- Restrained Hairline Strip: Redeem Center + Companion Services -->
       <div class="ecosystem-strip">
         <div class="eco-cell">
           <div>
-            <span class="kicker">ALREADY HAVE A KEY · 卡密下载</span>
-            <h3 class="eco-title">已获取卡密？前往卡密下载中心</h3>
+            <span class="kicker">ALREADY HAVE A KEY · 卡密下载与查单</span>
+            <h3 class="eco-title">已付款或已有卡密？查单领码与下载中心</h3>
             <p class="eco-desc">
-              输入卡密验证权益并下载完整资料包；亦可使用演示码 <code class="mono">DEMO-ECOM-2026</code> 预览解锁后的页面。
+              输入卡密验证权益并下载完整资料包；也可在订单结果页查询近期支付宝订单与卡密，或用演示码 <code class="mono">DEMO-ECOM-2026</code> 预览。
             </p>
           </div>
-          <a href={withBase('/unlock')} class="btn btn-sm">前往 /unlock/ →</a>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <a href={withBase('/pay/result/')} class="btn btn-sm">查询订单</a>
+            <a href={withBase('/unlock/')} class="btn btn-sm">前往 /unlock/ →</a>
+          </div>
         </div>
 
         <div class="eco-cell">

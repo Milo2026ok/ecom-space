@@ -9,6 +9,7 @@ const productThumb = (category: string) => {
 };
 
 const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
+const payResultHref = withBase('/pay/result/');
 const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '\\u003c');
 ---
 
@@ -117,6 +118,31 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
       .store-back:hover {
         color: #fff;
         text-decoration: underline;
+      }
+
+      .store-topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .store-pay-result-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 5px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 999px;
+        background: transparent;
+        color: #fff;
+        font-size: 12.5px;
+        font-weight: 600;
+        transition: background 150ms ease;
+      }
+
+      .store-pay-result-link:hover {
+        background: rgba(255, 255, 255, 0.16);
       }
 
       .store-orders-trigger {
@@ -996,6 +1022,127 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
         border-color: var(--store-red);
       }
 
+      .checkout-qty-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 12px;
+        padding: 9px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--store-line);
+        background: #faf9f7;
+      }
+
+      .checkout-qty-label {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--store-ink);
+      }
+
+      .checkout-qty-ctrl {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .checkout-qty-btn {
+        width: 28px;
+        height: 28px;
+        border: 1px solid #d6d4ce;
+        border-radius: 5px;
+        background: #fff;
+        color: var(--store-ink);
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .checkout-qty-btn:hover {
+        border-color: var(--store-red);
+        color: var(--store-red);
+      }
+
+      .checkout-qty-val {
+        min-width: 28px;
+        text-align: center;
+        font-size: 14px;
+        font-weight: 800;
+      }
+
+      .store-alipay-box {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1.5px solid #1677ff;
+        background: #f5f9ff;
+      }
+
+      .store-alipay-left {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+      }
+
+      .store-alipay-title {
+        font-size: 13px;
+        font-weight: 800;
+        color: #103266;
+      }
+
+      .store-alipay-sub {
+        font-size: 11px;
+        color: #415a7d;
+        margin-top: 1px;
+      }
+
+      .store-alipay-tag {
+        flex-shrink: 0;
+        padding: 2px 7px;
+        border-radius: 4px;
+        background: #1677ff;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .store-modal-divider {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 16px 0 12px;
+        font-size: 11.5px;
+        color: var(--store-ink-3);
+      }
+
+      .store-modal-divider::before,
+      .store-modal-divider::after {
+        content: '';
+        flex: 1;
+        height: 1px;
+        background: var(--store-line);
+      }
+
+      .order-detail-link {
+        display: inline-block;
+        margin-top: 4px;
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #1677ff;
+      }
+
+      .order-detail-link:hover {
+        text-decoration: underline;
+      }
+
       .checkout-total-row {
         display: flex;
         align-items: baseline;
@@ -1298,10 +1445,13 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
       <div class="store-hero-inner">
         <div class="store-hero-topbar">
           <a class="store-back" href={withBase('/')}>← 返回电商策库主站</a>
-          <button type="button" class="store-orders-trigger" id="store-jump-orders">
-            <span>我的商店订单与卡密</span>
-            <span class="store-orders-count mono tabular-nums" id="store-orders-badge">0</span>
-          </button>
+          <div class="store-topbar-actions">
+            <a class="store-pay-result-link" href={payResultHref}>订单查码中心 →</a>
+            <button type="button" class="store-orders-trigger" id="store-jump-orders">
+              <span>我的商店订单与卡密</span>
+              <span class="store-orders-count mono tabular-nums" id="store-orders-badge">0</span>
+            </button>
+          </div>
         </div>
         <div class="store-hero-main">
           <div>
@@ -1438,14 +1588,14 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
       </p>
     </main>
 
-    <!-- MODAL 1: Store Pro Code Activation -->
+    <!-- MODAL 1: Store Pro Online Alipay Checkout & Code Activation -->
     <div id="store-pro-modal" class="store-modal" hidden aria-hidden="true">
       <div class="store-modal-backdrop" data-close-pro-modal></div>
       <div class="store-modal-card" role="dialog" aria-modal="true" aria-labelledby="store-pro-modal-title">
         <div class="store-modal-head">
           <div>
             <h2 class="store-modal-title" id="store-pro-modal-title">开通商店 Pro · ¥{STORE_CONFIG.proPrice}/年</h2>
-            <p class="store-modal-sub">输入商店会员码，立即解锁会员专享价与下单延长质保。</p>
+            <p class="store-modal-sub">支持支付宝官方收银台在线开通并自动发码，或直接输入已有商店会员码激活。</p>
           </div>
           <button type="button" class="store-modal-close" aria-label="关闭" data-close-pro-modal>×</button>
         </div>
@@ -1456,8 +1606,49 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
             <span>正价 ¥{STORE_CONFIG.proOriginalPrice}/年 · {STORE_PRO_MEMBERSHIP.anchor}</span>
           </div>
 
+          <div class="store-alipay-box" aria-label="支付宝付款方式">
+            <div class="store-alipay-left">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="20" height="20" rx="5" fill="#1677FF"></rect>
+                <path
+                  d="M7.2 8.2h9.6M12 6.2v4.6M7.8 10.8h8.4M15.1 11.2c-.8 2.2-2.2 4-4.2 5.1-1.3.7-2.6.9-3.4.3-.8-.5-.9-1.6-.2-2.4.7-.8 2-.9 3.6-.3 2.1.8 4.4 2 6.7 3.2"
+                  stroke="#FFFFFF"
+                  stroke-width="1.55"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                ></path>
+              </svg>
+              <div>
+                <div class="store-alipay-title">支付宝官方收银台（PC / 手机通用）</div>
+                <div class="store-alipay-sub" id="store-pro-pay-sub">
+                  到账后自动跳转结果页发放商店 Pro 会员激活码
+                </div>
+              </div>
+            </div>
+            <span class="store-alipay-tag">支付宝付款</span>
+          </div>
+
+          <label class="store-modal-label" for="store-pro-contact">联系邮箱 / 微信号（选填）</label>
+          <input
+            id="store-pro-contact"
+            class="store-modal-input"
+            type="text"
+            maxlength="128"
+            placeholder="例如：yourname@gmail.com（便于补发与售后核对）"
+            autocomplete="off"
+          />
+          <p class="store-modal-error" id="store-pro-pay-error" role="alert"></p>
+
+          <div class="store-modal-actions" style="margin-top:8px;">
+            <button type="button" id="store-pro-alipay-btn" class="store-btn-primary">
+              前往支付宝付款开通 ¥{STORE_CONFIG.proPrice}/年 →
+            </button>
+          </div>
+
+          <div class="store-modal-divider">已有商店 Pro 会员码？直接验证激活</div>
+
           <form id="store-activate-form" novalidate>
-            <label class="store-modal-label" for="store-code-input">商店会员码</label>
+            <label class="store-modal-label" for="store-code-input" style="margin-top:4px;">商店会员码</label>
             <input
               id="store-code-input"
               class="store-modal-input mono"
@@ -1472,7 +1663,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
             <p class="store-modal-error" id="store-code-error" role="alert"></p>
 
             <div class="store-modal-actions">
-              <button type="submit" class="store-btn-primary">验证并开通商店 Pro</button>
+              <button type="submit" class="store-btn-green">验证并开通商店 Pro</button>
               <button type="button" class="store-btn-ghost" data-close-pro-modal>稍后再说</button>
             </div>
           </form>
@@ -1485,7 +1676,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
     </div>
 
     <!-- MODAL 2: 3-Step Product Checkout → Payment → Instant Code Delivery -->
-    <div id="checkout-modal" class="store-modal" hidden aria-hidden="true">
+    <div id="checkout-modal" class="store-modal" hidden aria-hidden="true" data-pay-result-href={payResultHref}>
       <div class="store-modal-backdrop" data-close-checkout></div>
       <div class="store-modal-card" role="dialog" aria-modal="true" aria-labelledby="checkout-modal-title">
         <div class="store-modal-head">
@@ -1520,11 +1711,23 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
 
             <!-- Shown when visitor has NOT yet unlocked Store Pro -->
             <div id="co-pro-gate" class="checkout-pro-gate" hidden>
-              <label class="gate-opt is-selected" data-gate-opt="bundle">
-                <input type="radio" name="co-access-mode" value="bundle" checked />
+              <label class="gate-opt is-selected" data-gate-opt="regular">
+                <input type="radio" name="co-access-mode" value="regular" checked />
                 <div>
-                  <div class="gate-opt-title">
-                    开通 ¥{STORE_CONFIG.proPrice}/年商店 Pro 并按会员专享价购买（推荐）
+                  <div class="gate-opt-title" id="co-regular-title">
+                    按常规参考价直接下单（支付宝付款）
+                  </div>
+                  <div class="gate-opt-desc" id="co-regular-desc">
+                    无需先买会员，直接下单购买当前商品，到账后自动发放激活码。
+                  </div>
+                </div>
+              </label>
+
+              <label class="gate-opt" data-gate-opt="bundle">
+                <input type="radio" name="co-access-mode" value="bundle" />
+                <div>
+                  <div class="gate-opt-title" id="co-bundle-title">
+                    开通 ¥{STORE_CONFIG.proPrice}/年商店 Pro 享会员专享价（推荐）
                   </div>
                   <div class="gate-opt-desc" id="co-bundle-desc">
                     一并解锁全店会员专享价与下单延长质保，后续全年复购均享直供价。
@@ -1535,16 +1738,16 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
               <label class="gate-opt" data-gate-opt="code">
                 <input type="radio" name="co-access-mode" value="code" />
                 <div style="flex:1;min-width:0;">
-                  <div class="gate-opt-title">我已有商店 Pro 会员码，立即核验放行</div>
+                  <div class="gate-opt-title">我已有商店 Pro 会员码，立即核验享会员专享价</div>
                   <div class="gate-opt-desc">
-                    演示会员码：<code class="mono">{STORE_CONFIG.demoTrialCode}</code>
+                    演示会员码：<code class="mono">{STORE_CONFIG.demoTrialCode}</code>（也支持填入支付宝购得的商店 Pro 激活码）
                   </div>
                   <div id="co-inline-code-wrap" class="gate-code-box" hidden>
                     <input
                       id="co-inline-code-input"
                       type="text"
                       class="store-modal-input mono"
-                      placeholder="输入 STORE-PRO-29"
+                      placeholder="输入 STORE-PRO-29 或已购会员码"
                       autocomplete="off"
                     />
                     <button type="button" id="co-inline-code-btn" class="order-copy-btn" style="padding:0 12px;">
@@ -1560,14 +1763,48 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
               ✓ 商店 Pro 会员已生效：本单直接享受会员专享价与下单延长质保。
             </div>
 
+            <div id="co-qty-row" class="checkout-qty-row">
+              <span class="checkout-qty-label">购买数量</span>
+              <div class="checkout-qty-ctrl tabular-nums">
+                <button type="button" id="co-qty-dec" class="checkout-qty-btn" aria-label="减少数量">−</button>
+                <span id="co-qty-val" class="checkout-qty-val mono">1</span>
+                <button type="button" id="co-qty-inc" class="checkout-qty-btn" aria-label="增加数量">+</button>
+              </div>
+            </div>
+
+            <div class="store-alipay-box" aria-label="付款方式：支付宝官方收银台">
+              <div class="store-alipay-left">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="2" y="2" width="20" height="20" rx="5" fill="#1677FF"></rect>
+                  <path
+                    d="M7.2 8.2h9.6M12 6.2v4.6M7.8 10.8h8.4M15.1 11.2c-.8 2.2-2.2 4-4.2 5.1-1.3.7-2.6.9-3.4.3-.8-.5-.9-1.6-.2-2.4.7-.8 2-.9 3.6-.3 2.1.8 4.4 2 6.7 3.2"
+                    stroke="#FFFFFF"
+                    stroke-width="1.55"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  ></path>
+                </svg>
+                <div>
+                  <div class="store-alipay-title">支付宝官方收银台（扫码 / 账号登录）</div>
+                  <div class="store-alipay-sub" id="co-alipay-sub">
+                    PC 与手机通用，支付确认后自动跳转结果页发放卡密
+                  </div>
+                </div>
+              </div>
+              <span class="store-alipay-tag">支付宝付款</span>
+            </div>
+
             <label class="store-modal-label" for="co-contact-input">收货邮箱 / 账号备注（选填）</label>
             <input
               id="co-contact-input"
               class="store-modal-input"
               type="text"
+              maxlength="128"
               placeholder="例如：yourname@gmail.com（便于核对代充账号或接收售后通知）"
               autocomplete="off"
             />
+
+            <p id="co-step1-error" class="store-modal-error" role="alert"></p>
 
             <div class="checkout-total-row tabular-nums">
               <span class="checkout-total-label" id="co-total-label">本单实付金额</span>
@@ -1576,7 +1813,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
 
             <div class="store-modal-actions">
               <button type="button" id="co-go-pay-btn" class="store-btn-primary">
-                确认订单，去支付 →
+                确认订单，前往支付宝付款 →
               </button>
               <button type="button" class="store-btn-ghost" data-close-checkout>取消</button>
             </div>
@@ -1682,103 +1919,165 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
 
     <script is:inline id="store-products-data" type="application/json" set:html={serializedProducts} />
 
-    <script
-      is:inline
-      define:vars={{
-        memberStorageKey: STORE_CONFIG.memberStorageKey,
-        ordersStorageKey: STORE_CONFIG.ordersStorageKey,
-        demoCode: STORE_CONFIG.demoTrialCode,
-        proPrice: STORE_CONFIG.proPrice,
-        wechatId: SITE_CONFIG.wechatId,
-        defaultCardShopUrl: SITE_CONFIG.cardShopUrl,
-      }}
-    >
+    <script>
+      import {
+        PAYMENT_API_BASE,
+        SITE_CONFIG,
+        STORE_CONFIG,
+        type PaymentSkuId,
+        type StoreProduct,
+      } from '../../data/site-config';
+      import {
+        buildPayResultReturnUrl,
+        createPaymentOrder,
+        formatOrderStatusLabel,
+        readPayOrders,
+        resolvePaymentApiBase,
+        upsertPayOrder,
+        type StoredPayOrder,
+      } from '../../lib/payment';
+
+      interface DemoStoreOrder {
+        orderId: string;
+        productId: string;
+        productName: string;
+        amount: number | string;
+        includedPro?: boolean;
+        code: string;
+        contact?: string;
+        source?: string;
+        createdAt: number;
+      }
+
+      const STORE_PRO_VIRTUAL_PRODUCT: StoreProduct = {
+        id: 'store-pro',
+        category: '商店会员',
+        name: '商店 Pro 年度会员',
+        spec: '¥29 / 年 · 全店会员专享价与下单延长质保',
+        badges: ['独立商店', '年度会员', '会员直供'],
+        memberPriceLabel: `¥${STORE_CONFIG.proPrice}`,
+        memberPriceAmount: STORE_CONFIG.proPrice,
+        nonMemberPriceAmount: STORE_CONFIG.proPrice,
+        referencePriceLabel: `正价 ¥${STORE_CONFIG.proOriginalPrice}/年`,
+        delivery: '支付成功后即时发放商店会员激活码',
+        note: '仅限独立商店权益，不含电商策库主站知识与工具卡密。',
+        codePrefix: 'STORE-PRO',
+        usageSteps: [
+          '复制下方商店 Pro 会员激活码并保留本笔订单号。',
+          '当前浏览器已同步为您激活商店 Pro 会员状态，全场商品立即按会员专享价结算。',
+          '如需在新设备恢复，点击本页「已有商店会员码？输入开通」粘贴激活码即可。',
+        ],
+        ctaUrl: '',
+      };
+
       (function () {
-        var productsEl = document.getElementById('store-products-data');
-        var products = [];
+        const productsEl = document.getElementById('store-products-data');
+        let products: StoreProduct[] = [];
         try {
           products = JSON.parse((productsEl && productsEl.textContent) || '[]');
-        } catch (_) {}
-        var productById = {};
-        products.forEach(function (p) { productById[p.id] = p; });
+        } catch {
+          products = [];
+        }
+        const productById: Record<string, StoreProduct> = {
+          'store-pro': STORE_PRO_VIRTUAL_PRODUCT,
+        };
+        products.forEach((p) => {
+          productById[p.id] = p;
+        });
 
-        var proModal = document.getElementById('store-pro-modal');
-        var proForm = document.getElementById('store-activate-form');
-        var proInput = document.getElementById('store-code-input');
-        var proErr = document.getElementById('store-code-error');
-        var activeBar = document.getElementById('store-active-bar');
+        const memberStorageKey = STORE_CONFIG.memberStorageKey;
+        const ordersStorageKey = STORE_CONFIG.ordersStorageKey;
+        const demoCode = STORE_CONFIG.demoTrialCode;
+        const proPrice = STORE_CONFIG.proPrice;
+        const wechatId = SITE_CONFIG.wechatId;
+        const defaultCardShopUrl = SITE_CONFIG.cardShopUrl;
 
-        var coModal = document.getElementById('checkout-modal');
-        var toast = document.getElementById('store-toast');
-        var toastTimer = null;
+        const proModal = document.getElementById('store-pro-modal');
+        const proForm = document.getElementById('store-activate-form');
+        const proInput = document.getElementById('store-code-input') as HTMLInputElement | null;
+        const proErr = document.getElementById('store-code-error');
+        const proContactInput = document.getElementById('store-pro-contact') as HTMLInputElement | null;
+        const proPayErr = document.getElementById('store-pro-pay-error');
+        const proPaySub = document.getElementById('store-pro-pay-sub');
+        const proAlipayBtn = document.getElementById('store-pro-alipay-btn') as HTMLButtonElement | null;
+        const activeBar = document.getElementById('store-active-bar');
 
-        var currentProduct = null;
-        var currentOrderId = '';
-        var currentOrderTotal = 0;
-        var currentIncludePro = false;
-        var currentVoucherCode = '';
+        const coModal = document.getElementById('checkout-modal');
+        const payResultHref =
+          (coModal && coModal.getAttribute('data-pay-result-href')) || '/pay/result/';
+        const toast = document.getElementById('store-toast');
+        let toastTimer: number | null = null;
 
-        function esc(str) {
-          return String(str || '')
+        let currentProduct: StoreProduct | null = null;
+        let currentQuantity = 1;
+        let currentOrderId = '';
+        let currentOrderTotal = 0;
+        let currentIncludePro = false;
+        let currentVoucherCode = '';
+
+        function esc(str: unknown): string {
+          return String(str ?? '')
             .replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;');
         }
 
-        function showToast(message) {
+        function showToast(message: string) {
           if (!toast) return;
           toast.textContent = message;
           toast.classList.add('is-show');
           if (toastTimer) window.clearTimeout(toastTimer);
-          toastTimer = window.setTimeout(function () {
+          toastTimer = window.setTimeout(() => {
             toast.classList.remove('is-show');
           }, 2600);
         }
 
-        async function copyText(text, msg) {
+        async function copyText(text: string, msg?: string) {
           if (!text) return;
           try {
             if (navigator.clipboard && navigator.clipboard.writeText) {
               await navigator.clipboard.writeText(text);
             } else {
-              var ta = document.createElement('textarea');
+              const ta = document.createElement('textarea');
               ta.value = text;
               ta.style.position = 'fixed';
               ta.style.opacity = '0';
               document.body.appendChild(ta);
               ta.select();
-              /** @type {{ execCommand: (command: string) => boolean }} */ (document).execCommand('copy');
+              (document as unknown as { execCommand: (cmd: string) => boolean }).execCommand('copy');
               ta.remove();
             }
             showToast(msg || '已复制到剪贴板');
-          } catch (_) {
+          } catch {
             showToast('复制失败，请手动选中复制');
           }
         }
 
-        function isUnlocked() {
+        function isUnlocked(): boolean {
           try {
             return window.localStorage.getItem(memberStorageKey) === '1';
-          } catch (_) {
+          } catch {
             return false;
           }
         }
 
-        function setUnlocked(value) {
+        function setUnlocked(value: boolean) {
           try {
             if (value) window.localStorage.setItem(memberStorageKey, '1');
             else window.localStorage.removeItem(memberStorageKey);
-          } catch (_) {}
+          } catch {
+            // ignore
+          }
 
           if (activeBar) activeBar.hidden = !value;
 
-          document.querySelectorAll('[data-buy-product]').forEach(function (btn) {
+          document.querySelectorAll<HTMLElement>('[data-buy-product]').forEach((btn) => {
             btn.classList.toggle('is-unlocked', value);
             btn.textContent = value ? '会员价下单 · 立即领卡密 →' : '立即下单 · 支付领卡密 →';
           });
 
-          var primary = document.querySelector('[data-open-pro-activate="activate"]');
+          const primary = document.querySelector<HTMLElement>('[data-open-pro-activate="activate"]');
           if (primary) {
             primary.textContent = value
               ? '商店 Pro 已生效 · 去选商品 →'
@@ -1786,102 +2085,249 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           }
         }
 
-        function readOrders() {
+        function isValidStoreProCode(inputCode: string): boolean {
+          const normalized = inputCode.trim().toUpperCase();
+          if (!normalized) return false;
+          if (normalized === String(demoCode).toUpperCase()) return true;
+          const paidOrders = readPayOrders();
+          return paidOrders.some((ord) => {
+            if (ord.skuId !== 'store-pro' || ord.status !== 'PAID' || !ord.activationCode) {
+              return false;
+            }
+            return ord.activationCode
+              .split(/\r?\n/)
+              .some((line) => line.trim().toUpperCase() === normalized);
+          });
+        }
+
+        function readDemoOrders(): DemoStoreOrder[] {
           try {
-            var raw = window.localStorage.getItem(ordersStorageKey);
+            const raw = window.localStorage.getItem(ordersStorageKey);
             if (!raw) return [];
-            var parsed = JSON.parse(raw);
+            const parsed = JSON.parse(raw);
             return Array.isArray(parsed) ? parsed : [];
-          } catch (_) {
+          } catch {
             return [];
           }
         }
 
-        function writeOrders(list) {
+        function writeDemoOrders(list: DemoStoreOrder[]) {
           try {
             window.localStorage.setItem(ordersStorageKey, JSON.stringify(list.slice(0, 50)));
-          } catch (_) {}
+          } catch {
+            // ignore
+          }
         }
 
-        function formatOrderTime(ts) {
-          var d = new Date(ts);
-          var pad = function (n) { return String(n).padStart(2, '0'); };
+        function formatOrderTime(ts: number | string): string {
+          const d = new Date(ts);
+          if (Number.isNaN(d.getTime())) return '—';
+          const pad = (n: number) => String(n).padStart(2, '0');
           return (
-            d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
-            ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
+            `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+            ` ${pad(d.getHours())}:${pad(d.getMinutes())}`
           );
         }
 
         function renderOrders() {
-          var list = readOrders();
-          var badge = document.getElementById('store-orders-badge');
-          var countLabel = document.getElementById('orders-panel-count');
-          var clearBtn = document.getElementById('orders-clear-btn');
-          var emptyEl = document.getElementById('orders-empty');
-          var listEl = document.getElementById('orders-list');
+          const payOrders: StoredPayOrder[] = readPayOrders().filter((o) => o.bizType === 'store');
+          const demoOrders = readDemoOrders();
+          const seenIds = new Set<string>();
+          const combined: Array<{
+            orderId: string;
+            title: string;
+            amount: string;
+            code: string;
+            contact: string;
+            createdAt: number | string;
+            statusLabel: string;
+            isRealBackend: boolean;
+            detailHref: string;
+          }> = [];
 
-          if (badge) badge.textContent = String(list.length);
-          if (countLabel) countLabel.textContent = list.length + ' 笔本地记录';
-          if (clearBtn) clearBtn.hidden = list.length === 0;
-          if (emptyEl) emptyEl.hidden = list.length > 0;
+          for (const ord of payOrders) {
+            seenIds.add(ord.orderNo);
+            combined.push({
+              orderId: ord.orderNo,
+              title: `${ord.skuTitle}${ord.quantity > 1 ? ` × ${ord.quantity}` : ''}`,
+              amount: ord.amount,
+              code: ord.activationCode || '',
+              contact: ord.contact || '',
+              createdAt: ord.paidAt || ord.createdAt,
+              statusLabel: `${formatOrderStatusLabel(ord.status)}${ord.mode === 'demo' ? ' · 演示' : ''}`,
+              isRealBackend: true,
+              detailHref: `${payResultHref}?orderNo=${encodeURIComponent(ord.orderNo)}`,
+            });
+          }
+
+          for (const ord of demoOrders) {
+            if (seenIds.has(ord.orderId)) continue;
+            seenIds.add(ord.orderId);
+            combined.push({
+              orderId: ord.orderId,
+              title: `${ord.productName}${ord.includedPro ? ' + 商店 Pro 年卡' : ''}`,
+              amount: String(ord.amount),
+              code: ord.code || '',
+              contact: ord.contact || '',
+              createdAt: ord.createdAt,
+              statusLabel: '下单延长质保 · 演示发码',
+              isRealBackend: false,
+              detailHref: '',
+            });
+          }
+
+          const badge = document.getElementById('store-orders-badge');
+          const countLabel = document.getElementById('orders-panel-count');
+          const clearBtn = document.getElementById('orders-clear-btn');
+          const emptyEl = document.getElementById('orders-empty');
+          const listEl = document.getElementById('orders-list');
+
+          if (badge) badge.textContent = String(combined.length);
+          if (countLabel) countLabel.textContent = `${combined.length} 笔本地记录`;
+          if (clearBtn) clearBtn.hidden = demoOrders.length === 0;
+          if (emptyEl) emptyEl.hidden = combined.length > 0;
           if (listEl) {
-            listEl.hidden = list.length === 0;
-            listEl.innerHTML = list
-              .map(function (ord) {
+            listEl.hidden = combined.length === 0;
+            listEl.innerHTML = combined
+              .map((ord) => {
+                const codeHtml = ord.code
+                  ? `<div class="order-code-box">
+                       <span class="order-code-val mono">${esc(ord.code)}</span>
+                       <button type="button" class="order-copy-btn" data-copy-order-code="${esc(ord.code)}">复制卡密</button>
+                     </div>`
+                  : `<div class="order-code-box">
+                       <span class="order-code-val mono" style="color:var(--store-ink-2);font-weight:600;">待核验发码</span>
+                       <a class="order-copy-btn" href="${esc(ord.detailHref)}">查看进度</a>
+                     </div>`;
+                const detailLinkHtml = ord.isRealBackend
+                  ? `<a class="order-detail-link" href="${esc(ord.detailHref)}">查询订单详情 →</a>`
+                  : '';
                 return (
-                  '<article class="order-row">' +
-                  '  <div>' +
-                  '    <div class="order-name">' + esc(ord.productName) + (ord.includedPro ? ' + 商店 Pro 年卡' : '') + '</div>' +
-                  '    <div class="order-meta mono">单号 ' + esc(ord.orderId) + ' · ' + esc(formatOrderTime(ord.createdAt)) + (ord.contact ? ' · 备注：' + esc(ord.contact) : '') + '</div>' +
-                  '  </div>' +
-                  '  <div class="order-code-box">' +
-                  '    <span class="order-code-val mono">' + esc(ord.code) + '</span>' +
-                  '    <button type="button" class="order-copy-btn" data-copy-order-code="' + esc(ord.code) + '">复制卡密</button>' +
-                  '  </div>' +
-                  '  <div class="order-paid tabular-nums">' +
-                  '    <div class="order-paid-amt">¥' + esc(ord.amount) + '</div>' +
-                  '    <span class="order-paid-tag">下单延长质保 · 演示发码</span>' +
-                  '  </div>' +
-                  '</article>'
+                  `<article class="order-row">` +
+                  `  <div>` +
+                  `    <div class="order-name">${esc(ord.title)}</div>` +
+                  `    <div class="order-meta mono">单号 ${esc(ord.orderId)} · ${esc(formatOrderTime(ord.createdAt))}${ord.contact ? ` · 备注：${esc(ord.contact)}` : ''}</div>` +
+                  `    ${detailLinkHtml}` +
+                  `  </div>` +
+                  `  ${codeHtml}` +
+                  `  <div class="order-paid tabular-nums">` +
+                  `    <div class="order-paid-amt">¥${esc(ord.amount)}</div>` +
+                  `    <span class="order-paid-tag">${esc(ord.statusLabel)}</span>` +
+                  `  </div>` +
+                  `</article>`
                 );
               })
               .join('');
           }
         }
 
-        function randomSegment(len) {
-          var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-          var out = '';
-          for (var i = 0; i < len; i++) {
+        function randomSegment(len: number): string {
+          const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+          let out = '';
+          for (let i = 0; i < len; i += 1) {
             out += chars.charAt(Math.floor(Math.random() * chars.length));
           }
           return out;
         }
 
-        function generateOrderId() {
-          var d = new Date();
-          var pad = function (n) { return String(n).padStart(2, '0'); };
-          return 'ORD-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + randomSegment(4);
+        function generateOrderId(): string {
+          const d = new Date();
+          const pad = (n: number) => String(n).padStart(2, '0');
+          return `ORD-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${randomSegment(4)}`;
         }
 
-        function generateKey(prefix) {
-          return (prefix || 'ECOM-KEY') + '-' + randomSegment(4) + '-' + randomSegment(4);
+        function generateKey(prefix?: string): string {
+          return `${prefix || 'ECOM-KEY'}-${randomSegment(4)}-${randomSegment(4)}`;
         }
 
-        /* ---------- Modal 1: Pro Activate ---------- */
-        function openProModal(focusInput) {
+        async function launchBackendOrder(params: {
+          skuId: PaymentSkuId;
+          quantity: number;
+          isStorePro: boolean;
+          contact: string;
+          button: HTMLButtonElement | null;
+          errorEl: HTMLElement | null;
+          restoreLabel: string;
+        }): Promise<boolean> {
+          const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+          if (!apiBase) return false;
+          if (params.errorEl) params.errorEl.textContent = '';
+          if (params.button) {
+            params.button.disabled = true;
+            params.button.textContent = '正在创建支付宝订单…';
+          }
+          try {
+            const returnUrl = buildPayResultReturnUrl(payResultHref);
+            const order = await createPaymentOrder(apiBase, {
+              skuId: params.skuId,
+              quantity: params.quantity,
+              contact: params.contact,
+              isStorePro: params.isStorePro,
+              bizType: 'store',
+              returnUrl,
+            });
+            upsertPayOrder({
+              orderNo: order.orderNo,
+              queryToken: order.queryToken,
+              skuId: order.skuId,
+              skuTitle: order.skuTitle || order.skuName,
+              bizType: order.bizType,
+              quantity: order.quantity || params.quantity,
+              amount: order.amount,
+              status: order.status || 'PENDING',
+              mode: order.mode,
+              isStorePro: order.isStorePro,
+              contact: params.contact,
+              payRedirectUrl: order.payRedirectUrl,
+              returnUrl: order.returnUrl,
+              expiresAt: order.expiresAt,
+              createdAt: new Date().toISOString(),
+            });
+            if (params.button) params.button.textContent = '正在跳转支付宝收银台…';
+            window.location.href = order.payRedirectUrl;
+            return true;
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : '下单失败，请稍后重试';
+            if (params.errorEl) params.errorEl.textContent = msg;
+            if (params.button) {
+              params.button.disabled = false;
+              params.button.textContent = params.restoreLabel;
+            }
+            return true;
+          }
+        }
+
+        /* ---------- Modal 1: Store Pro Online Alipay + Code Activate ---------- */
+        function openProModal(focusInput: boolean, prefillCode = '') {
           if (!proModal) return;
-          if (isUnlocked()) {
+          if (isUnlocked() && !prefillCode) {
             showToast('商店 Pro 已开通，点击下方任意商品即可按会员专享价下单。');
             return;
+          }
+          const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+          if (proPaySub) {
+            proPaySub.textContent = apiBase
+              ? '到账后自动跳转结果页发放商店 Pro 会员激活码'
+              : '未配置线上收银台时，将进入本地演示发码通道体验完整流程';
+          }
+          if (proAlipayBtn) {
+            proAlipayBtn.disabled = false;
+            proAlipayBtn.textContent = apiBase
+              ? `前往支付宝付款开通 ¥${proPrice}/年 →`
+              : `支付宝 / 演示下单开通 ¥${proPrice}/年 →`;
+          }
+          if (proPayErr) proPayErr.textContent = '';
+          if (proErr) proErr.textContent = '';
+          if (proInput) {
+            proInput.value = prefillCode;
           }
           proModal.hidden = false;
           proModal.setAttribute('aria-hidden', 'false');
           document.body.style.overflow = 'hidden';
-          if (proErr) proErr.textContent = '';
-          if (proInput) {
-            proInput.value = '';
-            if (focusInput) window.setTimeout(function () { proInput.focus(); }, 40);
+          if (proInput && (focusInput || prefillCode)) {
+            window.setTimeout(() => {
+              proInput.focus();
+            }, 40);
           }
         }
 
@@ -1892,12 +2338,33 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           document.body.style.overflow = '';
         }
 
-        /* ---------- Modal 2: 3-Step Checkout ---------- */
-        function setCheckoutStep(step) {
-          [1, 2, 3].forEach(function (n) {
-            var pane = document.getElementById('checkout-step-' + n);
+        if (proAlipayBtn) {
+          proAlipayBtn.addEventListener('click', async () => {
+            const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+            const contact = proContactInput ? proContactInput.value.trim() : '';
+            if (apiBase) {
+              await launchBackendOrder({
+                skuId: 'store-pro',
+                quantity: 1,
+                isStorePro: false,
+                contact,
+                button: proAlipayBtn,
+                errorEl: proPayErr,
+                restoreLabel: `前往支付宝付款开通 ¥${proPrice}/年 →`,
+              });
+              return;
+            }
+            closeProModal();
+            openCheckout('store-pro', contact);
+          });
+        }
+
+        /* ---------- Modal 2: 3-Step Product Checkout ---------- */
+        function setCheckoutStep(step: number) {
+          [1, 2, 3].forEach((n) => {
+            const pane = document.getElementById(`checkout-step-${n}`);
             if (pane) pane.hidden = n !== step;
-            var ind = document.querySelector('[data-step-ind="' + n + '"]');
+            const ind = document.querySelector(`[data-step-ind="${n}"]`);
             if (ind) {
               ind.classList.toggle('is-active', n === step);
               ind.classList.toggle('is-done', n < step);
@@ -1907,82 +2374,175 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
 
         function updateStep1Pricing() {
           if (!currentProduct) return;
-          var unlocked = isUnlocked();
-          var gate = document.getElementById('co-pro-gate');
-          var unlockedNote = document.getElementById('co-pro-unlocked-note');
-          var totalLabel = document.getElementById('co-total-label');
-          var totalVal = document.getElementById('co-total-val');
-          var bundleDesc = document.getElementById('co-bundle-desc');
-          var goPayBtn = document.getElementById('co-go-pay-btn');
+          const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+          const isProSku = currentProduct.id === 'store-pro';
+          const unlocked = isUnlocked();
+          const gate = document.getElementById('co-pro-gate');
+          const unlockedNote = document.getElementById('co-pro-unlocked-note');
+          const qtyRow = document.getElementById('co-qty-row');
+          const qtyValEl = document.getElementById('co-qty-val');
+          const totalLabel = document.getElementById('co-total-label');
+          const totalVal = document.getElementById('co-total-val');
+          const regularTitle = document.getElementById('co-regular-title');
+          const regularDesc = document.getElementById('co-regular-desc');
+          const bundleTitle = document.getElementById('co-bundle-title');
+          const bundleDesc = document.getElementById('co-bundle-desc');
+          const alipaySub = document.getElementById('co-alipay-sub');
+          const goPayBtn = document.getElementById('co-go-pay-btn') as HTMLButtonElement | null;
+          const step1Err = document.getElementById('co-step1-error');
+
+          if (step1Err) step1Err.textContent = '';
+          if (qtyRow) qtyRow.hidden = isProSku;
+          if (isProSku) currentQuantity = 1;
+          if (qtyValEl) qtyValEl.textContent = String(currentQuantity);
+
+          if (alipaySub) {
+            alipaySub.textContent = apiBase
+              ? 'PC 与手机通用，支付确认后自动回跳 /pay/result/ 查单发码'
+              : '未配置线上支付接口时，下一步将进入本地演示发码模式体验完整流程';
+          }
+
+          if (isProSku) {
+            if (gate) gate.hidden = true;
+            if (unlockedNote) unlockedNote.hidden = true;
+            currentIncludePro = true;
+            currentOrderTotal = proPrice;
+            if (totalLabel) totalLabel.textContent = '商店 Pro 年度会员实付';
+            if (totalVal) totalVal.textContent = `¥${proPrice}`;
+            if (goPayBtn) {
+              goPayBtn.disabled = false;
+              goPayBtn.textContent = apiBase
+                ? `前往支付宝付款（¥${proPrice}）→`
+                : `确认订单，进入演示支付（¥${proPrice}）→`;
+            }
+            return;
+          }
 
           if (gate) gate.hidden = unlocked;
           if (unlockedNote) unlockedNote.hidden = !unlocked;
 
           if (unlocked) {
             currentIncludePro = false;
-            currentOrderTotal = currentProduct.memberPriceAmount;
-            if (totalLabel) totalLabel.textContent = '会员专享实付金额';
-            if (totalVal) totalVal.textContent = '¥' + currentOrderTotal;
-            if (goPayBtn) goPayBtn.disabled = false;
+            currentOrderTotal = currentProduct.memberPriceAmount * currentQuantity;
+            if (totalLabel) {
+              totalLabel.textContent = `会员专享实付金额${currentQuantity > 1 ? `（× ${currentQuantity}）` : ''}`;
+            }
+            if (totalVal) totalVal.textContent = `¥${currentOrderTotal}`;
+            if (goPayBtn) {
+              goPayBtn.disabled = false;
+              goPayBtn.textContent = apiBase
+                ? `前往支付宝付款（¥${currentOrderTotal}）→`
+                : `确认订单，进入演示支付（¥${currentOrderTotal}）→`;
+            }
             return;
           }
 
-          var checked = document.querySelector('input[name="co-access-mode"]:checked');
-          var mode = checked ? checked.value : 'bundle';
-          var codeWrap = document.getElementById('co-inline-code-wrap');
+          const checked = document.querySelector<HTMLInputElement>(
+            'input[name="co-access-mode"]:checked'
+          );
+          const mode = checked ? checked.value : 'regular';
+          const codeWrap = document.getElementById('co-inline-code-wrap');
           if (codeWrap) codeWrap.hidden = mode !== 'code';
 
-          document.querySelectorAll('.gate-opt').forEach(function (el) {
+          document.querySelectorAll('.gate-opt').forEach((el) => {
             el.classList.toggle('is-selected', el.getAttribute('data-gate-opt') === mode);
           });
 
+          const regularTotal = currentProduct.nonMemberPriceAmount * currentQuantity;
+          const memberTotal = currentProduct.memberPriceAmount * currentQuantity;
+
+          if (regularTitle) {
+            regularTitle.textContent = `按常规价直接购买本商品（¥${currentProduct.nonMemberPriceAmount}/份）`;
+          }
+          if (regularDesc) {
+            regularDesc.textContent = `当前合计 ¥${regularTotal}，直接通过支付宝官方收银台下单发码。`;
+          }
+          if (bundleTitle) {
+            bundleTitle.textContent = apiBase
+              ? `先用支付宝开通 ¥${proPrice}/年商店 Pro（开通后享会员价 ¥${currentProduct.memberPriceAmount}）`
+              : `开通 ¥${proPrice}/年商店 Pro 并按会员专享价购买（演示套餐）`;
+          }
           if (bundleDesc) {
-            bundleDesc.textContent =
-              '商品会员价 ¥' + currentProduct.memberPriceAmount +
-              ' + 商店 Pro 年卡 ¥' + proPrice +
-              ' = 合计 ¥' + (currentProduct.memberPriceAmount + proPrice) +
-              '，付款后同步开通全年会员专享价与下单延长质保。';
+            bundleDesc.textContent = apiBase
+              ? `本单先单独下单 ¥${proPrice} 商店 Pro，付款回跳拿到会员码激活后，本商品立省 ¥${currentProduct.nonMemberPriceAmount - currentProduct.memberPriceAmount}/份。`
+              : `商品会员价 ¥${memberTotal} + 商店 Pro 年卡 ¥${proPrice} = 合计 ¥${memberTotal + proPrice}，付款后同步开通全年会员专享价与下单延长质保。`;
           }
 
-          if (mode === 'bundle') {
+          if (mode === 'regular') {
+            currentIncludePro = false;
+            currentOrderTotal = regularTotal;
+            if (totalLabel) {
+              totalLabel.textContent = `非会员常规价实付${currentQuantity > 1 ? `（× ${currentQuantity}）` : ''}`;
+            }
+            if (totalVal) totalVal.textContent = `¥${currentOrderTotal}`;
+            if (goPayBtn) {
+              goPayBtn.disabled = false;
+              goPayBtn.textContent = apiBase
+                ? `前往支付宝付款（¥${currentOrderTotal}）→`
+                : `确认订单，进入演示支付（¥${currentOrderTotal}）→`;
+            }
+          } else if (mode === 'bundle') {
             currentIncludePro = true;
-            currentOrderTotal = currentProduct.memberPriceAmount + proPrice;
-            if (totalLabel) totalLabel.textContent = '套餐合计（含 ¥' + proPrice + ' 商店 Pro 年卡）';
-            if (totalVal) totalVal.textContent = '¥' + currentOrderTotal;
-            if (goPayBtn) goPayBtn.disabled = false;
+            currentOrderTotal = apiBase ? proPrice : memberTotal + proPrice;
+            if (totalLabel) {
+              totalLabel.textContent = apiBase
+                ? '先开通商店 Pro 年度会员'
+                : `演示套餐合计（含 ¥${proPrice} 商店 Pro 年卡）`;
+            }
+            if (totalVal) totalVal.textContent = `¥${currentOrderTotal}`;
+            if (goPayBtn) {
+              goPayBtn.disabled = false;
+              goPayBtn.textContent = apiBase
+                ? `前往支付宝开通商店 Pro（¥${proPrice}）→`
+                : `确认订单，进入演示支付（¥${currentOrderTotal}）→`;
+            }
           } else {
             currentIncludePro = false;
-            currentOrderTotal = currentProduct.memberPriceAmount;
+            currentOrderTotal = memberTotal;
             if (totalLabel) totalLabel.textContent = '请先验证上方商店 Pro 会员码';
-            if (totalVal) totalVal.textContent = '¥' + currentOrderTotal;
-            if (goPayBtn) goPayBtn.disabled = true;
+            if (totalVal) totalVal.textContent = `¥${currentOrderTotal}`;
+            if (goPayBtn) {
+              goPayBtn.disabled = true;
+              goPayBtn.textContent = '请先验证会员码';
+            }
           }
         }
 
-        function openCheckout(productId) {
-          var prod = productById[productId];
+        function openCheckout(productId: string | null, presetContact = '') {
+          if (!productId) return;
+          const prod = productById[productId];
           if (!prod || !coModal) return;
           currentProduct = prod;
+          currentQuantity = 1;
           currentOrderId = '';
           currentVoucherCode = '';
 
-          var nameEl = document.getElementById('co-prod-name');
-          var specEl = document.getElementById('co-prod-spec');
-          var priceEl = document.getElementById('co-prod-price');
-          var delEl = document.getElementById('co-prod-delivery');
-          var contactEl = document.getElementById('co-contact-input');
-          var inlineErr = document.getElementById('co-inline-code-err');
-          var inlineInput = document.getElementById('co-inline-code-input');
-          var bundleRadio = document.querySelector('input[name="co-access-mode"][value="bundle"]');
+          const nameEl = document.getElementById('co-prod-name');
+          const specEl = document.getElementById('co-prod-spec');
+          const priceEl = document.getElementById('co-prod-price');
+          const delEl = document.getElementById('co-prod-delivery');
+          const contactEl = document.getElementById('co-contact-input') as HTMLInputElement | null;
+          const inlineErr = document.getElementById('co-inline-code-err');
+          const inlineInput = document.getElementById('co-inline-code-input') as HTMLInputElement | null;
+          const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+          const defaultRadioVal = apiBase ? 'regular' : 'bundle';
+          const targetRadio = document.querySelector<HTMLInputElement>(
+            `input[name="co-access-mode"][value="${defaultRadioVal}"]`
+          );
 
           if (nameEl) nameEl.textContent = prod.name;
           if (specEl) specEl.textContent = prod.spec;
-          if (priceEl) priceEl.textContent = prod.memberPriceLabel;
-          if (delEl) delEl.textContent = '预计 ' + prod.delivery;
-          if (contactEl) contactEl.value = '';
+          if (priceEl) {
+            priceEl.textContent =
+              prod.id === 'store-pro' || isUnlocked()
+                ? prod.memberPriceLabel
+                : `¥${prod.nonMemberPriceAmount}`;
+          }
+          if (delEl) delEl.textContent = `预计 ${prod.delivery}`;
+          if (contactEl) contactEl.value = presetContact;
           if (inlineErr) inlineErr.textContent = '';
           if (inlineInput) inlineInput.value = '';
-          if (bundleRadio) bundleRadio.checked = true;
+          if (targetRadio) targetRadio.checked = true;
 
           updateStep1Pricing();
           setCheckoutStep(1);
@@ -1999,52 +2559,109 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           document.body.style.overflow = '';
         }
 
-        var primaryProBtn = document.querySelector('[data-open-pro-activate="activate"]');
-        if (primaryProBtn) primaryProBtn.setAttribute('data-locked-label', primaryProBtn.textContent.trim());
+        const primaryProBtn = document.querySelector<HTMLElement>('[data-open-pro-activate="activate"]');
+        if (primaryProBtn) {
+          primaryProBtn.setAttribute('data-locked-label', (primaryProBtn.textContent || '').trim());
+        }
 
         /* ---------- Event Listeners ---------- */
-        document.addEventListener('change', function (e) {
-          var target = e.target;
+        document.addEventListener('change', (e) => {
+          const target = e.target;
           if (target instanceof HTMLInputElement && target.name === 'co-access-mode') {
             updateStep1Pricing();
           }
         });
 
-        var inlineCodeBtn = document.getElementById('co-inline-code-btn');
+        const qtyDecBtn = document.getElementById('co-qty-dec');
+        const qtyIncBtn = document.getElementById('co-qty-inc');
+        if (qtyDecBtn) {
+          qtyDecBtn.addEventListener('click', () => {
+            if (currentQuantity > 1) {
+              currentQuantity -= 1;
+              updateStep1Pricing();
+            }
+          });
+        }
+        if (qtyIncBtn) {
+          qtyIncBtn.addEventListener('click', () => {
+            if (currentQuantity < 20) {
+              currentQuantity += 1;
+              updateStep1Pricing();
+            }
+          });
+        }
+
+        const inlineCodeBtn = document.getElementById('co-inline-code-btn');
         if (inlineCodeBtn) {
-          inlineCodeBtn.addEventListener('click', function () {
-            var input = document.getElementById('co-inline-code-input');
-            var err = document.getElementById('co-inline-code-err');
-            var val = input ? input.value.trim().toUpperCase() : '';
-            if (val !== String(demoCode).toUpperCase()) {
-              if (err) err.textContent = '会员码无效，演示验收请输入 ' + demoCode;
+          inlineCodeBtn.addEventListener('click', () => {
+            const input = document.getElementById('co-inline-code-input') as HTMLInputElement | null;
+            const err = document.getElementById('co-inline-code-err');
+            const val = input ? input.value.trim() : '';
+            if (!isValidStoreProCode(val)) {
+              if (err) err.textContent = `会员码无效，演示验收请输入 ${demoCode}`;
               return;
             }
             if (err) err.textContent = '';
             setUnlocked(true);
+            const priceEl = document.getElementById('co-prod-price');
+            if (priceEl && currentProduct) priceEl.textContent = currentProduct.memberPriceLabel;
             updateStep1Pricing();
             showToast('商店 Pro 会员验证成功，已切为会员专享价！');
           });
         }
 
-        var goPayBtn = document.getElementById('co-go-pay-btn');
+        const goPayBtn = document.getElementById('co-go-pay-btn') as HTMLButtonElement | null;
         if (goPayBtn) {
-          goPayBtn.addEventListener('click', function () {
+          goPayBtn.addEventListener('click', async () => {
             if (!currentProduct) return;
+            const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+            const contactEl = document.getElementById('co-contact-input') as HTMLInputElement | null;
+            const contact = contactEl ? contactEl.value.trim() : '';
+            const step1Err = document.getElementById('co-step1-error');
+
+            if (apiBase) {
+              const unlocked = isUnlocked();
+              const checked = document.querySelector<HTMLInputElement>(
+                'input[name="co-access-mode"]:checked'
+              );
+              const mode = checked ? checked.value : 'regular';
+              const targetSkuId: PaymentSkuId =
+                currentProduct.id === 'store-pro' || (!unlocked && mode === 'bundle')
+                  ? 'store-pro'
+                  : (currentProduct.id as PaymentSkuId);
+              const targetQty = targetSkuId === 'store-pro' ? 1 : currentQuantity;
+              const restoreLabel = goPayBtn.textContent || '前往支付宝付款 →';
+
+              await launchBackendOrder({
+                skuId: targetSkuId,
+                quantity: targetQty,
+                isStorePro: targetSkuId === 'store-pro' ? false : unlocked,
+                contact,
+                button: goPayBtn,
+                errorEl: step1Err,
+                restoreLabel,
+              });
+              return;
+            }
+
+            // 未配置 PAYMENT_API_BASE 时：平滑回退至本地演示 / 收款码体验
             currentOrderId = generateOrderId();
-            var itemText = currentProduct.name + (currentIncludePro ? ' + 商店 Pro 年度会员' : '');
-            var orderIdEl = document.getElementById('pay-order-id');
-            var amountEl = document.getElementById('pay-order-amount');
-            var qrAmtEl = document.getElementById('pay-qr-amt');
-            var itemEl = document.getElementById('pay-order-item');
-            var extLink = document.getElementById('pay-external-link');
+            const itemText =
+              currentProduct.id === 'store-pro'
+                ? currentProduct.name
+                : `${currentProduct.name}${currentQuantity > 1 ? ` × ${currentQuantity}` : ''}${currentIncludePro ? ' + 商店 Pro 年度会员' : ''}`;
+            const orderIdEl = document.getElementById('pay-order-id');
+            const amountEl = document.getElementById('pay-order-amount');
+            const qrAmtEl = document.getElementById('pay-qr-amt');
+            const itemEl = document.getElementById('pay-order-item');
+            const extLink = document.getElementById('pay-external-link');
 
             if (orderIdEl) orderIdEl.textContent = currentOrderId;
-            if (amountEl) amountEl.textContent = '¥' + currentOrderTotal;
-            if (qrAmtEl) qrAmtEl.textContent = '¥' + currentOrderTotal;
+            if (amountEl) amountEl.textContent = `¥${currentOrderTotal}`;
+            if (qrAmtEl) qrAmtEl.textContent = `¥${currentOrderTotal}`;
             if (itemEl) itemEl.textContent = itemText;
 
-            var payUrl = currentProduct.ctaUrl || defaultCardShopUrl || '';
+            const payUrl = currentProduct.ctaUrl || defaultCardShopUrl || '';
             if (extLink) {
               if (payUrl) {
                 extLink.setAttribute('href', payUrl);
@@ -2058,106 +2675,109 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           });
         }
 
-        var backStep1Btn = document.getElementById('co-back-step1-btn');
+        const backStep1Btn = document.getElementById('co-back-step1-btn');
         if (backStep1Btn) {
-          backStep1Btn.addEventListener('click', function () {
+          backStep1Btn.addEventListener('click', () => {
             setCheckoutStep(1);
           });
         }
 
-        var confirmPaidBtn = document.getElementById('co-confirm-paid-btn');
+        const confirmPaidBtn = document.getElementById('co-confirm-paid-btn');
         if (confirmPaidBtn) {
-          confirmPaidBtn.addEventListener('click', function () {
+          confirmPaidBtn.addEventListener('click', () => {
             if (!currentProduct) return;
-            if (currentIncludePro) {
+            if (currentIncludePro || currentProduct.id === 'store-pro') {
               setUnlocked(true);
             }
-            currentVoucherCode = generateKey(currentProduct.codePrefix);
-            var contactEl = document.getElementById('co-contact-input');
-            var contact = contactEl ? contactEl.value.trim() : '';
+            currentVoucherCode =
+              currentProduct.id === 'store-pro'
+                ? demoCode
+                : generateKey(currentProduct.codePrefix);
+            const contactEl = document.getElementById('co-contact-input') as HTMLInputElement | null;
+            const contact = contactEl ? contactEl.value.trim() : '';
 
-            var record = {
+            const record: DemoStoreOrder = {
               orderId: currentOrderId || generateOrderId(),
               productId: currentProduct.id,
-              productName: currentProduct.name,
+              productName: `${currentProduct.name}${currentQuantity > 1 ? ` × ${currentQuantity}` : ''}`,
               amount: currentOrderTotal,
-              includedPro: currentIncludePro,
+              includedPro: currentProduct.id !== 'store-pro' && currentIncludePro,
               code: currentVoucherCode,
-              contact: contact,
+              contact,
               createdAt: Date.now(),
             };
 
-            var list = readOrders();
+            const list = readDemoOrders();
             list.unshift(record);
-            writeOrders(list);
+            writeDemoOrders(list);
             renderOrders();
 
-            var codeEl = document.getElementById('voucher-code-val');
-            var vOrderEl = document.getElementById('voucher-order-id');
-            var stepsEl = document.getElementById('voucher-steps-list');
+            const codeEl = document.getElementById('voucher-code-val');
+            const vOrderEl = document.getElementById('voucher-order-id');
+            const stepsEl = document.getElementById('voucher-steps-list');
 
             if (codeEl) codeEl.textContent = currentVoucherCode;
             if (vOrderEl) vOrderEl.textContent = record.orderId;
             if (stepsEl) {
               stepsEl.innerHTML = (currentProduct.usageSteps || [])
-                .map(function (s) { return '<li>' + esc(s) + '</li>'; })
+                .map((s) => `<li>${esc(s)}</li>`)
                 .join('');
             }
 
             setCheckoutStep(3);
-            showToast('支付已确认，专属卡密已发放并保存至本机订单记录！');
+            showToast('演示支付已确认，卡密已发放并保存至本机订单记录！');
           });
         }
 
-        var voucherCopyBtn = document.getElementById('voucher-copy-btn');
+        const voucherCopyBtn = document.getElementById('voucher-copy-btn');
         if (voucherCopyBtn) {
-          voucherCopyBtn.addEventListener('click', function () {
-            copyText(currentVoucherCode, '已复制激活码 / 卡密：' + currentVoucherCode);
+          voucherCopyBtn.addEventListener('click', () => {
+            copyText(currentVoucherCode, `已复制激活码 / 卡密：${currentVoucherCode}`);
           });
         }
 
-        var payCopyWx = document.getElementById('pay-copy-wx');
+        const payCopyWx = document.getElementById('pay-copy-wx');
         if (payCopyWx) {
-          payCopyWx.addEventListener('click', function () {
-            copyText(wechatId, '已复制微信号：' + wechatId);
+          payCopyWx.addEventListener('click', () => {
+            copyText(wechatId, `已复制微信号：${wechatId}`);
           });
         }
 
-        var viewOrdersBtn = document.getElementById('voucher-view-orders-btn');
+        const viewOrdersBtn = document.getElementById('voucher-view-orders-btn');
         if (viewOrdersBtn) {
-          viewOrdersBtn.addEventListener('click', function () {
+          viewOrdersBtn.addEventListener('click', () => {
             closeCheckout();
-            var sec = document.getElementById('my-store-orders');
+            const sec = document.getElementById('my-store-orders');
             if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
           });
         }
 
-        var jumpOrdersBtn = document.getElementById('store-jump-orders');
+        const jumpOrdersBtn = document.getElementById('store-jump-orders');
         if (jumpOrdersBtn) {
-          jumpOrdersBtn.addEventListener('click', function () {
-            var sec = document.getElementById('my-store-orders');
+          jumpOrdersBtn.addEventListener('click', () => {
+            const sec = document.getElementById('my-store-orders');
             if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
           });
         }
 
-        var clearOrdersBtn = document.getElementById('orders-clear-btn');
+        const clearOrdersBtn = document.getElementById('orders-clear-btn');
         if (clearOrdersBtn) {
-          clearOrdersBtn.addEventListener('click', function () {
-            writeOrders([]);
+          clearOrdersBtn.addEventListener('click', () => {
+            writeDemoOrders([]);
             renderOrders();
             showToast('已清空本机演示订单记录');
           });
         }
 
-        document.addEventListener('click', function (event) {
-          var target = event.target;
+        document.addEventListener('click', (event) => {
+          const target = event.target;
           if (!(target instanceof Element)) return;
 
-          var proOpen = target.closest('[data-open-pro-activate]');
+          const proOpen = target.closest('[data-open-pro-activate]');
           if (proOpen) {
             event.preventDefault();
             if (isUnlocked() && proOpen.getAttribute('data-open-pro-activate') === 'activate') {
-              var grid = document.querySelector('.store-grid');
+              const grid = document.querySelector('.store-grid');
               if (grid) grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
               return;
             }
@@ -2175,21 +2795,21 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
             return;
           }
 
-          var buyBtn = target.closest('[data-buy-product]');
+          const buyBtn = target.closest('[data-buy-product]');
           if (buyBtn) {
             event.preventDefault();
             openCheckout(buyBtn.getAttribute('data-buy-product'));
             return;
           }
 
-          var copyOrderBtn = target.closest('[data-copy-order-code]');
+          const copyOrderBtn = target.closest('[data-copy-order-code]');
           if (copyOrderBtn) {
-            var code = copyOrderBtn.getAttribute('data-copy-order-code') || '';
-            copyText(code, '已复制卡密：' + code);
+            const code = copyOrderBtn.getAttribute('data-copy-order-code') || '';
+            copyText(code, `已复制卡密：${code}`);
           }
         });
 
-        document.addEventListener('keydown', function (event) {
+        document.addEventListener('keydown', (event) => {
           if (event.key === 'Escape') {
             if (coModal && !coModal.hidden) closeCheckout();
             if (proModal && !proModal.hidden) closeProModal();
@@ -2197,15 +2817,17 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
         });
 
         if (proForm) {
-          proForm.addEventListener('submit', function (event) {
+          proForm.addEventListener('submit', (event) => {
             event.preventDefault();
-            var code = proInput ? proInput.value.trim().toUpperCase() : '';
+            const code = proInput ? proInput.value.trim() : '';
             if (!code) {
               if (proErr) proErr.textContent = '请输入商店会员码后再验证。';
               return;
             }
-            if (code !== String(demoCode).toUpperCase()) {
-              if (proErr) proErr.textContent = '会员码无效，请核对后重试（演示码：' + demoCode + '）。';
+            if (!isValidStoreProCode(code)) {
+              if (proErr) {
+                proErr.textContent = `会员码无效，请核对后重试（演示码：${demoCode}）。`;
+              }
               return;
             }
             setUnlocked(true);
@@ -2214,12 +2836,23 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           });
         }
 
-        var exitBtn = document.getElementById('store-exit-btn');
+        const exitBtn = document.getElementById('store-exit-btn');
         if (exitBtn) {
-          exitBtn.addEventListener('click', function () {
+          exitBtn.addEventListener('click', () => {
             setUnlocked(false);
             showToast('已退出商店 Pro 会员状态');
           });
+        }
+
+        // 支持从 /pay/result/ 携带 ?activateCode=... 返回自动填入商店 Pro 激活弹窗
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const activateCode = (params.get('activateCode') || '').trim();
+          if (activateCode && !isUnlocked()) {
+            openProModal(true, activateCode);
+          }
+        } catch {
+          // ignore
         }
 
         setUnlocked(isUnlocked());

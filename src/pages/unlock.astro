@@ -729,5 +729,18 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     if (existing) {
       renderUnlocked(existing);
     }
+
+    // 支持从 /pay/result/ 携带 ?code=<activationCode> 自动填入卡密输入框
+    try {
+      var searchParams = new URLSearchParams(window.location.search);
+      var incomingCode = (searchParams.get('code') || '').trim();
+      if (incomingCode && input) {
+        input.value = incomingCode.slice(0, 128);
+        showError('');
+        if (typeof window.__ecomToast === 'function') {
+          window.__ecomToast('已自动填入激活卡密，请点击「校验并解锁」');
+        }
+      }
+    } catch (_) {}
   })();
 </script>

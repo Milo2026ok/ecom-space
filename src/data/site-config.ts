@@ -2,12 +2,125 @@
  * 电商策库（ecom-space）站点商业化、卡密解锁与配套服务集中配置
  * ------------------------------------------------------------
  * 1. 替换收款/联系二维码：放入 `public/images/wechat-qr.png` 并将 `qrImageUrl` 改为 `'/images/wechat-qr.png'`
- * 2. 启用自助发卡平台：将 `cardShopUrl` 填写为你的发卡平台购买链接（留空则仅展示微信扫码通道）
- * 3. 接入线上权益验证：部署私有验证服务后，将 `unlockApiUrl` 改为服务地址（不含末尾斜杠）。
+ * 2. 启用自助发卡平台：将 `cardShopUrl` 填写为你的发卡平台购买链接（留空则仅展示扫码通道）
+ * 3. 接入统一支付服务：通过环境变量 `PUBLIC_PAYMENT_API_BASE` 或此处 `PAYMENT_API_BASE` 配置服务地址（不含末尾斜杠）。
+ *    留空时前端优雅运行静态预览 / 人工兜底模式。
+ * 4. 接入线上权益验证：部署私有验证服务后，将 `unlockApiUrl` 改为服务地址（不含末尾斜杠）。
  *    留空时页面运行在体验通道，支持公开演示码 `DEMO-ECOM-2026`。
  */
 
 import type { RoleKey } from './roles';
+
+export type PaymentBizType = 'membership' | 'store';
+
+export type PaymentSkuId =
+  | 'pro-annual'
+  | 'pro-lifetime'
+  | 'pro-lifetime-regular'
+  | 'store-pro'
+  | 'chatgpt-plus'
+  | 'claude-pro'
+  | 'cursor-pro'
+  | 'us-apple-gift'
+  | 'hk-apple-gift'
+  | 'cloud-api';
+
+export interface PaymentSkuMeta {
+  skuId: PaymentSkuId;
+  bizType: PaymentBizType;
+  title: string;
+  displayPrice: number;
+  referencePrice: number;
+}
+
+/**
+ * 支付宝 AI 付统一收款服务地址（不含末尾斜杠）。
+ * 优先读取构建环境变量 PUBLIC_PAYMENT_API_BASE；留空时自动降级为静态预览 / 人工兜底模式。
+ */
+export const PAYMENT_API_BASE: string = (
+  (import.meta.env.PUBLIC_PAYMENT_API_BASE as string | undefined) || ''
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+export const PAYMENT_ORDERS_STORAGE_KEY = 'ecom_space_pay_orders_v1';
+export const PAYMENT_API_OVERRIDE_STORAGE_KEY = 'ecom_space_payment_api_base';
+
+/**
+ * 与统一收款服务严格对齐的 10 个商品 SKU 标识（前端仅传 skuId，结算金额以服务端为准）
+ */
+export const PAYMENT_SKUS: Record<PaymentSkuId, PaymentSkuMeta> = {
+  'pro-annual': {
+    skuId: 'pro-annual',
+    bizType: 'membership',
+    title: '电商策库 · 工具与资料年度会员',
+    displayPrice: 199,
+    referencePrice: 199,
+  },
+  'pro-lifetime': {
+    skuId: 'pro-lifetime',
+    bizType: 'membership',
+    title: '电商策库 · 早鸟永久买断',
+    displayPrice: 99,
+    referencePrice: 299,
+  },
+  'pro-lifetime-regular': {
+    skuId: 'pro-lifetime-regular',
+    bizType: 'membership',
+    title: '电商策库 · 永久买断（原价档）',
+    displayPrice: 299,
+    referencePrice: 299,
+  },
+  'store-pro': {
+    skuId: 'store-pro',
+    bizType: 'store',
+    title: '商店 Pro 年度会员',
+    displayPrice: 29,
+    referencePrice: 79,
+  },
+  'chatgpt-plus': {
+    skuId: 'chatgpt-plus',
+    bizType: 'store',
+    title: 'ChatGPT Plus 官方月度代充',
+    displayPrice: 138,
+    referencePrice: 168,
+  },
+  'claude-pro': {
+    skuId: 'claude-pro',
+    bizType: 'store',
+    title: 'Claude Pro 官方月度代充',
+    displayPrice: 148,
+    referencePrice: 180,
+  },
+  'cursor-pro': {
+    skuId: 'cursor-pro',
+    bizType: 'store',
+    title: 'Cursor Pro 官方代充',
+    displayPrice: 118,
+    referencePrice: 140,
+  },
+  'us-apple-gift': {
+    skuId: 'us-apple-gift',
+    bizType: 'store',
+    title: '美区 Apple ID 礼品卡 $10 / $25 / $50',
+    displayPrice: 75,
+    referencePrice: 88,
+  },
+  'hk-apple-gift': {
+    skuId: 'hk-apple-gift',
+    bizType: 'store',
+    title: '港区 Apple 礼品卡',
+    displayPrice: 78,
+    referencePrice: 92,
+  },
+  'cloud-api': {
+    skuId: 'cloud-api',
+    bizType: 'store',
+    title: '海外云与 API 充值协助',
+    displayPrice: 99,
+    referencePrice: 129,
+  },
+};
 
 export interface ChangelogEntry {
   date: string;
@@ -93,23 +206,24 @@ export const SITE_CONFIG = {
   storeProNoteCode: '电商策库商店Pro29',
   earlyBirdNoteCode: '电商策库早鸟99',
   yearlyNoteCode: '电商策库年度199',
+  paymentApiBase: PAYMENT_API_BASE,
   notice:
-    '工具与资料会员支持扫码/微信购卡或通过自助发卡平台获取卡密；凭卡密在 /unlock/ 验证权益并下载完整资料包，早鸟买断一次付费锁定五大岗位后续更新。海外账号代充与礼品卡为独立商店 /store/，其商店 Pro 会员不含电商工具与知识资料卡密。',
+    '工具与资料会员支持通过支付宝官方收银台在线付款，到账后自动回跳结果页发放激活卡密，也支持扫码备注人工核验；凭卡密在 /unlock/ 验证权益并下载完整资料包，早鸟买断一次付费锁定五大岗位后续更新。海外账号代充与礼品卡为独立商店 /store/，其商店 Pro 会员不含电商工具与知识资料卡密。',
   deliverySteps: [
     {
       index: '01',
-      title: '扫码或自助渠道获取专属卡密',
-      desc: '选择「早鸟永久买断 ¥99」或「年度会员 ¥199」，备注口令添加作者或通过已配置的发卡通道获取卡密。',
+      title: '选择会员档位并通过支付宝官方收银台付款',
+      desc: '选择「早鸟永久买断 ¥99」或「年度会员 ¥199」，支持 PC 扫码或账号登录及手机端支付。',
     },
     {
       index: '02',
-      title: '输入卡密，验证权益',
-      desc: '在 /unlock/ 输入卡密，验证有效期与可用次数后查看完整下载清单。',
+      title: '支付核验后自动回跳结果页领取专属卡密',
+      desc: '到账后系统自动跳转至 /pay/result/ 核验实付状态并展示激活卡密，同步保留本机查单记录。',
     },
     {
       index: '03',
-      title: '下载完整资料包并同步后续更新',
-      desc: '下载 job-hunter-ops 工程包与实盘原件；主播、美工、财务、客服四岗后续工具开放后自动出现在清单中。',
+      title: '前往 /unlock/ 验证卡密并下载完整资料包',
+      desc: '一键带入卡密完成校验，下载 job-hunter-ops 工程包与实盘原件，后续四岗更新自动同步。',
     },
   ],
   announcementText:

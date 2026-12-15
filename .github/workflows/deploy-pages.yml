@@ -34,6 +34,7 @@ jobs:
       - name: Build Astro static site
         env:
           ASTRO_BASE: /ecom-space
+          PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
         run: npm run build
 
       - name: Setup Pages

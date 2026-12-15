@@ -1,0 +1,1378 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { PAYMENT_API_BASE, SITE_CONFIG } from '../../data/site-config';
+import { withBase } from '../../lib/site';
+
+const homeHref = withBase('/');
+const pricingHref = withBase('/#pricing');
+const storeHref = withBase('/store/');
+const unlockHref = withBase('/unlock/');
+const hasPaymentApi = Boolean(PAYMENT_API_BASE);
+---
+
+<BaseLayout
+  title="订单支付结果与卡密核验"
+  description="电商策库支付宝订单状态实时核验与卡密发放结果页，支持自动查询与本机历史订单回看。"
+>
+  <div
+    id="pay-result-root"
+    class="container-narrow pay-result-page"
+    data-home-href={homeHref}
+    data-pricing-href={pricingHref}
+    data-store-href={storeHref}
+    data-unlock-href={unlockHref}
+    data-wechat-id={SITE_CONFIG.wechatId}
+  >
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={homeHref}>首页</a>
+      <span>/</span>
+      <span>订单支付结果与卡密核验</span>
+    </nav>
+
+    <header class="detail-header pay-header">
+      <div class="detail-meta-row">
+        <span class="kicker">ORDER VERIFICATION · 订单状态核验</span>
+        <span class="detail-meta-sep">/</span>
+        <span id="pay-channel-pill" class:list={['meta-tag', hasPaymentApi ? 'tag-live' : 'tag-neutral']}>
+          {hasPaymentApi ? '实时核验已就绪' : '静态预览态'}
+        </span>
+      </div>
+      <h1 class="detail-title">支付结果核验与专属卡密领取</h1>
+      <p class="detail-summary">
+        本页通过收款服务向支付宝实时核对实付金额与交易状态，确认到账后展示专属卡密与使用指引。浏览器地址栏参数仅用于定位订单号，支付结果一律以服务端权威核验为准。
+      </p>
+    </header>
+
+    <!-- Active Order Status Panel (Rendered dynamically by JS) -->
+    <section id="pay-status-card" class="status-card" aria-live="polite">
+      <div class="status-card-top">
+        <div class="status-head-copy">
+          <span id="status-kicker" class="kicker">ORDER CENTER · 订单查询中心</span>
+          <h2 id="status-title" class="status-title">选择本机近期订单，或输入单号与查询凭证核验状态</h2>
+        </div>
+        <span id="status-mode-badge" class="meta-tag" hidden></span>
+      </div>
+
+      <p id="status-message" class="status-message">
+        若您刚从支付宝收银台完成付款返回，系统将自动读取本机保存的订单凭证并向支付宝核对支付结果。
+      </p>
+
+      <!-- Authoritative Order Facts Grid -->
+      <dl id="order-facts" class="order-facts tabular-nums" hidden>
+        <div class="fact-cell">
+          <dt>订单编号</dt>
+          <dd id="fact-order-no" class="mono">—</dd>
+        </div>
+        <div class="fact-cell">
+          <dt>商品名称</dt>
+          <dd id="fact-sku-title">—</dd>
+        </div>
+        <div class="fact-cell">
+          <dt>实付金额</dt>
+          <dd id="fact-amount" class="mono fact-amount">—</dd>
+        </div>
+        <div class="fact-cell">
+          <dt>订单状态</dt>
+          <dd id="fact-status">—</dd>
+        </div>
+        <div class="fact-cell" id="fact-time-wrap">
+          <dt id="fact-time-label">更新时间</dt>
+          <dd id="fact-time" class="mono">—</dd>
+        </div>
+        <div class="fact-cell" id="fact-extra-wrap" hidden>
+          <dt id="fact-extra-label">补充信息</dt>
+          <dd id="fact-extra" class="mono">—</dd>
+        </div>
+      </dl>
+
+      <!-- PAID: Activation Code Delivery Panel -->
+      <div id="code-delivery-box" class="code-delivery-box" hidden>
+        <div class="code-delivery-head">
+          <span class="kicker code-kicker">ACTIVATION KEY · 专属卡密 / 激活码</span>
+          <button type="button" id="copy-code-btn" class="btn btn-sm btn-primary">
+            一键复制卡密
+          </button>
+        </div>
+        <pre id="code-value-pre" class="code-value-pre mono"></pre>
+        <p class="code-save-tip">
+          请妥善保存上方激活卡密；本机近期订单记录已自动归档，刷新页面不丢失。
+        </p>
+
+        <div id="instructions-block" class="instructions-block" hidden>
+          <span class="kicker">USAGE GUIDE · 使用说明</span>
+          <ol id="instructions-list" class="instructions-list"></ol>
+        </div>
+      </div>
+
+      <!-- PAID_WAIT_RESTOCK: Support Voucher Box -->
+      <div id="restock-box" class="restock-box" hidden>
+        <div class="restock-head">
+          <span class="kicker restock-kicker">RESTOCK QUEUE · 补货排队凭证</span>
+          <div class="restock-actions">
+            <button type="button" id="copy-support-voucher-btn" class="btn btn-sm btn-primary">
+              复制客服核验凭证
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-copy-text={SITE_CONFIG.wechatId}
+              data-copy-msg={`已复制客服微信号：${SITE_CONFIG.wechatId}`}
+            >
+              复制微信号：{SITE_CONFIG.wechatId}
+            </button>
+          </div>
+        </div>
+        <p class="restock-note">
+          您的支付宝实付金额已由服务端完整留档并确认收款，绝不丢单。管理员完成补货补发后，点击下方「立即刷新状态」即可在同一订单页直接领取卡密。
+        </p>
+      </div>
+
+      <!-- Polling Indicator (shown only while PENDING polling) -->
+      <div id="polling-bar" class="polling-bar" hidden>
+        <span class="polling-dot" aria-hidden="true"></span>
+        <span id="polling-text" class="tabular-nums">正在向支付宝核对支付结果…</span>
+      </div>
+
+      <!-- Dynamic Action Row -->
+      <div id="status-actions" class="status-actions">
+        <a id="act-unlock-btn" href={unlockHref} class="btn btn-primary" hidden>
+          前往 /unlock/ 立即解锁资料包 →
+        </a>
+        <a id="act-store-activate-btn" href={storeHref} class="btn btn-primary" hidden>
+          前往独立商店激活商店 Pro →
+        </a>
+        <a id="act-continue-pay-btn" href="#" class="btn btn-primary" hidden>
+          继续前往支付宝付款 →
+        </a>
+        <button type="button" id="act-refresh-btn" class="btn" hidden>
+          立即刷新状态
+        </button>
+        <a id="act-back-pricing-btn" href={pricingHref} class="btn btn-subtle">
+          返回主站会员方案
+        </a>
+        <a id="act-back-store-btn" href={storeHref} class="btn btn-subtle">
+          前往独立商店
+        </a>
+      </div>
+    </section>
+
+    <!-- Local Recent Orders List -->
+    <section class="history-section" aria-labelledby="recent-orders-heading">
+      <div class="section-row-head">
+        <div>
+          <span class="kicker">LOCAL HISTORY · 本机近期订单</span>
+          <h2 id="recent-orders-heading" class="sub-heading">本机保存的下单与查码记录</h2>
+        </div>
+        <button type="button" id="clear-history-btn" class="btn btn-sm" hidden>
+          清除本机记录
+        </button>
+      </div>
+
+      <div id="recent-orders-empty" class="empty-history panel">
+        当前浏览器暂无近期支付宝订单记录。如需新购，可返回<a href={pricingHref} class="text-link">主站会员方案</a>或前往<a href={storeHref} class="text-link">独立商店</a>；若在其他设备下单，可使用下方表单凭订单号与查询凭证查单。
+      </div>
+
+      <div id="recent-orders-list" class="recent-orders-list" hidden></div>
+    </section>
+
+    <!-- Manual Query Form -->
+    <section class="manual-section" aria-labelledby="manual-query-heading">
+      <div class="section-row-head">
+        <div>
+          <span class="kicker">MANUAL LOOKUP · 手动核验订单</span>
+          <h2 id="manual-query-heading" class="sub-heading">输入订单号与查询凭证手动查单</h2>
+        </div>
+      </div>
+
+      <form id="manual-query-form" class="manual-form panel" novalidate>
+        <div class="manual-grid">
+          <div class="manual-field">
+            <label for="manual-order-no" class="manual-label">订单编号（orderNo）</label>
+            <input
+              id="manual-order-no"
+              type="text"
+              class="manual-input mono"
+              placeholder="例如：EC202612151000001A2B3C4D"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <div class="manual-field">
+            <label for="manual-query-token" class="manual-label">订单查询凭证（queryToken）</label>
+            <input
+              id="manual-query-token"
+              type="text"
+              class="manual-input mono"
+              placeholder="下单时生成的 48 位查询凭证"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+        </div>
+        <div class="manual-foot">
+          <p id="manual-form-error" class="manual-error" role="alert" hidden></p>
+          <button type="submit" id="manual-submit-btn" class="btn btn-primary">
+            立即核验订单状态
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .pay-result-page {
+    padding-top: 24px;
+    padding-bottom: 68px;
+  }
+
+  .pay-header {
+    padding-bottom: 18px;
+    margin-bottom: 20px;
+  }
+
+  .pay-header .detail-title {
+    margin-bottom: 8px;
+    font-size: clamp(24px, 3vw, 32px);
+  }
+
+  .pay-header .detail-summary {
+    font-size: 14px;
+    line-height: 1.62;
+  }
+
+  .tag-live {
+    color: var(--positive);
+    border-color: var(--positive);
+    font-weight: 500;
+  }
+
+  .tag-neutral {
+    color: var(--ink-2);
+    border-color: var(--line-strong);
+  }
+
+  /* Primary Status Card */
+  .status-card {
+    padding: 20px 22px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 32px;
+  }
+
+  .status-card.is-paid {
+    border-color: var(--positive);
+  }
+
+  .status-card.is-restock {
+    border-color: var(--clay-accent);
+  }
+
+  .status-card.is-pending {
+    border-color: var(--line-strong);
+    background: var(--surface);
+  }
+
+  .status-card.is-ended {
+    border-color: var(--warn);
+  }
+
+  .status-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .status-head-copy {
+    flex: 1 1 320px;
+  }
+
+  .status-title {
+    margin: 7px 0 0;
+    font-family: var(--font-serif);
+    font-size: clamp(20px, 2.5vw, 25px);
+    font-weight: 500;
+    line-height: 1.28;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .status-card.is-paid .status-head-copy .kicker {
+    color: var(--positive);
+  }
+
+  .status-card.is-restock .status-head-copy .kicker {
+    color: var(--clay-accent);
+  }
+
+  .status-card.is-ended .status-head-copy .kicker {
+    color: var(--warn);
+  }
+
+  .status-message {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink-2);
+    line-height: 1.68;
+  }
+
+  /* Authoritative Order Facts */
+  .order-facts {
+    margin: 0;
+    padding: 13px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 11px 16px;
+  }
+
+  .status-card.is-pending .order-facts {
+    background: var(--bg);
+  }
+
+  .fact-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .fact-cell dt {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .fact-cell dd {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink);
+    word-break: break-word;
+  }
+
+  .fact-amount {
+    font-size: 16px !important;
+    font-weight: 600 !important;
+    color: var(--clay-accent) !important;
+  }
+
+  /* Activation Code Delivery Box */
+  .code-delivery-box {
+    padding: 15px 18px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--positive);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .code-delivery-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .code-kicker {
+    color: var(--positive);
+  }
+
+  .code-value-pre {
+    margin: 0;
+    padding: 14px 16px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    line-height: 1.65;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .code-save-tip {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    line-height: 1.55;
+  }
+
+  .instructions-block {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .instructions-list {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.68;
+  }
+
+  .instructions-list li + li {
+    margin-top: 4px;
+  }
+
+  /* Wait Restock Box */
+  .restock-box {
+    padding: 16px 18px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--clay-accent);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .restock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .restock-kicker {
+    color: var(--clay-accent);
+  }
+
+  .restock-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .restock-note {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.62;
+  }
+
+  /* Polling Bar */
+  .polling-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 14px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  .polling-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--clay-card);
+    animation: poll-pulse 1.4s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes poll-pulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.92); }
+    50% { opacity: 1; transform: scale(1.1); }
+  }
+
+  /* Action Row */
+  .status-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-top: 4px;
+  }
+
+  /* History & Manual Lookup Sections */
+  .history-section,
+  .manual-section {
+    margin-top: 36px;
+  }
+
+  .section-row-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .sub-heading {
+    margin: 6px 0 0;
+    font-family: var(--font-serif);
+    font-size: 20px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+
+  .empty-history {
+    padding: 18px 20px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.68;
+  }
+
+  .text-link {
+    color: var(--clay-accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .recent-orders-list {
+    border-top: 1px solid var(--line);
+  }
+
+  :global(.recent-order-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) auto auto;
+    gap: 14px;
+    align-items: center;
+    padding: 15px 10px;
+    border-bottom: 1px solid var(--line);
+    transition: background-color var(--t-fast);
+  }
+
+  :global(.recent-order-row:hover) {
+    background: var(--surface);
+  }
+
+  :global(.recent-order-row.is-current) {
+    background: var(--surface);
+    border-left: 2.5px solid var(--clay-accent);
+    padding-left: 12px;
+  }
+
+  :global(.ro-title) {
+    font-family: var(--font-serif);
+    font-size: 15.5px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  :global(.ro-meta) {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--ink-3);
+    word-break: break-all;
+  }
+
+  :global(.ro-price-col) {
+    text-align: right;
+  }
+
+  :global(.ro-amount) {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  :global(.ro-status) {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--ink-2);
+  }
+
+  :global(.ro-status.is-paid) {
+    color: var(--positive);
+  }
+
+  :global(.ro-status.is-restock) {
+    color: var(--clay-accent);
+  }
+
+  :global(.ro-status.is-ended) {
+    color: var(--warn);
+  }
+
+  /* Manual Form */
+  .manual-form {
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .manual-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .manual-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .manual-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-2);
+  }
+
+  .manual-input {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .manual-input:focus {
+    outline: none;
+    border-color: var(--ink);
+  }
+
+  .manual-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .manual-error {
+    margin: 0;
+    font-size: 13px;
+    color: var(--warn);
+  }
+
+  @media (max-width: 720px) {
+    .status-card {
+      padding: 18px 16px;
+    }
+
+    .order-facts,
+    .manual-grid {
+      grid-template-columns: 1fr;
+    }
+
+    :global(.recent-order-row) {
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    :global(.ro-price-col) {
+      text-align: left;
+    }
+  }
+</style>
+
+<script>
+  import { PAYMENT_API_BASE } from '../../data/site-config';
+  import {
+    clearPayOrders,
+    findPayOrder,
+    formatDateTimeCN,
+    formatOrderStatusLabel,
+    formatPayModeLabel,
+    queryPaymentOrderStatus,
+    readPayOrders,
+    resolvePaymentApiBase,
+    syncPaidStoreOrder,
+    upsertPayOrder,
+    type OrderStatusResponse,
+    type StoredPayOrder,
+  } from '../../lib/payment';
+
+  (function () {
+    const root = document.getElementById('pay-result-root');
+    if (!root) return;
+
+    const unlockHref = root.getAttribute('data-unlock-href') || '/unlock/';
+    const storeHref = root.getAttribute('data-store-href') || '/store/';
+    const wechatId = root.getAttribute('data-wechat-id') || '';
+
+    const channelPill = document.getElementById('pay-channel-pill');
+    const statusCard = document.getElementById('pay-status-card');
+    const statusKicker = document.getElementById('status-kicker');
+    const statusTitle = document.getElementById('status-title');
+    const statusModeBadge = document.getElementById('status-mode-badge');
+    const statusMessage = document.getElementById('status-message');
+
+    const orderFacts = document.getElementById('order-facts');
+    const factOrderNo = document.getElementById('fact-order-no');
+    const factSkuTitle = document.getElementById('fact-sku-title');
+    const factAmount = document.getElementById('fact-amount');
+    const factStatus = document.getElementById('fact-status');
+    const factTimeLabel = document.getElementById('fact-time-label');
+    const factTime = document.getElementById('fact-time');
+    const factExtraWrap = document.getElementById('fact-extra-wrap');
+    const factExtraLabel = document.getElementById('fact-extra-label');
+    const factExtra = document.getElementById('fact-extra');
+
+    const codeDeliveryBox = document.getElementById('code-delivery-box');
+    const codeValuePre = document.getElementById('code-value-pre');
+    const copyCodeBtn = document.getElementById('copy-code-btn');
+    const instructionsBlock = document.getElementById('instructions-block');
+    const instructionsList = document.getElementById('instructions-list');
+
+    const restockBox = document.getElementById('restock-box');
+    const copySupportVoucherBtn = document.getElementById('copy-support-voucher-btn');
+
+    const pollingBar = document.getElementById('polling-bar');
+    const pollingText = document.getElementById('polling-text');
+
+    const actUnlockBtn = document.getElementById('act-unlock-btn') as HTMLAnchorElement | null;
+    const actStoreActivateBtn = document.getElementById('act-store-activate-btn') as HTMLAnchorElement | null;
+    const actContinuePayBtn = document.getElementById('act-continue-pay-btn') as HTMLAnchorElement | null;
+    const actRefreshBtn = document.getElementById('act-refresh-btn') as HTMLButtonElement | null;
+
+    const recentEmpty = document.getElementById('recent-orders-empty');
+    const recentList = document.getElementById('recent-orders-list');
+    const clearHistoryBtn = document.getElementById('clear-history-btn');
+
+    const manualForm = document.getElementById('manual-query-form');
+    const manualOrderInput = document.getElementById('manual-order-no') as HTMLInputElement | null;
+    const manualTokenInput = document.getElementById('manual-query-token') as HTMLInputElement | null;
+    const manualErr = document.getElementById('manual-form-error');
+    const manualSubmitBtn = document.getElementById('manual-submit-btn') as HTMLButtonElement | null;
+
+    const MAX_POLL_ATTEMPTS = 20;
+    const POLL_INTERVAL_MS = 2500;
+
+    let activeOrderNo = '';
+    let activeToken = '';
+    let activeActivationCode = '';
+    let activeSupportSummary = '';
+    let pollAttempts = 0;
+    let pollTimer: number | null = null;
+    let isFetching = false;
+
+    function esc(str: unknown): string {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function stopPolling() {
+      if (pollTimer !== null) {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+      if (pollingBar) pollingBar.hidden = true;
+    }
+
+    function resetDynamicPanels() {
+      if (codeDeliveryBox) codeDeliveryBox.hidden = true;
+      if (restockBox) restockBox.hidden = true;
+      if (pollingBar) pollingBar.hidden = true;
+      if (actUnlockBtn) actUnlockBtn.hidden = true;
+      if (actStoreActivateBtn) actStoreActivateBtn.hidden = true;
+      if (actContinuePayBtn) actContinuePayBtn.hidden = true;
+      if (actRefreshBtn) actRefreshBtn.hidden = true;
+      if (factExtraWrap) factExtraWrap.hidden = true;
+      if (statusModeBadge) statusModeBadge.hidden = true;
+    }
+
+    function setCardTone(tone: 'neutral' | 'paid' | 'restock' | 'pending' | 'ended') {
+      if (!statusCard) return;
+      statusCard.classList.remove('is-paid', 'is-restock', 'is-pending', 'is-ended');
+      if (tone !== 'neutral') statusCard.classList.add(`is-${tone}`);
+    }
+
+    function renderFacts(data: {
+      orderNo: string;
+      skuTitle: string;
+      amount: string;
+      statusLabel: string;
+      timeLabel: string;
+      timeValue: string;
+      extraLabel?: string;
+      extraValue?: string;
+    }) {
+      if (orderFacts) orderFacts.hidden = false;
+      if (factOrderNo) factOrderNo.textContent = data.orderNo || '—';
+      if (factSkuTitle) factSkuTitle.textContent = data.skuTitle || '—';
+      if (factAmount) factAmount.textContent = data.amount ? `¥${data.amount}` : '—';
+      if (factStatus) factStatus.textContent = data.statusLabel || '—';
+      if (factTimeLabel) factTimeLabel.textContent = data.timeLabel;
+      if (factTime) factTime.textContent = data.timeValue || '—';
+      if (factExtraWrap && factExtraLabel && factExtra) {
+        if (data.extraLabel && data.extraValue) {
+          factExtraWrap.hidden = false;
+          factExtraLabel.textContent = data.extraLabel;
+          factExtra.textContent = data.extraValue;
+        } else {
+          factExtraWrap.hidden = true;
+        }
+      }
+    }
+
+    function renderNeutralState(title: string, message: string, localOrder?: StoredPayOrder | null) {
+      stopPolling();
+      resetDynamicPanels();
+      setCardTone('neutral');
+      if (statusKicker) statusKicker.textContent = 'ORDER CENTER · 订单查询中心';
+      if (statusTitle) statusTitle.textContent = title;
+      if (statusMessage) statusMessage.textContent = message;
+
+      if (localOrder) {
+        renderFacts({
+          orderNo: localOrder.orderNo,
+          skuTitle: localOrder.skuTitle,
+          amount: localOrder.amount,
+          statusLabel: formatOrderStatusLabel(localOrder.status),
+          timeLabel: localOrder.paidAt ? '支付时间' : '下单时间',
+          timeValue: formatDateTimeCN(localOrder.paidAt || localOrder.createdAt),
+        });
+        if (localOrder.status === 'PAID' && localOrder.activationCode) {
+          renderPaidCodeSection(localOrder.activationCode, localOrder.instructions, localOrder.bizType, localOrder.skuId);
+        }
+      } else if (orderFacts) {
+        orderFacts.hidden = true;
+      }
+    }
+
+    function renderPaidCodeSection(
+      activationCode: string,
+      instructions: string | undefined,
+      bizType: string,
+      skuId: string
+    ) {
+      activeActivationCode = activationCode;
+      if (codeDeliveryBox) codeDeliveryBox.hidden = false;
+      if (codeValuePre) codeValuePre.textContent = activationCode || '—';
+
+      if (instructionsBlock && instructionsList) {
+        const lines = String(instructions || '')
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+        if (lines.length > 0) {
+          instructionsBlock.hidden = false;
+          instructionsList.innerHTML = lines
+            .map((line) => `<li>${esc(line.replace(/^\d+\.\s*/, ''))}</li>`)
+            .join('');
+        } else {
+          instructionsBlock.hidden = true;
+        }
+      }
+
+      const firstCode = String(activationCode || '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)[0] || '';
+
+      if (bizType === 'membership' && actUnlockBtn && firstCode) {
+        actUnlockBtn.href = `${unlockHref}?code=${encodeURIComponent(firstCode)}`;
+        actUnlockBtn.hidden = false;
+      } else if (bizType === 'store' && skuId === 'store-pro' && actStoreActivateBtn && firstCode) {
+        actStoreActivateBtn.href = `${storeHref}?activateCode=${encodeURIComponent(firstCode)}`;
+        actStoreActivateBtn.hidden = false;
+      }
+    }
+
+    function renderAuthoritativeStatus(data: OrderStatusResponse, apiBase: string) {
+      resetDynamicPanels();
+      if (statusModeBadge) {
+        statusModeBadge.hidden = false;
+        statusModeBadge.textContent = formatPayModeLabel(data.mode);
+      }
+
+      const savedLocal = findPayOrder(data.orderNo);
+      const skuTitle = data.skuTitle || data.skuName || savedLocal?.skuTitle || data.skuId;
+      const qtyText = data.quantity > 1 ? ` × ${data.quantity}` : '';
+
+      // 同步回写本机订单记录
+      upsertPayOrder({
+        orderNo: data.orderNo,
+        queryToken: activeToken || savedLocal?.queryToken || '',
+        skuId: data.skuId,
+        skuTitle,
+        bizType: data.bizType,
+        quantity: data.quantity,
+        amount: data.amount,
+        status: data.status,
+        mode: data.mode,
+        isStorePro: data.isStorePro,
+        expiresAt: data.expiresAt,
+        paidAt: data.paidAt,
+        activationCode: data.activationCode,
+        instructions: data.instructions,
+        refundedAmount: data.refundedAmount,
+        closedAt: data.closedAt,
+        createdAt: savedLocal?.createdAt || data.paidAt || new Date().toISOString(),
+      });
+
+      const latestStored = findPayOrder(data.orderNo);
+      if (latestStored) {
+        syncPaidStoreOrder(latestStored);
+      }
+      renderRecentOrders();
+
+      if (data.status === 'PAID') {
+        stopPolling();
+        setCardTone('paid');
+        if (statusKicker) statusKicker.textContent = 'PAYMENT VERIFIED · 支付核验成功';
+        if (statusTitle) statusTitle.textContent = '支付宝实付已确认，专属卡密已发放';
+        if (statusMessage) {
+          statusMessage.textContent =
+            data.mode === 'demo'
+              ? '当前为演示模式模拟发码（未产生真实扣款），以下为服务端返回的演示激活卡密与使用步骤。'
+              : '服务端已完成实付核验并幂等发放专属激活卡密，请及时复制保存并按下方说明使用。';
+        }
+        renderFacts({
+          orderNo: data.orderNo,
+          skuTitle: `${skuTitle}${qtyText}`,
+          amount: data.amount,
+          statusLabel: '支付成功 · 已发卡密',
+          timeLabel: '到账时间',
+          timeValue: formatDateTimeCN(data.paidAt),
+          extraLabel: data.refundedAmount ? '已退金额' : '业务归属',
+          extraValue: data.refundedAmount
+            ? `¥${data.refundedAmount}`
+            : data.bizType === 'membership'
+              ? '主站工具与资料会员'
+              : '独立商店商品',
+        });
+        renderPaidCodeSection(data.activationCode || '', data.instructions, data.bizType, data.skuId);
+        if (actRefreshBtn) {
+          actRefreshBtn.hidden = false;
+          actRefreshBtn.textContent = '刷新订单状态';
+        }
+        return;
+      }
+
+      if (data.status === 'PAID_WAIT_RESTOCK') {
+        stopPolling();
+        setCardTone('restock');
+        if (statusKicker) statusKicker.textContent = 'PAID · 实付确认 · 等待补发';
+        if (statusTitle) statusTitle.textContent = '支付宝实付已确认，当前 SKU 卡密正在补货排队';
+        if (statusMessage) {
+          statusMessage.textContent =
+            data.message || '支付宝实付已确认，当前 SKU 卡密库存暂缺，正在补货排队处理，请保留下方凭证并稍后刷新查询。';
+        }
+        renderFacts({
+          orderNo: data.orderNo,
+          skuTitle: `${skuTitle}${qtyText}`,
+          amount: data.amount,
+          statusLabel: '实付已确认 · 补货排队',
+          timeLabel: '支付时间',
+          timeValue: formatDateTimeCN(data.paidAt),
+          extraLabel: '售后微信',
+          extraValue: wechatId || '见下方复制按钮',
+        });
+        activeSupportSummary =
+          `【补货核验凭证】订单号：${data.orderNo}｜商品：${skuTitle}${qtyText}｜实付金额：¥${data.amount}｜支付时间：${formatDateTimeCN(data.paidAt)}｜状态：已实付待补发`;
+        if (restockBox) restockBox.hidden = false;
+        if (actRefreshBtn) {
+          actRefreshBtn.hidden = false;
+          actRefreshBtn.textContent = '立即刷新状态';
+        }
+        return;
+      }
+
+      if (data.status === 'PENDING') {
+        setCardTone('pending');
+        if (statusKicker) statusKicker.textContent = 'VERIFYING · 支付结果核对中';
+        if (statusTitle) statusTitle.textContent = '正在向支付宝核对支付结果…';
+        if (statusMessage) {
+          statusMessage.textContent =
+            '如您尚未完成付款，请点击下方「继续前往支付宝付款」；如已完成付款，请稍候数秒等待支付宝同步交易状态，或手动点击刷新。';
+        }
+        renderFacts({
+          orderNo: data.orderNo,
+          skuTitle: `${skuTitle}${qtyText}`,
+          amount: data.amount,
+          statusLabel: '待支付 / 核对中',
+          timeLabel: '支付截止',
+          timeValue: formatDateTimeCN(data.expiresAt),
+          extraLabel: '业务归属',
+          extraValue: data.bizType === 'membership' ? '主站工具与资料会员' : '独立商店商品',
+        });
+        const continueUrl =
+          savedLocal?.payRedirectUrl ||
+          `${apiBase}/api/orders/pay?orderNo=${encodeURIComponent(data.orderNo)}&token=${encodeURIComponent(activeToken)}`;
+        if (actContinuePayBtn) {
+          actContinuePayBtn.href = continueUrl;
+          actContinuePayBtn.hidden = false;
+        }
+        if (actRefreshBtn) {
+          actRefreshBtn.hidden = false;
+          actRefreshBtn.textContent = '刷新支付状态';
+        }
+        if (pollAttempts < MAX_POLL_ATTEMPTS) {
+          if (pollingBar) pollingBar.hidden = false;
+          if (pollingText) {
+            pollingText.textContent = `正在向支付宝核对支付结果…（第 ${pollAttempts} / ${MAX_POLL_ATTEMPTS} 次自动核验）`;
+          }
+          pollTimer = window.setTimeout(() => {
+            void checkCurrentOrder(false);
+          }, POLL_INTERVAL_MS);
+        } else {
+          if (pollingBar) pollingBar.hidden = true;
+          if (statusMessage) {
+            statusMessage.textContent =
+              '自动轮询已暂歇，如您刚完成支付宝付款，可点击下方「刷新支付状态」再次主动核验。';
+          }
+        }
+        return;
+      }
+
+      // Terminal ended states: EXPIRED / CLOSED / REFUNDED
+      stopPolling();
+      setCardTone('ended');
+      if (data.status === 'REFUNDED') {
+        if (statusKicker) statusKicker.textContent = 'REFUNDED · 订单已退款';
+        if (statusTitle) statusTitle.textContent = '该笔订单已完成退款';
+        if (statusMessage) {
+          statusMessage.textContent = data.message || '该笔订单已完成退款处理，如需再次购买请返回主站或独立商店重新下单。';
+        }
+        renderFacts({
+          orderNo: data.orderNo,
+          skuTitle: `${skuTitle}${qtyText}`,
+          amount: data.amount,
+          statusLabel: '已退款',
+          timeLabel: '原支付时间',
+          timeValue: formatDateTimeCN(data.paidAt),
+          extraLabel: '退款金额',
+          extraValue: `¥${data.refundedAmount || data.amount}`,
+        });
+      } else if (data.status === 'CLOSED') {
+        if (statusKicker) statusKicker.textContent = 'CLOSED · 订单已关闭';
+        if (statusTitle) statusTitle.textContent = '该笔订单已关闭';
+        if (statusMessage) {
+          statusMessage.textContent = data.message || '该笔订单已关闭，未产生有效卡密交付，如需购买请返回重新下单。';
+        }
+        renderFacts({
+          orderNo: data.orderNo,
+          skuTitle: `${skuTitle}${qtyText}`,
+          amount: data.amount,
+          statusLabel: '已关闭',
+          timeLabel: '关闭时间',
+          timeValue: formatDateTimeCN(data.closedAt || data.expiresAt),
+        });
+      } else {
+        if (statusKicker) statusKicker.textContent = 'EXPIRED · 订单已过期';
+        if (statusTitle) statusTitle.textContent = '订单已超过支付时限';
+        if (statusMessage) {
+          statusMessage.textContent = data.message || '该笔待支付订单已超过 15 分钟支付时限，请返回主站或独立商店重新发起下单。';
+        }
+        renderFacts({
+          orderNo: data.orderNo,
+          skuTitle: `${skuTitle}${qtyText}`,
+          amount: data.amount,
+          statusLabel: '已超时过期',
+          timeLabel: '失效时间',
+          timeValue: formatDateTimeCN(data.expiresAt),
+        });
+      }
+    }
+
+    async function checkCurrentOrder(isManualTrigger: boolean) {
+      if (!activeOrderNo || !activeToken) return;
+      if (isFetching) return;
+
+      const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+      if (!apiBase) {
+        const localOrder = findPayOrder(activeOrderNo);
+        renderNeutralState(
+          '当前为静态预览态，待支付服务配置上线后自动核验',
+          localOrder
+            ? '已读取本机保存的订单信息；线上核验接口接通后可实时向支付宝同步支付状态与卡密。'
+            : '当前站点尚未配置线上收银台服务地址，暂不发起网络查单请求。',
+          localOrder
+        );
+        return;
+      }
+
+      if (isManualTrigger) {
+        stopPolling();
+        pollAttempts = 0;
+      }
+
+      isFetching = true;
+      pollAttempts += 1;
+
+      if (actRefreshBtn) {
+        actRefreshBtn.disabled = true;
+        actRefreshBtn.textContent = '核验中…';
+      }
+      if (pollingBar && pollAttempts === 1) {
+        pollingBar.hidden = false;
+        if (pollingText) pollingText.textContent = '正在连接订单核验服务，请稍候…';
+      }
+
+      try {
+        const result = await queryPaymentOrderStatus(apiBase, activeOrderNo, activeToken);
+        if (result.ok) {
+          renderAuthoritativeStatus(result.data, apiBase);
+        } else {
+          stopPolling();
+          const localOrder = findPayOrder(activeOrderNo);
+          if (result.code === 'ORDER_NOT_FOUND' || result.httpStatus === 404) {
+            setCardTone('ended');
+            resetDynamicPanels();
+            if (statusKicker) statusKicker.textContent = 'NOT FOUND · 订单已过期或不存在';
+            if (statusTitle) statusTitle.textContent = '未查到该订单，可能已超时自动释放';
+            if (statusMessage) {
+              statusMessage.textContent =
+                '待支付订单超过时限后会自动失效清理。请核对订单号是否正确，或返回主站 / 独立商店重新下单。';
+            }
+            if (orderFacts) orderFacts.hidden = true;
+          } else if (result.code === 'FORBIDDEN' || result.httpStatus === 403) {
+            setCardTone('ended');
+            resetDynamicPanels();
+            if (statusKicker) statusKicker.textContent = 'TOKEN MISMATCH · 查询凭证不匹配';
+            if (statusTitle) statusTitle.textContent = '订单查询凭证校验未通过';
+            if (statusMessage) {
+              statusMessage.textContent =
+                '请确认在下单时的同一浏览器打开本页，或在下方手动输入正确的订单号与 48 位查询凭证。';
+            }
+            if (orderFacts) orderFacts.hidden = true;
+          } else {
+            setCardTone('neutral');
+            resetDynamicPanels();
+            if (statusKicker) statusKicker.textContent = 'CHECK PAUSED · 暂未完成核验';
+            if (statusTitle) statusTitle.textContent = '暂时无法获取最新支付状态';
+            if (statusMessage) statusMessage.textContent = result.error;
+            if (actRefreshBtn) {
+              actRefreshBtn.hidden = false;
+              actRefreshBtn.textContent = '重新核验状态';
+            }
+            if (localOrder) {
+              renderFacts({
+                orderNo: localOrder.orderNo,
+                skuTitle: localOrder.skuTitle,
+                amount: localOrder.amount,
+                statusLabel: formatOrderStatusLabel(localOrder.status),
+                timeLabel: '下单时间',
+                timeValue: formatDateTimeCN(localOrder.createdAt),
+              });
+            }
+          }
+        }
+      } finally {
+        isFetching = false;
+        if (actRefreshBtn) {
+          actRefreshBtn.disabled = false;
+          if (!actRefreshBtn.hidden && actRefreshBtn.textContent === '核验中…') {
+            actRefreshBtn.textContent = '立即刷新状态';
+          }
+        }
+      }
+    }
+
+    function renderRecentOrders() {
+      const orders = readPayOrders();
+      if (clearHistoryBtn) clearHistoryBtn.hidden = orders.length === 0;
+      if (recentEmpty) recentEmpty.hidden = orders.length > 0;
+      if (!recentList) return;
+      recentList.hidden = orders.length === 0;
+
+      recentList.innerHTML = orders
+        .map((ord) => {
+          const isCurrent = ord.orderNo === activeOrderNo;
+          const statusClass =
+            ord.status === 'PAID'
+              ? 'is-paid'
+              : ord.status === 'PAID_WAIT_RESTOCK'
+                ? 'is-restock'
+                : ord.status === 'EXPIRED' || ord.status === 'CLOSED' || ord.status === 'REFUNDED'
+                  ? 'is-ended'
+                  : '';
+          const bizLabel = ord.bizType === 'membership' ? '主站会员' : '独立商店';
+          return (
+            `<article class="recent-order-row${isCurrent ? ' is-current' : ''}">` +
+            `  <div>` +
+            `    <div class="ro-title">${esc(ord.skuTitle)}${ord.quantity > 1 ? ` × ${ord.quantity}` : ''}</div>` +
+            `    <div class="ro-meta mono">单号 ${esc(ord.orderNo)} · ${esc(bizLabel)} · ${esc(formatDateTimeCN(ord.paidAt || ord.createdAt))}</div>` +
+            `  </div>` +
+            `  <div class="ro-price-col tabular-nums">` +
+            `    <div class="ro-amount mono">¥${esc(ord.amount)}</div>` +
+            `    <span class="ro-status ${statusClass}">${esc(formatOrderStatusLabel(ord.status))}</span>` +
+            `  </div>` +
+            `  <div>` +
+            `    <button type="button" class="btn btn-sm" data-select-order="${esc(ord.orderNo)}">查看核验</button>` +
+            `  </div>` +
+            `</article>`
+          );
+        })
+        .join('');
+    }
+
+    function selectAndQueryOrder(orderNo: string, token: string) {
+      activeOrderNo = orderNo.trim();
+      activeToken = token.trim();
+      if (manualOrderInput) manualOrderInput.value = activeOrderNo;
+      if (manualTokenInput) manualTokenInput.value = activeToken;
+      renderRecentOrders();
+      void checkCurrentOrder(true);
+    }
+
+    // Event bindings
+    if (actRefreshBtn) {
+      actRefreshBtn.addEventListener('click', () => {
+        void checkCurrentOrder(true);
+      });
+    }
+
+    if (copyCodeBtn) {
+      copyCodeBtn.addEventListener('click', () => {
+        const copyFn = (window as unknown as { __ecomCopy?: (t: string, m?: string) => void }).__ecomCopy;
+        if (typeof copyFn === 'function') {
+          copyFn(activeActivationCode, '已复制专属激活卡密');
+        }
+      });
+    }
+
+    if (copySupportVoucherBtn) {
+      copySupportVoucherBtn.addEventListener('click', () => {
+        const copyFn = (window as unknown as { __ecomCopy?: (t: string, m?: string) => void }).__ecomCopy;
+        if (typeof copyFn === 'function') {
+          copyFn(activeSupportSummary, '已复制补货核验凭证，可发送给客服核对');
+        }
+      });
+    }
+
+    if (clearHistoryBtn) {
+      clearHistoryBtn.addEventListener('click', () => {
+        clearPayOrders();
+        activeOrderNo = '';
+        activeToken = '';
+        renderRecentOrders();
+        renderNeutralState(
+          '已清除本机订单记录',
+          '如需核验历史订单，可在下方表单输入订单号与查询凭证重新查询。'
+        );
+      });
+    }
+
+    if (recentList) {
+      recentList.addEventListener('click', (e) => {
+        const target = e.target;
+        if (!(target instanceof Element)) return;
+        const btn = target.closest('[data-select-order]');
+        if (!btn) return;
+        const ordNo = btn.getAttribute('data-select-order') || '';
+        const found = findPayOrder(ordNo);
+        if (!found) return;
+        if (found.queryToken) {
+          selectAndQueryOrder(found.orderNo, found.queryToken);
+          statusCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          renderNeutralState(
+            '当前记录缺少查询凭证，请手动补充',
+            `已定位订单号 ${found.orderNo}，请在下方输入对应的 48 位查询凭证后点击核验。`,
+            found
+          );
+          if (manualOrderInput) manualOrderInput.value = found.orderNo;
+          if (manualTokenInput) manualTokenInput.focus();
+        }
+      });
+    }
+
+    if (manualForm) {
+      manualForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (manualErr) {
+          manualErr.hidden = true;
+          manualErr.textContent = '';
+        }
+        const orderNo = manualOrderInput ? manualOrderInput.value.trim() : '';
+        let token = manualTokenInput ? manualTokenInput.value.trim() : '';
+        if (!orderNo) {
+          if (manualErr) {
+            manualErr.textContent = '请输入订单编号后再查询。';
+            manualErr.hidden = false;
+          }
+          return;
+        }
+        if (!token) {
+          const cached = findPayOrder(orderNo);
+          if (cached && cached.queryToken) {
+            token = cached.queryToken;
+            if (manualTokenInput) manualTokenInput.value = token;
+          }
+        }
+        if (!token) {
+          if (manualErr) {
+            manualErr.textContent = '请输入该订单对应的查询凭证（queryToken）；若在本机下单可从上方近期记录中直接点击查看。';
+            manualErr.hidden = false;
+          }
+          return;
+        }
+        const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+        if (!apiBase) {
+          const cached = findPayOrder(orderNo);
+          renderNeutralState(
+            '当前为静态预览态，暂未连接线上查单服务',
+            '配置线上收银台服务地址后即可实时向支付宝核验订单状态与发码。',
+            cached
+          );
+          return;
+        }
+        if (manualSubmitBtn) manualSubmitBtn.blur();
+        selectAndQueryOrder(orderNo, token);
+        statusCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+
+    // Boot: update channel pill + determine order context strictly without trusting URL success params
+    const resolvedApi = resolvePaymentApiBase(PAYMENT_API_BASE);
+    if (channelPill) {
+      channelPill.textContent = resolvedApi ? '实时核验已就绪' : '静态预览态';
+      channelPill.className = `meta-tag ${resolvedApi ? 'tag-live' : 'tag-neutral'}`;
+    }
+
+    renderRecentOrders();
+
+    // 仅从 URL 提取订单编号用于查单定位，绝不采信 URL 中的 trade_no / total_amount / sign / trade_status
+    const params = new URLSearchParams(window.location.search);
+    const urlOrderNo = (params.get('orderNo') || params.get('out_trade_no') || '').trim();
+
+    if (urlOrderNo) {
+      const matched = findPayOrder(urlOrderNo);
+      if (manualOrderInput) manualOrderInput.value = urlOrderNo;
+      if (matched && matched.queryToken) {
+        selectAndQueryOrder(urlOrderNo, matched.queryToken);
+      } else {
+        renderNeutralState(
+          '检测到订单号，需核对查询凭证后查看支付结果',
+          `已定位订单号 ${urlOrderNo}，但当前浏览器未找到对应的本地查询凭证。为保障卡密安全，本页不会仅凭回跳链接展示支付结果；请回到下单时的浏览器打开本页，或在下方输入查询凭证手动核验。`,
+          matched
+        );
+      }
+    } else {
+      const recent = readPayOrders();
+      if (recent.length > 0) {
+        renderNeutralState(
+          '本机已有近期订单记录，点击下方任意订单即可实时核验',
+          '为确保安全，直接打开本页时默认展示中性查询视图；您可以点击下方近期订单查看最新状态与卡密，或手动输入订单号与查询凭证查询。'
+        );
+      } else {
+        renderNeutralState(
+          '订单支付结果与卡密查询中心',
+          '直接访问本页时保持中性状态。从主站会员弹窗或独立商店完成支付宝付款后会自动回跳至此页核验实付并发放卡密；您也可以在下方输入已有订单号与查询凭证手动查询。'
+        );
+      }
+    }
+  })();
+</script>
