@@ -1,7 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ROLES, type RoleWorkbench } from '../../data/roles';
-import { getAllCatalogItems } from '../../lib/catalog';
+import { getAllCatalogItems, getRoleResourceCount, roleHasOnlineRoiTool } from '../../lib/catalog';
 import { SITE_CONFIG } from '../../data/site-config';
 import { withBase } from '../../lib/site';
 
@@ -20,8 +20,11 @@ const { role } = Astro.props;
 const allItems = await getAllCatalogItems();
 const roleItems = allItems.filter((item) => item.roles.includes(role.key));
 const liveItems = roleItems;
+const showRoiTool = roleHasOnlineRoiTool(role.key);
+const renderedResourceCount = liveItems.length + (showRoiTool ? 1 : 0);
+const showDeliveryStandards = role.key === 'ops';
 const roleCountMap = new Map(
-  ROLES.map((r) => [r.key, allItems.filter((item) => item.roles.includes(r.key)).length])
+  ROLES.map((r) => [r.key, getRoleResourceCount(r.key, allItems)])
 );
 ---
 
@@ -66,7 +69,7 @@ const roleCountMap = new Map(
         <span class="meta-tag tag-live">
           {role.statusLabel}
         </span>
-        <span class="meta-tag tabular-nums">可用资源 {liveItems.length} 项</span>
+        <span class="meta-tag tabular-nums">可用资源 {renderedResourceCount} 项</span>
       </div>
 
       <h1 class="detail-title">{role.name}：{role.headline}</h1>
@@ -93,31 +96,33 @@ const roleCountMap = new Map(
       </div>
     </header>
 
-    <!-- 2. Six Delivery Standards for this Role -->
-    <section class="role-section" aria-label="每项工具的 6 项交付标准">
-      <div class="section-head">
-        <div>
-          <span class="kicker section-kicker">DELIVERY STANDARDS · 6 项交付标准</span>
-          <h2 class="section-title">每项工具的 6 项交付标准</h2>
-          <p class="section-desc">
-            {role.name}工作台收录的工具与指南均遵循以下 6 项交付标准，确保贴合真实后台口径与一线执行场景。
-          </p>
+    <!-- 2. Six Delivery Standards (only rendered for workbenches with dedicated tools) -->
+    {showDeliveryStandards && (
+      <section class="role-section" aria-label="每项工具的 6 项交付标准">
+        <div class="section-head">
+          <div>
+            <span class="kicker section-kicker">DELIVERY STANDARDS · 6 项交付标准</span>
+            <h2 class="section-title">每项工具的 6 项交付标准</h2>
+            <p class="section-desc">
+              {role.name}工作台收录的工具与指南均遵循以下 6 项交付标准，确保贴合真实后台口径与一线执行场景。
+            </p>
+          </div>
         </div>
-      </div>
 
-      <div class="axiom-grid">
-        {role.axioms.map((ax) => (
-          <article class="axiom-card">
-            <div class="axiom-top tabular-nums">
-              <span class="axiom-code mono">{ax.code}</span>
-              <span class="kicker">{ax.en}</span>
-            </div>
-            <h3 class="axiom-title">{ax.name}</h3>
-            <p class="axiom-desc">{ax.criteria}</p>
-          </article>
-        ))}
-      </div>
-    </section>
+        <div class="axiom-grid">
+          {role.axioms.map((ax) => (
+            <article class="axiom-card">
+              <div class="axiom-top tabular-nums">
+                <span class="axiom-code mono">{ax.code}</span>
+                <span class="kicker">{ax.en}</span>
+              </div>
+              <h3 class="axiom-title">{ax.name}</h3>
+              <p class="axiom-desc">{ax.criteria}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+    )}
 
     <!-- 3. Current Available Deliverables -->
     <section class="role-section" aria-label="本岗当前可用资源">
@@ -194,7 +199,7 @@ const roleCountMap = new Map(
           </article>
         ))}
 
-        {(role.key === 'ops' || role.key === 'finance') && (
+        {showRoiTool && (
           <article class="asset-row">
             <div class="asset-col-meta">
               <span class="kicker">ONLINE TOOL</span>
@@ -227,7 +232,7 @@ const roleCountMap = new Map(
           先用开源工具跑通工作流，早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice} 一次解锁完整工程包与后续更新
         </h2>
         <p class="cta-strip-desc">
-          已有卡密可直接进入 <span class="mono">/unlock/</span> 验证权益并下载；如在运行 AI Skill 时遇到海外官方账号订阅与充值问题，可前往独立海外商店。
+          已有卡密可直接前往卡密下载中心验证权益并下载；如在运行 AI Skill 时遇到海外官方账号订阅与充值问题，可前往独立海外商店。
         </p>
       </div>
       <div class="cta-strip-actions">

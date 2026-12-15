@@ -2,7 +2,7 @@
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import ResourceDrawer from '../components/ResourceDrawer.astro';
-import { getAllCatalogItems } from '../lib/catalog';
+import { getAllCatalogItems, getRoleResourceCount } from '../lib/catalog';
 import { PLATFORMS, SCENES, withBase } from '../lib/site';
 import { DELIVERY_STANDARDS, ROLES } from '../data/roles';
 import {
@@ -11,10 +11,13 @@ import {
   EFFICIENCY_DELTA_ROWS,
   FAQ_ITEMS,
   ONBOARDING_STEPS,
+  PAYMENT_API_BASE,
   PROMO_CONFIG,
   PROMO_MATH,
   SITE_CONFIG,
 } from '../data/site-config';
+
+const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
 const catalogItems = await getAllCatalogItems();
 const catalogMap = new Map(catalogItems.map((item) => [item.key, item]));
@@ -118,7 +121,7 @@ const CAREER_CHAIN = [
           E-COMMERCE OPERATOR WORKBENCH
         </span>
         <h1 class="hero-title">
-          把一线电商运营的测算表、复盘口径与 AI 工作流，<br class="hero-br" />装进你的电脑
+          把一线电商运营的测算工具、复盘口径与 AI 工作流，<br class="hero-br" />装进你的电脑
         </h1>
         <p class="hero-subtitle">
           提供店铺全链路诊断与求职巡检工作流、本机记忆库、单品保本 ROI 计算器及各岗位运营指南，辅助完成诊断、算账与日常复盘。
@@ -131,7 +134,7 @@ const CAREER_CHAIN = [
             class="btn btn-primary"
             data-open-pro-modal="early-bird"
           >
-            开通会员 · 支付宝付款
+            {hasPaymentApi ? '开通会员 · 支付宝付款' : '开通会员 · 获取卡密'}
           </button>
           <a href={withBase('/unlock')} class="btn btn-subtle">卡密下载中心</a>
         </div>
@@ -331,9 +334,7 @@ const CAREER_CHAIN = [
 
         <div class="roles-matrix" aria-label="五个独立岗位工作台入口">
           {ROLES.map((role) => {
-            const roleItemCount = catalogItems.filter((item) =>
-              item.roles.includes(role.key)
-            ).length;
+            const roleItemCount = getRoleResourceCount(role.key, catalogItems);
             return (
               <a href={withBase(`/roles/${role.key}`)} class="role-cell">
                 <div class="role-cell-top tabular-nums">
@@ -422,7 +423,7 @@ const CAREER_CHAIN = [
             <span class="kicker section-kicker">WORKPLACE PLAYBOOKS · 高频业务场景方案</span>
             <h2 class="section-title">按一线高频业务痛点打包，照着清单逐步执行</h2>
             <p class="section-desc">
-              围绕周一早会复盘、新品测款止损与求职投递三个高频场景，串联工具、测算表与复盘文章。
+              围绕周一早会复盘、新品测款止损与求职投递三个高频场景，串联工具、保本测算器与复盘文章。
             </p>
           </div>
         </div>
@@ -709,12 +710,12 @@ const CAREER_CHAIN = [
         <div class="updates-intro">
           <div class="updates-head">
             <span class="kicker">CHANGELOG · 持续迭代日志</span>
-            <h2 class="updates-title">工具与模板每周更新，跟随一线平台规则变化</h2>
+            <h2 class="updates-title">工具与指南持续更新，紧跟一线平台规则变化</h2>
             <p class="updates-desc">
               不做一次性资料包；每次版本迭代都有明确的工具产出与口径更新，早鸟买断持续免费同步。
             </p>
           </div>
-          <a href={withBase('/submit/')} class="btn btn-sm">查看贡献与发版规范 →</a>
+          <a href={withBase('/submit/')} class="btn btn-sm">查看投稿与维护指南 →</a>
         </div>
 
         <div class="changelog-col">
@@ -745,7 +746,7 @@ const CAREER_CHAIN = [
           <span class="kicker section-kicker">MEMBERSHIP · 工具与资料会员</span>
           <h2 class="section-title">只保留两档：年度 ¥199，早鸟一次买断 ¥99</h2>
           <p class="section-desc">
-            站内私有工具包、实盘表格原件与五大岗位后续新增交付，两档二选一；海外账号代充与外区礼品卡已迁至独立商店。
+            解锁站内私有工具包及五大岗位后续新增工具与表格更新，两档二选一；海外账号代充与外区礼品卡请前往独立商店单独开通。
           </p>
         </div>
       </div>
@@ -775,9 +776,9 @@ const CAREER_CHAIN = [
           type="button"
           class="promo-replay-btn"
           data-promo-replay
-          title="重新播放中央限时弹出与飞落停靠动效"
+          title="查看 24 小时早鸟买断说明"
         >
-          ↺ 重播限时提示
+          查看早鸟说明
         </button>
       </div>
 
@@ -801,7 +802,7 @@ const CAREER_CHAIN = [
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>1 年内持续更新：有效期内新增实战工具与实盘表格同卡密直接下载</span>
+              <span>1 年内持续更新：有效期内新增实战工具与表格更新同卡密直接下载</span>
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
@@ -856,7 +857,7 @@ const CAREER_CHAIN = [
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>永久同步更新：有效期内后续新增岗位工具与实盘表格免二次付费</span>
+              <span>永久同步更新：后续五大岗位新增工具与表格更新免二次付费</span>
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
@@ -883,7 +884,10 @@ const CAREER_CHAIN = [
       </div>
 
       <p class="pricing-open-source-note">
-        支持支付宝官方收银台（扫码 / 账号登录，PC 与手机通用），付款确认后自动回跳发放卡密；开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）永久免费公开，无需开通任何会员即可直接使用。
+        {hasPaymentApi
+          ? '支持支付宝官方收银台（PC 与手机通用），付款确认后自动回跳发放卡密；'
+          : `会员开通支持添加客服微信 ${SITE_CONFIG.wechatId} 备注口令人工核验发码；`}
+        开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）永久免费公开，无需开通任何会员即可直接使用。
       </p>
 
       <!-- Restrained Hairline Strip: Redeem Center + Companion Services -->
@@ -893,12 +897,12 @@ const CAREER_CHAIN = [
             <span class="kicker">ALREADY HAVE A KEY · 卡密下载与查单</span>
             <h3 class="eco-title">已付款或已有卡密？查单领码与下载中心</h3>
             <p class="eco-desc">
-              输入卡密验证权益并下载完整资料包；也可在订单结果页查询近期支付宝订单与卡密，或用演示码 <code class="mono">DEMO-ECOM-2026</code> 预览。
+              输入卡密验证权益并下载完整资料包；也可在订单查询中心回看近期订单与卡密，或用演示码 <code class="mono">DEMO-ECOM-2026</code> 预览。
             </p>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <a href={withBase('/pay/result/')} class="btn btn-sm">查询订单</a>
-            <a href={withBase('/unlock/')} class="btn btn-sm">前往 /unlock/ →</a>
+            <a href={withBase('/unlock/')} class="btn btn-sm">前往卡密下载中心 →</a>
           </div>
         </div>
 

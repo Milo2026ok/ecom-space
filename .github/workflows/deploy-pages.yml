@@ -31,6 +31,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Run visitor-copy gate self-tests
+        run: npm run test:copy
+
+      - name: Run Astro typecheck
+        run: npm run check
+
       - name: Build Astro static site
         env:
           ASTRO_BASE: /ecom-space

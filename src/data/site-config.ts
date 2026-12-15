@@ -208,23 +208,41 @@ export const SITE_CONFIG = {
   earlyBirdNoteCode: '电商策库早鸟99',
   yearlyNoteCode: '电商策库年度199',
   paymentApiBase: PAYMENT_API_BASE,
-  notice:
-    '工具与资料会员支持通过支付宝官方收银台在线付款，到账后自动回跳结果页发放激活卡密，也支持添加微信备注口令核验；凭卡密在 /unlock/ 验证权益并下载完整资料包，早鸟买断一次付费永久有效并同步五大岗位后续更新。海外账号代充与礼品卡为独立商店 /store/，其商店 Pro 会员不含电商工具与知识资料卡密。',
+  notice: PAYMENT_API_BASE
+    ? '工具与资料会员支持通过支付宝官方收银台在线付款并自动发放激活卡密，也支持添加客服微信 zhangfacai_ecom 备注口令核验；凭卡密在卡密下载中心验证权益并下载完整资料包，早鸟买断一次付费永久有效并同步五大岗位后续更新。海外账号代充与礼品卡请前往独立商店单独开通，商店 Pro 会员不含电商工具与知识资料卡密。'
+    : '工具与资料会员通过添加客服微信 zhangfacai_ecom 并备注对应口令核验开通，确认到账后发放激活卡密；凭卡密在卡密下载中心验证权益并下载完整资料包，早鸟买断一次付费永久有效并同步五大岗位后续更新。海外账号代充与礼品卡请前往独立商店单独开通，商店 Pro 会员不含电商工具与知识资料卡密。',
   deliverySteps: [
     {
       index: '01',
       title: '选择会员档位并通过支付宝官方收银台付款',
-      desc: '选择「早鸟永久买断 ¥99」或「年度会员 ¥199」，支持 PC 扫码或账号登录及手机端支付。',
+      desc: '选择「早鸟永久买断 ¥99」或「年度会员 ¥199」，支持 PC 与手机端付款。',
     },
     {
       index: '02',
-      title: '支付核验后自动回跳结果页领取专属卡密',
-      desc: '到账后系统自动跳转至 /pay/result/ 核验实付状态并展示激活卡密，同步保留本机查单记录。',
+      title: '支付核验后自动跳转订单查询中心领取卡密',
+      desc: '到账后系统自动跳转至订单查询中心核验实付状态并展示激活卡密，同步保留本机查单记录。',
     },
     {
       index: '03',
-      title: '前往 /unlock/ 验证卡密并下载完整资料包',
+      title: '前往卡密下载中心验证并下载完整资料包',
       desc: '一键带入卡密完成校验，下载 job-hunter-ops 工程包与配套资料，后续更新自动同步。',
+    },
+  ],
+  manualDeliverySteps: [
+    {
+      index: '01',
+      title: '选择会员档位并复制对应备注口令',
+      desc: '选择「早鸟永久买断 ¥99」或「年度会员 ¥199」，一键复制当前档位备注口令。',
+    },
+    {
+      index: '02',
+      title: '添加客服微信 zhangfacai_ecom 核验开通',
+      desc: '发送备注口令完成付款核验，确认到账后一对一发放专属激活卡密。',
+    },
+    {
+      index: '03',
+      title: '前往卡密下载中心验证并下载完整资料包',
+      desc: '输入卡密即可下载 job-hunter-ops 工程包与配套资料，后续五大岗位新增工具自动同步。',
     },
   ],
   announcementText:
@@ -265,7 +283,7 @@ export const PROMO_MATH = {
 export const EARLY_BIRD_PROMO = {
   anchor: `直降 ¥${PROMO_MATH.earlyBirdSavings} · ${PROMO_MATH.discountLabel} 折 · 比年卡还省 ¥${PROMO_MATH.yearlySavings}`,
   ctaLabel: `立即锁定 ¥${SITE_CONFIG.earlyBirdPrice} 早鸟买断（立省 ¥${PROMO_MATH.earlyBirdSavings}）`,
-  ctaNote: `一次买断永久有效 · 24 小时限时结束后恢复原价 ¥${SITE_CONFIG.lifetimeOriginalPrice} · 后续 4 岗上线自动同步不加价`,
+  ctaNote: `一次买断永久有效 · 24 小时限时结束后恢复原价 ¥${SITE_CONFIG.lifetimeOriginalPrice} · 后续五大岗位新增工具自动同步不加价`,
   annualAnchor: `常规按年订阅 · 当前早鸟买断更划算（立省 ¥${PROMO_MATH.yearlySavings}）`,
   stripPending: `早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（直降 ¥${PROMO_MATH.earlyBirdSavings}）· 限时 24 小时`,
 } as const;
@@ -295,9 +313,9 @@ export const DEMO_UNLOCK_MANIFEST: {
       title: '五大岗位后续新增工具与表格更新通道',
       version: '持续同步',
       roleLabel: '全 5 岗会员权益',
-      filename: 'ecom-space-member-updates.zip',
+      filename: '',
       sizeLabel: '随更新同步',
-      note: '有效期内五大岗位新增工具与实盘表格模板，凭同一卡密直接在此获取最新下载包',
+      note: '有效期内五大岗位新增工具与表格更新，凭同一卡密直接在本页获取最新下载包',
     },
   ],
 };
@@ -318,7 +336,7 @@ export const COMPANION_SERVICES: CompanionServiceItem[] = [
     turnaround: '工作时间 15–30 分钟内处理',
     priceDisplay: '官方原价按实时汇率折算 + 服务费（见备注口令询价）',
     inquiryCode: '配套服务-AI代充值',
-    ctaLabel: '扫码 / 微信咨询代充值',
+    ctaLabel: '微信咨询代充值',
   },
   {
     id: 'apple-gift-card',
@@ -382,7 +400,7 @@ export const STORE_PRO_MEMBERSHIP = {
     },
     {
       ok: true,
-      text: '下单即走自动发码闭环：支付核验后立即发放对应兑换卡密 / 激活凭证，历史记录本地可随时回看',
+      text: '规范履约闭环：付款核验后发放激活凭证或完成代充，订单记录本机可随时回看',
     },
     {
       ok: true,
@@ -426,10 +444,12 @@ export const STORE_CONFIG = {
   name: '海外 AI 订阅 · 会员直供商店',
   proPrice: SITE_CONFIG.storeProPrice,
   proOriginalPrice: 79,
-  demoTrialCode: 'STORE-PRO-29',
   memberStorageKey: 'ecom_space_store_pro',
   ordersStorageKey: 'ecom_space_store_orders_v1',
-  activationNote: '扫码备注「商店Pro29」或输入会员码，核验后开通会员直供与下单延长质保权限',
+  activationNote:
+    '复制客服微信号 zhangfacai_ecom 并备注「商店Pro29」核验开通，或输入已购商店会员码激活会员专享价与下单延长质保权限',
+  footerDisclaimer:
+    '本页为独立第三方协助商店，仅提供海外 AI 自有账号合规代充与外区礼品卡代购协助，与 OpenAI、Anthropic、Cursor、Apple 等品牌官方无隶属或授权关系；支持下单延长质保，渠道异常优先补发或按约售后；虚拟数字商品一经发出或到账不支持无理由退换；与主站知识与工具会员互不包含，按需单选。',
   products: [
     {
       id: 'chatgpt-plus',
@@ -690,7 +710,7 @@ export const ONBOARDING_STEPS = [
     index: '02',
     duration: '第 4–7 分钟',
     title: '输入卡密，验证权益并下载资料包',
-    desc: '获取卡密后前往 /unlock/ 验证并下载完整资料包；也可先用演示码 DEMO-ECOM-2026 预览解锁页面。',
+    desc: '获取卡密后前往卡密下载中心验证并下载完整资料包；也可先用演示码 DEMO-ECOM-2026 预览解锁页面。',
   },
   {
     index: '03',
@@ -709,7 +729,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: '卡密解锁和下载怎么使用？购买前可以先预览吗？',
     answer:
-      '流程是「输入卡密 → 验证权益 → 下载资料包」。购买后在 /unlock/ 或「开通会员」弹窗的卡密标签页输入专属卡密即可下载；购买前也可输入演示码 DEMO-ECOM-2026 预览解锁后的清单结构。',
+      '流程是「输入卡密 → 验证权益 → 下载资料包」。购买后前往卡密下载中心或在「开通会员」弹窗的卡密标签页输入专属卡密即可下载；购买前也可输入演示码 DEMO-ECOM-2026 预览解锁后的清单结构。',
   },
   {
     question: '不会写代码，能用 ec-ops-diagnosis 和 job-hunter-ops 这些 AI Skill 吗？',
@@ -719,11 +739,11 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: '早鸟买断 ¥99 和年度 ¥199 有什么区别？海外 AI 账号订阅问题怎么解决？',
     answer:
-      '两者解锁的工具与资料权益完全一致；区别在于年度会员为 ¥199/年，而早鸟永久买断当前限时 ¥99（原价 ¥299），一次付费永久有效并同步获取五大岗位后续新增工具与表格更新。如运行 AI Skill 时遇到海外官方账号订阅或支付障碍，可前往独立海外商店 /store/。',
+      '两者解锁的工具与资料权益完全一致；区别在于年度会员为 ¥199/年，而早鸟永久买断当前限时 ¥99（原价 ¥299），一次付费永久有效并同步获取五大岗位后续新增工具与表格更新。如运行 AI Skill 时遇到海外官方账号订阅或支付障碍，可前往独立海外商店单独开通。',
   },
   {
     question: '买断或年度会员包含 ¥29 商店 Pro 会员吗？',
     answer:
-      '不包含，两者为独立产品线。年度 ¥199 与早鸟买断 ¥99 只解锁电商知识与工具资料包（卡密在 /unlock/ 下载）；¥29 商店 Pro 会员只在独立商店 /store/ 生效，包含海外 AI 官方账号代充值、美区/港区礼品卡直购与代付、会员折扣及延长质保，不包含任何电商工具与知识资料卡密。',
+      '不包含，两者为独立产品线。年度 ¥199 与早鸟买断 ¥99 只解锁电商知识与工具资料包（凭卡密在卡密下载中心下载）；¥29 商店 Pro 会员只在独立商店生效，包含海外 AI 官方账号代充值、美区/港区礼品卡直购与代付、会员专享价及下单延长质保，不包含任何电商工具与知识资料卡密。',
   },
 ];

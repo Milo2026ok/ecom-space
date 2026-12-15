@@ -229,7 +229,7 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
           entry.data.scene,
           ...roles,
           ...roleNames,
-          tier === 'pro' ? 'pro 会员 买断 付费 卡密' : '免费 开源 free',
+          tier === 'pro' ? 'pro 会员 买断 付费 卡密 member skill' : '免费 开源 free 开源 skill open skill',
           tierLabel,
           entry.data.roleLevel ?? '',
           entry.data.timeSaved ?? '',
@@ -239,8 +239,6 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
           entry.data.flowOut,
           ...entry.data.tags,
           '实战 Skill',
-          '开源 Skill',
-          'open skill',
         ]
           .join(' ')
           .toLowerCase(),
@@ -359,7 +357,7 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
           entry.data.scene,
           ...roles,
           ...roleNames,
-          tier === 'pro' ? 'pro 会员 买断 付费 卡密' : '免费 开源 free',
+          tier === 'pro' ? 'pro 会员 买断 付费 卡密' : '免费 阅读 free',
           tierLabel,
           entry.data.roleLevel ?? '',
           ...entry.data.platforms,
@@ -419,6 +417,15 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
   }
 
   return rawItems;
+}
+
+export function roleHasOnlineRoiTool(roleKey: RoleId): boolean {
+  return roleKey === 'ops' || roleKey === 'finance';
+}
+
+export function getRoleResourceCount(roleKey: RoleId, items: CatalogItem[]): number {
+  const catalogCount = items.filter((item) => item.roles.includes(roleKey)).length;
+  return catalogCount + (roleHasOnlineRoiTool(roleKey) ? 1 : 0);
 }
 
 export async function getCatalogMap(): Promise<Map<string, CatalogItem>> {

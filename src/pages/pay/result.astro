@@ -39,7 +39,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       </div>
       <h1 class="detail-title">支付结果核验与专属卡密领取</h1>
       <p class="detail-summary">
-        本页通过收款服务向支付宝实时核对实付金额与交易状态，确认到账后展示专属卡密与使用指引。浏览器地址栏参数仅用于定位订单号，支付结果一律以服务端权威核验为准。
+        完成支付宝付款后将自动跳转至本页核对支付结果并展示专属卡密与使用指引；所有订单状态均以实时核验结果为准，您也可随时回看本机近期订单或手动查单。
       </p>
     </header>
 
@@ -123,7 +123,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           </div>
         </div>
         <p class="restock-note">
-          您的支付宝实付金额已由服务端完整留档并确认收款，绝不丢单。管理员完成补货补发后，点击下方「立即刷新状态」即可在同一订单页直接领取卡密。
+          您的支付宝实付金额已完整留档并确认收款，请保留上方核验凭证并联系客服微信加速补发；补货完成后，点击下方「立即刷新状态」即可在本页直接领取卡密。
         </p>
       </div>
 
@@ -136,7 +136,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       <!-- Dynamic Action Row -->
       <div id="status-actions" class="status-actions">
         <a id="act-unlock-btn" href={unlockHref} class="btn btn-primary" hidden>
-          前往 /unlock/ 立即解锁资料包 →
+          前往卡密下载中心立即解锁资料包 →
         </a>
         <a id="act-store-activate-btn" href={storeHref} class="btn btn-primary" hidden>
           前往独立商店激活商店 Pro →
@@ -187,7 +187,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       <form id="manual-query-form" class="manual-form panel" novalidate>
         <div class="manual-grid">
           <div class="manual-field">
-            <label for="manual-order-no" class="manual-label">订单编号（orderNo）</label>
+            <label for="manual-order-no" class="manual-label">订单编号</label>
             <input
               id="manual-order-no"
               type="text"
@@ -198,7 +198,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
             />
           </div>
           <div class="manual-field">
-            <label for="manual-query-token" class="manual-label">订单查询凭证（queryToken）</label>
+            <label for="manual-query-token" class="manual-label">订单查询凭证</label>
             <input
               id="manual-query-token"
               type="text"
@@ -934,9 +934,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         if (statusTitle) statusTitle.textContent = '支付宝实付已确认，专属卡密已发放';
         if (statusMessage) {
           statusMessage.textContent =
-            data.mode === 'demo'
-              ? '当前为演示模式模拟发码（未产生真实扣款），以下为服务端返回的演示激活卡密与使用步骤。'
-              : '服务端已完成实付核验并幂等发放专属激活卡密，请及时复制保存并按下方说明使用。';
+            '订单实付已确认，以下为您的专属激活卡密与使用步骤，请及时复制保存。';
         }
         renderFacts({
           orderNo: data.orderNo,
@@ -1094,10 +1092,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (!apiBase) {
         const localOrder = findPayOrder(activeOrderNo);
         renderNeutralState(
-          '暂未获取到在线查单服务',
+          '当前需人工核对订单状态',
           localOrder
             ? '已读取本机保存的订单信息；如需进一步核对支付结果或补发卡密，请联系客服微信。'
-            : '当前暂无法连接在线订单核验服务，请稍后重试或联系客服人工核对。',
+            : '当前在线查单通道暂不可用，请保留订单编号联系客服微信人工核对。',
           localOrder
         );
         return;
@@ -1314,7 +1312,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         }
         if (!token) {
           if (manualErr) {
-            manualErr.textContent = '请输入该订单对应的查询凭证（queryToken）；若在本机下单可从上方近期记录中直接点击查看。';
+            manualErr.textContent = '请输入该订单对应的查询凭证；若在本机下单，可直接在上方本机近期订单中点击查看。';
             manualErr.hidden = false;
           }
           return;
@@ -1323,8 +1321,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         if (!apiBase) {
           const cached = findPayOrder(orderNo);
           renderNeutralState(
-            '暂无法连接在线查单服务',
-            '当前在线查单服务暂不可用，请保留订单编号联系客服人工核对。',
+            '当前需人工核对订单状态',
+            '当前在线查单通道暂不可用，请保留订单编号联系客服微信人工核对。',
             cached
           );
           return;
@@ -1355,8 +1353,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         selectAndQueryOrder(urlOrderNo, matched.queryToken);
       } else {
         renderNeutralState(
-          '检测到订单号，需核对查询凭证后查看支付结果',
-          `已定位订单号 ${urlOrderNo}，但当前浏览器未找到对应的本地查询凭证。为保障卡密安全，本页不会仅凭回跳链接展示支付结果；请回到下单时的浏览器打开本页，或在下方输入查询凭证手动核验。`,
+          '已定位订单编号，请补充查询凭证查看结果',
+          `已找到订单编号 ${urlOrderNo}，但当前浏览器未保存对应的查询凭证。为保障卡密安全，请回到下单时的浏览器打开本页，或在下方输入查询凭证后查询。`,
           matched
         );
       }
@@ -1364,13 +1362,13 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       const recent = readPayOrders();
       if (recent.length > 0) {
         renderNeutralState(
-          '本机已有近期订单记录，点击下方任意订单即可实时核验',
-          '为确保安全，直接打开本页时默认展示中性查询视图；您可以点击下方近期订单查看最新状态与卡密，或手动输入订单号与查询凭证查询。'
+          '已找到本机保存的近期订单，点击下方任意订单即可核验',
+          '您可以点击下方近期订单查看最新支付状态与卡密，或手动输入订单编号与查询凭证查询。'
         );
       } else {
         renderNeutralState(
           '订单支付结果与卡密查询中心',
-          '直接访问本页时保持中性状态。从主站会员弹窗或独立商店完成支付宝付款后会自动回跳至此页核验实付并发放卡密；您也可以在下方输入已有订单号与查询凭证手动查询。'
+          '完成支付宝付款后会自动跳转至本页展示专属卡密；您也可以在下方输入已有订单编号与查询凭证查询订单状态。'
         );
       }
     }

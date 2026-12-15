@@ -298,6 +298,15 @@ export function clearPayOrders(): void {
   }
 }
 
+export function clearStorePayOrders(): void {
+  const remaining = readPayOrders().filter((item) => item.bizType !== 'store');
+  if (remaining.length === 0) {
+    clearPayOrders();
+    return;
+  }
+  persistOrders(remaining);
+}
+
 /**
  * 若商店订单已由服务端确认发码，同步写入商店本地记录，方便在 /store/ 直接回看
  */
@@ -341,7 +350,7 @@ export async function createPaymentOrder(
 ): Promise<CreateOrderResponse> {
   const base = sanitizeApiBase(apiBase);
   if (!base) {
-    throw new Error('在线支付服务尚未配置');
+    throw new Error('在线收银通道维护中，请添加客服微信 zhangfacai_ecom 并备注口令人工核验开通');
   }
   const body: Record<string, unknown> = {
     skuId: payload.skuId,
@@ -400,7 +409,7 @@ export async function queryPaymentOrderStatus(
     return {
       ok: false,
       code: 'API_NOT_CONFIGURED',
-      error: '在线查单服务尚未配置',
+      error: '在线查单通道维护中，请保留订单编号联系客服微信 zhangfacai_ecom 人工核对',
       httpStatus: 0,
     };
   }
@@ -445,8 +454,7 @@ export async function queryPaymentOrderStatus(
 }
 
 export function formatPayModeLabel(mode?: string): string {
-  if (mode === 'demo') return '演示模式 · 非真实扣款';
-  if (mode === 'sandbox') return '支付宝沙箱测试环境';
+  if (mode === 'demo' || mode === 'sandbox') return '订单核验';
   return '支付宝官方核验';
 }
 

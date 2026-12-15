@@ -4,6 +4,7 @@ import { DEMO_UNLOCK_MANIFEST, SITE_CONFIG } from '../data/site-config';
 import { withBase } from '../lib/site';
 
 const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
+const hasQrImage = Boolean(SITE_CONFIG.qrImageUrl);
 ---
 
 <BaseLayout
@@ -125,7 +126,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
           <span class="kicker">01 · GET A KEY</span>
           <h3 class="guide-title">还没有卡密？</h3>
           <p class="guide-desc">
-            先免费试用开源旗舰 <span class="mono">ec-ops-diagnosis</span> 与免费 ROI 计算器，确认契合你的日常工作流后，扫码获取早鸟买断卡密（¥{SITE_CONFIG.earlyBirdPrice} 原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}）。
+            先免费试用开源旗舰 <span class="mono">ec-ops-diagnosis</span> 与免费 ROI 计算器，确认契合你的日常工作流后，{hasQrImage ? '扫码或' : ''}复制客服微信号 <strong class="mono">{SITE_CONFIG.wechatId}</strong> 并备注口令获取早鸟买断卡密（¥{SITE_CONFIG.earlyBirdPrice} 原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}）。
           </p>
           <button
             type="button"
@@ -133,7 +134,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
             data-open-pro-modal="early-bird"
             data-pro-item="早鸟永久买断 ¥99（获取卡密）"
           >
-            扫码购买 / 获取卡密
+            {hasQrImage ? '扫码购买 / 获取卡密' : '开通会员 / 获取卡密'}
           </button>
         </article>
 
@@ -141,9 +142,16 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
           <span class="kicker">02 · HOW IT WORKS</span>
           <h3 class="guide-title">三步拿到完整资料包</h3>
           <p class="guide-desc">
-            输入卡密 → 验证权益 → 下载完整资料包。卡密随购买确认发送，若未收到或提示已过期，可到独立商店说明订单信息，我们会核对后补发。本页仅解锁电商知识与工具资料包，不包含 ¥29 商店 Pro 会员（代充与礼品卡商店权益请在独立商店开通）。
+            输入卡密 → 验证权益 → 下载完整资料包。若未收到卡密、遗失或提示已过期，请直接复制客服微信号 <strong class="mono">{SITE_CONFIG.wechatId}</strong> 说明订单信息核对补发。本页仅解锁电商知识与工具资料包，不包含独立商店 ¥29/年 商店 Pro 会员。
           </p>
-          <a href={withBase('/store/')} class="btn btn-sm">前往独立商店 →</a>
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-copy-text={SITE_CONFIG.wechatId}
+            data-copy-msg={`已复制客服微信号：${SITE_CONFIG.wechatId}`}
+          >
+            复制客服微信：{SITE_CONFIG.wechatId}
+          </button>
         </article>
       </div>
     </section>
@@ -507,6 +515,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     unlockApiUrl: SITE_CONFIG.unlockApiUrl,
     demoCode: SITE_CONFIG.demoRedeemCode,
     demoManifest: DEMO_UNLOCK_MANIFEST,
+    wechatId: SITE_CONFIG.wechatId,
   }}
 >
   (function () {
@@ -596,7 +605,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
             '    <div class="dl-meta tabular-nums">' +
             '      <span class="meta-tag">' + esc(file.roleLabel || file.role || '资料') + '</span>' +
             '      <span class="mono">' + esc(file.version || '') + '</span>' +
-            '      <span class="mono">' + esc(file.filename || '') + '</span>' +
+            (file.filename ? '      <span class="mono">' + esc(file.filename) + '</span>' : '') +
             '      <span>' + esc(file.sizeLabel || '') + '</span>' +
             '    </div>' +
             '    <h3 class="dl-title">' + esc(file.title) + '</h3>' +
@@ -711,11 +720,11 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
             saveState(demoState);
             renderUnlocked(demoState);
             if (typeof window.__ecomToast === 'function') {
-              window.__ecomToast('演示码校验通过，已切换至解锁状态');
+              window.__ecomToast('已载入资料包清单预览');
             }
           }
         } catch (_) {
-          showError('暂时无法完成验证，请稍后重试；若持续失败可到配套服务专区说明情况。');
+          showError('暂时无法完成验证，请稍后重试；若持续异常，请联系客服微信 ' + wechatId + ' 核对补发。');
         } finally {
           if (submitBtn) {
             submitBtn.disabled = false;

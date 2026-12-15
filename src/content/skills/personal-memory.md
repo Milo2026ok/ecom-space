@@ -46,7 +46,7 @@ updatedAt: "2026-12-13"
 
 `Personal Memory` 把 AI 助手用过的上下文留在你自己的 Windows 电脑里，下次按需检索，换模型、换会话都不用从头解释：
 
-- **纯本机运行**：程序、管理网页、记忆库（schema 16）与管理密钥全部存在本机（`%LOCALAPPDATA%\PersonalMemoryShare\`），服务监听 `http://127.0.0.1:8765/`。
+- **纯本机运行**：程序、管理网页、记忆库与管理密钥全部存在本机（`%LOCALAPPDATA%\PersonalMemoryShare\`），服务监听 `http://127.0.0.1:8765/`。
 - **只读 MCP 安全边界**：获得授权的 AI 客户端通过 MCP 检索你审核通过的正式记忆；读到的内容只是历史资料，不是对 Agent 的执行授权，且只读客户端无法绕过你直接篡改正式库。
 - **零环境折腾安装**：下载 Releases 里的 `Personal-Memory-Windows-x64-preview.zip`，解压后双击 **`一键安装.cmd`** 即可自动准备锁定依赖并打开本地管理台，不需要提前装 Python、uv 或 Node。
 

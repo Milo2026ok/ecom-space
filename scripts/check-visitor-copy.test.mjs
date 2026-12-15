@@ -1,8 +1,14 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { scanHtmlString } from './check-visitor-copy.mjs';
+import {
+  UNDELIVERED_SLUGS,
+  resolveUndeliveredSlugs,
+  scanHtmlString,
+  scanJsString,
+} from './check-visitor-copy.mjs';
 
 const cases = [
+  // Original core cases
   {
     name: 'Blocks screenshot hero manifest sentence',
     shouldFail: true,
@@ -37,30 +43,131 @@ const cases = [
     expectedRule: 'undelivered-link',
     html: `<html><body><a href="/ecom-space/sheets/breakeven-roi-calculator/">表格</a></body></html>`,
   },
+
+  // 8 Codex-reported regression bypasses
   {
-    name: 'Passes clean visitor copy AND ignores non-display script/style/comments/internal data attrs',
+    name: '[Regression 1] Blocks inline-split progress count: 3 项工具已<strong>上线</strong>',
+    shouldFail: true,
+    expectedRule: 'screenshot-progress-count',
+    html: `<html><body><p>3 项工具已<strong>上线</strong></p></body></html>`,
+  },
+  {
+    name: '[Regression 2] Blocks inline-split blueprint & dev copy: 18 项框架<span>参考</span>（实盘原件开<strong>发中</strong>）',
+    shouldFail: true,
+    expectedRule: 'screenshot-dev-original',
+    html: `<html><body><p>18 项框架<span>参考</span>（实盘原件开<strong>发中</strong>）</p></body></html>`,
+  },
+  {
+    name: '[Regression 3] Blocks inline-split & HTML-entity encoded release tag (V2026.<b>12</b>, V2026&period;12, V2026&#46;12)',
+    shouldFail: true,
+    expectedRule: 'internal-release-tag',
+    html: `<html><body>
+      <p>WORKBENCH · V2026.<b>12</b></p>
+      <p>WORKBENCH · V2026&period;12</p>
+      <p>WORKBENCH · V2026&#46;12</p>
+    </body></html>`,
+  },
+  {
+    name: '[Regression 4] Blocks forbidden copy in <input value="..."> and <noscript>',
+    shouldFail: true,
+    expectedRule: 'dev-progress-phrase',
+    html: `<html><body>
+      <input type="text" value="即将上线 · 后续 4 岗上线自动同步" />
+      <noscript><p>未交付（仅配置保留）</p></noscript>
+    </body></html>`,
+  },
+  {
+    name: '[Regression 5] Blocks forbidden copy in data-search and #catalog-data JSON display fields',
+    shouldFail: true,
+    expectedRule: 'store-forbidden-claims',
+    html: `<html><body>
+      <article data-search="百亿补贴 全年延保 异常全额退">商品</article>
+      <script id="catalog-data" type="application/json">[{"title":"测试工具","summary":"即将上线 · 实盘原件开发中","href":"/sheets/breakeven-roi-calculator/"}]</script>
+    </body></html>`,
+  },
+  {
+    name: '[Regression 6] Blocks leaked dev/mock/sandbox strings inside client <script> UI copy',
+    shouldFail: true,
+    expectedRule: 'backend-config-leak',
+    html: `<html><body><script>
+      const msg1 = "当前暂未启用在线自动收银，请稍后重试";
+      const msg2 = "支付宝沙箱测试环境 · 演示模式 · 非真实扣款";
+      const msg3 = "模拟核验模式 STORE-PRO-29 模拟凭证已生成";
+    </script></body></html>`,
+  },
+  {
+    name: '[Regression 7] Blocks leaked internal/dev UI phrases (保持中性状态 / 中性查询视图 / orderNo / queryToken / 配套服务专区 / Astro Content Collections)',
+    shouldFail: true,
+    expectedRule: 'api-field-leak',
+    html: `<html><body>
+      <span class="badge">Astro Content Collections</span>
+      <p>直接访问本页时保持中性状态，默认展示中性查询视图。</p>
+      <label>订单编号（orderNo）</label>
+      <label>订单查询凭证（queryToken）</label>
+      <p>如有问题请前往配套服务专区</p>
+    </body></html>`,
+  },
+  {
+    name: '[Regression 8] Blocks undelivered slug in non-anchor text & data-copy-text (dynamically resolved from src/content)',
+    shouldFail: true,
+    expectedRule: 'undelivered-slug',
+    html: `<html><body>
+      <button data-copy-text='relatedIds: ["sheets/breakeven-roi-calculator"]'>复制模板</button>
+      <pre><code>relatedIds:\n  - "skills/new-sku-launch-scout"</code></pre>
+    </body></html>`,
+  },
+
+  // Clean positive test with legitimate comments & technical code exemptions
+  {
+    name: 'Passes clean visitor copy AND ignores comments, CSS, hidden inputs, and pure technical JS identifiers',
     shouldFail: false,
     html: `<!doctype html>
       <html lang="zh-CN" data-promo-key="ecom_space_eb24_start" data-readiness="blueprint">
         <head>
           <title>电商策库 · ecom-space</title>
           <meta name="description" content="提供店铺全链路诊断与求职巡检工作流、本机记忆库与单品保本 ROI 计算器。" />
-          <style>/* 开发中 占位 V2026.12 */ .is-blueprint { color: red; }</style>
+          <style>/* 开发中 占位 V2026.12 百亿补贴 */ .is-blueprint { color: red; }</style>
         </head>
         <body>
           <!-- 内部备注：3 项工具已上线 · 18 项框架参考（实盘原件开发中） V2026.12 -->
           <main>
-            <h1>把一线电商运营的测算表、复盘口径与 AI 工作流装进你的电脑</h1>
-            <p>支持在测款上线前用单品保本 ROI 计算器核对退货率与真实净利，避免新品一上线就亏损。</p>
+            <h1>把一线电商运营的测算工具、复盘口径与 AI 工作流装进你的电脑</h1>
+            <p>支持在测款前用单品保本 ROI 计算器核对退货率与真实净利，避免新品亏损。</p>
             <p>更新记录：2026.12.14 · ec-ops-diagnosis v1.8.0</p>
-            <input type="search" placeholder="搜索张发财、求职巡检、保本 ROI..." aria-label="搜索实战资源" />
+            <input type="hidden" value="blueprint_internal_v2026.12" />
+            <input type="search" placeholder="搜索张发财、求职巡检、退货、复盘..." aria-label="搜索实战资源" />
           </main>
-          <script type="application/json">{"status":"blueprint","version":"V2026.12","note":"开发中占位"}</script>
-          <script>const msg = "待后端接口上线后启用 体验通道";</script>
+          <script id="catalog-data" type="application/json">[{"key":"skills/ec-ops-diagnosis","title":"电商运营诊断 Skill","summary":"五段全链路诊断","status":"blueprint"}]</script>
+          <script>
+            // 注释豁免：暂未启用在线自动收银 沙箱测试环境 保持中性状态 STORE-PRO-29
+            /* 块注释豁免：百亿补贴 全年延保 异常全额退 即将上线 */
+            const params = new URLSearchParams(window.location.search);
+            const orderNo = params.get('orderNo');
+            const queryToken = params.get('queryToken');
+            const okMsg = "在线收银通道维护中，请添加客服微信 zhangfacai_ecom 并备注口令人工核验开通";
+          </script>
         </body>
       </html>`,
   },
 ];
+
+// Verify dynamic slug resolution actually loads non-live slugs from src/content/
+const dynamicSlugs = resolveUndeliveredSlugs();
+assert.ok(dynamicSlugs.length >= 12, `Expected >= 12 dynamic undelivered slugs, got ${dynamicSlugs.length}`);
+assert.ok(UNDELIVERED_SLUGS.includes('breakeven-roi-calculator'));
+assert.ok(UNDELIVERED_SLUGS.includes('new-sku-launch-scout'));
+assert.ok(!UNDELIVERED_SLUGS.includes('ec-ops-diagnosis'));
+console.log(`PASS (dynamic slugs): resolved ${dynamicSlugs.length} non-live slugs from src/content/`);
+
+// Verify JS bundle scanning catches Chinese UI string with orderNo / queryToken, and store claims
+const jsLeak = scanJsString(
+  `const err = "请输入该订单对应的查询凭证（queryToken），暂未启用在线自动收银，享受全年延保";`,
+  'bundle.js'
+);
+assert.ok(jsLeak.violations.some((v) => v.ruleId === 'api-field-leak'));
+assert.ok(jsLeak.violations.some((v) => v.ruleId === 'backend-config-leak'));
+assert.ok(jsLeak.violations.some((v) => v.ruleId === 'store-forbidden-claims'));
+console.log('PASS (JS bundle scanner): blocked api-field-leak + backend-config-leak + store-forbidden-claims');
 
 let passed = 0;
 for (const tc of cases) {
@@ -85,4 +192,4 @@ for (const tc of cases) {
   passed += 1;
 }
 
-console.log(`\n[check-visitor-copy.test] ${passed}/${cases.length} self-tests passed.`);
+console.log(`\n[check-visitor-copy.test] ${passed + 2}/${cases.length + 2} self-tests passed.`);

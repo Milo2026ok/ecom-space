@@ -29,6 +29,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
   data-regular-price={String(SITE_CONFIG.lifetimeOriginalPrice)}
   data-promo-key={PROMO_CONFIG.storageKey}
   data-promo-hours={String(PROMO_CONFIG.earlyBirdTriggerHours)}
+  data-has-qr={qrSrc ? '1' : '0'}
 >
   <div class="pro-modal-backdrop" data-pro-modal-close></div>
 
@@ -42,7 +43,9 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       <div class="pro-modal-head-meta">
         <span class="kicker">MEMBERSHIP &amp; CHECKOUT</span>
         <span class="pro-head-sep">/</span>
-        <span id="pro-modal-context" class="pro-context-text">工具与资料会员 · 支付宝在线开通</span>
+        <span id="pro-modal-context" class="pro-context-text">
+          {hasPaymentApi ? '工具与资料会员 · 支付宝在线开通' : '工具与资料会员 · 客服微信核验开通'}
+        </span>
       </div>
       <button
         type="button"
@@ -86,7 +89,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         aria-selected="true"
         aria-controls="pro-pane-buy"
       >
-        01 · 支付宝在线开通 / 获取卡密
+        {hasPaymentApi ? '01 · 支付宝在线开通 / 获取卡密' : '01 · 开通会员 / 获取卡密'}
       </button>
       <button
         type="button"
@@ -105,7 +108,11 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       <!-- TAB 1: Online Alipay Checkout & Manual Fallback -->
       <div id="pro-pane-buy" class="pro-pane" role="tabpanel" aria-labelledby="pro-tab-buy">
         <div class="pro-modal-intro">
-          <h2 id="pro-modal-title" class="pro-modal-title">选择会员档位，通过支付宝官方收银台付款并自动获取卡密</h2>
+          <h2 id="pro-modal-title" class="pro-modal-title">
+            {hasPaymentApi
+              ? '选择会员档位，通过支付宝官方收银台付款并自动获取卡密'
+              : '选择会员档位，添加客服微信并备注口令核验开通'}
+          </h2>
           <p id="pro-modal-desc" class="pro-modal-desc">
             一次解锁 <span class="mono">job-hunter-ops</span> 三平台求职巡检旗舰包，以及有效期内五大岗位持续新增的实战工具与表格资料。
           </p>
@@ -128,7 +135,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
               <strong class="mono">¥{SITE_CONFIG.yearlyPrice}</strong>
               <span class="pro-plan-unit">/ 年</span>
             </span>
-            <span class="pro-plan-sub">1 年内解锁工具包与年度内发版同步，到期不自动扣费</span>
+            <span class="pro-plan-sub">1 年内解锁工具包与后续更新同步，到期不自动扣费</span>
           </button>
 
           <button
@@ -150,8 +157,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           </button>
         </div>
 
-        <!-- Alipay Official Cashier Checkout Box (hidden when opened for service inquiry) -->
-        <section id="pro-pay-section" class="pro-pay-section" aria-label="支付宝官方收银台付款">
+        <!-- Alipay Official Cashier Checkout Box (only shown when PAYMENT_API_BASE is configured) -->
+        <section id="pro-pay-section" class="pro-pay-section" hidden={!hasPaymentApi} aria-label="支付宝官方收银台付款">
           <div class="pro-pay-head">
             <span class="kicker">PAYMENT METHOD · 付款方式</span>
             <span class="pro-pay-meta-tag">到账自动跳转发卡密</span>
@@ -172,9 +179,9 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
                 </svg>
               </span>
               <div class="pro-alipay-copy">
-                <div class="pro-alipay-title">支付宝官方收银台（扫码 / 账号登录，PC 与手机通用）</div>
+                <div class="pro-alipay-title">支付宝官方收银台（PC 与手机通用）</div>
                 <div class="pro-alipay-desc">
-                  支持支付宝 App 扫码或网页登录付款；服务端核验实付金额后自动回跳 <span class="mono">/pay/result/</span> 发放激活卡密。
+                  支持支付宝 App 或网页登录付款；核验实付金额后自动跳转至订单查询中心发放激活卡密。
                 </div>
               </div>
             </div>
@@ -211,16 +218,14 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
           <div class="pro-pay-foot-bar">
             <span id="pro-pay-channel-note" class="pro-pay-channel-note">
-              {hasPaymentApi
-                ? '在线收银台已就绪：点击后将跳转至支付宝官方收银台，支付完成自动返回结果页领取卡密。'
-                : '当前支持通过下方微信扫码或复制备注口令人工核验开通，确认到账后发放激活卡密。'}
+              在线收银台已就绪：点击后将跳转至支付宝官方收银台，支付完成自动返回订单查询中心领取卡密。
             </span>
             <a href={payResultHref} class="pro-inline-link">查询历史订单与卡密 →</a>
           </div>
         </section>
 
-        <!-- 3-Step Auto Delivery Strip -->
-        <div id="pro-auto-flow" class="pro-flow-strip" aria-label="购后自动发卡密 3 步流程">
+        <!-- 3-Step Auto Delivery Strip (when online cashier is configured) -->
+        <div id="pro-auto-flow" class="pro-flow-strip" hidden={!hasPaymentApi} aria-label="购后自动发卡密 3 步流程">
           {SITE_CONFIG.deliverySteps.map((step) => (
             <div class="pro-flow-item">
               <span class="pro-flow-idx mono tabular-nums">{step.index}</span>
@@ -232,11 +237,30 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           ))}
         </div>
 
-        <!-- Manual QR / Contact Code Fallback Grid -->
-        <div id="pro-manual-wrap" class="pro-manual-wrap">
+        <!-- 3-Step Manual Verification Strip (when online cashier is not configured) -->
+        <div id="pro-manual-flow" class="pro-flow-strip" hidden={hasPaymentApi} aria-label="客服微信核验开通 3 步流程">
+          {SITE_CONFIG.manualDeliverySteps.map((step) => (
+            <div class="pro-flow-item">
+              <span class="pro-flow-idx mono tabular-nums">{step.index}</span>
+              <div class="pro-flow-body">
+                <div class="pro-flow-title">{step.title}</div>
+                <div class="pro-flow-desc">{step.desc}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <!-- Manual Contact Channel Grid -->
+        <div id="pro-manual-wrap" class:list={['pro-manual-wrap', { 'is-highlighted': !hasPaymentApi }]}>
           <div id="pro-manual-head" class="pro-manual-head">
-            <span class="kicker">MANUAL CHANNEL · 备用人工通道与备注口令</span>
-            <span class="pro-manual-hint">如需人工协助或线下扫码核验，可复制口令添加作者微信</span>
+            <span id="pro-manual-kicker" class="kicker">
+              {hasPaymentApi ? 'MANUAL CHANNEL · 人工核验通道与备注口令' : 'OFFICIAL CHANNEL · 客服微信核验开通'}
+            </span>
+            <span id="pro-manual-hint" class="pro-manual-hint">
+              {qrSrc
+                ? `微信扫码或复制客服微信号 ${SITE_CONFIG.wechatId} 并备注口令，确认到账后发放激活卡密`
+                : `复制客服微信号 ${SITE_CONFIG.wechatId} 并备注口令核验开通，确认到账后发放激活卡密`}
+            </span>
           </div>
 
           <div class="pro-connect-grid">
@@ -355,7 +379,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           </div>
           <div class="jump-actions">
             <a href={payResultHref} class="btn btn-sm">查询订单与卡密</a>
-            <a href={unlockHref} class="btn btn-sm btn-primary">进入 /unlock/ 下载中心 →</a>
+            <a href={unlockHref} class="btn btn-sm btn-primary">进入卡密下载中心 →</a>
           </div>
         </div>
       </div>
@@ -1258,6 +1282,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     const regularPrice = Number(root.getAttribute('data-regular-price')) || SITE_CONFIG.lifetimeOriginalPrice;
     const promoStorageKey = root.getAttribute('data-promo-key') || 'ecom_space_eb24_start';
     const promoHours = Number(root.getAttribute('data-promo-hours')) || 24;
+    const hasQrImage = root.getAttribute('data-has-qr') === '1';
 
     const contextEl = document.getElementById('pro-modal-context');
     const titleEl = document.getElementById('pro-modal-title');
@@ -1265,8 +1290,12 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     const planSwitchEl = document.getElementById('pro-plan-switch');
     const paySectionEl = document.getElementById('pro-pay-section');
     const autoFlowEl = document.getElementById('pro-auto-flow');
+    const manualFlowEl = document.getElementById('pro-manual-flow');
     const manualWrapEl = document.getElementById('pro-manual-wrap');
     const manualHeadEl = document.getElementById('pro-manual-head');
+    const manualKickerEl = document.getElementById('pro-manual-kicker');
+    const manualHintEl = document.getElementById('pro-manual-hint');
+    const tabBuyBtn = document.getElementById('pro-tab-buy');
     const noteCodeEl = document.getElementById('pro-note-code');
     const copyNoteBtn = document.getElementById('pro-copy-note-btn');
     const planBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-pro-plan]'));
@@ -1351,17 +1380,42 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     function syncPayControls() {
       syncLifetimeDisplay();
       const spec = getCurrentPlanSpec();
+      const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+      const isService = activePlan === 'service';
+      const showOnlinePay = Boolean(apiBase) && !isService;
+
+      if (paySectionEl) paySectionEl.hidden = !showOnlinePay;
+      if (autoFlowEl) autoFlowEl.hidden = !showOnlinePay;
+      if (manualFlowEl) manualFlowEl.hidden = showOnlinePay || isService;
+      if (manualWrapEl) manualWrapEl.classList.toggle('is-highlighted', !showOnlinePay && !isService);
+
+      if (tabBuyBtn) {
+        tabBuyBtn.textContent = showOnlinePay ? '01 · 支付宝在线开通 / 获取卡密' : '01 · 开通会员 / 获取卡密';
+      }
+      if (!isService && titleEl) {
+        titleEl.textContent = showOnlinePay
+          ? '选择会员档位，通过支付宝官方收银台付款并自动获取卡密'
+          : '选择会员档位，添加客服微信并备注口令核验开通';
+      }
+      if (manualKickerEl) {
+        manualKickerEl.textContent = showOnlinePay
+          ? 'MANUAL CHANNEL · 人工核验通道与备注口令'
+          : 'OFFICIAL CHANNEL · 客服微信核验开通';
+      }
+      if (manualHintEl) {
+        manualHintEl.textContent = hasQrImage
+          ? `微信扫码或复制客服微信号 ${SITE_CONFIG.wechatId} 并备注口令，确认到账后发放激活卡密`
+          : `复制客服微信号 ${SITE_CONFIG.wechatId} 并备注口令核验开通，确认到账后发放激活卡密`;
+      }
       if (payAmountEl) {
         payAmountEl.textContent = `¥${spec.price}.00`;
       }
       if (alipaySubmitBtn && !alipaySubmitBtn.disabled) {
         alipaySubmitBtn.textContent = `前往支付宝付款（¥${spec.price}）→`;
       }
-      const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
       if (payChannelNoteEl) {
-        payChannelNoteEl.textContent = apiBase
-          ? '在线收银台已就绪：点击后将跳转至支付宝官方收银台，支付完成自动返回结果页领取卡密。'
-          : '当前支持通过下方微信扫码或复制备注口令人工核验开通，确认到账后发放激活卡密。';
+        payChannelNoteEl.textContent =
+          '在线收银台已就绪：点击后将跳转至支付宝官方收银台，支付完成自动返回订单查询中心领取卡密。';
       }
     }
 
@@ -1387,10 +1441,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (noteCodeEl) noteCodeEl.textContent = code;
       if (copyNoteBtn) {
         let msg = `已复制备注口令：${code}`;
-        if (plan === 'early-bird') {
-          msg = '口令已复制 · 可添加微信备注或使用支付宝在线付款';
-        } else if (plan === 'yearly') {
-          msg = '口令已复制 · 可添加微信备注或使用支付宝在线付款';
+        if (plan === 'early-bird' || plan === 'yearly') {
+          msg = `口令已复制 · 请添加客服微信 ${SITE_CONFIG.wechatId} 备注核验开通`;
         }
         copyNoteBtn.setAttribute('data-copy-text', code);
         copyNoteBtn.setAttribute('data-copy-msg', msg);
@@ -1431,8 +1483,9 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       }
 
       if (planSwitchEl) planSwitchEl.hidden = isService;
-      if (paySectionEl) paySectionEl.hidden = isService;
-      if (autoFlowEl) autoFlowEl.hidden = isService;
+      if (paySectionEl) paySectionEl.hidden = isService || !resolvePaymentApiBase(PAYMENT_API_BASE);
+      if (autoFlowEl) autoFlowEl.hidden = isService || !resolvePaymentApiBase(PAYMENT_API_BASE);
+      if (manualFlowEl) manualFlowEl.hidden = isService || Boolean(resolvePaymentApiBase(PAYMENT_API_BASE));
       if (manualHeadEl) manualHeadEl.hidden = isService;
       if (boundaryEl) boundaryEl.hidden = isService;
       if (manualWrapEl) manualWrapEl.classList.remove('is-highlighted');
@@ -1440,12 +1493,16 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
       if (isService) {
         activePlan = 'service';
-        if (titleEl) titleEl.textContent = '扫码或复制微信，咨询配套服务';
+        if (titleEl) {
+          titleEl.textContent = hasQrImage
+            ? '微信扫码或复制微信号，联系客服咨询'
+            : '复制客服微信号并备注口令咨询';
+        }
         if (descEl) {
           descEl.textContent =
-            '本专区仅协助官方正规渠道充值与正版外区礼品卡代购，请复制下方对应业务口令添加微信核对当日实时报价。';
+            '本渠道仅协助官方正规渠道充值与正版外区礼品卡代购，请复制下方对应业务口令添加客服微信核对当日实时报价。';
         }
-        setNoteCode(options.noteCode || '配套服务咨询', 'service');
+        setNoteCode(options.noteCode || '海外订阅咨询', 'service');
       } else {
         if (titleEl) titleEl.textContent = defaultTitle;
         if (descEl) descEl.innerHTML = defaultDescHtml;
@@ -1453,9 +1510,12 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       }
 
       if (contextEl) {
+        const hasApi = Boolean(resolvePaymentApiBase(PAYMENT_API_BASE));
         contextEl.textContent = options.itemTitle
-          ? `${isService ? '配套服务：' : '已选方案：'}${options.itemTitle}`
-          : '工具与资料会员 · 支付宝在线开通';
+          ? `${isService ? '咨询项目：' : '已选方案：'}${options.itemTitle}`
+          : hasApi
+            ? '工具与资料会员 · 支付宝在线开通'
+            : '工具与资料会员 · 客服微信核验开通';
       }
 
       setTab(options.tab === 'redeem' ? 'redeem' : 'buy');
@@ -1500,7 +1560,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         if (!apiBase) {
           setPayStatus(
             'info',
-            `当前暂未启用在线自动收银（${spec.label} ¥${spec.price}），请使用下方作者微信号与备注口令人工核验开通并获取卡密。`
+            `在线收银通道维护中，请添加客服微信 ${SITE_CONFIG.wechatId} 并备注口令人工核验开通（${spec.label} ¥${spec.price}）。`
           );
           if (manualWrapEl) {
             manualWrapEl.classList.add('is-highlighted');
@@ -1609,10 +1669,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
               });
               showFeedback(
                 true,
-                `验证通过：${data.planLabel || '工具与资料会员'} 已写入本地状态，可立即前往 /unlock/ 下载资料包。`
+                `验证通过：${data.planLabel || '工具与资料会员'} 已写入本地状态，可立即前往卡密下载中心下载资料包。`
               );
               if (typeof window.__ecomToast === 'function') {
-                window.__ecomToast('卡密验证通过，可进入 /unlock/ 下载');
+                window.__ecomToast('卡密验证通过，可前往卡密下载中心下载');
               }
             }
           } else {
@@ -1627,10 +1687,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
               });
               showFeedback(
                 true,
-                '演示码校验通过：已为您展示资料包清单预览，可点击下方按钮进入 /unlock/ 查看详情。'
+                '已为您载入资料包清单预览，可点击下方按钮进入卡密下载中心查看详情。'
               );
               if (typeof window.__ecomToast === 'function') {
-                window.__ecomToast('演示预览已开启');
+                window.__ecomToast('已载入资料包清单预览');
               }
             } else {
               showFeedback(
@@ -1640,7 +1700,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
             }
           }
         } catch {
-          showFeedback(false, '暂时无法完成验证，请检查网络后重试，或到配套服务专区说明情况。');
+          showFeedback(false, `暂时无法完成验证，请检查网络后重试，或联系客服微信 ${SITE_CONFIG.wechatId} 核对补发。`);
         } finally {
           if (redeemSubmit) {
             redeemSubmit.disabled = false;
