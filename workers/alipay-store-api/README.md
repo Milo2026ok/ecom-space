@@ -1,30 +1,41 @@
-# 电商策库 · 独立商店支付与卡密交付 Worker（alipay-store-api）
+# 电商策库 · 支付宝 AI 付（Vibe Pay）统一收款与卡密交付 Worker（alipay-store-api）
 
-基于 Cloudflare Workers + KV 的独立商店后端，为前端 `/store/` 提供：
+基于 Cloudflare Workers + KV 的统一收款后端，**同时服务主站会员与独立商店**，已升级为支付宝 **AI 付 / 网页应用收款（Vibe Pay，`alipay.trade.page.pay`）** 方案，一套接口覆盖 PC 与手机浏览器：
 
-- 服务端定价的支付宝**当面付（扫码支付）**预下单，返回真实 `qr_code`；
-- 支付宝异步通知 **RSA2（SHA256withRSA）验签**与幂等发卡；
-- 凭 `orderNo + queryToken` 查询支付状态与卡密/使用说明；
-- 管理员批量导入卡密、查看各 SKU 剩余库存与 `PAID_WAIT_RESTOCK` 待补发订单、同步脱敏零售价目录；
-- 统一 CORS 白名单、可配置 `MOCK_MODE` 离线演练模式。
-
-签名与验签全部使用原生 Web Crypto API（`crypto.subtle`），**零 Node 原生 `crypto` 依赖**，可直接部署到 Cloudflare Workers。
+- **统一服务端目录**：内置 10 个 SKU（主站会员 `membership` 3 个 + 独立商店 `store` 7 个），服务端计价，**永远忽略前端传入的金额**；
+- **统一网页下单**：`POST /api/orders/create` 返回 `payRedirectUrl`（收银台入口）与 `payFormHtml`（官方 POST 自动提交表单），`GET /api/orders/pay` 输出标准 `text/html` 自动提交页直达支付宝收银台（PC 扫码 / 账号登录，手机 H5）；
+- **权威支付确认**：`POST /api/alipay/notify` 异步通知 RSA2 验签 + 金额精确核对 + 幂等发卡；`GET /api/orders/status` 在 `PENDING` 时自动调用 `alipay.trade.query` 主动查单兜底；**同步回跳（return_url）永远不作为支付成功依据**；
+- **缺货不丢单**：并发耗尽库存时订单进入 `PAID_WAIT_RESTOCK` 并保留完整支付凭证，补货后由管理员 `fulfill` 补发；
+- **完整官方生命周期管理**：`refund`（`alipay.trade.refund`）、`refund-query`（`alipay.trade.fastpay.refund.query`）、`close`（`alipay.trade.close`），并完全兼容旧版库存导入、目录同步、库存汇总、补发接口；
+- **三态运行模式隔离**：`demo` 离线演练 / `sandbox` 支付宝沙箱 / `production` 正式收款，绝不把 demo 伪装成真实支付；
+- 签名与验签全部使用原生 Web Crypto API（`crypto.subtle`），**零 Node 原生 `crypto` 依赖**，可直接部署到 Cloudflare Workers。
 
 ---
 
 ## 1. 安全设计
 
-- **绝不信任前端价格**：`/api/orders/create` 只接受 `skuId / quantity / contact / isStorePro`，
-  金额完全按服务端目录（内置默认 6 个 SKU + KV `catalog:current` 覆盖）计算，忽略请求里的 `price / amount / unitPrice` 等字段。
-- **通知严格验签**：`/api/alipay/notify` 使用支付宝公钥做 RSA2 验签，并逐项核对：
-  `app_id`、可选 `seller_id`、`out_trade_no`、`total_amount`（精确到分）、`trade_status`（仅接受 `TRADE_SUCCESS` / `TRADE_FINISHED`）。
-- **发卡幂等**：同一订单重复收到通知（或用户重复轮询/模拟支付）时直接返回已有结果，**绝不重复扣减库存**。
-- **库存并发兜底**：支付成功但卡密已被并发订单领完时，订单进入 `PAID_WAIT_RESTOCK`，保留已支付记录且通知仍返回 `success`，待补货后由管理员补发或自动接口补发。
-- **查询令牌隔离**：`queryToken` 为 24 字节随机数，仅创建订单时返回一次；查询状态必须同时提供 `orderNo + token`，错误令牌返回 403。
-- **管理接口强鉴权**：所有 `/api/admin/*` 必须携带 `Authorization: Bearer <ADMIN_TOKEN>`；未配置 `ADMIN_TOKEN` 时 fail closed（503）。
+- **绝不信任前端价格**：`/api/orders/create` 只接受 `skuId / quantity / contact / isStorePro / returnUrl / bizType`，
+  金额完全按服务端目录（内置默认 10 个 SKU + KV `catalog:default` 覆盖，兼容读取旧 `catalog:current`）计算，
+  忽略请求里的 `price / amount / total_amount / unitPrice` 等字段。
+- **主站会员与商店定价隔离**：`membership` 的 3 个 SKU 与 `store-pro` 永远按固定价 `memberPrice` 结算，即使传 `isStorePro=true` 也不打折；
+  商店商品按 `isStorePro ? memberPrice : referencePrice` 计价。
+- **`returnUrl` 白名单防开放重定向**：默认使用 `${PUBLIC_SITE_URL}/pay/result/?orderNo=...`；显式传入时必须为合法 `https`（仅 `localhost / 127.0.0.1 / ::1` 允许 `http`）、无 userinfo、长度 ≤512、Origin 命中 `ALLOWED_RETURN_ORIGINS`（默认 github.io 站点 + 本地 4321），否则 `400 INVALID_RETURN_URL`。**同步回跳仅用于把用户带回结果页，绝不作为已支付依据。**
+- **异步通知严格验签**：`/api/alipay/notify` 使用**支付宝公钥**做 RSA2 验签，并逐项核对：
+  `sign_type=RSA2`、`app_id`、可选 `seller_id`、`out_trade_no`、`total_amount`（精确到分）、`trade_status`（仅接受 `TRADE_SUCCESS` / `TRADE_FINISHED`）；
+  校验失败或异常统一返回 **HTTP 400 + 纯文本 `failure`**；成功（含重复通知）返回 **HTTP 200 + `success`**。
+- **主动查单同样严格**：`alipay.trade.query` 的同步响应按节点原始 JSON 文本（不重新序列化）用支付宝公钥验签；验签失败、单号不一致、网络异常一律保持 `PENDING` 不发卡；金额不一致返回 `502 ALIPAY_AMOUNT_MISMATCH` 并阻止发卡。
+- **发卡幂等**：同一订单重复收到通知、重复查单或重复 demo 确认，直接返回已有结果，**绝不重复扣减库存**。
+- **库存并发兜底**：支付成功但卡密已被并发订单领完时，订单进入 `PAID_WAIT_RESTOCK`，保留 `tradeNo / paidAt / paidAmountCents` 支付凭证且通知仍返回 `success`（避免支付宝持续重试），补货后由管理员补发或自动补发。
+- **三态模式隔离**：
+  - `demo`：`POST /api/orders/demo-confirm`（旧版 `POST /api/orders/mock-pay` 作为别名保留）仅在 `demo` 模式下可用，`sandbox / production` 返回 `403 DEMO_DISABLED`（旧版别名返回 `404 MOCK_DISABLED`）；
+  - `demo` 订单拒绝真实支付宝通知（即使签名和金额都合法）；
+  - `sandbox / production` 订单不能通过 `demo-confirm` 模拟支付；
+  - demo 订单的退款 / 关单 / 退款查询均为本地模拟，不请求支付宝网关。
+- **查询令牌隔离**：`queryToken` 为 24 字节随机数（48 位十六进制），仅创建订单时返回一次；查询状态 / 支付页必须同时提供 `orderNo + token`，错误令牌返回 403。
+- **管理接口强鉴权**：所有 `/api/admin/*` 必须携带 `Authorization: Bearer <ADMIN_TOKEN>`；未配置 `ADMIN_TOKEN` 时 fail closed（503 `ADMIN_NOT_CONFIGURED`）。
 - **目录脱敏**：`/api/admin/catalog/sync` 只按白名单字段保存目录，即使推送内容夹带 `cost / margin / profit / supplier` 等字段也会被丢弃，绝不写入 KV。
-- **CORS 白名单**：默认仅允许 `https://milo2026ok.github.io` 与本地 `http://localhost:4321`，只回显白名单中的 `Origin`，非白名单预检返回 403。
-- **零密钥硬编码**：所有敏感配置通过 `.dev.vars`（本地）或 `wrangler secret put`（线上）注入。
+- **CORS 白名单**：默认仅允许 `https://milo2026ok.github.io`、`http://localhost:4321`、`http://127.0.0.1:4321`，只回显白名单中的 `Origin`，非白名单预检返回 403 `CORS_FORBIDDEN`。
+- **零密钥硬编码**：所有敏感配置通过 `.dev.vars`（本地）或 `wrangler secret put`（线上）注入；`/api/health` 不返回任何密钥。
 
 ---
 
@@ -33,13 +44,13 @@
 ```text
 workers/alipay-store-api/
 ├─ src/
-│  ├─ index.ts         Worker 入口、路由、鉴权、订单与履约逻辑
-│  ├─ alipay.ts        Web Crypto RSA2 签名/验签、预下单参数构造
-│  ├─ catalog.ts       默认目录、金额精确换算、目录白名单与 KV 覆盖
-│  └─ types.ts         最小本地 KVNamespace / Env / 订单类型声明
+│  ├─ index.ts         Worker 入口、路由、鉴权、订单/履约/退款/查单逻辑
+│  ├─ alipay.ts        Web Crypto RSA2 签名/验签、page.pay/query/refund/refund.query/close 参数构造、网关请求与同步响应验签
+│  ├─ catalog.ts       默认统一目录（会员 + 商店）、金额精确换算、目录白名单清洗、服务端计价与 KV 覆盖
+│  └─ types.ts         本地 KVNamespace / Env / 订单 / 退款类型声明
 ├─ tests/
-│  └─ self-test.mjs    离线自测（真实临时 RSA-2048 密钥 + 内存 KV + fetch 桩）
-├─ wrangler.toml       Workers / KV 配置（含占位符，无真实密钥）
+│  └─ self-test.mjs    离线自测（真实临时 RSA-2048 密钥 + 内存 KV + fetch 桩，零网络）
+├─ wrangler.toml       Workers / KV / 非敏感 vars 配置（含占位符，无真实密钥）
 ├─ package.json
 ├─ tsconfig.json
 ├─ .dev.vars.example   本地环境变量示例（复制为 .dev.vars 使用，已被忽略）
@@ -49,26 +60,51 @@ workers/alipay-store-api/
 
 ---
 
-## 3. 前置准备（支付宝开放平台）
+## 3. 统一 SKU 目录（服务端定价权威）
 
-1. 在 [支付宝开放平台](https://open.alipay.com/) 创建企业/个人应用，并签约开通 **当面付（扫码支付）** 产品能力。
+内置默认目录共 10 个 SKU（可用 KV `catalog:default` 覆盖；旧 key `catalog:current` 仍会兼容读取）：
+
+| `bizType` | `skuId` | 名称 | 会员价/固定价 `memberPrice` | 参考价 `referencePrice` | 计价规则 |
+| --- | --- | --- | --- | --- | --- |
+| `membership` | `pro-annual` | 电商策库 · 工具与资料年度会员 | ¥199.00 | ¥199.00 | 固定价，忽略 `isStorePro` |
+| `membership` | `pro-lifetime` | 电商策库 · 早鸟永久买断 | ¥99.00 | ¥299.00 | 固定价，忽略 `isStorePro` |
+| `membership` | `pro-lifetime-regular` | 电商策库 · 永久买断（原价档） | ¥299.00 | ¥299.00 | 固定价，忽略 `isStorePro` |
+| `store` | `store-pro` | 商店 Pro 年度会员（¥29 / 年） | ¥29.00 | ¥79.00 | 固定价，忽略 `isStorePro` |
+| `store` | `chatgpt-plus` | ChatGPT Plus 官方月度代充 | ¥138.00 | ¥168.00 | 会员价 / 非会员参考价 |
+| `store` | `claude-pro` | Claude Pro 官方月度代充 | ¥148.00 | ¥180.00 | 会员价 / 非会员参考价 |
+| `store` | `cursor-pro` | Cursor Pro 官方代充 | ¥118.00 | ¥140.00 | 会员价 / 非会员参考价 |
+| `store` | `us-apple-gift` | 美区 Apple ID 礼品卡 $10 / $25 / $50 | ¥75.00 | ¥88.00 | 会员价 / 非会员参考价 |
+| `store` | `hk-apple-gift` | 港区 Apple 礼品卡 | ¥78.00 | ¥92.00 | 会员价 / 非会员参考价 |
+| `store` | `cloud-api` | 海外云与 API 充值协助 | ¥99.00 | ¥129.00 | 会员价 / 非会员参考价 |
+
+- 下单价 = `resolveUnitPriceCents(sku, isStorePro) × quantity`，格式化为精确两位小数字符串（如 `"199.00"`）。
+- 每个 SKU 的默认 `instructions`、`spec`、`delivery`、`badges` 均与前端 `src/data/site-config.ts` 的 `STORE_CONFIG.products` / 商店 Pro 文案对齐。
+- 目录可在管理员 `POST /api/admin/catalog/sync` 中增量覆盖单个 SKU 的价格/名称/上下架（`active:false` 的 SKU 创建订单返回 `409 SKU_INACTIVE`）。
+
+---
+
+## 4. 前置准备（支付宝开放平台）
+
+### 4.1 签约与产品能力
+
+1. 在 [支付宝开放平台](https://open.alipay.com/) 创建企业/个人应用，获取应用 `APPID`。
 2. 在应用的「开发设置 → 接口加签方式」选择 **公钥模式 / RSA2**：
    - 使用支付宝密钥工具生成 RSA2（2048 位）密钥对；
    - 将**应用公钥**上传到支付宝开放平台；
-   - 保存好**应用私钥**（本 Worker 用来给预下单请求签名）；
-   - 保存好开放平台显示的**支付宝公钥**（本 Worker 用来验证异步通知签名，注意不是应用公钥）。
-3. 本 Worker 的私钥导入要求为 PKCS#8 PEM 格式。如果密钥工具给出的是旧格式，可用 OpenSSL 转换：
+   - 保存**应用私钥**（本 Worker 用来给请求签名）；
+   - 保存开放平台显示的**支付宝公钥**（本 Worker 用来验证异步通知与同步响应签名，**不是应用公钥**）。
+3. 本 Worker 的私钥导入要求为 PKCS#8 PEM 格式。若密钥工具给出旧格式（`BEGIN RSA PRIVATE KEY`），先用 OpenSSL 转换：
 
 ```bash
 openssl pkcs8 -topk8 -nocrypt -in rsa_private_key.pem -out app_private_pkcs8.pem
 ```
 
-4. 记录应用的 `APPID`（`ALIPAY_APP_ID`）。建议同时记下商户 PID 作为可选的 `ALIPAY_SELLER_ID` 校验项。
-5. 沙箱联调时，使用支付宝沙箱应用对应的沙箱网关与沙箱密钥，并设置 `ALIPAY_SANDBOX="true"`。
+4. 正式上线前需在 [aipay.alipay.com](https://aipay.alipay.com/) 完成 **Alipay AI 付 / Vibe Pay（网页应用收款）** 产品签约，签约后获取正式应用凭证（`APPID` / 应用私钥 / 支付宝公钥），并按第 7 节切换 `ALIPAY_ENV=production`。
+5. 建议记录商户 PID 作为可选 `ALIPAY_SELLER_ID`，开启异步通知 `seller_id` 校验。
 
 ---
 
-## 4. 安装、创建 KV 与配置
+## 5. 本地开发与配置
 
 在仓库根目录执行（Worker 目录也可单独安装依赖）：
 
@@ -78,27 +114,31 @@ npm install
 npx wrangler login
 ```
 
-### 4.1 创建 KV 命名空间
+### 5.1 创建 KV 命名空间
 
 ```bash
 npx wrangler kv namespace create STORE_KV
 ```
 
-将返回的 `id` 填入 `wrangler.toml` 中的 `[[kv_namespaces]]` 段，替换 `REPLACE_WITH_YOUR_KV_NAMESPACE_ID`。
+将返回的 `id` 填入 `wrangler.toml` 的 `[[kv_namespaces]]` 段，替换 `REPLACE_WITH_YOUR_KV_NAMESPACE_ID`。
 
-### 4.2 配置 `wrangler.toml`
+### 5.2 非敏感配置（`wrangler.toml` 的 `[vars]`）
 
-按需修改 `[vars]`：
+| 变量 | 说明 | 默认/示例 |
+| --- | --- | --- |
+| `PAYMENT_MODE` | 运行模式：`demo` / `sandbox` / `production` | 仓库默认 `sandbox`；上线改为 `production` |
+| `ALIPAY_ENV` | 支付宝环境：`sandbox` / `production`（与 `PAYMENT_MODE` 配套） | 同上 |
+| `PUBLIC_SITE_URL` | 前端站点地址，用于拼默认回跳 `${PUBLIC_SITE_URL}/pay/result/`（支持子路径 `/ecom-space`） | `https://milo2026ok.github.io/ecom-space` |
+| `WORKER_PUBLIC_URL` | Worker 公网地址，用于拼 `notify_url=${WORKER_PUBLIC_URL}/api/alipay/notify`（本地可不填） | `https://ecom-space-alipay-store-api.<子域>.workers.dev` |
+| `ALIPAY_NOTIFY_URL` | 显式异步通知地址（优先级高于 `WORKER_PUBLIC_URL`） | 可选 |
+| `ALIPAY_GATEWAY_URL` | 自定义支付宝网关（缺省按模式自动选择） | 可选 |
+| `ALLOWED_ORIGINS` | CORS 前端来源白名单，英文逗号分隔 | `https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321` |
+| `ALLOWED_RETURN_ORIGINS` | `returnUrl` 允许回跳的 Origin 白名单（留空使用内置默认同上） | 可选 |
+| `ALIPAY_SELLER_ID` | 可选，开启异步通知 `seller_id` 校验 | 可选 |
+| `ORDER_TTL_SECONDS` | 待支付订单有效期，默认 `900`（15 分钟） | `900` |
+| `RESTOCK_THRESHOLD` | 库存预警阈值（仅用于管理台汇总 `lowStock` 标记） | `5` |
 
-- `ALLOWED_ORIGINS`：前端来源白名单，英文逗号分隔。默认包含 `https://milo2026ok.github.io` 与本地 `http://localhost:4321`，上线前请确认与你实际前端域名一致。
-- `ORDER_TTL_SECONDS`：待支付订单有效期，默认 `900`（15 分钟）。
-- `RESTOCK_THRESHOLD`：库存预警阈值，默认 `5`（仅用于管理台汇总）。
-- 可选 `ALIPAY_SANDBOX="true"`、`ALIPAY_NOTIFY_URL`、`ALIPAY_SELLER_ID`。
-- 生产环境不要设置 `MOCK_MODE="true"`。
-
-### 4.3 通过 `wrangler secret put` 注入敏感配置
-
-**严禁**把真实密钥写进 `wrangler.toml`、`.dev.vars.example` 或代码。线上使用以下命令逐个注入：
+### 5.3 敏感配置（`wrangler secret put` 注入，严禁写进仓库）
 
 ```bash
 npx wrangler secret put ALIPAY_APP_ID
@@ -109,8 +149,8 @@ npx wrangler secret put ADMIN_TOKEN
 
 说明：
 
-- `ALIPAY_APP_ID`：支付宝开放平台应用 APPID。
-- `ALIPAY_PRIVATE_KEY`：应用私钥 PEM（PKCS#8）。支持完整多行 PEM、单行带 `\n` 转义，或去掉头尾的纯 Base64；也可以从文件管道输入：
+- `ALIPAY_APP_ID`：支付宝开放平台应用 APPID（沙箱或正式）。
+- `ALIPAY_PRIVATE_KEY`：应用私钥 PEM（PKCS#8）。支持完整多行 PEM、单行带 `\n` 转义，或去掉头尾的纯 Base64；也可从文件管道输入：
 
 ```bash
 # Git Bash / macOS / Linux
@@ -120,7 +160,7 @@ cat app_private_pkcs8.pem | npx wrangler secret put ALIPAY_PRIVATE_KEY
 Get-Content app_private_pkcs8.pem -Raw | npx wrangler secret put ALIPAY_PRIVATE_KEY
 ```
 
-- `ALIPAY_PUBLIC_KEY`：**支付宝公钥** PEM（用来验证异步通知）。
+- `ALIPAY_PUBLIC_KEY`：**支付宝公钥** PEM（用来验证异步通知与同步响应）。
 - `ADMIN_TOKEN`：管理接口 Bearer 令牌，请使用足够长的随机值，例如：
 
 ```bash
@@ -129,149 +169,170 @@ openssl rand -hex 32
 
 本地开发时将 `.dev.vars.example` 复制为 `.dev.vars` 并填入测试值；`.dev.vars` 已被 `.gitignore` 忽略，**不要提交**。
 
+### 5.4 运行模式判定（从高到低）
+
+1. `PAYMENT_MODE=demo` 或 `MOCK_MODE=true` → **`demo`**（离线演练，不调用支付宝，绝不伪装真实支付）；
+2. 缺少 `ALIPAY_APP_ID` 或 `ALIPAY_PRIVATE_KEY` → 自动 **`demo`**；
+3. `PAYMENT_MODE=sandbox` / `ALIPAY_ENV=sandbox` / 旧版 `ALIPAY_SANDBOX=true` → **`sandbox`**（默认网关 `https://openapi-sandbox.dl.alipaydev.com/gateway.do`）；
+4. 其余（`production` 或未设置）→ **`production`**（默认网关 `https://openapi.alipay.com/gateway.do`）。
+
+`GET /api/health` 会返回当前实际 `mode`，前端可据此展示演练/沙箱提示。
+
 ---
 
-## 5. 本地演练（离线 / 沙箱）
+## 6. 老板/运维上线步骤：沙箱联调 → 正式收款
 
-### 5.1 离线 MOCK 模式（不访问支付宝）
+### 6.1 本地沙箱联调（`wrangler dev`）
 
-`.dev.vars` 中设置 `MOCK_MODE="true"`，启动：
+1. 在仓库 `workers/alipay-store-api/` 下复制 `.dev.vars.example` 为 `.dev.vars`，按「方案 B：支付宝沙箱联调」填写：
+   - `PAYMENT_MODE="sandbox"`、`ALIPAY_ENV="sandbox"`；
+   - `ALIPAY_APP_ID` = 沙箱应用 APPID（open.alipay.com → 开发者中心 → 沙箱环境 → 沙箱应用）；
+   - `ALIPAY_PRIVATE_KEY` = 沙箱应用私钥（PKCS#8 PEM）；
+   - `ALIPAY_PUBLIC_KEY` = 沙箱支付宝公钥（注意不是应用公钥）；
+   - `ADMIN_TOKEN` = 本地测试令牌；
+   - `PUBLIC_SITE_URL="http://localhost:4321"`（或默认线上前端）；`WORKER_PUBLIC_URL` 可留空（本地异步通知回调不可达时，靠 `GET /api/orders/status` 主动查单发卡）。
+2. 启动：
 
 ```bash
+cd workers/alipay-store-api
 npx wrangler dev
 ```
 
-示例流程（假设本地地址 `http://127.0.0.1:8787`，`ADMIN_TOKEN` 为测试令牌）：
+3. 另开终端导入测试卡密并验证健康检查：
 
 ```bash
-# 1. 健康检查
 curl http://127.0.0.1:8787/api/health
+# 期望 mode == "sandbox"
 
-# 2. 管理员导入卡密（按行文本或数组均可）
 curl -X POST http://127.0.0.1:8787/api/admin/stock/import \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Authorization: Bearer <ADMIN_TOKEN>" \
   -H "Content-Type: application/json" \
-  -d '{"skuId":"chatgpt-plus","codes":["CODE-A1","CODE-A2"]}'
+  -d '{"skuId":"chatgpt-plus","codes":["SANDBOX-CODE-1","SANDBOX-CODE-2"]}'
 
-# 3. 创建订单（服务端按目录计价）
 curl -X POST http://127.0.0.1:8787/api/orders/create \
   -H "Content-Type: application/json" \
-  -d '{"skuId":"chatgpt-plus","quantity":1,"contact":"buyer@example.com","isStorePro":true}'
-
-# 4. 离线模拟支付成功（仅 MOCK_MODE=true 时可用）
-curl -X POST http://127.0.0.1:8787/api/orders/mock-pay \
-  -H "Content-Type: application/json" \
-  -d '{"orderNo":"<上一步返回的 orderNo>","token":"<上一步返回的 queryToken>"}'
-
-# 5. 查询状态与卡密
-curl "http://127.0.0.1:8787/api/orders/status?orderNo=<orderNo>&token=<queryToken>"
+  -d '{"skuId":"chatgpt-plus","quantity":1,"isStorePro":true,"returnUrl":"http://localhost:4321/pay/result/"}'
 ```
 
-### 5.2 支付宝沙箱
+4. 用浏览器打开创建订单返回的 `payRedirectUrl`（`http://127.0.0.1:8787/api/orders/pay?orderNo=...&token=...`），页面会自动 POST 跳转到支付宝沙箱收银台。
+5. 沙箱付款（二选一）：
+   - **沙箱账号登录付款（PC 推荐）**：在沙箱收银台页面用**沙箱买家账号**登录（沙箱应用页面可查看沙箱买家账号 / 登录密码 / 支付密码）完成付款；
+   - **安卓手机沙箱版支付宝扫码**：在安卓真机安装「沙箱版支付宝」，用沙箱账号登录后扫收银台二维码付款（iOS 沙箱版 App 支持受限，建议用沙箱账号登录方式）。
+6. 付款成功后：
+   - 支付宝会异步回调 `notify_url`（公网地址可配内网穿透到 `ALIPAY_NOTIFY_URL`）；
+   - 即使本地收不到通知，前端轮询 `GET /api/orders/status` 也会主动调用 `alipay.trade.query` 完成发卡（本地联调推荐以此验证）；
+   - 在沙箱「交易查询 / 商家后台」可对交易发起退款，或在管理端用 `POST /api/admin/orders/refund`、`GET /api/admin/orders/refund-query`、`POST /api/admin/orders/close` 联调完整生命周期。
+7. 验证 `returnUrl` 回跳：付款后支付宝会 302 回 `returnUrl?orderNo=...`，结果页**必须再次调用 `/api/orders/status`** 确认状态与取卡密，绝不能仅凭回跳判断支付成功。
 
-在 `.dev.vars` 中设置：
+### 6.2 部署到 Cloudflare Workers（线上）
 
-```text
-MOCK_MODE="false"
-ALIPAY_SANDBOX="true"
-ALIPAY_APP_ID="沙箱 APPID"
-ALIPAY_PRIVATE_KEY="沙箱应用私钥"
-ALIPAY_PUBLIC_KEY="沙箱支付宝公钥"
-ADMIN_TOKEN="本地测试令牌"
-```
-
-预下单请求会发往沙箱网关 `https://openapi-sandbox.dl.alipaydev.com/gateway.do`。
-使用沙箱版支付宝扫码支付后，支付宝会回调你的公网 HTTPS 地址 `/api/alipay/notify`（本地调试可用内网穿透工具把公网地址配置到 `ALIPAY_NOTIFY_URL`）。
-
----
-
-## 6. 部署上线
-
-1. 确认 `wrangler.toml` 已填写 KV ID、`ALLOWED_ORIGINS`，且未启用 `MOCK_MODE`；生产环境 `ALIPAY_SANDBOX` 保持未设置或 `false`。
-2. 已执行第 4.3 节的 4 条 `wrangler secret put`。
+1. 确认 `wrangler.toml` 已填写 KV `id`、`ALLOWED_ORIGINS`、`PUBLIC_SITE_URL`，并填入 `WORKER_PUBLIC_URL` 或 `ALIPAY_NOTIFY_URL`（指向 Worker 的公网 HTTPS 地址 `/api/alipay/notify`）。
+2. 执行第 5.3 节 4 条 `wrangler secret put`（先用沙箱凭证则保持 `PAYMENT_MODE="sandbox"`）。
 3. 部署：
 
 ```bash
+cd workers/alipay-store-api
 npx wrangler deploy
 ```
 
-4. 记录 Worker 地址（如 `https://ecom-space-alipay-store-api.<subdomain>.workers.dev`）或绑定自定义域名。
-5. 如未使用自定义域名，建议设置 `ALIPAY_NOTIFY_URL="https://<你的Worker域名>/api/alipay/notify"` 后重新 deploy；未设置时默认使用创建订单请求来源域名 + `/api/alipay/notify`。
-6. 支付宝异步通知地址必须是公网可访问的 HTTPS URL，且不要经过会改写表单请求体的代理。
-7. 上线后先用最小金额真实支付一笔，验证：
-   - 创建订单返回 `qr_code` 且支付宝可识别收款；
-   - 支付后收到通知，`/api/orders/status` 返回 `PAID` 与卡密；
-   - 在支付宝后台重发通知，确认库存没有被二次扣减。
+4. 记录 Worker 地址（如 `https://ecom-space-alipay-store-api.<subdomain>.workers.dev`）或绑定自定义域名；如修改了 `WORKER_PUBLIC_URL` / `ALIPAY_NOTIFY_URL` 需重新 deploy。
+5. 支付宝异步通知地址必须是公网可访问的 HTTPS URL，且不要经过会改写表单请求体的代理。
+6. 上线后用沙箱或最小金额真实支付一笔，验证：创建订单返回 `payRedirectUrl` 可唤起支付宝收银台 → 支付后 `status` 返回 `PAID` 与卡密 → 重放通知/重复查单不二次扣库存。
 
----
+### 6.3 正式上线：签约 aipay.alipay.com 后切换 `ALIPAY_ENV=production`
 
-## 7. 管理操作示例
+1. 在 [aipay.alipay.com](https://aipay.alipay.com/) 完成 **Alipay AI 付 / Vibe Pay（网页应用收款）** 签约并开通「电脑网站支付 / 手机网站支付」对应能力，获取**正式**应用的：
+   - 正式 `APPID`；
+   - 正式应用私钥（PKCS#8 PEM，务必用支付宝密钥工具生成并上传应用公钥）；
+   - 正式**支付宝公钥**；
+   - 建议记下商户 PID 作为 `ALIPAY_SELLER_ID`。
+2. 用 `wrangler secret put` 替换为正式凭证（严禁写入任何文件）：
 
 ```bash
-# 查询库存汇总与待补发订单
-curl http://<worker>/api/admin/stock/summary \
-  -H "Authorization: Bearer <ADMIN_TOKEN>"
-
-# 批量导入卡密（单 SKU）
-curl -X POST http://<worker>/api/admin/stock/import \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"skuId":"claude-pro","codes":"CODE-1\nCODE-2"}'
-
-# 批量导入卡密（多 SKU）
-curl -X POST http://<worker>/api/admin/stock/import \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"items":[{"skuId":"claude-pro","codes":["CODE-1"]},{"skuId":"cursor-pro","codes":["CODE-2"]}]}'
-
-# 同步脱敏零售价目录（也可由 tools/supplier-monitor 控制台或 sync-to-site.mjs 推送）
-curl -X POST http://<worker>/api/admin/catalog/sync \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"source":"supplier-monitor","items":[{"skuId":"chatgpt-plus","name":"ChatGPT Plus 官方月度代充","memberPrice":139,"referencePrice":170,"active":true}]}'
-
-# 补货后重试补发 PAID_WAIT_RESTOCK 订单
-curl -X POST http://<worker>/api/admin/orders/fulfill \
-  -H "Authorization: Bearer <ADMIN_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"orderNo":"<订单号>"}'
+npx wrangler secret put ALIPAY_APP_ID
+npx wrangler secret put ALIPAY_PRIVATE_KEY
+npx wrangler secret put ALIPAY_PUBLIC_KEY
+# 如启用商户校验：
+npx wrangler secret put ALIPAY_SELLER_ID   # 或在 wrangler.toml [vars] 配置
 ```
+
+3. 修改 `wrangler.toml` 的 `[vars]`：
+
+```toml
+PAYMENT_MODE = "production"
+ALIPAY_ENV = "production"
+PUBLIC_SITE_URL = "https://milo2026ok.github.io/ecom-space"
+WORKER_PUBLIC_URL = "https://ecom-space-alipay-store-api.<你的子域>.workers.dev"
+```
+
+（如使用自定义网关才设置 `ALIPAY_GATEWAY_URL`；正式环境保持 `MOCK_MODE`、`ALIPAY_SANDBOX` 未设置或 `false`。）
+
+4. 重新部署并核对运行模式：
+
+```bash
+npx wrangler deploy
+curl https://<你的Worker域名>/api/health
+# 期望：mode == "production"，gateway == "https://openapi.alipay.com/gateway.do"
+```
+
+5. 正式环境冒烟：
+   - 管理端导入正式卡密；
+   - 前端 / 手工 `POST /api/orders/create` 创建一笔最小金额订单，打开 `payRedirectUrl` 确认跳转 `openapi.alipay.com` 正式收银台并能真实支付；
+   - 支付后确认 `/api/orders/status` 返回 `PAID` + `activationCode`，并在支付宝商家后台确认异步通知送达、重发通知不会重复扣库存；
+   - 用管理端 `refund` + `refund-query`、`close` 各验证一次。
+6. 若需回滚到沙箱：将 `PAYMENT_MODE` / `ALIPAY_ENV` 改回 `sandbox` 并重新用沙箱凭证 `wrangler secret put` 后 deploy。
 
 ---
 
-## 8. 前端 `/store/` 对接 API 契约
+## 7. 前端对接契约（Stage 2 前端工程师专用）
 
-Base URL：`https://<你的 Worker 域名>`（本地演练为 `http://127.0.0.1:8787`）。
+Base URL：`https://<你的 Worker 域名>`（本地演练 `http://127.0.0.1:8787`）。
 
 通用约定：
 
-- 请求与响应均为 `application/json; charset=utf-8`（支付宝通知除外）；
-- 所有响应带 `Cache-Control: no-store`；
-- 错误响应统一格式：
+- 除 `GET /api/orders/pay`（返回 HTML）与 `POST /api/alipay/notify`（纯文本）外，请求与响应均为 `application/json; charset=utf-8`；
+- 所有 JSON 响应带 `Cache-Control: no-store`；
+- 响应统一 `{ "ok": true, ... }`；错误统一：
 
 ```json
 { "ok": false, "error": "可展示给用户的中文错误信息", "code": "MACHINE_READABLE_CODE" }
 ```
 
-- 成功率最高的调用顺序：`POST /api/orders/create` → 展示 `qrCode` 让用户扫码 →
-  每 2–3 秒轮询 `GET /api/orders/status`，直到 `PAID` / `PAID_WAIT_RESTOCK` / `EXPIRED`；
-  也应在 `expiresAt` 到达后停止轮询并提示重新下单。
-- 前端**不要**提交或依赖任何本地计算的价格；金额、商品名称以创建订单响应为准。
-- `queryToken` 等同于取货凭证，仅保存在当前页面/会话内存中，不要写入 URL 分享、不要打日志、不要放入统计埋点。
+- **永远不要在前端计算或提交价格**：请求里不要传 `amount / price / total_amount`，即使传了服务端也会忽略；页面展示的金额、商品名、`skuTitle`、`bizType` 一律以 `POST /api/orders/create` 响应为准。
+- `queryToken` 等同于取货凭证，仅保存在当前页面/会话内存（可用 `sessionStorage` 存 `orderNo + queryToken` 以支持刷新后继续查询），不要写入 URL 分享、不要打日志、不要放入统计埋点。
+- **同步回跳（`returnUrl`）不是支付成功依据**：`/pay/result/` 页面必须用 `orderNo + queryToken` 调用 `GET /api/orders/status`，拿到 `PAID` 才展示卡密。
 
-### 8.1 健康检查
+### 7.1 健康检查
 
 `GET /api/health`
 
 响应 `200`：
 
 ```json
-{ "ok": true, "service": "alipay-store-api", "mode": "live", "time": "2026-12-14T10:00:00.000Z" }
+{
+  "ok": true,
+  "service": "alipay-store-api",
+  "version": "2.0.0",
+  "mode": "sandbox",
+  "gateway": "https://openapi-sandbox.dl.alipaydev.com/gateway.do",
+  "payMethod": "alipay_page_pay",
+  "skuCount": 10,
+  "activeSkuCount": 10,
+  "notifyUrlConfigured": true,
+  "cors": {
+    "configured": true,
+    "allowedOrigins": ["https://milo2026ok.github.io", "http://localhost:4321", "http://127.0.0.1:4321"],
+    "returnUrlOrigins": ["https://milo2026ok.github.io", "http://localhost:4321", "http://127.0.0.1:4321"],
+    "returnUrlOriginsConfigured": false,
+    "publicSiteUrl": "https://milo2026ok.github.io/ecom-space"
+  },
+  "time": "..."
+}
 ```
 
-`mode` 取值：`mock` / `sandbox` / `live`。
+`mode` 取值：`demo` / `sandbox` / `production`（`demo` 时 `gateway` 为 `"demo"`）。**不会返回任何密钥。**
 
-### 8.2 创建订单
+### 7.2 创建订单（统一入口，PC + 手机浏览器）
 
 `POST /api/orders/create`
 
@@ -282,55 +343,88 @@ Base URL：`https://<你的 Worker 域名>`（本地演练为 `http://127.0.0.1:
   "skuId": "chatgpt-plus",
   "quantity": 1,
   "contact": "buyer@example.com",
-  "isStorePro": true
+  "isStorePro": true,
+  "bizType": "store",
+  "returnUrl": "https://milo2026ok.github.io/ecom-space/pay/result/"
 }
 ```
 
-字段说明：
-
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `skuId` | 是 | 商品 SKU，对应目录中的 `skuId` |
+| `skuId` | 是 | 目录 SKU，见第 3 节 10 个 ID |
 | `quantity` | 否 | 整数 1–20，缺省 1 |
 | `contact` | 否 | 联系方式（≤128 字符），仅用于售后与管理员补发 |
-| `isStorePro` | 否 | `true` 按商店 Pro 会员价（`memberPrice`），否则按非会员参考价（`referencePrice`） |
+| `isStorePro` | 否 | `true` 时商店商品按会员价 `memberPrice`，否则按参考价 `referencePrice`；对 `membership` 与 `store-pro` 无效（固定价） |
+| `bizType` | 否 | `membership` / `store`，可选强校验：与 SKU 归属不符返回 `400 BIZ_TYPE_MISMATCH`，非法值 `400 INVALID_BIZ_TYPE` |
+| `returnUrl` | 否 | 支付完成后的回跳地址，必须命中白名单；缺省 `${PUBLIC_SITE_URL}/pay/result/`（本仓库默认 `https://milo2026ok.github.io/ecom-space/pay/result/`）。服务端会自动附加 `orderNo` 查询参数，非法返回 `400 INVALID_RETURN_URL` |
 
 响应 `200`：
 
 ```json
 {
   "ok": true,
-  "orderNo": "EC202612141200001A2B3C4D",
+  "orderNo": "EC202612151000001A2B3C4D",
   "queryToken": "48位十六进制随机令牌",
-  "amount": "139.00",
-  "qrCode": "https://qr.alipay.com/baxxxxxxxxxx",
-  "expiresAt": "2026-12-14T12:15:00.000Z",
-  "mode": "live",
-  "status": "PENDING",
   "skuId": "chatgpt-plus",
+  "skuTitle": "ChatGPT Plus 官方月度代充",
   "skuName": "ChatGPT Plus 官方月度代充",
+  "bizType": "store",
   "quantity": 1,
-  "unitPrice": "139.00",
+  "unitPrice": "138.00",
+  "amount": "138.00",
+  "status": "PENDING",
+  "mode": "sandbox",
+  "payMethod": "alipay_page_pay",
+  "payRedirectUrl": "https://<worker>/api/orders/pay?orderNo=EC...&token=...",
+  "payFormHtml": "<form id=\"alipaysubmit\" ...>...</form><script>...</script>",
+  "returnUrl": "https://milo2026ok.github.io/ecom-space/pay/result/?orderNo=EC...",
+  "expiresAt": "2026-12-15T10:15:00.000Z",
   "isStorePro": true
 }
 ```
 
 前端处理要点：
 
-- 把 `qrCode` 生成二维码（支付宝当面付返回的是收款二维码内容，不是图片 URL）；
-- 展示服务端返回的 `amount`，保存 `orderNo` 与 `queryToken` 用于轮询；
-- `mode === "mock"` 表示当前为离线演练环境，`qrCode` 以 `mockpay://` 开头，可调用 `/api/orders/mock-pay` 模拟支付；生产环境不会出现；
-- 可能错误：`400 MISSING_SKU / INVALID_SKU / INVALID_QUANTITY`、`404 SKU_NOT_FOUND`、
-  `409 SKU_INACTIVE / OUT_OF_STOCK`、`500 PAYMENT_NOT_CONFIGURED / PAYMENT_SIGN_ERROR`、
-  `502 ALIPAY_GATEWAY_ERROR / ALIPAY_PRECREATE_FAILED`。
+- 保存 `orderNo`、`queryToken`、`expiresAt`、`returnUrl`（建议 `sessionStorage` 一份，供 `/pay/result/` 恢复查询）。
+- **唤起支付宝收银台**（二选一，推荐第一种）：
+  1. **跳转支付页**：`window.location.href = payRedirectUrl` 或新窗口打开。`GET /api/orders/pay` 返回标准 `text/html` 页面，自动 `<form method="POST" action="https://<gateway>?charset=utf-8">` 提交到支付宝收银台，PC 浏览器可扫码或登录账号付款，手机浏览器进入 H5 收银台；
+  2. **直接插入官方表单**：当前页把 `payFormHtml` 写入容器或 `document.write`（只在前端自己创建的弹窗里使用，服务端已做 HTML 转义）。
+- `mode === "demo"`：当前是离线/演示环境，**不会产生任何真实扣款**；`payRedirectUrl` 打开的是服务端渲染的「DEMO 演示模式 · 非真实支付」确认页，页面上可一键调用 `POST /api/orders/demo-confirm` 模拟支付成功并回跳 `returnUrl`。前端也可直接调用 `POST /api/orders/demo-confirm`。`sandbox` / `production` 模式不会出现 demo 页面，且 `demo-confirm` 返回 `403 DEMO_DISABLED`。
+- 可能错误码：`400 MISSING_SKU / INVALID_SKU / INVALID_QUANTITY / INVALID_BIZ_TYPE / BIZ_TYPE_MISMATCH / INVALID_RETURN_URL`、`404 SKU_NOT_FOUND`、`409 SKU_INACTIVE / OUT_OF_STOCK`、`500 PAYMENT_NOT_CONFIGURED / PAYMENT_SIGN_ERROR`。
 
-### 8.3 查询订单状态
+### 7.3 打开支付收银台页（`payRedirectUrl` 目标）
+
+`GET /api/orders/pay?orderNo=<orderNo>&token=<queryToken>`
+
+| 场景 | 响应 |
+| --- | --- |
+| `sandbox` / `production` 且订单 `PENDING` | `200`，`Content-Type: text/html; charset=utf-8`，标准自动提交 `<form method="POST" action="<gateway>?charset=utf-8">`，隐藏域含 `app_id / method=alipay.trade.page.pay / biz_content / sign / sign_type=RSA2 / timestamp / return_url / notify_url?`，自动提交到支付宝收银台 |
+| `demo` 且订单 `PENDING` | `200` HTML「DEMO 演示模式 · 非真实支付」确认页，含订单金额、订单号、回跳地址与「模拟支付成功」按钮（提交 `POST /api/orders/demo-confirm`，无 JS 时服务端 303 回跳） |
+| 订单已 `PAID` / `PAID_WAIT_RESTOCK` / `REFUNDED` | `302` 重定向到订单 `returnUrl` |
+| 订单已 `CLOSED` | `409` HTML 提示页「订单已关闭」 |
+| 订单已过期 | `410` HTML 提示页「订单已过期」 |
+| 参数缺失 / 令牌错误 / 订单不存在 | `400 MISSING_PARAMS` / `403 FORBIDDEN` / `404 ORDER_NOT_FOUND`（JSON） |
+
+### 7.4 查询订单状态（轮询 + 主动查单兜底）
 
 `GET /api/orders/status?orderNo=<orderNo>&token=<queryToken>`
 
-响应 `200`，`status` 有 4 种：
+- 若本地订单仍为 `PENDING` 且订单模式为 `sandbox` / `production`（当前 Worker 非 demo），服务端会**自动调用 `alipay.trade.query` 主动查单**：验签 + 单号 + 金额精确到分核对通过后，按与异步通知完全相同的幂等逻辑发卡，并直接返回 `PAID` / `PAID_WAIT_RESTOCK`。
+- 支付宝返回 `WAIT_BUYER_PAY` / `ACQ.TRADE_NOT_EXIST` / 网络异常 / 同步响应验签失败：保持 `PENDING`；支付宝返回 `TRADE_CLOSED` 时本地置为 `CLOSED`；`TRADE_SUCCESS` 但金额不一致返回 `502 ALIPAY_AMOUNT_MISMATCH` 且不发卡。
+- 已支付 / 已关闭 / demo 订单不会触发网关请求。
 
-支付成功并已发卡（`PAID`）：
+`status` 枚举：
+
+| `status` | 含义 | 前端展示 |
+| --- | --- | --- |
+| `PENDING` | 待支付（未过期） | 等待支付，继续每 2–3 秒轮询；超过 `expiresAt` 停止并提示重新下单 |
+| `PAID` | 支付成功并已发卡 | 展示 `activationCode`（多条以 `\n` 分隔）与 `instructions` |
+| `PAID_WAIT_RESTOCK` | 已收款但库存暂缺，等待补发 | 展示「已支付，等待补发」，允许用户稍后凭保存的 `orderNo + queryToken` 再次查询；补发完成后同一接口变为 `PAID` |
+| `EXPIRED` | 超过支付时限未支付 | 提示重新下单 |
+| `CLOSED` | 订单已关闭（管理员关单或支付宝返回 TRADE_CLOSED） | 提示重新下单 |
+| `REFUNDED` | 订单已退款 | 展示已退款与 `refundedAmount` |
+
+响应 `200` 公共字段：
 
 ```json
 {
@@ -339,100 +433,99 @@ Base URL：`https://<你的 Worker 域名>`（本地演练为 `http://127.0.0.1:
   "status": "PAID",
   "skuId": "chatgpt-plus",
   "skuName": "ChatGPT Plus 官方月度代充",
+  "skuTitle": "ChatGPT Plus 官方月度代充",
+  "bizType": "store",
   "quantity": 1,
-  "amount": "139.00",
-  "expiresAt": "2026-12-14T12:15:00.000Z",
-  "activationCode": "CODE-A1",
-  "instructions": "请使用本人自有官方账号……",
-  "paidAt": "2026-12-14T12:05:30.000Z"
+  "amount": "138.00",
+  "mode": "sandbox",
+  "isStorePro": true,
+  "expiresAt": "2026-12-15T10:15:00.000Z"
 }
 ```
 
-支付成功但库存耗尽待补发（`PAID_WAIT_RESTOCK`）：
+按状态附加字段：
+
+- `PAID`：`activationCode`、`instructions`、`paidAt`；（若发生过部分退款）`refundedAmount`
+- `PAID_WAIT_RESTOCK`：`paidAt`、`instructions`、`message`（"支付已成功，当前卡密库存暂缺，客服正在补发，请稍后刷新查询。"）
+- `EXPIRED`：`message`（"订单已超过支付时限，请重新下单。"）
+- `CLOSED`：`closedAt`、`message`（"订单已关闭，请重新下单。"）
+- `REFUNDED`：`paidAt`、`refundedAmount`、`message`（"订单已退款。"）
+
+可能错误：`400 MISSING_PARAMS`、`403 FORBIDDEN`（令牌错误）、`404 ORDER_NOT_FOUND`（含待支付订单 KV TTL 到期后查询，前端按过期处理）、`502 ALIPAY_AMOUNT_MISMATCH`。
+
+说明：`PENDING` / `EXPIRED` / `CLOSED` 响应不会包含卡密；待支付订单 KV TTL 默认 15 分钟，超时未支付可能直接返回 `404 ORDER_NOT_FOUND`。
+
+### 7.5 离线模拟支付（仅 `demo` 模式）
+
+`POST /api/orders/demo-confirm`
+
+请求体（JSON 或 `application/x-www-form-urlencoded` 表单均可）：
 
 ```json
-{
-  "ok": true,
-  "orderNo": "EC...",
-  "status": "PAID_WAIT_RESTOCK",
-  "skuId": "cursor-pro",
-  "skuName": "Cursor Pro 官方代充",
-  "quantity": 1,
-  "amount": "118.00",
-  "expiresAt": "2026-12-14T12:15:00.000Z",
-  "paidAt": "2026-12-14T12:06:10.000Z",
-  "instructions": "……",
-  "message": "支付已成功，当前卡密库存暂缺，客服正在补发，请稍后刷新查询。"
-}
+{ "orderNo": "EC...", "token": "<queryToken>" }
 ```
 
-前端应展示「已支付，等待补发」状态并允许用户稍后继续凭保存的 `orderNo + queryToken` 查询；补发完成后同一接口会变为 `PAID` 并返回 `activationCode`。
+- JSON 请求：响应 `200`，结构与 `GET /api/orders/status` 成功视图一致（`PAID` / `PAID_WAIT_RESTOCK`）；
+- 表单请求（或 `Accept: text/html`）：成功后 `303` 重定向到 `returnUrl`（带 `orderNo`），供 demo 确认页无 JS 兜底；
+- 重复调用幂等，不会二次发卡；`tradeNo` 记为 `DEMO-<orderNo>`；
+- 错误：`403 DEMO_DISABLED`（当前 Worker 处于 sandbox / production）、`409 MODE_MISMATCH`（该订单不是 demo 订单）、`409 ORDER_EXPIRED`、`409 ORDER_CLOSED`、`403 FORBIDDEN`、`404 ORDER_NOT_FOUND`。
+- 旧版 `POST /api/orders/mock-pay` 仍保留为同一逻辑的别名（`tradeNo` 前缀 `MOCK-`），demo 下可用，非 demo 返回 `404 MOCK_DISABLED`。
 
-待支付（`PENDING`）与已过期（`EXPIRED`）：
+### 7.6 支付结果页 `/pay/result/` 约定（Stage 2 必读）
 
-```json
-{ "ok": true, "orderNo": "EC...", "status": "PENDING", "skuId": "chatgpt-plus", "skuName": "...", "quantity": 1, "amount": "139.00", "expiresAt": "..." }
-```
+- 回跳地址统一为 `${PUBLIC_SITE_URL}/pay/result/`（本仓库默认 `https://milo2026ok.github.io/ecom-space/pay/result/`，Astro 配置子路径时注意 `base` 为 `/ecom-space`）。
+- 支付宝回跳时带 `?orderNo=EC...`，**不携带 `queryToken`**；前端从 `sessionStorage` 取出下单时保存的 `queryToken`（同一浏览器会话）。
+- 结果页逻辑：
+  1. 解析 `orderNo`；找不到本地 `queryToken` 时提示「请回到订单页查询」，不要展示任何「支付成功」文案；
+  2. 立即并每 2 秒调用 `GET /api/orders/status?orderNo=...&token=...`，直到 `PAID` / `PAID_WAIT_RESTOCK` / `EXPIRED` / `CLOSED` / `REFUNDED` 或超时；
+  3. `PAID` 展示卡密与使用说明，并提示用户妥善保存；
+  4. **绝不以 URL 回跳参数、`return_url` 到达与否判断支付成功**，一切以 `/api/orders/status` 为准。
 
-```json
-{ "ok": true, "orderNo": "EC...", "status": "EXPIRED", "skuId": "chatgpt-plus", "skuName": "...", "quantity": 1, "amount": "139.00", "expiresAt": "...", "message": "订单已超过支付时限，请重新下单。" }
-```
-
-可能错误：`400 MISSING_PARAMS`、`403 FORBIDDEN`（令牌错误）、`404 ORDER_NOT_FOUND`。
-
-说明：`PAID` 响应中的 `activationCode` 多条卡密时以换行 `\n` 分隔；`instructions` 可直接展示给用户；`PENDING` / `EXPIRED` 响应不会包含卡密。由于待支付订单 KV TTL 为 15 分钟，超时未支付后查询可能返回 `404 ORDER_NOT_FOUND`，前端按过期处理即可。
-
-### 8.4 离线模拟支付（仅 `MOCK_MODE=true`）
-
-`POST /api/orders/mock-pay`
-
-请求体：`{ "orderNo": "...", "token": "..." }`
-
-响应 `200` 与 `GET /api/orders/status` 的 `PAID` / `PAID_WAIT_RESTOCK` 结构一致。
-
-- 生产环境未开启 `MOCK_MODE` 时返回 `404 MOCK_DISABLED`；
-- 令牌错误返回 `403 FORBIDDEN`；
-- 订单已过期返回 `409 ORDER_EXPIRED`；
-- 重复调用幂等，不会二次发卡。
-
-### 8.5 支付宝异步通知（仅支付宝服务器调用）
+### 7.7 支付宝异步通知（仅支付宝服务器调用）
 
 `POST /api/alipay/notify`，`Content-Type: application/x-www-form-urlencoded`。
 
-- 校验顺序：`sign_type=RSA2` 且 RSA2 验签通过 → `app_id` 一致 →（配置了 `ALIPAY_SELLER_ID` 时）`seller_id` 一致 → `trade_status` 为 `TRADE_SUCCESS`/`TRADE_FINISHED` → 订单存在 → `total_amount` 与订单金额精确到分一致 → 幂等发卡；
-- 任意校验失败或异常：HTTP 200，响应纯文本 `failure`；
-- 处理成功（含重复通知）：HTTP 200，响应纯文本 `success`；
-- 重复通知不会重复扣减库存；库存不足时订单记为 `PAID_WAIT_RESTOCK` 并仍返回 `success`，避免支付宝持续重试。
+- 校验顺序：`app_id` / 支付宝公钥已配置 → `sign_type=RSA2` 且 RSA2 验签通过 → `app_id` 一致 →（配置了 `ALIPAY_SELLER_ID` 时）`seller_id` 一致 → `trade_status` 为 `TRADE_SUCCESS` / `TRADE_FINISHED` → 订单号合法且订单存在 → 拒绝 demo 订单 → `total_amount` 与订单金额精确到分一致 → 幂等发卡；
+- 任意校验失败或异常：**HTTP 400**，响应纯文本 `failure`；
+- 处理成功（含重复通知、已 `PAID` / `PAID_WAIT_RESTOCK` 订单重放、`TRADE_FINISHED`）：**HTTP 200**，响应纯文本 `success`；
+- 重复通知不会重复扣减库存；库存不足时订单记为 `PAID_WAIT_RESTOCK` 并保留 `tradeNo / paidAt / paidAmountCents`，仍返回 `success` 避免支付宝持续重试；
+- 订单已 `CLOSED` / `REFUNDED` 时返回 `400 failure`。
 
-### 8.6 管理接口（需 `Authorization: Bearer <ADMIN_TOKEN>`）
-
-| 方法与路径 | 请求体 | 响应要点 |
-| --- | --- | --- |
-| `POST /api/admin/stock/import` | `{ skuId, codes: string[] \| string }` 或 `{ items: [{ skuId, codes }] }` | `{ ok:true, skuId, added, duplicates, total }`（批量时含 `results` 与汇总 `added/duplicates`），自动去重 |
-| `GET /api/admin/stock/summary` | 无 | `{ ok:true, stocks:[{ skuId, name, active, remaining, lowStock }], waitRestockOrders:[{ orderNo, skuId, skuName, quantity, amount, contact, paidAt, createdAt }], restockThreshold, totals:{ skuCount, totalCodes, waitRestockCount }, updatedAt }` |
-| `POST /api/admin/catalog/sync` | `{ items:[{ skuId, name, memberPrice, referencePrice, active?, category?, spec?, delivery?, instructions?, badges? }], source?, syncedAt? }` | `{ ok:true, synced, total, skus, source, updatedAt }`；白名单清洗，丢弃任何成本/利润字段，未同步的架构字段沿用旧值 |
-| `POST /api/admin/orders/fulfill` | `{ orderNo }` | 对 `PAID_WAIT_RESTOCK` 订单尝试补发：成功返回 `PAID` 视图；库存仍不足返回 `409 STILL_OUT_OF_STOCK`；未支付订单返回 `409 ORDER_NOT_PAID`；已支付订单幂等返回原结果 |
+### 7.8 管理接口（需 `Authorization: Bearer <ADMIN_TOKEN>`）
 
 鉴权失败：缺少/错误令牌 `401 UNAUTHORIZED`；服务端未配置 `ADMIN_TOKEN` 返回 `503 ADMIN_NOT_CONFIGURED`。
 
-### 8.7 CORS 与常见错误码
+| 方法与路径 | 请求 | 响应要点 |
+| --- | --- | --- |
+| `POST /api/admin/orders/refund` | JSON `{ orderNo, amount?, reason?, outRequestNo? }`；`amount` 缺省为剩余可退金额，最多两位小数 | 调用 `alipay.trade.refund`；`{ ok:true, orderNo, outRequestNo, refundAmount, refundedAmount, remainingRefundable, refundStatus, fundChange, status, mode, refund }`；相同 `outRequestNo` 重放幂等返回（`idempotent:true`）；全额退款后订单 `REFUNDED`，部分退款保持 `PAID` 并累计 `refundedAmount`；demo 订单本地模拟；错误：`409 ORDER_NOT_REFUNDABLE / ORDER_NOT_FOUND`、`400 INVALID_REFUND_AMOUNT / REFUND_AMOUNT_EXCEEDED`、`502 ALIPAY_REFUND_FAILED / ALIPAY_RESPONSE_SIGN_INVALID / ALIPAY_GATEWAY_ERROR`、`503 PAYMENT_NOT_CONFIGURED` |
+| `GET /api/admin/orders/refund-query?orderNo=&outRequestNo=` | Query 参数 | 调用 `alipay.trade.fastpay.refund.query`；`{ ok:true, orderNo, outRequestNo, found, refundStatus, refundAmount, refundFee, totalAmount, tradeNo, orderStatus, mode }`；支付宝 `ACQ.TRADE_NOT_EXIST` 返回 `found:false / refundStatus:"NOT_FOUND"`；查到 `REFUND_SUCCESS` 会同步订单退款累计并置 `REFUNDED`；demo 订单本地模拟；错误：`400 MISSING_ORDER_NO / MISSING_OUT_REQUEST_NO / INVALID_OUT_REQUEST_NO`、`404 ORDER_NOT_FOUND`、`502 ALIPAY_REFUND_QUERY_FAILED / ALIPAY_RESPONSE_SIGN_INVALID` |
+| `POST /api/admin/orders/close` | JSON `{ orderNo }` | 调用 `alipay.trade.close` 关闭未支付订单；`{ ok:true, orderNo, status:"CLOSED", closedAt, alreadyClosed, mode }`；已关闭订单幂等返回 `alreadyClosed:true`；支付宝 `ACQ.TRADE_NOT_EXIST` 视为已关单；已支付订单 `409 ORDER_PAID`；demo 订单本地模拟；错误：`502 ALIPAY_CLOSE_FAILED / ALIPAY_RESPONSE_SIGN_INVALID` |
+| `POST /api/admin/orders/fulfill` | JSON `{ orderNo }` | 对 `PAID_WAIT_RESTOCK` 订单补发：成功返回 `PAID` 视图；库存仍不足 `409 STILL_OUT_OF_STOCK`；未支付 `409 ORDER_NOT_PAID`；已关闭/已退款 `409 ORDER_CLOSED`；已支付幂等返回原结果 |
+| `POST /api/admin/stock/import` | JSON `{ skuId, codes: string[] \| string }` 或 `{ items: [{ skuId, codes }] }` | `{ ok:true, skuId, added, duplicates, total }`（批量含 `results` 与汇总）；自动去重 |
+| `GET /api/admin/stock/summary` | 无 | `{ ok:true, stocks:[{ skuId, name, bizType, active, remaining, lowStock }], waitRestockOrders:[...], restockThreshold, totals:{ skuCount, totalCodes, waitRestockCount }, updatedAt }` |
+| `POST /api/admin/catalog/sync` | JSON `{ items:[{ skuId, name, memberPrice, referencePrice, active?, bizType?, category?, spec?, delivery?, instructions?, badges? }], source? }` | `{ ok:true, synced, total, skus, source, updatedAt }`；写入 KV `catalog:default`；白名单清洗，丢弃任何成本/利润字段；未同步的架构字段沿用默认或旧值 |
 
-- 允许来源：`wrangler.toml` 的 `ALLOWED_ORIGINS`（英文逗号分隔），响应只回显其中命中的 `Origin`，并带 `Vary: Origin`；
-- 预检 `OPTIONS`：允许来源返回 `204` 并带 `Access-Control-Allow-Methods: GET, POST, OPTIONS` 与 `Access-Control-Allow-Headers: Content-Type, Authorization`；非白名单来源返回 `403 CORS_FORBIDDEN`；
-- 其他常见错误码：`404 NOT_FOUND`、`405 METHOD_NOT_ALLOWED`、`400 INVALID_JSON / INVALID_BODY`、`413 PAYLOAD_TOO_LARGE`、`500 INTERNAL_ERROR`。
+### 7.9 CORS 与常见错误码
 
-前端 `fetch` 示例：
+- 允许来源：`ALLOWED_ORIGINS`（默认 github.io 站点 + `http://localhost:4321` + `http://127.0.0.1:4321`），响应只回显命中的 `Origin` 并带 `Vary: Origin`；
+- 预检 `OPTIONS`：允许来源 `204`（`Access-Control-Allow-Methods: GET, POST, OPTIONS`、`Access-Control-Allow-Headers: Content-Type, Authorization`）；非白名单 `403 CORS_FORBIDDEN`；
+- 其他通用错误：`404 NOT_FOUND`、`405 METHOD_NOT_ALLOWED`、`400 INVALID_JSON / INVALID_BODY`、`413 PAYLOAD_TOO_LARGE`、`500 INTERNAL_ERROR`。
+
+### 7.10 前端 `fetch` 示例
 
 ```js
+const API_BASE = 'https://<你的 Worker 域名>';
+
 async function createOrder(payload) {
   const res = await fetch(`${API_BASE}/api/orders/create`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify(payload), // { skuId, quantity, isStorePro, contact, bizType, returnUrl }
   });
   const data = await res.json();
   if (!res.ok || !data.ok) throw new Error(data.error || `下单失败（${res.status}）`);
-  return data; // { orderNo, queryToken, amount, qrCode, expiresAt, mode, ... }
+  // 保存 data.orderNo / data.queryToken / data.expiresAt 到 sessionStorage
+  return data; // { orderNo, queryToken, amount, skuTitle, bizType, mode, payRedirectUrl, payFormHtml, returnUrl, expiresAt, ... }
 }
 
 async function queryOrder(orderNo, queryToken) {
@@ -440,52 +533,76 @@ async function queryOrder(orderNo, queryToken) {
   const res = await fetch(url, { cache: 'no-store' });
   const data = await res.json();
   if (!res.ok || !data.ok) throw new Error(data.error || `查询失败（${res.status}）`);
-  return data; // status: PENDING | PAID | PAID_WAIT_RESTOCK | EXPIRED
+  return data; // status: PENDING | PAID | PAID_WAIT_RESTOCK | EXPIRED | CLOSED | REFUNDED
+}
+
+async function demoConfirm(orderNo, token) {
+  const res = await fetch(`${API_BASE}/api/orders/demo-confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderNo, token }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.ok) throw new Error(data.error || `模拟支付失败（${res.status}）`);
+  return data;
 }
 ```
 
 ---
 
-## 9. KV 数据结构
+## 8. KV 数据结构
 
 | Key | Value | 说明 |
 | --- | --- | --- |
 | `stock:<skuId>` | JSON 字符串数组 `["CODE-1","CODE-2"]` | 卡密池，按队列顺序发放；导入自动去重 |
-| `order:<orderNo>` | JSON 订单对象 | `PENDING` 写入时带 TTL（默认 900 秒）；支付/补发后重新写入并保留 7 天便于查码 |
-| `catalog:current` | `{ version, source, syncedAt, items: [...] }` | 零售价目录覆盖层，只含白名单字段；未覆盖的 SKU 使用内置默认目录 |
+| `order:<orderNo>` | JSON 订单对象（含 `mode / bizType / payMethod / returnUrl / notifyUrl / refunds / refundedAmountCents / closedAt` 等） | `PENDING` 写入带 TTL（默认 900 秒）；支付/补发后保留 7 天便于查码；退款记录保留 30 天 |
+| `catalog:default` | `{ items: [...], updatedAt }` | 统一目录覆盖层，只含白名单字段；未覆盖的 SKU 使用内置默认目录；兼容读取旧 key `catalog:current` |
 
-订单状态机：`PENDING` → `PAID`（已发卡）或 `PAID_WAIT_RESTOCK`（已收款待补发，补发后 → `PAID`）。
+订单状态机：
+
+```text
+PENDING ──支付成功且有库存──▶ PAID ──部分退款──▶ PAID（累计 refundedAmount）
+   │                            │
+   │                            ├─全额退款──▶ REFUNDED
+   │                            └─管理员关单被拒（409 ORDER_PAID）
+   ├─支付成功但库存耗尽──▶ PAID_WAIT_RESTOCK ──补货 fulfill──▶ PAID
+   ├─管理员关单 / 支付宝 TRADE_CLOSED──▶ CLOSED
+   └─超时未支付──▶ 查询视图 EXPIRED（KV 到期后 404）
+```
 
 ---
 
-## 10. 自测与类型校验
+## 9. 自测与类型校验
 
-离线自测（无需安装依赖，使用真实临时 RSA-2048 密钥与内存 KV，零网络请求）：
+离线自测（零外部依赖、零真实网络：真实临时 RSA-2048 密钥 + 内存 KV + fetch 桩）：
 
 ```bash
 node workers/alipay-store-api/tests/self-test.mjs
 ```
 
-覆盖内容：
+覆盖 63 项：
 
-1. RSA2 签名/验签、篡改内容/篡改签名/错误公钥拒绝、预下单参数构造与北京时间格式；
-2. 金额精确到分换算、目录白名单脱敏、非法目录拒绝；
-3. 管理接口鉴权（缺失/错误令牌、未配置 fail closed）、卡密批量导入与去重、目录同步丢弃成本字段；
-4. 创建订单忽略前端价格按服务端目录计算（会员价/参考价）、参数校验、库存不足拒绝；
-5. 状态查询令牌校验、过期订单、MOCK 支付开关与幂等；
-6. 通过 fetch 桩验证 `alipay.trade.precreate` 出站请求签名与失败分支；
-7. 异步通知篡改金额/签名/错误 app_id/非法状态/未知订单拒绝，成功发卡与重复通知幂等；
-8. 并发耗尽库存降级 `PAID_WAIT_RESTOCK`、管理台汇总、补货后补发与幂等；
-9. CORS 白名单/预检、健康检查与路由兜底。
+1. RSA2 签名/验签、`buildSignContent`、`normalizePem`、`buildPagePayParams`、`buildAutoSubmitFormHtml`（POST 自动提交表单）、`verifyAlipayNotify`、网关解析、北京时间、同步响应按原始 JSON 节点验签、`parseNotifyForm`、trade.query / refund / refund.query / close 参数构造；
+2. 统一目录 10 个 SKU 定价与 `site-config.ts` 对齐、主站会员 vs 商店定价隔离、`sanitizeCatalogItem` 白名单脱敏、KV `catalog:default` 覆盖与旧 key 兼容、金额精确到分；
+3. 运行模式判定（demo / sandbox / production / 旧开关注入）、`/api/health` 字段与零密钥泄露、CORS 白名单 / 预检；
+4. `returnUrl` 防开放重定向（默认 `/pay/result/`、子路径、白名单内保留 query、14 种绕过写法拒绝、环境变量覆盖、下单阻尼）；
+5. 创建订单（demo 自动/显式强制、服务端计价忽略前端金额、`isStorePro` 与 `bizType` 隔离、参数与库存校验）；
+6. `alipay.trade.page.pay` 沙箱/正式/自定义网关、`notify_url` 生成与省略、`GET /api/orders/pay`（HTML 自动提交表单 / demo 演示页 + XSS 转义 / 已支付 302 / 过期 410 / 已关闭 409）；
+7. `demo-confirm`（JSON + urlencoded 303、幂等、过期、非 demo 403、真实订单 `MODE_MISMATCH`）、旧版 `mock-pay`；
+8. 异步通知 400 failure 全失败分支（签名/篡改金额/篡改单号/sign_type/app_id/seller_id/trade_status/少付/未知订单/缺公钥/非 POST 405）、成功 200 success 幂等发卡、并发抢最后 1 条库存降级 `PAID_WAIT_RESTOCK` 与补货 `fulfill`；
+9. `GET /api/orders/status` 主动 `alipay.trade.query`（验签、金额核对、幂等发卡、WAIT_BUYER_PAY / 40004 / 网络异常 / 金额不一致 502 / 验签失败 / 单号不一致 / TRADE_CLOSED / production 网关 / demo 不发请求）；
+10. 管理端 `refund` / `refund-query` / `close`（鉴权、全额/部分退款、`outRequestNo` 幂等、超退拒绝、`fund_change=N` → PROCESSING → REFUND_SUCCESS 累计、失败 502 分支、demo 本地模拟、已支付不可关单）；
+11. 旧版管理接口兼容（stock import / summary、catalog sync 脱敏与即时价格生效、fulfill）；
+12. 路由兜底（未知路由 404、尾斜杠归一化、方法不匹配、非法 JSON）。
 
 预期输出末尾：
 
 ```text
-通过 33 项，失败 0 项
+通过 63 项，失败 0 项
 全部通过（PASS）
 ```
 
-TypeScript 类型校验（仓库根目录已安装 typescript 时）：
+TypeScript 类型校验：
 
 ```bash
 npx tsc -p workers/alipay-store-api/tsconfig.json --noEmit
@@ -493,12 +610,13 @@ npx tsc -p workers/alipay-store-api/tsconfig.json --noEmit
 
 ---
 
-## 11. 运维与安全清单
+## 10. 运维与安全清单
 
 - [ ] `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY` / `ADMIN_TOKEN` 全部用 `wrangler secret put` 注入，仓库中无真实密钥；
-- [ ] 生产环境 `MOCK_MODE` 未开启，`ALIPAY_SANDBOX` 未开启；
-- [ ] `ALLOWED_ORIGINS` 仅包含实际前端域名与必要的本地开发地址；
+- [ ] 正式环境 `PAYMENT_MODE="production"`、`ALIPAY_ENV="production"`，`MOCK_MODE` / `ALIPAY_SANDBOX` 未开启；
+- [ ] `ALLOWED_ORIGINS`、`ALLOWED_RETURN_ORIGINS` 仅包含实际前端域名与必要的本地开发地址；
+- [ ] `PUBLIC_SITE_URL` 含子路径 `/ecom-space`，`WORKER_PUBLIC_URL` 或 `ALIPAY_NOTIFY_URL` 指向公网 HTTPS Worker 地址；
 - [ ] 私钥使用 PKCS#8 PEM；`ALIPAY_PUBLIC_KEY` 填的是支付宝公钥而非应用公钥；
-- [ ] 上线后用最小金额真实支付验证下单、通知、查码与通知重放幂等；
+- [ ] 上线后先沙箱联调（`wrangler dev` + 沙箱买家账号登录 / 安卓沙箱版支付宝扫码），再切正式凭证做最小金额真实支付，验证下单、收银台、通知、主动查单、退款、关单与通知重放幂等；
 - [ ] 定期备份卡密池；`ADMIN_TOKEN` 泄露时立即 `wrangler secret put ADMIN_TOKEN` 轮换；
 - [ ] 本实现使用 isolate 内键控锁保证同一实例内幂等；Cloudflare KV 为最终一致存储，极端高并发多实例场景如需强一致扣库存，建议后续迁移到 Durable Objects。

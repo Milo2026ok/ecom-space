@@ -1,57 +1,97 @@
 /**
- * 电商策库 · 独立商店支付与卡密交付 Worker
+ * 电商策库 · 支付宝 AI 付（Vibe Pay）统一收款与自动发卡密 Worker
  * ---------------------------------------------------------------------------
  * 运行环境：Cloudflare Workers + KV（Web Crypto API，零 Node 原生依赖）
  *
  * 接口一览：
- *   GET  /api/health
- *   POST /api/orders/create          创建订单（服务端定价 + 支付宝当面付预下单）
- *   POST /api/orders/mock-pay        仅 MOCK_MODE=true 时启用，离线模拟支付成功
- *   GET  /api/orders/status          凭 orderNo + token 查询支付状态与卡密
- *   POST /api/alipay/notify          支付宝异步通知（RSA2 验签 + 幂等发卡）
- *   POST /api/admin/stock/import     管理员：批量导入卡密到 stock:<skuId>
- *   GET  /api/admin/stock/summary    管理员：各 SKU 剩余卡密 + 待补发订单
- *   POST /api/admin/catalog/sync     管理员：同步脱敏零售价目录到 KV
- *   POST /api/admin/orders/fulfill   管理员：补货后重试补发 PAID_WAIT_RESTOCK 订单
+ *   GET  /api/health                       运行模式 / 可用 SKU 数 / CORS 配置状态（无密钥）
+ *   POST /api/orders/create                创建订单（服务端定价 + alipay.trade.page.pay）
+ *   GET  /api/orders/pay                   凭 orderNo + token 打开收银台（标准 POST 自动提交表单 / demo 演示确认页）
+ *   POST /api/orders/demo-confirm          仅 demo 模式：模拟支付成功（生产/沙箱返回 403）
+ *   POST /api/orders/mock-pay              旧版兼容别名（仅 demo 模式，否则 404 MOCK_DISABLED）
+ *   GET  /api/orders/status                凭 orderNo + token 查状态；PENDING 时主动 alipay.trade.query 兜底
+ *   POST /api/alipay/notify                支付宝异步通知（RSA2 验签 + 金额核对 + 幂等发卡）
+ *   POST /api/admin/orders/refund          管理员：alipay.trade.refund 退款
+ *   GET  /api/admin/orders/refund-query    管理员：alipay.trade.fastpay.refund.query 退款查询
+ *   POST /api/admin/orders/close           管理员：alipay.trade.close 关闭未支付订单
+ *   POST /api/admin/stock/import           管理员：批量导入卡密到 stock:<skuId>
+ *   GET  /api/admin/stock/summary          管理员：各 SKU 剩余卡密 + 待补发订单
+ *   POST /api/admin/catalog/sync           管理员：同步脱敏零售价目录到 KV catalog:default
+ *   POST /api/admin/orders/fulfill         管理员：补货后重试补发 PAID_WAIT_RESTOCK 订单
  *
  * 安全底线：
  *   1. 订单金额只按服务端目录（KV 覆盖 + 内置默认）计算，绝不信任前端传入价格；
- *   2. 异步通知必须 RSA2 验签通过，并核对 app_id / out_trade_no / total_amount / trade_status；
- *   3. 发卡幂等：重复通知不会重复扣减库存；
- *   4. 管理接口必须携带 Authorization: Bearer <ADMIN_TOKEN>；
- *   5. CORS 仅回显白名单 Origin（默认生产站点 + 本地 4321）。
+ *   2. 异步通知必须 RSA2 验签通过，并核对 app_id / out_trade_no / total_amount / trade_status，
+ *      校验失败返回 HTTP 400 + 纯文本 failure；
+ *   3. 主动查单响应必须通过支付宝公钥验签 + 金额/单号核对，才触发同一幂等发卡逻辑；
+ *   4. 发卡幂等：重复通知 / 重复查单 / 并发回调不会重复扣减库存；
+ *   5. 管理接口必须携带 Authorization: Bearer <ADMIN_TOKEN>；
+ *   6. CORS 仅回显白名单 Origin；returnUrl 必须通过 Origin 白名单校验（防开放重定向）；
+ *   7. demo 演示模式与真实支付（sandbox / production）严格隔离。
  */
 
-import type { CatalogItem, Env, KVNamespace, OrderRecord, OrderStatus } from './types.ts';
+import type {
+  BizType,
+  CatalogItem,
+  Env,
+  KVNamespace,
+  OrderRecord,
+  OrderStatus,
+  PaymentMode,
+  RefundRecord,
+  RefundStatus,
+} from './types.ts';
 import {
   CATALOG_KEY,
+  DEFAULT_CATALOG,
   formatCents,
   getEffectiveCatalog,
   mergeCatalogForStorage,
   parseAmountToCents,
-  sanitizeCatalogItems,
+  resolveUnitPriceCents,
   sanitizeText,
 } from './catalog.ts';
 import {
-  buildPrecreateParams,
+  buildAutoSubmitFormHtml,
+  buildCloseParams,
+  buildPagePayParams,
+  buildRefundParams,
+  buildRefundQueryParams,
+  buildTradeQueryParams,
+  escapeHtml,
   getAlipayGatewayUrl,
   parseNotifyForm,
+  postAlipayGateway,
+  resolveAlipayGatewayUrl,
   verifyAlipayNotify,
+  verifyAlipayResponseSign,
 } from './alipay.ts';
 
 export const DEFAULT_ALLOWED_ORIGINS = [
   'https://milo2026ok.github.io',
   'http://localhost:4321',
+  'http://127.0.0.1:4321',
 ];
 
+export const DEFAULT_ALLOWED_RETURN_ORIGINS = [
+  'https://milo2026ok.github.io',
+  'http://localhost:4321',
+  'http://127.0.0.1:4321',
+];
+
+export const DEFAULT_PUBLIC_SITE_URL = 'https://milo2026ok.github.io/ecom-space';
+
+const PAY_METHOD_PAGE_PAY = 'alipay_page_pay';
 const DEFAULT_ORDER_TTL_SECONDS = 900; // 15 分钟待支付有效期
 const DEFAULT_ORDER_RETENTION_SECONDS = 7 * 24 * 60 * 60; // 已支付订单保留 7 天便于查码
+const REFUNDED_ORDER_RETENTION_SECONDS = 30 * 24 * 60 * 60; // 含退款记录的订单保留 30 天
 const DEFAULT_RESTOCK_THRESHOLD = 5;
 const MAX_QUANTITY = 20;
 const MAX_IMPORT_CODES = 10000;
 const MAX_CODE_LENGTH = 512;
 const VALID_ORDER_NO = /^[A-Za-z0-9_-]{1,64}$/;
 const VALID_SKU_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const VALID_OUT_REQUEST_NO = /^[A-Za-z0-9_-]{1,64}$/;
 
 const textEncoder = new TextEncoder();
 
@@ -69,6 +109,10 @@ export class ApiError extends Error {
 
 function isTruthyFlag(value: string | undefined): boolean {
   return String(value ?? '').trim().toLowerCase() === 'true';
+}
+
+function trimEnv(value: string | undefined): string {
+  return String(value ?? '').trim();
 }
 
 function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
@@ -96,6 +140,28 @@ function textResponse(text: string, status = 200): Response {
   });
 }
 
+function htmlResponse(html: string, status = 200): Response {
+  return new Response(html, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+    },
+  });
+}
+
+function htmlRedirect(location: string, status = 302): Response {
+  return new Response(null, {
+    status,
+    headers: {
+      Location: location,
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
 function getAllowedOrigins(env: Env): string[] {
   const raw = env && typeof env.ALLOWED_ORIGINS === 'string' ? env.ALLOWED_ORIGINS.trim() : '';
   if (raw) {
@@ -105,6 +171,17 @@ function getAllowedOrigins(env: Env): string[] {
       .filter(Boolean);
   }
   return DEFAULT_ALLOWED_ORIGINS.slice();
+}
+
+function getAllowedReturnOrigins(env: Env): string[] {
+  const raw = env && typeof env.ALLOWED_RETURN_ORIGINS === 'string' ? env.ALLOWED_RETURN_ORIGINS.trim() : '';
+  if (raw) {
+    return raw
+      .split(',')
+      .map((origin) => origin.trim().replace(/\/+$/, ''))
+      .filter(Boolean);
+  }
+  return DEFAULT_ALLOWED_RETURN_ORIGINS.slice();
 }
 
 function applyCors(response: Response, request: Request, env: Env): Response {
@@ -200,12 +277,121 @@ function requireKv(env: Env): KVNamespace {
   return env.STORE_KV;
 }
 
-function isMockMode(env: Env): boolean {
-  return isTruthyFlag(env.MOCK_MODE);
+/**
+ * 解析运行模式：
+ * - PAYMENT_MODE=demo 或旧版 MOCK_MODE=true → demo
+ * - 未配置 ALIPAY_APP_ID / ALIPAY_PRIVATE_KEY → 自动进入 demo（不伪装真实支付）
+ * - PAYMENT_MODE=sandbox|production → 显式指定
+ * - ALIPAY_ENV=sandbox|production → 指定网关环境
+ * - 旧版 ALIPAY_SANDBOX=true → sandbox；均未设置时默认 production
+ */
+export function getPaymentMode(env: Env): PaymentMode {
+  const paymentMode = trimEnv(env.PAYMENT_MODE).toLowerCase();
+  if (paymentMode === 'demo' || isTruthyFlag(env.MOCK_MODE)) return 'demo';
+
+  const appId = trimEnv(env.ALIPAY_APP_ID);
+  const privateKey = trimEnv(env.ALIPAY_PRIVATE_KEY);
+  if (!appId || !privateKey) return 'demo';
+
+  if (paymentMode === 'sandbox') return 'sandbox';
+  if (paymentMode === 'production' || paymentMode === 'prod') return 'production';
+
+  const alipayEnv = trimEnv(env.ALIPAY_ENV).toLowerCase();
+  if (alipayEnv === 'sandbox') return 'sandbox';
+  if (alipayEnv === 'production' || alipayEnv === 'prod') return 'production';
+  if (isTruthyFlag(env.ALIPAY_SANDBOX)) return 'sandbox';
+  return 'production';
 }
 
-function isSandboxMode(env: Env): boolean {
-  return isTruthyFlag(env.ALIPAY_SANDBOX);
+function resolveGatewayUrl(env: Env, mode: 'sandbox' | 'production'): string {
+  return resolveAlipayGatewayUrl(trimEnv(env.ALIPAY_GATEWAY_URL) || undefined, mode);
+}
+
+function isLocalHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1' || host === '[::1]';
+}
+
+function resolveWorkerBase(env: Env, request: Request): string {
+  const configured = trimEnv(env.WORKER_PUBLIC_URL).replace(/\/+$/, '');
+  if (configured) return configured;
+  return new URL(request.url).origin;
+}
+
+/** 解析异步通知地址：显式 ALIPAY_NOTIFY_URL > WORKER_PUBLIC_URL > 非本地请求来源；本地且未配置时返回空串（由主动查单兜底） */
+function resolveNotifyUrl(env: Env, request: Request): string {
+  const explicit = trimEnv(env.ALIPAY_NOTIFY_URL);
+  if (explicit) return explicit;
+  const workerBase = trimEnv(env.WORKER_PUBLIC_URL).replace(/\/+$/, '');
+  if (workerBase) return `${workerBase}/api/alipay/notify`;
+  const url = new URL(request.url);
+  if (!isLocalHostname(url.hostname)) return `${url.origin}/api/alipay/notify`;
+  return '';
+}
+
+function getPublicSiteUrl(env: Env): string {
+  const raw = trimEnv(env.PUBLIC_SITE_URL).replace(/\/+$/, '');
+  if (raw) {
+    try {
+      const url = new URL(raw);
+      if (url.protocol === 'https:' || url.protocol === 'http:') return raw;
+    } catch {
+      // 非法配置回退默认值
+    }
+  }
+  return DEFAULT_PUBLIC_SITE_URL;
+}
+
+function buildDefaultReturnBase(env: Env): string {
+  const site = getPublicSiteUrl(env);
+  if (/\/pay\/result\/?$/.test(site)) {
+    return site.endsWith('/') ? site : `${site}/`;
+  }
+  return `${site}/pay/result/`;
+}
+
+function appendOrderNo(baseUrl: string, orderNo: string): string {
+  const url = new URL(baseUrl);
+  url.searchParams.set('orderNo', orderNo);
+  return url.toString();
+}
+
+/**
+ * returnUrl 白名单校验（防开放重定向）：
+ * - 缺省时使用 `${PUBLIC_SITE_URL}/pay/result/?orderNo=...`；
+ * - 显式传入时必须为 https（localhost / 127.0.0.1 允许 http）、无 userinfo，
+ *   且 Origin 必须命中 ALLOWED_RETURN_ORIGINS（或默认上线站点 + 本地 4321）。
+ */
+export function resolveReturnUrl(env: Env, rawReturnUrl: unknown, orderNo: string): string {
+  if (rawReturnUrl === undefined || rawReturnUrl === null || rawReturnUrl === '') {
+    return appendOrderNo(buildDefaultReturnBase(env), orderNo);
+  }
+  if (typeof rawReturnUrl !== 'string') {
+    throw new ApiError(400, 'INVALID_RETURN_URL', 'returnUrl 必须为字符串');
+  }
+  const text = rawReturnUrl.trim();
+  if (!text || text.length > 512 || /[\u0000-\u001f\u007f]/.test(text)) {
+    throw new ApiError(400, 'INVALID_RETURN_URL', 'returnUrl 不合法');
+  }
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new ApiError(400, 'INVALID_RETURN_URL', 'returnUrl 不合法');
+  }
+  if (url.username || url.password) {
+    throw new ApiError(400, 'INVALID_RETURN_URL', 'returnUrl 不允许包含用户信息');
+  }
+  const local = isLocalHostname(url.hostname);
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) {
+    throw new ApiError(400, 'INVALID_RETURN_URL', 'returnUrl 必须使用 https（本地调试除外）');
+  }
+  const allowed = getAllowedReturnOrigins(env);
+  if (!allowed.includes(url.origin)) {
+    throw new ApiError(400, 'INVALID_RETURN_URL', 'returnUrl 不在允许的域名白名单内');
+  }
+  url.searchParams.set('orderNo', orderNo);
+  return url.toString();
 }
 
 /* -------------------------------------------------------------------------- */
@@ -329,7 +515,7 @@ async function listAllKeys(kv: KVNamespace, prefix: string): Promise<string[]> {
 /* -------------------------------------------------------------------------- */
 
 function requireAdmin(request: Request, env: Env): void {
-  const expected = String(env.ADMIN_TOKEN ?? '').trim();
+  const expected = trimEnv(env.ADMIN_TOKEN);
   if (!expected) {
     throw new ApiError(503, 'ADMIN_NOT_CONFIGURED', '管理接口尚未配置 ADMIN_TOKEN');
   }
@@ -358,6 +544,9 @@ async function fulfillOrder(
     // 幂等：已支付（含待补发）直接返回，绝不再扣减库存
     if (order.status === 'PAID' || order.status === 'PAID_WAIT_RESTOCK') {
       return order;
+    }
+    if (order.status === 'CLOSED' || order.status === 'REFUNDED') {
+      throw new ApiError(409, 'ORDER_CLOSED', '订单已关闭或已退款，不能再次履约');
     }
 
     return withKeyLock(`stock:${order.skuId}`, async () => {
@@ -389,26 +578,42 @@ interface PublicOrderView {
   status: OrderStatus | 'EXPIRED';
   skuId: string;
   skuName: string;
+  skuTitle: string;
+  bizType: BizType;
   quantity: number;
   amount: string;
+  mode: PaymentMode;
+  isStorePro: boolean;
   expiresAt: string;
   paidAt?: string;
   activationCode?: string;
   instructions?: string;
   message?: string;
+  refundedAmount?: string;
+  closedAt?: string;
 }
 
 function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): PublicOrderView {
+  const skuTitle = order.skuTitle || order.skuName;
   const base: PublicOrderView = {
     ok: true,
     orderNo: order.orderNo,
     status: order.status,
     skuId: order.skuId,
     skuName: order.skuName,
+    skuTitle,
+    bizType: order.bizType || (order.skuId.startsWith('pro-') ? 'membership' : 'store'),
     quantity: order.quantity,
     amount: order.amount,
+    mode: order.mode,
+    isStorePro: Boolean(order.isStorePro),
     expiresAt: order.expiresAt,
   };
+  const refundedAmount =
+    typeof order.refundedAmountCents === 'number' && order.refundedAmountCents > 0
+      ? formatCents(order.refundedAmountCents)
+      : undefined;
+
   if (order.status === 'PAID') {
     return {
       ...base,
@@ -416,6 +621,7 @@ function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): P
       activationCode: order.activationCode || '',
       instructions: order.instructions || '',
       paidAt: order.paidAt || '',
+      ...(refundedAmount ? { refundedAmount } : {}),
     };
   }
   if (order.status === 'PAID_WAIT_RESTOCK') {
@@ -425,6 +631,24 @@ function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): P
       paidAt: order.paidAt || '',
       instructions: order.instructions || '',
       message: '支付已成功，当前卡密库存暂缺，客服正在补发，请稍后刷新查询。',
+      ...(refundedAmount ? { refundedAmount } : {}),
+    };
+  }
+  if (order.status === 'CLOSED') {
+    return {
+      ...base,
+      status: 'CLOSED',
+      closedAt: order.closedAt || '',
+      message: '订单已关闭，请重新下单。',
+    };
+  }
+  if (order.status === 'REFUNDED') {
+    return {
+      ...base,
+      status: 'REFUNDED',
+      paidAt: order.paidAt || '',
+      refundedAmount: refundedAmount || order.amount,
+      message: '订单已退款。',
     };
   }
   const expiresMs = Date.parse(order.expiresAt);
@@ -436,6 +660,224 @@ function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): P
     };
   }
   return { ...base, status: 'PENDING' };
+}
+
+/* -------------------------------------------------------------------------- */
+/* HTML 页面                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function buildMessagePageHtml(title: string, message: string, returnUrl: string, actionLabel = '返回订单页'): string {
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f6f1e7; color: #2b2118; }
+    main { max-width: 460px; margin: 12vh auto 0; padding: 28px 24px; background: #fffdf8; border: 1px solid #e6d9c4; border-radius: 16px; text-align: center; }
+    h1 { font-size: 20px; margin: 0 0 12px; }
+    p { font-size: 14px; line-height: 1.7; color: #6b5a47; margin: 0 0 20px; }
+    a { display: inline-block; padding: 10px 22px; border-radius: 999px; background: #a63a2a; color: #fff; text-decoration: none; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>${escapeHtml(title)}</h1>
+    <p>${escapeHtml(message)}</p>
+    <a href="${escapeHtml(returnUrl)}">${escapeHtml(actionLabel)}</a>
+  </main>
+</body>
+</html>`;
+}
+
+function buildDemoPayFormHtml(
+  workerBase: string,
+  orderNo: string,
+  token: string,
+  skuTitle: string,
+  amount: string
+): string {
+  return `<form id="demo-pay-form" method="GET" action="${escapeHtml(workerBase)}/api/orders/pay" style="display:inline-block">
+  <input type="hidden" name="orderNo" value="${escapeHtml(orderNo)}" />
+  <input type="hidden" name="token" value="${escapeHtml(token)}" />
+  <button type="submit" data-demo-order="${escapeHtml(orderNo)}" data-demo-amount="${escapeHtml(amount)}">打开演示付款页（${escapeHtml(skuTitle)} ¥${escapeHtml(amount)}）</button>
+</form>`;
+}
+
+function buildDemoPayPageHtml(order: OrderRecord, token: string, returnUrl: string): string {
+  const skuTitle = order.skuTitle || order.skuName;
+  const safeJson = (value: unknown) => JSON.stringify(value).replace(/</g, '\\u003c');
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>演示付款确认 · ${escapeHtml(skuTitle)}</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f6f1e7; color: #2b2118; }
+    main { max-width: 480px; margin: 8vh auto 0; padding: 28px 24px; background: #fffdf8; border: 1px solid #e6d9c4; border-radius: 16px; }
+    .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: #f4e2b8; color: #7a4a12; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; }
+    h1 { font-size: 20px; margin: 14px 0 8px; }
+    .notice { font-size: 13px; line-height: 1.7; color: #8a5a1f; background: #fff6de; border: 1px dashed #e2bd73; border-radius: 10px; padding: 10px 12px; margin: 0 0 18px; }
+    dl { margin: 0 0 20px; font-size: 14px; }
+    .row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f0e6d4; }
+    dt { color: #7c6a56; flex: none; }
+    dd { margin: 0; text-align: right; word-break: break-all; }
+    .amount { color: #a63a2a; font-weight: 700; font-size: 18px; }
+    button { width: 100%; padding: 13px 18px; border: 0; border-radius: 999px; background: #a63a2a; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+    button[disabled] { opacity: 0.6; cursor: not-allowed; }
+    .error { min-height: 20px; margin: 12px 0 0; color: #b3261e; font-size: 13px; text-align: center; }
+    .cancel { display: block; margin-top: 14px; text-align: center; color: #7c6a56; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <span class="badge">DEMO 演示模式 · 非真实支付</span>
+    <h1>模拟付款确认</h1>
+    <p class="notice">当前服务未配置支付宝真实凭证（或显式开启 PAYMENT_MODE=demo），本页面仅用于本地全链路验收：点击下方按钮会直接模拟支付成功，不会产生任何真实扣款。</p>
+    <dl>
+      <div class="row"><dt>订单号</dt><dd>${escapeHtml(order.orderNo)}</dd></div>
+      <div class="row"><dt>商品</dt><dd>${escapeHtml(skuTitle)}</dd></div>
+      <div class="row"><dt>数量</dt><dd>${escapeHtml(order.quantity)}</dd></div>
+      <div class="row"><dt>应付金额</dt><dd class="amount">¥${escapeHtml(order.amount)}</dd></div>
+      <div class="row"><dt>支付时限</dt><dd>${escapeHtml(order.expiresAt)}</dd></div>
+    </dl>
+    <form id="demo-pay-form" method="POST" action="/api/orders/demo-confirm">
+      <input type="hidden" name="orderNo" value="${escapeHtml(order.orderNo)}" />
+      <input type="hidden" name="token" value="${escapeHtml(token)}" />
+      <button id="demo-pay-btn" type="submit">模拟支付成功并返回</button>
+    </form>
+    <p id="demo-error" class="error" role="alert"></p>
+    <a class="cancel" href="${escapeHtml(returnUrl)}">取消并返回订单页</a>
+  </main>
+  <script>
+    (function () {
+      var form = document.getElementById('demo-pay-form');
+      var btn = document.getElementById('demo-pay-btn');
+      var msg = document.getElementById('demo-error');
+      var orderNo = ${safeJson(order.orderNo)};
+      var token = ${safeJson(token)};
+      var returnUrl = ${safeJson(returnUrl)};
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        btn.disabled = true;
+        btn.textContent = '正在模拟支付…';
+        msg.textContent = '';
+        fetch('/api/orders/demo-confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderNo: orderNo, token: token })
+        }).then(function (res) {
+          return res.json().then(function (data) { return { ok: res.ok, data: data }; });
+        }).then(function (result) {
+          if (result.ok && (result.data.status === 'PAID' || result.data.status === 'PAID_WAIT_RESTOCK')) {
+            window.location.href = returnUrl;
+            return;
+          }
+          btn.disabled = false;
+          btn.textContent = '模拟支付成功并返回';
+          msg.textContent = (result.data && (result.data.error || result.data.message)) || '模拟支付失败，请重试';
+        }).catch(function () {
+          btn.disabled = false;
+          btn.textContent = '模拟支付成功并返回';
+          msg.textContent = '网络异常，请重试';
+        });
+      });
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 支付宝主动查单（alipay.trade.query）                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 对本地仍为 PENDING 的 sandbox / production 订单主动调用 alipay.trade.query：
+ * - 响应成功（code=10000）必须通过支付宝公钥验签 + out_trade_no / total_amount 核对；
+ * - TRADE_SUCCESS / TRADE_FINISHED → 同一幂等发卡逻辑履约；
+ * - TRADE_CLOSED → 本地标记 CLOSED；
+ * - WAIT_BUYER_PAY / ACQ.TRADE_NOT_EXIST / 网络异常 / 验签失败 → 保持 PENDING（不误发卡）。
+ */
+async function queryAlipayAndSync(env: Env, order: OrderRecord): Promise<OrderRecord> {
+  const kv = requireKv(env);
+  if (order.mode !== 'sandbox' && order.mode !== 'production') return order;
+  const appId = trimEnv(env.ALIPAY_APP_ID);
+  const privateKey = trimEnv(env.ALIPAY_PRIVATE_KEY);
+  if (!appId || !privateKey) return order;
+
+  const gatewayMode: 'sandbox' | 'production' = order.mode === 'sandbox' ? 'sandbox' : 'production';
+  const gateway = resolveGatewayUrl(env, gatewayMode);
+
+  let params: Record<string, string>;
+  try {
+    params = await buildTradeQueryParams({
+      appId,
+      privateKeyPem: privateKey,
+      outTradeNo: order.orderNo,
+    });
+  } catch (error) {
+    console.error('构造 alipay.trade.query 参数失败:', error instanceof Error ? error.message : error);
+    return order;
+  }
+
+  let raw;
+  try {
+    raw = await postAlipayGateway(gateway, params, 'alipay.trade.query');
+  } catch (error) {
+    console.error('调用 alipay.trade.query 失败:', error instanceof Error ? error.message : error);
+    return order;
+  }
+  const node = raw.node;
+  if (!node) {
+    console.error('alipay.trade.query 响应缺少业务节点');
+    return order;
+  }
+  const code = String(node.code ?? '');
+  if (code !== '10000') {
+    // 例如 40004 ACQ.TRADE_NOT_EXIST：买家尚未打开收银台 / 尚未创建交易，保持 PENDING
+    return order;
+  }
+  const publicKey = trimEnv(env.ALIPAY_PUBLIC_KEY);
+  const signValid = publicKey ? await verifyAlipayResponseSign(raw.rawText, raw.nodeKey, raw.sign, publicKey) : false;
+  if (!signValid) {
+    console.error('alipay.trade.query 响应验签失败，已拒绝自动发卡');
+    return order;
+  }
+  const respOrderNo = sanitizeText(node.out_trade_no ?? '', 64);
+  if (respOrderNo && respOrderNo !== order.orderNo) {
+    console.error('alipay.trade.query 返回的 out_trade_no 与本地订单不一致');
+    return order;
+  }
+  const tradeStatus = String(node.trade_status ?? '');
+  if (tradeStatus === 'TRADE_SUCCESS' || tradeStatus === 'TRADE_FINISHED') {
+    const paidCents = parseAmountToCents(node.total_amount ?? '');
+    if (paidCents === null || paidCents !== order.amountCents) {
+      throw new ApiError(502, 'ALIPAY_AMOUNT_MISMATCH', '支付宝查单金额与订单金额不一致，已阻止自动发卡');
+    }
+    return fulfillOrder(env, order.orderNo, {
+      tradeNo: sanitizeText(node.trade_no ?? '', 128) || undefined,
+      paidAmountCents: paidCents,
+    });
+  }
+  if (tradeStatus === 'TRADE_CLOSED') {
+    return withKeyLock(`order:${order.orderNo}`, async () => {
+      const fresh = await getOrder(kv, order.orderNo);
+      if (!fresh || fresh.status !== 'PENDING') return fresh ?? order;
+      const closed: OrderRecord = {
+        ...fresh,
+        status: 'CLOSED',
+        closedAt: new Date().toISOString(),
+      };
+      await saveOrder(kv, closed, DEFAULT_ORDER_RETENTION_SECONDS);
+      return closed;
+    });
+  }
+  return order;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -471,6 +913,18 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
   }
   const isStorePro = body.isStorePro === true;
 
+  let requestedBizType: BizType | null = null;
+  if (body.bizType !== undefined && body.bizType !== null && body.bizType !== '') {
+    if (typeof body.bizType !== 'string') {
+      throw new ApiError(400, 'INVALID_BIZ_TYPE', 'bizType 必须为 membership 或 store');
+    }
+    const normalized = body.bizType.trim().toLowerCase();
+    if (normalized !== 'membership' && normalized !== 'store') {
+      throw new ApiError(400, 'INVALID_BIZ_TYPE', 'bizType 必须为 membership 或 store');
+    }
+    requestedBizType = normalized;
+  }
+
   const catalog = await getEffectiveCatalog(kv);
   const sku = catalog.find((item) => item.skuId === skuId);
   if (!sku) {
@@ -479,14 +933,23 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
   if (!sku.active) {
     throw new ApiError(409, 'SKU_INACTIVE', '商品已下架，暂不可购买');
   }
+  if (requestedBizType && requestedBizType !== sku.bizType) {
+    throw new ApiError(
+      400,
+      'BIZ_TYPE_MISMATCH',
+      `sku ${sku.skuId} 属于 ${sku.bizType}，与传入 bizType=${requestedBizType} 不一致`
+    );
+  }
 
-  // 只按服务端目录价计算金额，忽略前端传入的任何 price/amount 字段
-  const unitPriceRaw = isStorePro ? sku.memberPrice : sku.referencePrice;
-  const unitPriceCents = parseAmountToCents(unitPriceRaw);
+  // 只按服务端目录价计算金额，忽略前端传入的任何 price / amount / total_amount 字段
+  const unitPriceCents = resolveUnitPriceCents(sku, isStorePro);
   if (unitPriceCents === null || unitPriceCents <= 0) {
     throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
   }
   const amountCents = unitPriceCents * quantity;
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+    throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
+  }
   const amount = formatCents(amountCents);
 
   const stock = await readStock(kv, sku.skuId);
@@ -500,79 +963,52 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
   const ttlSeconds = getOrderTtlSeconds(env);
   const expiresAt = new Date(now.getTime() + ttlSeconds * 1000).toISOString();
 
-  let qrCode: string;
-  let mode: OrderRecord['mode'];
-  if (isMockMode(env)) {
-    mode = 'mock';
-    qrCode = `mockpay://alipay?orderNo=${orderNo}&amount=${amount}`;
+  // returnUrl 白名单校验（防开放重定向）；默认 `${PUBLIC_SITE_URL}/pay/result/`
+  const returnUrl = resolveReturnUrl(env, body.returnUrl, orderNo);
+
+  const mode = getPaymentMode(env);
+  const workerBase = resolveWorkerBase(env, request);
+  const payRedirectUrl = `${workerBase}/api/orders/pay?orderNo=${encodeURIComponent(orderNo)}&token=${encodeURIComponent(queryToken)}`;
+  const skuTitle = sanitizeText(sku.name, 120);
+  const notifyUrl = resolveNotifyUrl(env, request);
+  const subject = sanitizeText(`电商策库-${skuTitle}`, 200);
+
+  let payFormHtml: string;
+  if (mode === 'demo') {
+    payFormHtml = buildDemoPayFormHtml(workerBase, orderNo, queryToken, skuTitle, amount);
   } else {
-    const appId = String(env.ALIPAY_APP_ID ?? '').trim();
-    const privateKey = String(env.ALIPAY_PRIVATE_KEY ?? '').trim();
+    const appId = trimEnv(env.ALIPAY_APP_ID);
+    const privateKey = trimEnv(env.ALIPAY_PRIVATE_KEY);
     if (!appId || !privateKey) {
       throw new ApiError(500, 'PAYMENT_NOT_CONFIGURED', '支付服务尚未配置，请联系管理员');
     }
-    const sandbox = isSandboxMode(env);
-    const notifyUrl =
-      String(env.ALIPAY_NOTIFY_URL ?? '').trim() ||
-      new URL('/api/alipay/notify', request.url).toString();
-    const subject = sanitizeText(`电商策库-${sku.name}`, 200);
     let params: Record<string, string>;
     try {
-      params = await buildPrecreateParams({
+      params = await buildPagePayParams({
         appId,
         privateKeyPem: privateKey,
         outTradeNo: orderNo,
         amount,
         subject,
-        notifyUrl,
+        returnUrl,
+        notifyUrl: notifyUrl || undefined,
+        timeoutExpress: `${Math.max(1, Math.ceil(ttlSeconds / 60))}m`,
       });
     } catch (error) {
-      console.error('构造支付宝预下单签名失败:', error instanceof Error ? error.message : error);
+      console.error('构造支付宝 page.pay 签名失败:', error instanceof Error ? error.message : error);
       throw new ApiError(500, 'PAYMENT_SIGN_ERROR', '支付签名配置异常，请联系管理员');
     }
-    const gateway = getAlipayGatewayUrl(sandbox);
-    const formBody = new URLSearchParams(params).toString();
-    let response: Response;
-    try {
-      response = await fetch(gateway, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
-        body: formBody,
-      });
-    } catch (error) {
-      console.error('调用支付宝网关失败:', error instanceof Error ? error.message : error);
-      throw new ApiError(502, 'ALIPAY_GATEWAY_ERROR', '无法连接支付宝网关，请稍后重试');
-    }
-    const responseText = await response.text();
-    let parsed: Record<string, unknown> | null = null;
-    try {
-      parsed = JSON.parse(responseText) as Record<string, unknown>;
-    } catch {
-      parsed = null;
-    }
-    const precreate = parsed
-      ? (parsed.alipay_trade_precreate_response as Record<string, unknown> | undefined)
-      : undefined;
-    if (!response.ok || !precreate || String(precreate.code) !== '10000') {
-      const reason = sanitizeText(
-        (precreate && (precreate.sub_msg || precreate.msg)) || '支付宝预下单失败',
-        120
-      );
-      throw new ApiError(502, 'ALIPAY_PRECREATE_FAILED', `支付宝预下单失败：${reason}`);
-    }
-    const code = typeof precreate.qr_code === 'string' ? precreate.qr_code.trim() : '';
-    if (!code) {
-      throw new ApiError(502, 'ALIPAY_PRECREATE_FAILED', '支付宝未返回收款二维码');
-    }
-    qrCode = code;
-    mode = sandbox ? 'sandbox' : 'live';
+    const gateway = resolveGatewayUrl(env, mode);
+    payFormHtml = buildAutoSubmitFormHtml(gateway, params);
   }
 
   const order: OrderRecord = {
     orderNo,
     queryToken,
     skuId: sku.skuId,
-    skuName: sku.name,
+    skuName: skuTitle,
+    skuTitle,
+    bizType: sku.bizType,
     quantity,
     unitPriceCents,
     amountCents,
@@ -582,8 +1018,10 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     status: 'PENDING',
     createdAt: now.toISOString(),
     expiresAt,
-    qrCode,
     mode,
+    payMethod: PAY_METHOD_PAGE_PAY,
+    returnUrl,
+    notifyUrl: notifyUrl || undefined,
     instructions: sku.instructions || '',
   };
   await saveOrder(kv, order, ttlSeconds);
@@ -592,27 +1030,127 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     ok: true,
     orderNo,
     queryToken,
-    amount,
-    qrCode,
-    expiresAt,
-    mode,
-    status: 'PENDING',
     skuId: sku.skuId,
-    skuName: sku.name,
+    skuTitle,
+    skuName: skuTitle,
+    bizType: sku.bizType,
     quantity,
     unitPrice: formatCents(unitPriceCents),
+    amount,
+    status: 'PENDING',
+    mode,
+    payMethod: PAY_METHOD_PAGE_PAY,
+    payRedirectUrl,
+    payFormHtml,
+    returnUrl,
+    expiresAt,
     isStorePro,
   });
 }
 
-async function handleMockPay(request: Request, env: Env): Promise<Response> {
-  if (!isMockMode(env)) {
-    throw new ApiError(404, 'MOCK_DISABLED', '离线模拟支付未启用');
-  }
+/** GET /api/orders/pay：校验 orderNo + queryToken 后输出支付宝收银台自动提交表单（或 demo 演示确认页） */
+async function handlePayPage(request: Request, env: Env): Promise<Response> {
   const kv = requireKv(env);
-  const body = asObject(await readJsonBody(request));
-  const orderNo = sanitizeText(body.orderNo, 64);
-  const token = sanitizeText(body.token ?? body.queryToken, 128);
+  const url = new URL(request.url);
+  const orderNo = sanitizeText(url.searchParams.get('orderNo') ?? '', 64);
+  const token = sanitizeText(url.searchParams.get('token') ?? url.searchParams.get('queryToken') ?? '', 128);
+  if (!orderNo || !token) {
+    throw new ApiError(400, 'MISSING_PARAMS', '缺少 orderNo 或 token');
+  }
+  if (!VALID_ORDER_NO.test(orderNo)) {
+    throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+  }
+  const order = await getOrder(kv, orderNo);
+  if (!order) {
+    throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+  }
+  if (!safeEqual(token, order.queryToken)) {
+    throw new ApiError(403, 'FORBIDDEN', '查询令牌不正确');
+  }
+
+  const finalReturnUrl = order.returnUrl || appendOrderNo(buildDefaultReturnBase(env), order.orderNo);
+
+  if (order.status === 'PAID' || order.status === 'PAID_WAIT_RESTOCK' || order.status === 'REFUNDED') {
+    return htmlRedirect(finalReturnUrl);
+  }
+  if (order.status === 'CLOSED') {
+    return htmlResponse(buildMessagePageHtml('订单已关闭', '该订单已关闭，请返回重新下单。', finalReturnUrl), 409);
+  }
+  if (order.status === 'PENDING') {
+    const expiresMs = Date.parse(order.expiresAt);
+    if (Number.isFinite(expiresMs) && Date.now() >= expiresMs) {
+      return htmlResponse(
+        buildMessagePageHtml('订单已过期', '订单已超过支付时限，请返回重新下单。', finalReturnUrl),
+        410
+      );
+    }
+  }
+
+  if (order.mode === 'demo') {
+    return htmlResponse(buildDemoPayPageHtml(order, token, finalReturnUrl));
+  }
+
+  const effectiveMode = getPaymentMode(env);
+  if (effectiveMode === 'demo') {
+    throw new ApiError(503, 'PAYMENT_NOT_CONFIGURED', '支付服务尚未配置，无法唤起支付宝收银台');
+  }
+  const appId = trimEnv(env.ALIPAY_APP_ID);
+  const privateKey = trimEnv(env.ALIPAY_PRIVATE_KEY);
+  if (!appId || !privateKey) {
+    throw new ApiError(503, 'PAYMENT_NOT_CONFIGURED', '支付服务尚未配置，无法唤起支付宝收银台');
+  }
+  const gatewayMode: 'sandbox' | 'production' = order.mode === 'sandbox' ? 'sandbox' : 'production';
+  const gateway = resolveGatewayUrl(env, gatewayMode);
+  const notifyUrl = order.notifyUrl || resolveNotifyUrl(env, request);
+  const skuTitle = order.skuTitle || order.skuName;
+  const ttlSeconds = getOrderTtlSeconds(env);
+
+  let params: Record<string, string>;
+  try {
+    params = await buildPagePayParams({
+      appId,
+      privateKeyPem: privateKey,
+      outTradeNo: order.orderNo,
+      amount: order.amount,
+      subject: sanitizeText(`电商策库-${skuTitle}`, 200),
+      returnUrl: finalReturnUrl,
+      notifyUrl: notifyUrl || undefined,
+      timeoutExpress: `${Math.max(1, Math.ceil(ttlSeconds / 60))}m`,
+    });
+  } catch (error) {
+    console.error('构造支付宝 page.pay 表单失败:', error instanceof Error ? error.message : error);
+    throw new ApiError(500, 'PAYMENT_SIGN_ERROR', '支付签名配置异常，请联系管理员');
+  }
+  return htmlResponse(buildAutoSubmitFormHtml(gateway, params));
+}
+
+/** 模拟支付公共逻辑（demo-confirm 与旧版 mock-pay 复用）；仅在 demo 模式下可用 */
+async function performDemoPay(
+  request: Request,
+  env: Env,
+  options: { tradePrefix: string; allowFormRedirect: boolean }
+): Promise<Response> {
+  const kv = requireKv(env);
+  const contentType = (request.headers.get('Content-Type') || '').toLowerCase();
+  let orderNo = '';
+  let token = '';
+  let wantsRedirect = false;
+
+  if (options.allowFormRedirect && contentType.includes('application/x-www-form-urlencoded')) {
+    const form = new URLSearchParams(await request.text());
+    orderNo = sanitizeText(form.get('orderNo') ?? '', 64);
+    token = sanitizeText(form.get('token') ?? form.get('queryToken') ?? '', 128);
+    wantsRedirect = true;
+  } else {
+    const body = asObject(await readJsonBody(request));
+    orderNo = sanitizeText(body.orderNo, 64);
+    token = sanitizeText(body.token ?? body.queryToken, 128);
+    if (options.allowFormRedirect) {
+      const accept = (request.headers.get('Accept') || '').toLowerCase();
+      wantsRedirect = accept.includes('text/html');
+    }
+  }
+
   if (!orderNo || !token) {
     throw new ApiError(400, 'MISSING_PARAMS', '缺少 orderNo 或 token');
   }
@@ -623,20 +1161,47 @@ async function handleMockPay(request: Request, env: Env): Promise<Response> {
   if (!safeEqual(token, order.queryToken)) {
     throw new ApiError(403, 'FORBIDDEN', '查询令牌不正确');
   }
+  if (order.mode !== 'demo') {
+    throw new ApiError(409, 'MODE_MISMATCH', '该订单不是演示订单，不能模拟支付');
+  }
   if (order.status === 'PENDING') {
     const expiresMs = Date.parse(order.expiresAt);
     if (Number.isFinite(expiresMs) && Date.now() >= expiresMs) {
       throw new ApiError(409, 'ORDER_EXPIRED', '订单已超过支付时限，请重新下单');
     }
+  } else if (order.status === 'CLOSED') {
+    throw new ApiError(409, 'ORDER_CLOSED', '订单已关闭');
   }
+
   const updated =
     order.status === 'PENDING'
       ? await fulfillOrder(env, orderNo, {
-          tradeNo: `MOCK-${orderNo}`,
+          tradeNo: `${options.tradePrefix}-${orderNo}`,
           paidAmountCents: order.amountCents,
         })
       : order;
+
+  if (wantsRedirect) {
+    const target = updated.returnUrl || appendOrderNo(buildDefaultReturnBase(env), updated.orderNo);
+    return htmlRedirect(target, 303);
+  }
   return jsonResponse(buildPublicOrderView(updated));
+}
+
+/** POST /api/orders/demo-confirm：仅 demo 模式允许，生产/沙箱模式返回 403 */
+async function handleDemoConfirm(request: Request, env: Env): Promise<Response> {
+  if (getPaymentMode(env) !== 'demo') {
+    throw new ApiError(403, 'DEMO_DISABLED', '仅演示模式（demo）下允许模拟支付确认');
+  }
+  return performDemoPay(request, env, { tradePrefix: 'DEMO', allowFormRedirect: true });
+}
+
+/** POST /api/orders/mock-pay：旧版接口兼容别名，仅 demo 模式可用；其他模式保持旧版 404 MOCK_DISABLED */
+async function handleMockPay(request: Request, env: Env): Promise<Response> {
+  if (getPaymentMode(env) !== 'demo') {
+    throw new ApiError(404, 'MOCK_DISABLED', '离线模拟支付未启用');
+  }
+  return performDemoPay(request, env, { tradePrefix: 'MOCK', allowFormRedirect: false });
 }
 
 async function handleOrderStatus(request: Request, env: Env): Promise<Response> {
@@ -654,53 +1219,69 @@ async function handleOrderStatus(request: Request, env: Env): Promise<Response> 
   if (!safeEqual(token, order.queryToken)) {
     throw new ApiError(403, 'FORBIDDEN', '查询令牌不正确');
   }
-  return jsonResponse(buildPublicOrderView(order));
+
+  let current = order;
+  if (
+    current.status === 'PENDING' &&
+    (current.mode === 'sandbox' || current.mode === 'production') &&
+    getPaymentMode(env) !== 'demo'
+  ) {
+    current = await queryAlipayAndSync(env, current);
+  }
+  return jsonResponse(buildPublicOrderView(current));
 }
 
 async function handleAlipayNotify(request: Request, env: Env): Promise<Response> {
   try {
     const rawBody = await request.text();
     const params = parseNotifyForm(rawBody);
-    const publicKey = String(env.ALIPAY_PUBLIC_KEY ?? '').trim();
-    const expectedAppId = String(env.ALIPAY_APP_ID ?? '').trim();
+    const publicKey = trimEnv(env.ALIPAY_PUBLIC_KEY);
+    const expectedAppId = trimEnv(env.ALIPAY_APP_ID);
     if (!publicKey || !expectedAppId) {
       console.error('支付宝异步通知缺少 ALIPAY_PUBLIC_KEY 或 ALIPAY_APP_ID 配置');
-      return textResponse('failure');
+      return textResponse('failure', 400);
     }
     if (!params.sign || !params.sign_type) {
-      return textResponse('failure');
+      return textResponse('failure', 400);
     }
     const verified = await verifyAlipayNotify(params, publicKey);
     if (!verified) {
-      return textResponse('failure');
+      return textResponse('failure', 400);
     }
     if (params.app_id !== expectedAppId) {
-      return textResponse('failure');
+      return textResponse('failure', 400);
     }
-    const expectedSeller = String(env.ALIPAY_SELLER_ID ?? '').trim();
+    const expectedSeller = trimEnv(env.ALIPAY_SELLER_ID);
     if (expectedSeller && params.seller_id !== expectedSeller) {
-      return textResponse('failure');
+      return textResponse('failure', 400);
     }
     if (params.trade_status !== 'TRADE_SUCCESS' && params.trade_status !== 'TRADE_FINISHED') {
-      return textResponse('failure');
+      return textResponse('failure', 400);
     }
     const orderNo = sanitizeText(params.out_trade_no ?? '', 64);
     if (!orderNo || !VALID_ORDER_NO.test(orderNo)) {
-      return textResponse('failure');
+      return textResponse('failure', 400);
     }
     const kv = requireKv(env);
     const order = await getOrder(kv, orderNo);
     if (!order) {
-      return textResponse('failure');
+      return textResponse('failure', 400);
+    }
+    if (order.mode === 'demo') {
+      // 演示订单不接受真实支付宝通知
+      return textResponse('failure', 400);
     }
     const paidCents = parseAmountToCents(params.total_amount ?? '');
     if (paidCents === null || paidCents !== order.amountCents) {
-      return textResponse('failure');
+      return textResponse('failure', 400);
     }
 
-    // 幂等：已支付/待补发订单重复通知时直接返回 success，不重复扣库存
+    // 幂等：已支付 / 待补发订单重复通知时直接返回 success，不重复扣库存
     if (order.status === 'PAID' || order.status === 'PAID_WAIT_RESTOCK') {
       return textResponse('success');
+    }
+    if (order.status === 'CLOSED' || order.status === 'REFUNDED') {
+      return textResponse('failure', 400);
     }
 
     await fulfillOrder(env, orderNo, {
@@ -710,9 +1291,465 @@ async function handleAlipayNotify(request: Request, env: Env): Promise<Response>
     return textResponse('success');
   } catch (error) {
     console.error('处理支付宝异步通知异常:', error instanceof Error ? error.message : error);
-    return textResponse('failure');
+    return textResponse('failure', 400);
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* 管理员：退款 / 退款查询 / 关单                                               */
+/* -------------------------------------------------------------------------- */
+
+function getRealGatewayContext(env: Env, order: OrderRecord): {
+  gatewayMode: 'sandbox' | 'production';
+  appId: string;
+  privateKey: string;
+  publicKey: string;
+  gateway: string;
+} {
+  if (getPaymentMode(env) === 'demo') {
+    throw new ApiError(503, 'PAYMENT_NOT_CONFIGURED', '未配置支付宝凭证，无法对真实订单执行该操作');
+  }
+  const appId = trimEnv(env.ALIPAY_APP_ID);
+  const privateKey = trimEnv(env.ALIPAY_PRIVATE_KEY);
+  if (!appId || !privateKey) {
+    throw new ApiError(503, 'PAYMENT_NOT_CONFIGURED', '未配置支付宝凭证，无法对真实订单执行该操作');
+  }
+  const gatewayMode: 'sandbox' | 'production' = order.mode === 'sandbox' ? 'sandbox' : 'production';
+  return {
+    gatewayMode,
+    appId,
+    privateKey,
+    publicKey: trimEnv(env.ALIPAY_PUBLIC_KEY),
+    gateway: resolveGatewayUrl(env, gatewayMode),
+  };
+}
+
+/** POST /api/admin/orders/refund：调用 alipay.trade.refund，并更新订单退款记录 */
+async function handleAdminRefund(request: Request, env: Env): Promise<Response> {
+  requireAdmin(request, env);
+  const kv = requireKv(env);
+  const body = asObject(await readJsonBody(request));
+  const orderNo = sanitizeText(body.orderNo, 64);
+  if (!orderNo || !VALID_ORDER_NO.test(orderNo)) {
+    throw new ApiError(400, 'MISSING_ORDER_NO', '缺少合法的 orderNo');
+  }
+  const reason = sanitizeText(body.reason ?? body.refundReason ?? '', 256);
+  const rawAmount = body.refundAmount !== undefined ? body.refundAmount : body.amount;
+  const explicitOutRequestNo = sanitizeText(body.outRequestNo ?? '', 64);
+  if (explicitOutRequestNo && !VALID_OUT_REQUEST_NO.test(explicitOutRequestNo)) {
+    throw new ApiError(400, 'INVALID_OUT_REQUEST_NO', 'outRequestNo 格式不合法');
+  }
+
+  return withKeyLock(`order:${orderNo}`, async () => {
+    const order = await getOrder(kv, orderNo);
+    if (!order) {
+      throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+    }
+    if (order.status !== 'PAID' && order.status !== 'PAID_WAIT_RESTOCK') {
+      throw new ApiError(409, 'ORDER_NOT_REFUNDABLE', '仅已支付订单可申请退款');
+    }
+    const paidCents = typeof order.paidAmountCents === 'number' ? order.paidAmountCents : order.amountCents;
+    const refundedCents = order.refundedAmountCents ?? 0;
+    const remainingCents = paidCents - refundedCents;
+    if (remainingCents <= 0) {
+      throw new ApiError(409, 'ALREADY_REFUNDED', '订单已全额退款');
+    }
+
+    let amountCents: number;
+    if (rawAmount === undefined || rawAmount === null || rawAmount === '') {
+      amountCents = remainingCents;
+    } else {
+      const parsed = parseAmountToCents(rawAmount);
+      if (parsed === null || parsed <= 0) {
+        throw new ApiError(400, 'INVALID_REFUND_AMOUNT', '退款金额必须为大于 0 且最多两位小数的数值');
+      }
+      amountCents = parsed;
+    }
+    if (amountCents > remainingCents) {
+      throw new ApiError(
+        400,
+        'REFUND_AMOUNT_EXCEEDED',
+        `退款金额不能超过剩余可退金额 ${formatCents(remainingCents)}`
+      );
+    }
+    const refundAmount = formatCents(amountCents);
+
+    let outRequestNo = explicitOutRequestNo;
+    if (outRequestNo) {
+      const existing = (order.refunds ?? []).find((item) => item.outRequestNo === outRequestNo);
+      if (existing) {
+        return jsonResponse({
+          ok: true,
+          orderNo,
+          outRequestNo,
+          refundAmount: existing.amount,
+          refundedAmount: formatCents(order.refundedAmountCents ?? 0),
+          remainingRefundable: formatCents(Math.max(0, remainingCents)),
+          refundStatus: existing.status,
+          fundChange: existing.fundChange || '',
+          status: order.status,
+          idempotent: true,
+          refund: existing,
+        });
+      }
+    } else {
+      outRequestNo = `RF${orderNo}${randomHex(3).toUpperCase()}`;
+    }
+
+    let fundChange = 'Y';
+    let refundFee = refundAmount;
+    let refundTradeNo = order.tradeNo || '';
+    let refundStatus: RefundStatus = 'SUCCESS';
+
+    if (order.mode !== 'demo') {
+      const ctx = getRealGatewayContext(env, order);
+      let params: Record<string, string>;
+      try {
+        params = await buildRefundParams({
+          appId: ctx.appId,
+          privateKeyPem: ctx.privateKey,
+          outTradeNo: orderNo,
+          refundAmount,
+          outRequestNo,
+          reason: reason || undefined,
+        });
+      } catch (error) {
+        console.error('构造 alipay.trade.refund 参数失败:', error instanceof Error ? error.message : error);
+        throw new ApiError(500, 'PAYMENT_SIGN_ERROR', '支付签名配置异常，请联系管理员');
+      }
+      let raw;
+      try {
+        raw = await postAlipayGateway(ctx.gateway, params, 'alipay.trade.refund');
+      } catch (error) {
+        console.error('调用 alipay.trade.refund 失败:', error instanceof Error ? error.message : error);
+        throw new ApiError(502, 'ALIPAY_GATEWAY_ERROR', '无法连接支付宝网关，请稍后重试');
+      }
+      const node = raw.node;
+      if (!node) {
+        throw new ApiError(502, 'ALIPAY_REFUND_FAILED', '支付宝退款响应异常');
+      }
+      if (String(node.code ?? '') !== '10000') {
+        const why = sanitizeText(node.sub_msg || node.msg || '支付宝退款失败', 160);
+        throw new ApiError(502, 'ALIPAY_REFUND_FAILED', `支付宝退款失败：${why}`);
+      }
+      const signValid = ctx.publicKey
+        ? await verifyAlipayResponseSign(raw.rawText, raw.nodeKey, raw.sign, ctx.publicKey)
+        : false;
+      if (!signValid) {
+        throw new ApiError(502, 'ALIPAY_RESPONSE_SIGN_INVALID', '支付宝退款响应验签失败');
+      }
+      fundChange = sanitizeText(node.fund_change ?? 'Y', 4) || 'Y';
+      refundFee = sanitizeText(node.refund_fee ?? refundAmount, 20) || refundAmount;
+      refundTradeNo = sanitizeText(node.trade_no ?? refundTradeNo, 128) || refundTradeNo;
+      // 支付宝退款同步返回成功通常 fund_change=Y；fund_change=N 视为处理中，等待退款查询确认
+      refundStatus = fundChange === 'N' ? 'PROCESSING' : 'SUCCESS';
+    }
+
+    const nowIso = new Date().toISOString();
+    const record: RefundRecord = {
+      outRequestNo,
+      amount: refundAmount,
+      amountCents,
+      reason,
+      status: refundStatus,
+      fundChange,
+      refundFee,
+      tradeNo: refundTradeNo,
+      mode: order.mode,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    const newRefundedCents = refundedCents + (refundStatus === 'SUCCESS' ? amountCents : 0);
+    const updated: OrderRecord = {
+      ...order,
+      refunds: [...(order.refunds ?? []), record],
+      refundedAmountCents: newRefundedCents,
+      status: refundStatus === 'SUCCESS' && newRefundedCents >= paidCents ? 'REFUNDED' : order.status,
+    };
+    await saveOrder(
+      kv,
+      updated,
+      updated.status === 'REFUNDED' ? REFUNDED_ORDER_RETENTION_SECONDS : DEFAULT_ORDER_RETENTION_SECONDS
+    );
+
+    return jsonResponse({
+      ok: true,
+      orderNo,
+      outRequestNo,
+      refundAmount,
+      refundedAmount: formatCents(newRefundedCents),
+      remainingRefundable: formatCents(Math.max(0, paidCents - newRefundedCents)),
+      refundStatus,
+      fundChange,
+      status: updated.status,
+      mode: updated.mode,
+      refund: record,
+    });
+  });
+}
+
+/** GET /api/admin/orders/refund-query?orderNo=&outRequestNo=：调用 alipay.trade.fastpay.refund.query */
+async function handleAdminRefundQuery(request: Request, env: Env): Promise<Response> {
+  requireAdmin(request, env);
+  const kv = requireKv(env);
+  const url = new URL(request.url);
+  const orderNo = sanitizeText(url.searchParams.get('orderNo') ?? '', 64);
+  const outRequestNo = sanitizeText(
+    url.searchParams.get('outRequestNo') ?? url.searchParams.get('out_request_no') ?? '',
+    64
+  );
+  if (!orderNo || !VALID_ORDER_NO.test(orderNo)) {
+    throw new ApiError(400, 'MISSING_ORDER_NO', '缺少合法的 orderNo');
+  }
+  if (!outRequestNo) {
+    throw new ApiError(400, 'MISSING_OUT_REQUEST_NO', '缺少 outRequestNo');
+  }
+  if (!VALID_OUT_REQUEST_NO.test(outRequestNo)) {
+    throw new ApiError(400, 'INVALID_OUT_REQUEST_NO', 'outRequestNo 格式不合法');
+  }
+  const order = await getOrder(kv, orderNo);
+  if (!order) {
+    throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+  }
+  const stored = (order.refunds ?? []).find((item) => item.outRequestNo === outRequestNo) ?? null;
+
+  if (order.mode === 'demo') {
+    if (!stored) {
+      return jsonResponse({
+        ok: true,
+        orderNo,
+        outRequestNo,
+        found: false,
+        refundStatus: 'NOT_FOUND',
+        mode: 'demo',
+        orderStatus: order.status,
+        message: '未找到对应退款记录',
+      });
+    }
+    return jsonResponse({
+      ok: true,
+      orderNo,
+      outRequestNo,
+      found: true,
+      refundStatus: stored.status === 'SUCCESS' ? 'REFUND_SUCCESS' : stored.status,
+      refundAmount: stored.amount,
+      refundFee: stored.refundFee || stored.amount,
+      totalAmount: order.amount,
+      tradeNo: stored.tradeNo || order.tradeNo || '',
+      mode: 'demo',
+      orderStatus: order.status,
+    });
+  }
+
+  const ctx = getRealGatewayContext(env, order);
+  let params: Record<string, string>;
+  try {
+    params = await buildRefundQueryParams({
+      appId: ctx.appId,
+      privateKeyPem: ctx.privateKey,
+      outTradeNo: orderNo,
+      outRequestNo,
+    });
+  } catch (error) {
+    console.error('构造 alipay.trade.fastpay.refund.query 参数失败:', error instanceof Error ? error.message : error);
+    throw new ApiError(500, 'PAYMENT_SIGN_ERROR', '支付签名配置异常，请联系管理员');
+  }
+  let raw;
+  try {
+    raw = await postAlipayGateway(ctx.gateway, params, 'alipay.trade.fastpay.refund.query');
+  } catch (error) {
+    console.error('调用 alipay.trade.fastpay.refund.query 失败:', error instanceof Error ? error.message : error);
+    throw new ApiError(502, 'ALIPAY_GATEWAY_ERROR', '无法连接支付宝网关，请稍后重试');
+  }
+  const node = raw.node;
+  if (!node) {
+    throw new ApiError(502, 'ALIPAY_REFUND_QUERY_FAILED', '支付宝退款查询响应异常');
+  }
+  const code = String(node.code ?? '');
+  if (code === '40004' && String(node.sub_code ?? '').includes('ACQ.TRADE_NOT_EXIST')) {
+    return jsonResponse({
+      ok: true,
+      orderNo,
+      outRequestNo,
+      found: false,
+      refundStatus: 'NOT_FOUND',
+      orderStatus: order.status,
+      mode: order.mode,
+      message: '支付宝侧未找到该交易，退款未发生',
+    });
+  }
+  if (code !== '10000') {
+    const why = sanitizeText(node.sub_msg || node.msg || '支付宝退款查询失败', 160);
+    throw new ApiError(502, 'ALIPAY_REFUND_QUERY_FAILED', `支付宝退款查询失败：${why}`);
+  }
+  const signValid = ctx.publicKey
+    ? await verifyAlipayResponseSign(raw.rawText, raw.nodeKey, raw.sign, ctx.publicKey)
+    : false;
+  if (!signValid) {
+    throw new ApiError(502, 'ALIPAY_RESPONSE_SIGN_INVALID', '支付宝退款查询响应验签失败');
+  }
+
+  const refundStatusRaw = sanitizeText(node.refund_status ?? '', 40);
+  const refundAmountRaw =
+    node.refund_amount !== undefined && node.refund_amount !== null
+      ? sanitizeText(String(node.refund_amount), 20)
+      : '';
+  const refundFeeRaw =
+    node.refund_fee !== undefined && node.refund_fee !== null ? sanitizeText(String(node.refund_fee), 20) : '';
+  const totalAmountRaw =
+    node.total_amount !== undefined && node.total_amount !== null
+      ? sanitizeText(String(node.total_amount), 20)
+      : order.amount;
+  const tradeNoRaw =
+    node.trade_no !== undefined && node.trade_no !== null
+      ? sanitizeText(String(node.trade_no), 128)
+      : order.tradeNo || '';
+  const found = refundStatusRaw === 'REFUND_SUCCESS' || Boolean(refundAmountRaw);
+  const nextStatus: RefundStatus =
+    refundStatusRaw === 'REFUND_SUCCESS' ? 'SUCCESS' : found ? 'PROCESSING' : 'NOT_FOUND';
+
+  let latest = order;
+  if (stored) {
+    latest = await withKeyLock(`order:${orderNo}`, async () => {
+      const fresh = await getOrder(kv, orderNo);
+      if (!fresh) return order;
+      const refunds = [...(fresh.refunds ?? [])];
+      const idx = refunds.findIndex((item) => item.outRequestNo === outRequestNo);
+      if (idx < 0) return fresh;
+      const prev = refunds[idx];
+      if (prev.status === nextStatus && prev.status !== 'PROCESSING') return fresh;
+      const nowIso = new Date().toISOString();
+      const nextRecord: RefundRecord = {
+        ...prev,
+        status: nextStatus,
+        refundFee: refundFeeRaw || prev.refundFee,
+        tradeNo: tradeNoRaw || prev.tradeNo,
+        updatedAt: nowIso,
+      };
+      refunds[idx] = nextRecord;
+      let refundedCents = fresh.refundedAmountCents ?? 0;
+      if (prev.status !== 'SUCCESS' && nextStatus === 'SUCCESS') {
+        refundedCents += prev.amountCents;
+      }
+      const paidCents = typeof fresh.paidAmountCents === 'number' ? fresh.paidAmountCents : fresh.amountCents;
+      const updated: OrderRecord = {
+        ...fresh,
+        refunds,
+        refundedAmountCents: refundedCents,
+        status: refundedCents >= paidCents && fresh.status === 'PAID_WAIT_RESTOCK' || refundedCents >= paidCents && fresh.status === 'PAID'
+          ? 'REFUNDED'
+          : fresh.status,
+      };
+      await saveOrder(kv, updated, updated.status === 'REFUNDED' ? REFUNDED_ORDER_RETENTION_SECONDS : DEFAULT_ORDER_RETENTION_SECONDS);
+      return updated;
+    });
+  }
+
+  return jsonResponse({
+    ok: true,
+    orderNo,
+    outRequestNo,
+    found,
+    refundStatus: refundStatusRaw || (found ? 'PROCESSING' : 'NOT_FOUND'),
+    refundAmount: refundAmountRaw,
+    refundFee: refundFeeRaw || refundAmountRaw,
+    totalAmount: totalAmountRaw,
+    tradeNo: tradeNoRaw,
+    orderStatus: latest.status,
+    mode: order.mode,
+  });
+}
+
+/** POST /api/admin/orders/close：调用 alipay.trade.close 关闭未支付订单 */
+async function handleAdminClose(request: Request, env: Env): Promise<Response> {
+  requireAdmin(request, env);
+  const kv = requireKv(env);
+  const body = asObject(await readJsonBody(request));
+  const orderNo = sanitizeText(body.orderNo, 64);
+  if (!orderNo || !VALID_ORDER_NO.test(orderNo)) {
+    throw new ApiError(400, 'MISSING_ORDER_NO', '缺少合法的 orderNo');
+  }
+
+  return withKeyLock(`order:${orderNo}`, async () => {
+    const order = await getOrder(kv, orderNo);
+    if (!order) {
+      throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+    }
+    if (order.status === 'PAID' || order.status === 'PAID_WAIT_RESTOCK' || order.status === 'REFUNDED') {
+      throw new ApiError(409, 'ORDER_PAID', '已支付订单不能关闭，请使用退款接口');
+    }
+    if (order.status === 'CLOSED') {
+      return jsonResponse({
+        ok: true,
+        orderNo,
+        status: 'CLOSED',
+        closedAt: order.closedAt || '',
+        alreadyClosed: true,
+        mode: order.mode,
+      });
+    }
+
+    if (order.mode !== 'demo') {
+      const ctx = getRealGatewayContext(env, order);
+      let params: Record<string, string>;
+      try {
+        params = await buildCloseParams({
+          appId: ctx.appId,
+          privateKeyPem: ctx.privateKey,
+          outTradeNo: orderNo,
+        });
+      } catch (error) {
+        console.error('构造 alipay.trade.close 参数失败:', error instanceof Error ? error.message : error);
+        throw new ApiError(500, 'PAYMENT_SIGN_ERROR', '支付签名配置异常，请联系管理员');
+      }
+      let raw;
+      try {
+        raw = await postAlipayGateway(ctx.gateway, params, 'alipay.trade.close');
+      } catch (error) {
+        console.error('调用 alipay.trade.close 失败:', error instanceof Error ? error.message : error);
+        throw new ApiError(502, 'ALIPAY_GATEWAY_ERROR', '无法连接支付宝网关，请稍后重试');
+      }
+      const node = raw.node;
+      if (!node) {
+        throw new ApiError(502, 'ALIPAY_CLOSE_FAILED', '支付宝关单响应异常');
+      }
+      const code = String(node.code ?? '');
+      const notExist = code === '40004' && String(node.sub_code ?? '').includes('ACQ.TRADE_NOT_EXIST');
+      if (code !== '10000' && !notExist) {
+        const why = sanitizeText(node.sub_msg || node.msg || '支付宝关单失败', 160);
+        throw new ApiError(502, 'ALIPAY_CLOSE_FAILED', `支付宝关单失败：${why}`);
+      }
+      if (code === '10000') {
+        const signValid = ctx.publicKey
+          ? await verifyAlipayResponseSign(raw.rawText, raw.nodeKey, raw.sign, ctx.publicKey)
+          : false;
+        if (!signValid) {
+          throw new ApiError(502, 'ALIPAY_RESPONSE_SIGN_INVALID', '支付宝关单响应验签失败');
+        }
+      }
+    }
+
+    const closedAt = new Date().toISOString();
+    const updated: OrderRecord = {
+      ...order,
+      status: 'CLOSED',
+      closedAt,
+    };
+    await saveOrder(kv, updated, DEFAULT_ORDER_RETENTION_SECONDS);
+    return jsonResponse({
+      ok: true,
+      orderNo,
+      status: 'CLOSED',
+      closedAt,
+      alreadyClosed: false,
+      mode: order.mode,
+    });
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* 管理员：卡密库存与目录（保持向后兼容）                                        */
+/* -------------------------------------------------------------------------- */
 
 function normalizeCodeList(raw: unknown): string[] {
   let list: unknown[];
@@ -847,6 +1884,7 @@ async function handleAdminStockSummary(request: Request, env: Env): Promise<Resp
   const stocks: Array<{
     skuId: string;
     name: string;
+    bizType: BizType;
     active: boolean;
     remaining: number;
     lowStock: boolean;
@@ -857,6 +1895,7 @@ async function handleAdminStockSummary(request: Request, env: Env): Promise<Resp
     stocks.push({
       skuId: item.skuId,
       name: item.name,
+      bizType: item.bizType,
       active: Boolean(item.active),
       remaining,
       lowStock: remaining <= threshold,
@@ -870,6 +1909,7 @@ async function handleAdminStockSummary(request: Request, env: Env): Promise<Resp
     stocks.push({
       skuId,
       name: skuId,
+      bizType: skuId.startsWith('pro-') ? 'membership' : 'store',
       active: false,
       remaining,
       lowStock: remaining <= threshold,
@@ -903,7 +1943,9 @@ async function handleAdminStockSummary(request: Request, env: Env): Promise<Resp
       createdAt: order.createdAt || '',
     });
   }
-  waitRestockOrders.sort((a, b) => String(a.paidAt || a.createdAt).localeCompare(String(b.paidAt || b.createdAt)));
+  waitRestockOrders.sort((a, b) =>
+    String(a.paidAt || a.createdAt).localeCompare(String(b.paidAt || b.createdAt))
+  );
 
   const totalCodes = stocks.reduce((sum, item) => sum + item.remaining, 0);
   return jsonResponse({
@@ -943,23 +1985,21 @@ async function handleAdminCatalogSync(request: Request, env: Env): Promise<Respo
   if (rawItems === undefined) {
     throw new ApiError(400, 'MISSING_ITEMS', '请求体需包含 items 数组');
   }
-  let incoming: CatalogItem[];
+  let items: CatalogItem[];
   try {
-    // 白名单清洗：任何 cost / margin / profit 等字段都会被丢弃
-    incoming = sanitizeCatalogItems(rawItems);
+    // 白名单清洗：任何 cost / margin / profit 等字段都会被丢弃，写入 catalog:default
+    items = await mergeCatalogForStorage(kv, rawItems);
   } catch (error) {
     throw new ApiError(400, 'INVALID_CATALOG', error instanceof Error ? error.message : '商品目录格式不正确');
   }
-  const existing = await getEffectiveCatalog(kv);
-  const stored = mergeCatalogForStorage(existing, incoming, source, syncedAt);
-  await kv.put(CATALOG_KEY, JSON.stringify(stored));
+  const synced = Array.isArray(rawItems) ? rawItems.length : 0;
   return jsonResponse({
     ok: true,
-    synced: incoming.length,
-    total: stored.items.length,
-    skus: stored.items.map((item) => item.skuId),
-    source: stored.source,
-    updatedAt: stored.syncedAt,
+    synced,
+    total: items.length,
+    skus: items.map((item) => item.skuId),
+    source,
+    updatedAt: syncedAt,
   });
 }
 
@@ -978,6 +2018,9 @@ async function handleAdminFulfill(request: Request, env: Env): Promise<Response>
       throw new ApiError(409, 'ORDER_NOT_PAID', '订单尚未支付，不能发放卡密');
     }
     if (current.status === 'PAID') return current;
+    if (current.status === 'CLOSED' || current.status === 'REFUNDED') {
+      throw new ApiError(409, 'ORDER_CLOSED', '订单已关闭或已退款，不能补发卡密');
+    }
     // PAID_WAIT_RESTOCK：补货后补发
     return withKeyLock(`stock:${current.skuId}`, async () => {
       const stock = await readStock(kv, current.skuId);
@@ -1004,6 +2047,44 @@ async function handleAdminFulfill(request: Request, env: Env): Promise<Response>
   return jsonResponse(buildPublicOrderView(order));
 }
 
+/* -------------------------------------------------------------------------- */
+/* 健康检查                                                                    */
+/* -------------------------------------------------------------------------- */
+
+async function handleHealth(env: Env): Promise<Response> {
+  const mode = getPaymentMode(env);
+  let catalog: CatalogItem[] = DEFAULT_CATALOG;
+  try {
+    if (env && env.STORE_KV && typeof env.STORE_KV.get === 'function') {
+      catalog = await getEffectiveCatalog(env.STORE_KV);
+    }
+  } catch {
+    catalog = DEFAULT_CATALOG;
+  }
+  const activeSkuCount = catalog.filter((item) => item.active).length;
+  const originConfig = trimEnv(env.ALLOWED_ORIGINS);
+  const returnOriginConfig = trimEnv(env.ALLOWED_RETURN_ORIGINS);
+  return jsonResponse({
+    ok: true,
+    service: 'alipay-store-api',
+    version: '2.0.0',
+    mode,
+    gateway: mode === 'demo' ? 'demo' : resolveGatewayUrl(env, mode),
+    payMethod: PAY_METHOD_PAGE_PAY,
+    skuCount: catalog.length,
+    activeSkuCount,
+    notifyUrlConfigured: Boolean(trimEnv(env.ALIPAY_NOTIFY_URL) || trimEnv(env.WORKER_PUBLIC_URL)),
+    cors: {
+      configured: Boolean(originConfig),
+      allowedOrigins: getAllowedOrigins(env),
+      returnUrlOrigins: getAllowedReturnOrigins(env),
+      returnUrlOriginsConfigured: Boolean(returnOriginConfig),
+      publicSiteUrl: getPublicSiteUrl(env),
+    },
+    time: new Date().toISOString(),
+  });
+}
+
 async function routeApi(
   request: Request,
   env: Env,
@@ -1011,22 +2092,31 @@ async function routeApi(
   method: string
 ): Promise<Response> {
   if (pathname === '/api/health' && method === 'GET') {
-    const mode = isMockMode(env) ? 'mock' : isSandboxMode(env) ? 'sandbox' : 'live';
-    return jsonResponse({
-      ok: true,
-      service: 'alipay-store-api',
-      mode,
-      time: new Date().toISOString(),
-    });
+    return handleHealth(env);
   }
   if (pathname === '/api/orders/create' && method === 'POST') {
     return handleCreateOrder(request, env);
+  }
+  if (pathname === '/api/orders/pay' && method === 'GET') {
+    return handlePayPage(request, env);
+  }
+  if (pathname === '/api/orders/demo-confirm' && method === 'POST') {
+    return handleDemoConfirm(request, env);
   }
   if (pathname === '/api/orders/mock-pay' && method === 'POST') {
     return handleMockPay(request, env);
   }
   if (pathname === '/api/orders/status' && method === 'GET') {
     return handleOrderStatus(request, env);
+  }
+  if (pathname === '/api/admin/orders/refund' && method === 'POST') {
+    return handleAdminRefund(request, env);
+  }
+  if (pathname === '/api/admin/orders/refund-query' && method === 'GET') {
+    return handleAdminRefundQuery(request, env);
+  }
+  if (pathname === '/api/admin/orders/close' && method === 'POST') {
+    return handleAdminClose(request, env);
   }
   if (pathname === '/api/admin/stock/import' && method === 'POST') {
     return handleAdminStockImport(request, env);

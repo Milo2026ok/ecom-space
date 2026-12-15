@@ -1,274 +1,402 @@
+import type { BizType, CatalogItem, KVNamespace } from './types.ts';
+
 /**
- * 服务端商品目录与金额精确计算
- * ---------------------------------------------------------------------------
- * 安全原则：
- *   1. 订单金额只以服务端目录价为准，绝不相信前端传入的价格；
- *   2. 目录支持 KV 覆盖（catalog:current），由私有监控台通过管理员接口推送；
- *   3. 目录项严格按白名单字段构造，即使推送方夹带 cost / margin / profit 等
- *      字段也会被丢弃，绝不进入 KV 或响应。
+ * 默认目录覆盖 key：KV 中写入 JSON 数组即可覆盖 / 增补默认目录。
+ * 兼容旧版 `catalog:current`（读取时作为回退，写入统一使用 `catalog:default`）。
  */
+export const CATALOG_KEY = 'catalog:default';
+export const LEGACY_CATALOG_KEY = 'catalog:current';
 
-import type { CatalogItem, KVNamespace } from './types.ts';
+export const MAX_CATALOG_ITEMS = 200;
+export const SKU_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
-export const CATALOG_KEY = 'catalog:current';
-
-/** 金额转“分”：接受数字或字符串，拒绝超过 2 位小数、负数与非有限值 */
-export function parseAmountToCents(value: unknown): number | null {
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value) || value < 0) return null;
-    const scaled = value * 100;
-    const rounded = Math.round(scaled);
-    if (Math.abs(scaled - rounded) > 1e-6) return null;
-    return Number.isSafeInteger(rounded) ? rounded : null;
-  }
-  if (typeof value === 'string') {
-    const text = value.trim().replace(/^[¥￥]/, '').replace(/,/g, '');
-    if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return null;
-    const [yuanPart, fractionPart = ''] = text.split('.');
-    const cents = Number(yuanPart) * 100 + Number((fractionPart + '00').slice(0, 2));
-    return Number.isSafeInteger(cents) ? cents : null;
-  }
-  return null;
-}
-
-/** 分 -> 支付宝 total_amount 格式字符串（两位小数） */
-export function formatCents(cents: number): string {
-  const value = Math.trunc(Number(cents) || 0);
-  const sign = value < 0 ? '-' : '';
-  const abs = Math.abs(value);
-  return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
-}
-
-export function sanitizeText(value: unknown, maxLength = 200): string {
-  return String(value ?? '')
-    .replace(/[\u0000-\u001f\u007f]/g, ' ')
-    .trim()
-    .slice(0, maxLength);
-}
-
-const SKU_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-
-/** 严格白名单清洗单个目录项；非法输入直接抛错 */
-export function sanitizeCatalogItem(raw: unknown): CatalogItem {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new Error('商品项必须为 JSON 对象');
-  }
-  const obj = raw as Record<string, unknown>;
-  const skuId = sanitizeText(obj.skuId ?? obj.id, 64);
-  if (!SKU_ID_PATTERN.test(skuId)) {
-    throw new Error(`无效 skuId：${skuId || '(空)'}`);
-  }
-  const name = sanitizeText(obj.name, 120);
-  if (!name) throw new Error(`商品 ${skuId} 缺少 name`);
-
-  const memberCents = parseAmountToCents(obj.memberPrice);
-  const referenceCents = parseAmountToCents(obj.referencePrice);
-  if (memberCents === null || memberCents <= 0) {
-    throw new Error(`商品 ${skuId} 的 memberPrice 无效（需为大于 0 且最多两位小数的金额）`);
-  }
-  if (referenceCents === null || referenceCents <= 0) {
-    throw new Error(`商品 ${skuId} 的 referencePrice 无效（需为大于 0 且最多两位小数的金额）`);
-  }
-  if (referenceCents < memberCents) {
-    throw new Error(`商品 ${skuId} 的 referencePrice 不应低于 memberPrice`);
-  }
-
-  // 仅逐字段白名单复制，绝不展开原始对象
-  const item: CatalogItem = {
-    skuId,
-    name,
-    memberPrice: memberCents / 100,
-    referencePrice: referenceCents / 100,
-    active: obj.active !== false,
-  };
-  const category = sanitizeText(obj.category, 60);
-  if (category) item.category = category;
-  const spec = sanitizeText(obj.spec, 160);
-  if (spec) item.spec = spec;
-  const delivery = sanitizeText(obj.delivery, 80);
-  if (delivery) item.delivery = delivery;
-  const instructions = sanitizeText(obj.instructions, 300);
-  if (instructions) item.instructions = instructions;
-  if (Array.isArray(obj.badges)) {
-    const badges = obj.badges
-      .map((badge) => sanitizeText(badge, 40))
-      .filter(Boolean)
-      .slice(0, 6);
-    if (badges.length > 0) item.badges = badges;
-  }
-  return item;
-}
-
-export function sanitizeCatalogItems(raw: unknown): CatalogItem[] {
-  if (!Array.isArray(raw)) {
-    throw new Error('items 必须为数组');
-  }
-  if (raw.length === 0) {
-    throw new Error('items 不能为空');
-  }
-  if (raw.length > 200) {
-    throw new Error('单次最多同步 200 个商品');
-  }
-  const seen = new Set<string>();
-  const items: CatalogItem[] = [];
-  for (let i = 0; i < raw.length; i += 1) {
-    const item = sanitizeCatalogItem(raw[i]);
-    if (seen.has(item.skuId)) {
-      throw new Error(`items 中存在重复 skuId：${item.skuId}`);
-    }
-    seen.add(item.skuId);
-    items.push(item);
-  }
-  return items;
-}
-
-/** 内置默认目录（与前端 /store/ 的 6 个 SKU 对齐；KV 同步后会覆盖） */
+/**
+ * 内置完整默认目录（与主站 `src/data/site-config.ts` / 商店页口径一致）：
+ * - membership：主站工具与资料会员（pro-annual ¥199 / pro-lifetime 早鸟 ¥99 / pro-lifetime-regular ¥299）
+ * - store：独立商店（store-pro ¥29/年 + 6 个现有商店商品 SKU）
+ *
+ * 目录是唯一价格权威，前端传入的 amount / price 一律忽略。
+ */
 export const DEFAULT_CATALOG: CatalogItem[] = [
+  // ===================== 主站会员（bizType: membership，固定售价） =====================
+  {
+    skuId: 'pro-annual',
+    name: '电商策库 · 工具与资料年度会员',
+    bizType: 'membership',
+    category: '主站会员',
+    spec: '¥199 / 年 · 五大岗位工具与资料全年下载',
+    delivery: '支付成功后即时发放激活卡密',
+    instructions:
+      '复制下方激活卡密，前往电商策库「解锁会员」页面（/unlock/）粘贴核验；年度会员有效期内可持续下载五大岗位工具与资料，并同步后续更新。',
+    badges: ['主站会员', '年度订阅', '即时发码'],
+    memberPrice: 199,
+    referencePrice: 199,
+    active: true,
+  },
+  {
+    skuId: 'pro-lifetime',
+    name: '电商策库 · 早鸟永久买断',
+    bizType: 'membership',
+    category: '主站会员',
+    spec: '¥99 限时早鸟 · 一次付费永久有效',
+    delivery: '支付成功后即时发放激活卡密',
+    instructions:
+      '复制下方激活卡密，前往电商策库「解锁会员」页面（/unlock/）粘贴核验；一次买断永久有效，锁定五大岗位工具与资料及后续更新，无需续费。',
+    badges: ['主站会员', '早鸟价', '永久买断'],
+    memberPrice: 99,
+    referencePrice: 299,
+    active: true,
+  },
+  {
+    skuId: 'pro-lifetime-regular',
+    name: '电商策库 · 永久买断（原价档）',
+    bizType: 'membership',
+    category: '主站会员',
+    spec: '¥299 常规永久买断 · 一次付费永久有效',
+    delivery: '支付成功后即时发放激活卡密',
+    instructions:
+      '复制下方激活卡密，前往电商策库「解锁会员」页面（/unlock/）粘贴核验；一次买断永久有效，锁定五大岗位工具与资料及后续更新，无需续费。',
+    badges: ['主站会员', '永久买断', '即时发码'],
+    memberPrice: 299,
+    referencePrice: 299,
+    active: true,
+  },
+
+  // ===================== 独立商店（bizType: store） =====================
+  {
+    skuId: 'store-pro',
+    name: '商店 Pro 年度会员',
+    bizType: 'store',
+    category: '商店会员',
+    spec: '¥29 / 年 · 会员专享价与下单延长质保',
+    delivery: '支付成功后即时发放商店会员激活码',
+    instructions:
+      '复制下方商店会员激活码，前往独立商店页面（/store/）输入会员码开通商店 Pro，即可解锁全场会员专享价与下单延长质保。仅限海外账号代充与礼品卡商店权益，不含主站知识与工具卡密。',
+    badges: ['独立商店', '年度会员', '会员直供'],
+    memberPrice: 29,
+    referencePrice: 79,
+    active: true,
+  },
   {
     skuId: 'chatgpt-plus',
     name: 'ChatGPT Plus 官方月度代充',
+    bizType: 'store',
     category: 'AI 订阅',
     spec: '个人自有官方账号 · 官方渠道续费',
+    delivery: '15–30 分钟到账',
+    instructions:
+      '1. 复制专属激活凭证码，保留本笔订单号以便售后核验。\n2. 打开官方订阅助手或添加店员微信发送凭证码与待充账号邮箱。\n3. 15–30 分钟内核对官方账单邮件到账，自动生效下单延长质保。',
+    badges: ['会员直供', '官方渠道', '下单延长质保'],
     memberPrice: 138,
     referencePrice: 168,
-    delivery: '15–30 分钟到账',
-    instructions: '请使用本人自有官方账号，按卡密内的兑换指引完成订阅；如遇异常，请在 24 小时内联系客服补发。',
-    badges: ['百亿补贴', '会员专享价', '全年延保 · 异常全额退'],
     active: true,
   },
   {
     skuId: 'claude-pro',
     name: 'Claude Pro 官方月度代充',
+    bizType: 'store',
     category: 'AI 订阅',
     spec: '个人自有官方账号 · 官方支付链接',
+    delivery: '15–30 分钟到账',
+    instructions:
+      '1. 复制专属激活凭证码，并在 Claude 账单页复制官方 Checkout 链接。\n2. 提交凭证码与官方支付链接完成代付核验，全程不接触账号密码。\n3. 收到官方 Pro 账单确认后即可在 Claude Code / 网页端正常使用。',
+    badges: ['会员直供', '官方渠道', '下单延长质保'],
     memberPrice: 148,
     referencePrice: 180,
-    delivery: '15–30 分钟到账',
-    instructions: '请使用本人自有官方账号，按卡密内的兑换指引完成订阅；如遇异常，请在 24 小时内联系客服补发。',
-    badges: ['百亿补贴', '会员专享价', '全年延保 · 异常全额退'],
     active: true,
   },
   {
     skuId: 'cursor-pro',
     name: 'Cursor Pro 官方代充',
+    bizType: 'store',
     category: 'AI 订阅',
     spec: '个人自有账号 · 官方订阅续费',
+    delivery: '10–20 分钟到账',
+    instructions:
+      '1. 复制专属激活凭证码并登录你的 Cursor 账号后台 Billing 页面。\n2. 使用官方支付链接核验或联系客服凭码完成当月正规续费。\n3. 在 Cursor 客户端刷新账户状态，核对 Pro 额度与账单发票。',
+    badges: ['会员直供', '官方渠道', '下单延长质保'],
     memberPrice: 118,
     referencePrice: 140,
-    delivery: '10–20 分钟到账',
-    instructions: '请使用本人自有官方账号，按卡密内的兑换指引完成订阅；如遇异常，请在 24 小时内联系客服补发。',
-    badges: ['百亿补贴', '会员专享价', '全年延保 · 异常全额退'],
     active: true,
   },
   {
     skuId: 'us-apple-gift',
     name: '美区 Apple ID 礼品卡 $10 / $25 / $50',
+    bizType: 'store',
     category: '礼品卡',
     spec: '官方电子兑换码 · 多面额可选',
+    delivery: '10–20 分钟发码',
+    instructions:
+      '1. 复制下方美区电子兑换卡密（示例面额 $10，可按需叠加）。\n2. 打开美区 App Store → 点击右上角头像 → 选择 Redeem Gift Card or Code。\n3. 粘贴卡密立即充入 Apple 账户余额，用于 iOS 端自行订阅 AI 应用。',
+    badges: ['会员直供', '会员专享价', '免密交付'],
     memberPrice: 75,
     referencePrice: 88,
-    delivery: '10–20 分钟发码',
-    instructions: '打开美区 App Store 兑换页面输入卡密完成充值；卡密仅限本人使用，请勿泄露给他人。',
-    badges: ['百亿补贴', '会员专享价', '免密交付'],
     active: true,
   },
   {
     skuId: 'hk-apple-gift',
     name: '港区 Apple 礼品卡',
+    bizType: 'store',
     category: '礼品卡',
     spec: '官方电子兑换码 · 港币面额',
+    delivery: '10–20 分钟发码',
+    instructions:
+      '1. 复制下方港区 Apple 电子兑换码，核对账号地区为香港区。\n2. 在港区 App Store 头像页点击「兑换礼品卡或代码」粘贴提交。\n3. 余额到账后即可直接在 App Store 绑定并按月扣费续订。',
+    badges: ['会员直供', '会员专享价', '免密交付'],
     memberPrice: 78,
     referencePrice: 92,
-    delivery: '10–20 分钟发码',
-    instructions: '打开港区 App Store 兑换页面输入卡密完成充值；卡密仅限本人使用，请勿泄露给他人。',
-    badges: ['百亿补贴', '会员专享价', '免密交付'],
     active: true,
   },
   {
     skuId: 'cloud-api',
-    name: '海外云与 API 充值协助（人工核价）',
+    name: '海外云与 API 充值协助',
+    bizType: 'store',
     category: '云与 API',
     spec: 'Anthropic / OpenAI / Cloudflare 等',
-    memberPrice: 100,
-    referencePrice: 120,
     delivery: '30 分钟内响应',
-    instructions: '该商品按实际额度人工核价，请先联系客服确认金额与交付方式，再完成下单。',
-    badges: ['会员专享价', '一对一协助', '全年延保'],
-    active: false,
+    instructions:
+      '1. 复制专属服务核销码，记录你要充值的平台（Anthropic / OpenAI / Cloudflare）。\n2. 凭核销码预约一对一协助，按官方实时汇率与小额试跑额度完成绑卡与限额设置。\n3. 核对官方 Console 余额与 Spending Limit 生效后确认收货。',
+    badges: ['会员专享价', '官方渠道', '下单延长质保'],
+    memberPrice: 99,
+    referencePrice: 129,
+    active: true,
   },
 ];
 
-function cloneCatalogItem(item: CatalogItem): CatalogItem {
-  return { ...item, badges: item.badges ? [...item.badges] : undefined };
+/** 金额转分：仅接受最多两位小数的非负有限数，非法返回 null */
+export function parseAmountToCents(raw: unknown): number | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw < 0) return null;
+    const cents = Math.round(raw * 100);
+    if (Math.abs(raw * 100 - cents) > 1e-6) return null;
+    return cents;
+  }
+  if (typeof raw !== 'string') return null;
+  let text = raw.trim();
+  if (!text) return null;
+  if (text.startsWith('¥') || text.startsWith('￥')) text = text.slice(1).trim();
+  text = text.replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const [whole, frac = ''] = text.split('.');
+  const cents = Number(whole) * 100 + Number((frac + '00').slice(0, 2));
+  if (!Number.isSafeInteger(cents)) return null;
+  return cents;
+}
+
+/** 分转两位小数字符串，例如 19900 -> "199.00" */
+export function formatCents(cents: number): string {
+  if (!Number.isSafeInteger(cents) || cents < 0) {
+    throw new Error('formatCents 需要非负整数分');
+  }
+  const whole = Math.floor(cents / 100);
+  const frac = String(cents % 100).padStart(2, '0');
+  return `${whole}.${frac}`;
+}
+
+export function sanitizeText(raw: unknown, maxLength: number): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+  return cleaned.slice(0, maxLength);
+}
+
+function sanitizeStringArray(raw: unknown, maxItems: number, maxLength: number): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: string[] = [];
+  for (const item of raw) {
+    const text = sanitizeText(item, maxLength);
+    if (!text) continue;
+    if (!out.includes(text)) out.push(text);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function inferBizType(skuId: string): BizType {
+  return skuId.startsWith('pro-') ? 'membership' : 'store';
+}
+
+export interface SanitizeCatalogOptions {
+  /** 未提供 bizType 时使用的回退值（合并旧 KV 数据时取原目录项） */
+  fallbackBizType?: BizType;
 }
 
 /**
- * 读取当前生效目录：内置默认目录 + KV 覆盖（catalog:current）。
- * KV 中的每一项都会再次经过白名单清洗，防止脏数据进入订单计算。
+ * 白名单式清洗目录项：只保留公开售卖所需字段，
+ * 成本 / 利润 / 内部备注等字段一律丢弃。
  */
-export async function getEffectiveCatalog(kv?: KVNamespace): Promise<CatalogItem[]> {
-  const map = new Map<string, CatalogItem>();
-  for (const item of DEFAULT_CATALOG) {
-    map.set(item.skuId, cloneCatalogItem(item));
+export function sanitizeCatalogItem(raw: unknown, options: SanitizeCatalogOptions = {}): CatalogItem {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('目录项必须为对象');
   }
-  if (kv) {
-    try {
-      const raw = await kv.get(CATALOG_KEY);
-      if (typeof raw === 'string' && raw) {
-        const parsed = JSON.parse(raw) as { items?: unknown } | unknown[];
-        const list = Array.isArray(parsed)
-          ? parsed
-          : parsed && typeof parsed === 'object' && Array.isArray((parsed as { items?: unknown }).items)
-            ? (parsed as { items: unknown[] }).items
-            : [];
-        for (const rawItem of list) {
-          try {
-            const item = sanitizeCatalogItem(rawItem);
-            map.set(item.skuId, item);
-          } catch {
-            // 跳过损坏条目，保留默认目录兜底
-          }
-        }
-      }
-    } catch {
-      // KV 读取或 JSON 损坏时回退内置目录
+  const obj = raw as Record<string, unknown>;
+  const skuId = sanitizeText(obj.skuId, 64);
+  if (!SKU_ID_PATTERN.test(skuId)) {
+    throw new Error(`skuId 不合法：${skuId || '(空)'}`);
+  }
+  const name = sanitizeText(obj.name, 120);
+  if (!name) throw new Error(`SKU ${skuId} 缺少名称`);
+
+  const rawBizType = sanitizeText(obj.bizType, 20).toLowerCase();
+  let bizType: BizType;
+  if (rawBizType === 'membership' || rawBizType === 'store') {
+    bizType = rawBizType;
+  } else if (rawBizType) {
+    throw new Error(`SKU ${skuId} 的 bizType 必须为 membership 或 store`);
+  } else if (options.fallbackBizType) {
+    bizType = options.fallbackBizType;
+  } else {
+    bizType = inferBizType(skuId);
+  }
+
+  const memberPrice = parseAmountToCents(obj.memberPrice);
+  if (memberPrice === null || memberPrice <= 0) {
+    throw new Error(`SKU ${skuId} 的 memberPrice 必须为大于 0 且最多两位小数的金额`);
+  }
+  const referencePrice = parseAmountToCents(obj.referencePrice);
+  if (referencePrice === null || referencePrice <= 0) {
+    throw new Error(`SKU ${skuId} 的 referencePrice 必须为大于 0 且最多两位小数的金额`);
+  }
+  if (referencePrice < memberPrice) {
+    throw new Error(`SKU ${skuId} 的 referencePrice 不能小于 memberPrice`);
+  }
+
+  const item: CatalogItem = {
+    skuId,
+    name,
+    bizType,
+    memberPrice: memberPrice / 100,
+    referencePrice: referencePrice / 100,
+    active: obj.active !== false,
+  };
+  const category = sanitizeText(obj.category, 40);
+  if (category) item.category = category;
+  const spec = sanitizeText(obj.spec, 160);
+  if (spec) item.spec = spec;
+  const delivery = sanitizeText(obj.delivery, 120);
+  if (delivery) item.delivery = delivery;
+  const instructions = sanitizeText(obj.instructions, 2000);
+  if (instructions) item.instructions = instructions;
+  const badges = sanitizeStringArray(obj.badges, 8, 24);
+  if (badges && badges.length > 0) item.badges = badges;
+  return item;
+}
+
+export function sanitizeCatalogItems(rawList: unknown, baseCatalog: CatalogItem[] = []): CatalogItem[] {
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    throw new Error('目录必须为非空数组');
+  }
+  if (rawList.length > MAX_CATALOG_ITEMS) {
+    throw new Error(`目录条目不能超过 ${MAX_CATALOG_ITEMS} 项`);
+  }
+  const baseById = new Map(baseCatalog.map((item) => [item.skuId, item]));
+  const seen = new Set<string>();
+  const result: CatalogItem[] = [];
+  for (const raw of rawList) {
+    const skuId = raw && typeof raw === 'object' ? sanitizeText((raw as Record<string, unknown>).skuId, 64) : '';
+    const fallbackBizType = baseById.get(skuId)?.bizType;
+    const item = sanitizeCatalogItem(raw, { fallbackBizType });
+    if (seen.has(item.skuId)) {
+      throw new Error(`目录中存在重复 skuId：${item.skuId}`);
     }
+    seen.add(item.skuId);
+    result.push(item);
   }
-  return Array.from(map.values());
+  return result;
 }
 
 export interface StoredCatalog {
-  version: number;
-  source: string;
-  syncedAt: string;
   items: CatalogItem[];
+  updatedAt?: string;
 }
 
-/** 将同步项合并进当前生效目录并返回完整存储对象（尚未写 KV） */
-export function mergeCatalogForStorage(
-  existing: CatalogItem[],
-  incoming: CatalogItem[],
-  source: string,
-  syncedAt: string
-): StoredCatalog {
-  const map = new Map<string, CatalogItem>();
-  for (const item of existing) map.set(item.skuId, cloneCatalogItem(item));
-  for (const item of incoming) {
-    // 与现有条目合并：未随同步下发的展示字段（如使用说明、交付时效）沿用旧值
-    const previous = map.get(item.skuId);
-    const merged: CatalogItem = previous
-      ? {
-          ...previous,
-          ...item,
-          badges: item.badges ? item.badges : previous.badges,
-        }
-      : item;
-    map.set(item.skuId, cloneCatalogItem(merged));
+async function readStoredCatalogRaw(kv: KVNamespace): Promise<{ raw: unknown; key: string } | null> {
+  for (const key of [CATALOG_KEY, LEGACY_CATALOG_KEY]) {
+    let value: unknown;
+    try {
+      value = await kv.get(key, { type: 'json' });
+    } catch {
+      value = null;
+    }
+    if (!value) continue;
+    if (Array.isArray(value)) return { raw: value, key };
+    if (typeof value === 'object' && value !== null) {
+      const obj = value as Record<string, unknown>;
+      if (Array.isArray(obj.items)) return { raw: obj.items, key };
+    }
   }
-  return {
-    version: 1,
-    source: sanitizeText(source, 60) || 'supplier-monitor',
-    syncedAt: syncedAt || new Date().toISOString(),
-    items: Array.from(map.values()),
+  return null;
+}
+
+/**
+ * 生效目录 = 内置默认目录 + KV 覆盖项（按 skuId 覆盖 / 追加，可选字段缺失时保留默认值）。
+ * 读取顺序：`catalog:default` 优先，旧版 `catalog:current` 回退。
+ */
+export async function getEffectiveCatalog(kv: KVNamespace): Promise<CatalogItem[]> {
+  const merged = new Map<string, CatalogItem>();
+  for (const item of DEFAULT_CATALOG) {
+    merged.set(item.skuId, { ...item });
+  }
+  let stored: { raw: unknown; key: string } | null = null;
+  try {
+    stored = await readStoredCatalogRaw(kv);
+  } catch {
+    stored = null;
+  }
+  if (stored && Array.isArray(stored.raw)) {
+    for (const entry of stored.raw) {
+      const skuId = entry && typeof entry === 'object' ? sanitizeText((entry as Record<string, unknown>).skuId, 64) : '';
+      const previous = merged.get(skuId);
+      try {
+        const sanitized = sanitizeCatalogItem(entry, { fallbackBizType: previous?.bizType });
+        merged.set(sanitized.skuId, previous ? { ...previous, ...sanitized } : sanitized);
+      } catch (err) {
+        console.error('忽略非法目录覆盖项：', err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
+  return Array.from(merged.values());
+}
+
+function mergeOptional(previous: CatalogItem | undefined, incoming: CatalogItem): CatalogItem {
+  if (!previous) return incoming;
+  const merged: CatalogItem = { ...previous, ...incoming };
+  if (!incoming.category) merged.category = previous.category;
+  if (!incoming.spec) merged.spec = previous.spec;
+  if (!incoming.delivery) merged.delivery = previous.delivery;
+  if (!incoming.instructions) merged.instructions = previous.instructions;
+  if (!incoming.badges) merged.badges = previous.badges;
+  return merged;
+}
+
+/** 将管理端提交的增量目录合并进现有目录（白名单清洗后写入 catalog:default） */
+export async function mergeCatalogForStorage(kv: KVNamespace, incomingRaw: unknown): Promise<CatalogItem[]> {
+  const current = await getEffectiveCatalog(kv);
+  const sanitizedIncoming = sanitizeCatalogItems(incomingRaw, current);
+  const byId = new Map(current.map((item) => [item.skuId, item]));
+  for (const item of sanitizedIncoming) {
+    byId.set(item.skuId, mergeOptional(byId.get(item.skuId), item));
+  }
+  const items = Array.from(byId.values());
+  const payload: StoredCatalog = {
+    items,
+    updatedAt: new Date().toISOString(),
   };
+  await kv.put(CATALOG_KEY, JSON.stringify(payload));
+  return items;
+}
+
+/** 是否固定售价（不参与商店 Pro 折扣）：主站会员与 store-pro 会员本身 */
+export function isFixedPriceSku(sku: Pick<CatalogItem, 'skuId' | 'bizType'>): boolean {
+  return sku.bizType === 'membership' || sku.skuId === 'store-pro';
+}
+
+/**
+ * 服务端唯一计价函数（单位：分）：
+ * - membership / store-pro：固定按 memberPrice 收费；
+ * - store 商品：isStorePro=true 用 memberPrice，否则用 referencePrice。
+ */
+export function resolveUnitPriceCents(sku: CatalogItem, isStorePro: boolean): number | null {
+  const useMemberPrice = isFixedPriceSku(sku) || isStorePro;
+  const raw = useMemberPrice ? sku.memberPrice : sku.referencePrice;
+  return parseAmountToCents(raw);
 }

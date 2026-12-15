@@ -1,5 +1,18 @@
 # PROGRESS
 
+## 支付宝 AI 付（Vibe Pay）升级（workers/alipay-store-api 专用，src/ 零改动）
+
+- [x] `workers/alipay-store-api/src/types.ts`：扩展 Env（ALIPAY_ENV / PAYMENT_MODE / ALIPAY_GATEWAY_URL / PUBLIC_SITE_URL / ALLOWED_RETURN_ORIGINS / WORKER_PUBLIC_URL）、BizType、PaymentMode、OrderStatus（新增 CLOSED / REFUNDED）、RefundRecord 与订单退款/回跳/通知字段。
+- [x] `workers/alipay-store-api/src/catalog.ts`：统一内置目录 10 个 SKU（membership：pro-annual 199 / pro-lifetime 99 / pro-lifetime-regular 299；store：store-pro 29 + 6 个商店商品与 site-config.ts 定价对齐，cloud-api 99/129 改为可售）；`bizType` 白名单、KV 覆盖 key `catalog:default`（回退 `catalog:current`）、服务端计价 `resolveUnitPriceCents`（会员与 store-pro 固定价，商店商品按 isStorePro 取会员价/常规价）。
+- [x] `workers/alipay-store-api/src/alipay.ts`：新增 `buildPagePayParams`（product_code=FAST_INSTANT_TRADE_PAY）、`buildAutoSubmitFormHtml`（POST action=`<gateway>?charset=utf-8`）、`buildTradeQueryParams` / `buildRefundParams` / `buildRefundQueryParams` / `buildCloseParams`、`resolveAlipayGatewayUrl`、`postAlipayGateway` + `extractJsonNodeRaw` + `verifyAlipayResponseSign`（同步响应按节点原始 JSON 验签）。
+- [x] `workers/alipay-store-api/src/index.ts`：重写路由 —— `/api/orders/create`（服务端计价、bizType 校验、returnUrl 白名单、mode demo/sandbox/production、payRedirectUrl + payFormHtml）、`GET /api/orders/pay`（真实模式自动提交表单 / demo 模拟确认页）、`POST /api/orders/demo-confirm`（非 demo 403）、`/api/orders/status`（PENDING 时主动 `alipay.trade.query` + 验签 + 金额核对后幂等发卡）、`/api/alipay/notify`（失败返回 400 failure；demo 订单拒绝真实通知）、管理员 `refund` / `refund-query` / `close` 与旧版 stock/catalog/catalog/fulfill 兼容，`/api/health` 返回 mode / SKU 数 / CORS 状态。
+- [x] `npx tsc -p workers/alipay-store-api/tsconfig.json --noEmit`：exit 0。
+- [x] `workers/alipay-store-api/tests/self-test.mjs`：重写为 63 项离线自测（RSA2 page.pay/表单/returnUrl 白名单/服务端计价/notify 验签+篡改拦截+幂等/PAID_WAIT_RESTOCK/trade.query 主动查单/refund/refund-query/close/demo 与生产隔离），`node workers/alipay-store-api/tests/self-test.mjs` → `通过 63 项，失败 0 项 / 全部通过（PASS）`。
+- [x] `workers/alipay-store-api/.dev.vars.example`、`wrangler.toml`：更新为 demo / sandbox / production 三态配置（PAYMENT_MODE / ALIPAY_ENV / PUBLIC_SITE_URL / WORKER_PUBLIC_URL / ALIPAY_NOTIFY_URL / ALLOWED_RETURN_ORIGINS 等），无真实密钥。
+- [x] `workers/alipay-store-api/README.md`：重写为 Vibe Pay 完整文档 —— 10 个 SKU 定价表、三态模式说明、Stage 2 前端契约（create / pay / status / demo-confirm / notify / 退款查询关单管理接口 / `/pay/result/` 约定 / 状态枚举 / 错误码 / fetch 示例）、老板沙箱联调（`wrangler dev` + 沙箱买家账号登录或安卓沙箱版支付宝扫码）与 `aipay.alipay.com` 签约后 `wrangler secret put` 切 `ALIPAY_ENV=production` 正式上线步骤。
+- [x] `npx tsc -p workers/alipay-store-api/tsconfig.json --noEmit` exit 0；`node workers/alipay-store-api/tests/self-test.mjs` 63/63 PASS；根目录 `npm run check` exit 0（0 errors / 0 warnings / 1 hint，hint 为 `tools/supplier-monitor/parser.mjs:412` 既有未使用函数，未改动）。
+- [x] `git status` 确认根 `src/` 零改动（仅 `workers/alipay-store-api/` 与 `PROGRESS.md`）；下一步：提交并推送 `origin/main`。
+
 ## 2026-12-15 合并 backend-alipay-monitor（供应商监控台 + 支付宝商店 Worker）
 
 - [x] `git merge --no-ff origin/Milo2026ok/backend-alipay-monitor` 干净合并 `8fadf23` → `main`（merge commit `c4755dd`），仅新增 `tools/supplier-monitor/` 与 `workers/alipay-store-api/` 共 19 个文件，`src/` 零改动、零冲突。

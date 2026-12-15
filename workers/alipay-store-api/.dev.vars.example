@@ -1,22 +1,44 @@
-# 本地开发/演练用环境变量示例（复制为 .dev.vars 后替换为真实值）
+# 本地开发 / 沙箱联调环境变量示例（复制为 .dev.vars 后填入真实值）
 # .dev.vars 已被 .gitignore 忽略，严禁提交到 Git。
-# 线上部署请使用 wrangler secret put 注入同名变量，不要使用本文件。
+# 线上部署请使用 wrangler secret put 注入同名敏感变量，不要使用本文件。
+#
+# 运行模式判定（从高到低）：
+#   1) PAYMENT_MODE=demo 或 MOCK_MODE=true            → demo（离线演练，不调用支付宝）
+#   2) 缺少 ALIPAY_APP_ID 或 ALIPAY_PRIVATE_KEY        → 自动 demo（不会伪装成真实支付）
+#   3) PAYMENT_MODE=sandbox 或 ALIPAY_ENV=sandbox
+#      或旧版 ALIPAY_SANDBOX=true                     → sandbox（支付宝沙箱网关）
+#   4) 其余（PAYMENT_MODE=production 或 ALIPAY_ENV=production，或未设置）→ production（正式网关）
 
-ALIPAY_APP_ID="请替换为你的支付宝开放平台应用 APPID"
-# 应用私钥：支付宝密钥工具生成的 PKCS#8（-----BEGIN PRIVATE KEY-----）格式；
-# 单行存放时可用 \n 表示换行。
-ALIPAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n请替换为你的应用私钥内容\n-----END PRIVATE KEY-----"
-# 支付宝公钥：开放平台「接口加签方式」中查看的支付宝公钥（-----BEGIN PUBLIC KEY-----）
-ALIPAY_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\n请替换为支付宝公钥内容\n-----END PUBLIC KEY-----"
-# 管理接口令牌：请生成足够长的随机字符串（例如 32 字节十六进制）
+# ---------- 方案 A：离线 demo 演练（不填支付宝凭证即可自动进入 demo） ----------
+# PAYMENT_MODE="demo"
+
+# ---------- 方案 B：支付宝沙箱联调 ----------
+# 在 open.alipay.com 的「沙箱环境」获取沙箱 APPID、沙箱应用私钥、沙箱支付宝公钥
+PAYMENT_MODE="sandbox"
+ALIPAY_ENV="sandbox"
+ALIPAY_APP_ID="请替换为沙箱应用 APPID"
+# 应用私钥：RSA2（2048 位）PKCS#8 格式；单行可用 \n 表示换行，也可直接粘贴多行 PEM
+ALIPAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n请替换为沙箱应用私钥\n-----END PRIVATE KEY-----"
+# 支付宝公钥：开放平台「接口加签方式」里看到的支付宝公钥（不是应用公钥）
+ALIPAY_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\n请替换为沙箱支付宝公钥\n-----END PUBLIC KEY-----"
+# 管理接口令牌：请生成足够长的随机字符串（例如 openssl rand -hex 32）
 ADMIN_TOKEN="请替换为足够长的随机管理令牌"
 
-# 离线演示模式：true 时不调用支付宝网关，启用 /api/orders/mock-pay
-MOCK_MODE="false"
-# 沙箱模式：true 时使用支付宝沙箱网关
-ALIPAY_SANDBOX="false"
+# ---------- 可选覆盖 ----------
+# 自定义支付宝网关（默认按 PAYMENT_MODE 自动选择 sandbox / production 网关）
+# ALIPAY_GATEWAY_URL="https://openapi-sandbox.dl.alipaydev.com/gateway.do"
+# 前端站点地址（用于拼默认回跳地址 `${PUBLIC_SITE_URL}/pay/result/`）
+PUBLIC_SITE_URL="https://milo2026ok.github.io/ecom-space"
+# Worker 公网地址（用于拼 notify_url = `${WORKER_PUBLIC_URL}/api/alipay/notify`；本地 wrangler dev 通常留空，由主动查单兜底）
+# WORKER_PUBLIC_URL="https://ecom-space-alipay-store-api.<你的子域>.workers.dev"
+# 显式指定异步通知地址（优先级高于 WORKER_PUBLIC_URL）
+# ALIPAY_NOTIFY_URL="https://你的公网地址/api/alipay/notify"
+# 可选的支付宝商户 PID 校验
+# ALIPAY_SELLER_ID="2088xxxxxxxxxxxx"
 
 # CORS 白名单（英文逗号分隔）
-ALLOWED_ORIGINS="https://milo2026ok.github.io,http://localhost:4321"
+ALLOWED_ORIGINS="https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
+# returnUrl 回跳白名单（英文逗号分隔；留空使用内置默认：github.io 站点 + localhost:4321 + 127.0.0.1:4321）
+# ALLOWED_RETURN_ORIGINS="https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
 ORDER_TTL_SECONDS="900"
 RESTOCK_THRESHOLD="5"

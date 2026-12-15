@@ -2,40 +2,53 @@
 /**
  * workers/alipay-store-api 离线自测
  * ---------------------------------------------------------------------------
- * 零外部依赖、零网络请求：
- *   - 使用 Node 内置 crypto 现场生成临时 RSA-2048 密钥对（应用密钥 + 支付宝密钥）；
- *   - 使用内存版 MemoryKV 模拟 Cloudflare KV；
- *   - 通过全局 fetch 桩验证预下单请求参数、RSA2 签名与失败分支；
- *   - 覆盖：RSA2 签名/验签/篡改拒绝、服务端定价、异步通知幂等发卡、
- *     PAID_WAIT_RESTOCK 兜底、查询令牌校验、管理接口鉴权、CORS 白名单。
+ * 零外部依赖、零真实网络请求：
+ *   - 使用 Node 内置 crypto 临时生成 RSA-2048 密钥对模拟「应用私钥」与「支付宝密钥」；
+ *   - 使用 MemoryKV 模拟 Cloudflare KV；
+ *   - 使用 fetch stub 模拟支付宝网关（alipay.trade.query / refund / refund.query / close）。
  *
  * 运行：node workers/alipay-store-api/tests/self-test.mjs
  */
 
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
-import { handleRequest } from '../src/index.ts';
+
+import worker from '../src/index.ts';
 import {
-  buildPrecreateParams,
+  buildAutoSubmitFormHtml,
+  buildCloseParams,
+  buildPagePayParams,
+  buildRefundParams,
+  buildRefundQueryParams,
   buildSignContent,
+  buildTradeQueryParams,
+  extractJsonNodeRaw,
   formatAlipayTimestamp,
   getAlipayGatewayUrl,
   normalizePem,
   parseNotifyForm,
+  resolveAlipayGatewayUrl,
   signRsa2,
   verifyAlipayNotify,
+  verifyAlipayResponseSign,
   verifyRsa2,
 } from '../src/alipay.ts';
 import {
+  CATALOG_KEY,
   DEFAULT_CATALOG,
+  LEGACY_CATALOG_KEY,
   formatCents,
   getEffectiveCatalog,
   parseAmountToCents,
+  resolveUnitPriceCents,
   sanitizeCatalogItem,
   sanitizeCatalogItems,
 } from '../src/catalog.ts';
+import { getPaymentMode, handleRequest, resolveReturnUrl } from '../src/index.ts';
 
-/* ------------------------------ 测试基础设施 ------------------------------ */
+/* -------------------------------------------------------------------------- */
+/* 测试基础设施                                                                */
+/* -------------------------------------------------------------------------- */
 
 let passed = 0;
 let failed = 0;
@@ -45,12 +58,12 @@ async function test(name, fn) {
   try {
     await fn();
     passed += 1;
-    console.log(`  [PASS] ${name}`);
+    console.log(`  PASS  ${name}`);
   } catch (error) {
     failed += 1;
     failures.push({ name, error });
-    console.log(`  [FAIL] ${name}`);
-    console.log(`         ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`  FAIL  ${name}`);
+    console.error(`        ${error && error.stack ? error.stack.split('\n').slice(0, 4).join('\n        ') : error}`);
   }
 }
 
@@ -58,69 +71,67 @@ function section(title) {
   console.log(`\n== ${title} ==`);
 }
 
-function makeKeyPair() {
-  return generateKeyPairSync('rsa', {
-    modulusLength: 2048,
-    publicKeyEncoding: { type: 'spki', format: 'pem' },
-    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-  });
+function makeRsaKeyPair() {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  return {
+    privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+    publicKey: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+  };
 }
 
-const appKeys = makeKeyPair();
-const alipayKeys = makeKeyPair();
-const otherKeys = makeKeyPair();
+const appKeys = makeRsaKeyPair();
+const alipayKeys = makeRsaKeyPair();
+const otherKeys = makeRsaKeyPair();
 
 class MemoryKV {
   constructor() {
     this.store = new Map();
-    this.expirations = new Map();
   }
 
-  #purge(key) {
-    const expiresAt = this.expirations.get(key);
-    if (expiresAt !== undefined && Date.now() >= expiresAt) {
+  async get(key, options) {
+    const entry = this.store.get(key);
+    if (!entry) return null;
+    if (entry.expiresAt && Date.now() >= entry.expiresAt) {
       this.store.delete(key);
-      this.expirations.delete(key);
+      return null;
     }
+    if (options && options.type === 'json') {
+      try {
+        return JSON.parse(entry.value);
+      } catch {
+        return null;
+      }
+    }
+    return entry.value;
   }
 
-  async get(key) {
-    this.#purge(key);
-    if (!this.store.has(key)) return null;
-    return this.store.get(key);
-  }
-
-  async put(key, value, options = {}) {
-    this.store.set(key, String(value));
-    if (options && typeof options.expirationTtl === 'number') {
-      this.expirations.set(key, Date.now() + options.expirationTtl * 1000);
-    } else if (options && typeof options.expiration === 'number') {
-      this.expirations.set(key, options.expiration * 1000);
-    } else {
-      this.expirations.delete(key);
-    }
+  async put(key, value, options) {
+    const expiresAt =
+      options && options.expirationTtl ? Date.now() + options.expirationTtl * 1000 : undefined;
+    this.store.set(key, { value: String(value), expiresAt });
   }
 
   async delete(key) {
     this.store.delete(key);
-    this.expirations.delete(key);
   }
 
   async list(options = {}) {
     const prefix = options.prefix || '';
-    const keys = [];
-    for (const key of Array.from(this.store.keys())) {
-      if (!key.startsWith(prefix)) continue;
-      this.#purge(key);
-      if (!this.store.has(key)) continue;
-      keys.push({ name: key });
-    }
-    keys.sort((a, b) => a.name.localeCompare(b.name));
-    return { keys, list_complete: true };
+    const limit = options.limit || 1000;
+    const all = [...this.store.keys()].filter((key) => key.startsWith(prefix)).sort();
+    const start = options.cursor ? Number(options.cursor) : 0;
+    const slice = all.slice(start, start + limit);
+    const next = start + slice.length;
+    return {
+      keys: slice.map((name) => ({ name })),
+      list_complete: next >= all.length,
+      cursor: next < all.length ? String(next) : undefined,
+    };
   }
 }
 
-const ADMIN_TOKEN = 'test-admin-token-7f3a9c2e5b1d4860';
+const ADMIN_TOKEN = 'test-admin-token-0001';
+const BASE = 'https://api.example.com';
 
 function makeEnv(overrides = {}) {
   return {
@@ -128,32 +139,38 @@ function makeEnv(overrides = {}) {
     ALIPAY_APP_ID: '2021000000000001',
     ALIPAY_PRIVATE_KEY: appKeys.privateKey,
     ALIPAY_PUBLIC_KEY: alipayKeys.publicKey,
-    ALIPAY_SELLER_ID: '',
     ADMIN_TOKEN,
+    ALIPAY_ENV: 'sandbox',
     ALLOWED_ORIGINS: 'https://shop.example.com,http://localhost:4321',
-    MOCK_MODE: 'true',
-    ALIPAY_SANDBOX: 'false',
     ORDER_TTL_SECONDS: '900',
-    RESTOCK_THRESHOLD: '5',
+    RESTOCK_THRESHOLD: '2',
     ...overrides,
   };
 }
 
-const BASE_URL = 'https://store.example.com';
+function makeDemoEnv(overrides = {}) {
+  return makeEnv({
+    ALIPAY_APP_ID: '',
+    ALIPAY_PRIVATE_KEY: '',
+    ALIPAY_PUBLIC_KEY: '',
+    ALIPAY_ENV: '',
+    ...overrides,
+  });
+}
 
 async function call(env, method, path, options = {}) {
-  const headers = { ...(options.headers || {}) };
-  const init = { method, headers };
-  if (options.rawBody !== undefined) {
-    init.body = options.rawBody;
-  } else if (options.body !== undefined) {
-    if (!headers['Content-Type'] && !headers['content-type']) {
-      headers['Content-Type'] = 'application/json';
-    }
-    init.body = typeof options.body === 'string' ? options.body : JSON.stringify(options.body);
+  const { body, rawBody, headers = {}, origin, accept, base = BASE } = options;
+  const init = { method, headers: { ...headers } };
+  if (origin) init.headers.Origin = origin;
+  if (accept) init.headers.Accept = accept;
+  if (rawBody !== undefined) {
+    init.body = rawBody;
+  } else if (body !== undefined) {
+    init.headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
   }
-  const request = new Request(`${BASE_URL}${path}`, init);
-  const response = await handleRequest(request, env);
+  const request = new Request(`${base}${path}`, init);
+  const response = await worker.fetch(request, env);
   const text = await response.text();
   let json = null;
   try {
@@ -161,43 +178,22 @@ async function call(env, method, path, options = {}) {
   } catch {
     json = null;
   }
-  return { response, status: response.status, headers: response.headers, text, json };
+  return { status: response.status, headers: response.headers, text, json };
 }
 
-function adminHeaders(extra = {}) {
-  return { Authorization: `Bearer ${ADMIN_TOKEN}`, ...extra };
-}
+const adminHeaders = (token = ADMIN_TOKEN) => ({ Authorization: `Bearer ${token}` });
 
 async function importStock(env, skuId, codes) {
-  return call(env, 'POST', '/api/admin/stock/import', {
+  const res = await call(env, 'POST', '/api/admin/stock/import', {
     headers: adminHeaders(),
     body: { skuId, codes },
   });
+  assert.equal(res.status, 200, `导入卡密失败：${res.text}`);
+  return res.json;
 }
 
-async function createOrder(env, body) {
-  return call(env, 'POST', '/api/orders/create', { body });
-}
-
-async function withPrecreateStub(fn) {
-  const original = globalThis.fetch;
-  let counter = 0;
-  globalThis.fetch = async () =>
-    new Response(
-      JSON.stringify({
-        alipay_trade_precreate_response: {
-          code: '10000',
-          msg: 'Success',
-          qr_code: `https://qr.alipay.com/bax_stub_${++counter}`,
-        },
-      }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
-    );
-  try {
-    return await fn();
-  } finally {
-    globalThis.fetch = original;
-  }
+async function createOrder(env, body, options = {}) {
+  return call(env, 'POST', '/api/orders/create', { body, ...options });
 }
 
 async function getOrderFromKv(env, orderNo) {
@@ -216,1067 +212,2272 @@ async function readStockCodes(env, skuId) {
   }
 }
 
-async function signNotify(fields, privateKey = alipayKeys.privateKey) {
-  const params = { sign_type: 'RSA2', ...fields };
-  const content = buildSignContent(params);
-  const sign = await signRsa2(content, privateKey);
-  return { ...params, sign };
+function baseNotifyParams(env, order, overrides = {}) {
+  return {
+    notify_time: '2026-12-15 10:00:00',
+    notify_type: 'trade_status_sync',
+    notify_id: '2026121500222100000000000000000001',
+    app_id: env.ALIPAY_APP_ID || '2021000000000001',
+    charset: 'utf-8',
+    version: '1.0',
+    sign_type: 'RSA2',
+    trade_no: '2026121522001400000000000001',
+    out_trade_no: order.orderNo,
+    trade_status: 'TRADE_SUCCESS',
+    total_amount: order.amount,
+    seller_id: '2088000000000001',
+    buyer_id: '2088100000000001',
+    ...overrides,
+  };
 }
 
-async function postNotify(env, params) {
-  const body = new URLSearchParams(params).toString();
+async function postNotify(env, params, options = {}) {
+  const signed = { ...params };
+  if (!options.skipSign) {
+    const content = buildSignContent(signed);
+    signed.sign = await signRsa2(content, options.privateKey || alipayKeys.privateKey);
+  }
+  if (options.mutate) options.mutate(signed);
+  const form = new URLSearchParams(signed).toString();
   return call(env, 'POST', '/api/alipay/notify', {
-    rawBody: body,
+    rawBody: form,
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   });
 }
 
-/* --------------------------------- 1. 支付宝签名 --------------------------------- */
+async function notifyPaid(env, order, overrides = {}) {
+  const params = baseNotifyParams(env, order, overrides);
+  return postNotify(env, params);
+}
 
-section('1. RSA2 签名与支付宝协议');
+async function signedGatewayResponse(nodeKey, node, privateKey = alipayKeys.privateKey) {
+  const sign = await signRsa2(JSON.stringify(node), privateKey);
+  return new Response(JSON.stringify({ [nodeKey]: node, sign }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
 
-await test('buildSignContent 剔除 sign/sign_type/空值并按 ASCII 升序拼接', () => {
+async function withFetchStub(handler, fn) {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const rawBody = typeof init.body === 'string' ? init.body : '';
+    const params = Object.fromEntries(new URLSearchParams(rawBody));
+    const callRecord = {
+      url: String(url),
+      method: init.method || 'GET',
+      headers: init.headers || {},
+      params,
+      rawBody,
+    };
+    calls.push(callRecord);
+    return handler(callRecord, calls.length - 1);
+  };
+  try {
+    return await fn(calls);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+function decodeHtml(value) {
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+function extractFormParams(html) {
+  const params = {};
+  const re = /<input type="hidden" name="([^"]+)" value="([^"]*)"/g;
+  let match;
+  while ((match = re.exec(html))) {
+    params[decodeHtml(match[1])] = decodeHtml(match[2]);
+  }
+  return params;
+}
+
+function extractFormAction(html) {
+  const match = /<form[^>]*action="([^"]*)"/i.exec(html);
+  return match ? decodeHtml(match[1]) : '';
+}
+
+/* -------------------------------------------------------------------------- */
+/* 1. RSA2 签名与支付宝协议基础                                                */
+/* -------------------------------------------------------------------------- */
+
+section('1. RSA2 签名 / 协议 / 网关基础');
+
+await test('buildSignContent 剔除 sign、sign_type、空值并按 ASCII 升序拼接', () => {
   const content = buildSignContent({
     b: '2',
     a: '1',
-    sign: 'should-be-ignored',
+    sign: 'xxx',
     sign_type: 'RSA2',
     empty: '',
     nil: null,
     undef: undefined,
-    'out_trade_no': 'EC001',
+    app_id: '2021',
   });
-  assert.equal(content, 'a=1&b=2&out_trade_no=EC001');
+  assert.equal(content, 'a=1&app_id=2021&b=2');
 });
 
-await test('normalizePem 支持完整 PEM、转义换行与纯 Base64', () => {
-  const full = appKeys.publicKey.trim();
-  assert.equal(normalizePem(full, 'public'), full);
-  const singleLine = full.replace(/\n/g, '\\n');
-  assert.equal(normalizePem(singleLine, 'public'), full);
-  const rawBody = full
-    .split('\n')
-    .filter((line) => !line.startsWith('-----'))
-    .join('');
-  const rebuilt = normalizePem(rawBody, 'public');
-  assert.match(rebuilt, /^-----BEGIN [A-Z ]+-----\n[\s\S]+\n-----END [A-Z ]+-----$/);
-  assert.ok(rebuilt.replace(/\s+/g, '').includes(rawBody));
+await test('normalizePem 支持完整 PEM、引号包裹、转义换行与纯 Base64', () => {
+  const rawBody = appKeys.privateKey
+    .replace(/-----BEGIN PRIVATE KEY-----/g, '')
+    .replace(/-----END PRIVATE KEY-----/g, '')
+    .replace(/\s+/g, '');
+  const fromBody = normalizePem(rawBody, 'private');
+  assert.match(fromBody, /^-----BEGIN PRIVATE KEY-----/);
+  assert.match(fromBody, /-----END PRIVATE KEY-----$/);
+  const quoted = normalizePem(`"${appKeys.privateKey.replace(/\n/g, '\\n')}"`, 'private');
+  assert.equal(quoted, appKeys.privateKey.trim());
+  const pub = normalizePem(alipayKeys.publicKey, 'public');
+  assert.match(pub, /^-----BEGIN PUBLIC KEY-----/);
 });
 
-await test('signRsa2 / verifyRsa2 使用真实 RSA-2048 密钥签名并可验证', async () => {
-  const content = 'app_id=2021000000000001&method=alipay.trade.precreate&out_trade_no=EC2026';
-  const signature = await signRsa2(content, appKeys.privateKey);
-  assert.ok(signature.length > 100);
-  assert.equal(await verifyRsa2(content, signature, appKeys.publicKey), true);
-  // 篡改内容
-  assert.equal(await verifyRsa2(`${content}&x=1`, signature, appKeys.publicKey), false);
-  // 篡改签名
-  const tampered = signature.slice(0, -4) + (signature.endsWith('AAAA') ? 'BBBB' : 'AAAA');
-  assert.equal(await verifyRsa2(content, tampered, appKeys.publicKey), false);
-  // 错误公钥
-  assert.equal(await verifyRsa2(content, signature, otherKeys.publicKey), false);
-  // 非法签名
-  assert.equal(await verifyRsa2(content, '!!!not-base64!!!', appKeys.publicKey), false);
-  assert.equal(await verifyRsa2(content, '', appKeys.publicKey), false);
+await test('signRsa2 / verifyRsa2 验签通过且篡改内容或换公钥失败', async () => {
+  const content = 'app_id=2021&method=alipay.trade.page.pay';
+  const sign = await signRsa2(content, appKeys.privateKey);
+  assert.equal(await verifyRsa2(content, sign, appKeys.publicKey), true);
+  assert.equal(await verifyRsa2(`${content}&x=1`, sign, appKeys.publicKey), false);
+  assert.equal(await verifyRsa2(content, sign, alipayKeys.publicKey), false);
+  assert.equal(await verifyRsa2(content, 'not-base64!!', appKeys.publicKey), false);
 });
 
-await test('buildPrecreateParams 生成可验签的 alipay.trade.precreate 参数', async () => {
-  const params = await buildPrecreateParams({
+await test('buildPagePayParams 构造官方 alipay.trade.page.pay 参数并可通过应用公钥验签', async () => {
+  const params = await buildPagePayParams({
     appId: '2021000000000001',
     privateKeyPem: appKeys.privateKey,
-    outTradeNo: 'EC20261214120000ABCD',
-    amount: '138.00',
-    subject: '电商策库-ChatGPT Plus',
-    notifyUrl: 'https://store.example.com/api/alipay/notify',
-    timestamp: '2026-12-14 12:00:00',
+    outTradeNo: 'EC20261215000000ABCDEF12',
+    amount: '199.00',
+    subject: '电商策库-测试商品',
+    returnUrl: 'https://example.github.io/ecom-space/pay/result/?orderNo=EC1',
+    notifyUrl: 'https://api.example.com/api/alipay/notify',
+    timeoutExpress: '15m',
+    timestamp: '2026-12-15 10:00:00',
   });
-  assert.equal(params.method, 'alipay.trade.precreate');
+  assert.equal(params.method, 'alipay.trade.page.pay');
+  assert.equal(params.app_id, '2021000000000001');
   assert.equal(params.sign_type, 'RSA2');
-  assert.equal(params.format, 'JSON');
   assert.equal(params.charset, 'utf-8');
   assert.equal(params.version, '1.0');
-  assert.equal(params.app_id, '2021000000000001');
-  assert.equal(params.timestamp, '2026-12-14 12:00:00');
+  assert.equal(params.timestamp, '2026-12-15 10:00:00');
+  assert.equal(params.return_url, 'https://example.github.io/ecom-space/pay/result/?orderNo=EC1');
+  assert.equal(params.notify_url, 'https://api.example.com/api/alipay/notify');
   const biz = JSON.parse(params.biz_content);
-  assert.deepEqual(biz, {
-    out_trade_no: 'EC20261214120000ABCD',
-    total_amount: '138.00',
-    subject: '电商策库-ChatGPT Plus',
-  });
+  assert.equal(biz.out_trade_no, 'EC20261215000000ABCDEF12');
+  assert.equal(biz.total_amount, '199.00');
+  assert.equal(biz.subject, '电商策库-测试商品');
+  assert.equal(biz.product_code, 'FAST_INSTANT_TRADE_PAY');
+  assert.equal(biz.timeout_express, '15m');
   const content = buildSignContent(params);
   assert.equal(await verifyRsa2(content, params.sign, appKeys.publicKey), true);
-  assert.equal(
-    await verifyRsa2(`${content}&tamper=1`, params.sign, appKeys.publicKey),
-    false
-  );
 });
 
-await test('verifyAlipayNotify 校验 sign_type=RSA2 且拒绝篡改与缺失签名', async () => {
-  const fields = {
-    app_id: '2021000000000001',
-    out_trade_no: 'EC20261214120000ABCD',
-    total_amount: '138.00',
+await test('buildAutoSubmitFormHtml 输出 POST 自动提交表单（action=<gateway>?charset=utf-8）并转义', () => {
+  const html = buildAutoSubmitFormHtml('https://openapi-sandbox.dl.alipaydev.com/gateway.do', {
+    app_id: '2021',
+    biz_content: '{"subject":"<b>&\\"x\\"</b>"}',
+    sign: 'abc+/=',
+  });
+  assert.match(html, /<form[^>]*method="POST"[^>]*action="https:\/\/openapi-sandbox\.dl\.alipaydev\.com\/gateway\.do\?charset=utf-8"/);
+  assert.match(html, /id="alipaysubmit"/);
+  assert.match(html, /document\.forms\['alipaysubmit'\]\.submit\(\)/);
+  const params = extractFormParams(html);
+  assert.equal(params.app_id, '2021');
+  assert.equal(params.biz_content, '{"subject":"<b>&\\"x\\"</b>"}');
+  assert.equal(params.sign, 'abc+/=');
+  assert.ok(!html.includes('<b>'));
+});
+
+await test('verifyAlipayNotify 要求 sign_type=RSA2 且签名正确', async () => {
+  const params = {
+    app_id: '2021',
+    out_trade_no: 'EC1',
+    total_amount: '199.00',
     trade_status: 'TRADE_SUCCESS',
+    sign_type: 'RSA2',
   };
-  const signed = await signNotify(fields);
-  assert.equal(await verifyAlipayNotify(signed, alipayKeys.publicKey), true);
-  // 篡改金额但沿用旧签名
+  params.sign = await signRsa2(buildSignContent(params), alipayKeys.privateKey);
+  assert.equal(await verifyAlipayNotify(params, alipayKeys.publicKey), true);
+  assert.equal(await verifyAlipayNotify({ ...params, sign_type: 'RSA' }, alipayKeys.publicKey), false);
+  assert.equal(await verifyAlipayNotify({ ...params, sign_type: '' }, alipayKeys.publicKey), false);
+  assert.equal(await verifyAlipayNotify({ ...params, sign: '' }, alipayKeys.publicKey), false);
+  assert.equal(await verifyAlipayNotify({ ...params, total_amount: '0.01' }, alipayKeys.publicKey), false);
+});
+
+await test('网关地址：sandbox / production / 自定义 ALIPAY_GATEWAY_URL 解析', () => {
+  assert.equal(getAlipayGatewayUrl(true), 'https://openapi-sandbox.dl.alipaydev.com/gateway.do');
+  assert.equal(getAlipayGatewayUrl(false), 'https://openapi.alipay.com/gateway.do');
+  assert.equal(getAlipayGatewayUrl('sandbox'), 'https://openapi-sandbox.dl.alipaydev.com/gateway.do');
+  assert.equal(getAlipayGatewayUrl('production'), 'https://openapi.alipay.com/gateway.do');
+  assert.equal(resolveAlipayGatewayUrl('', 'sandbox'), 'https://openapi-sandbox.dl.alipaydev.com/gateway.do');
+  assert.equal(resolveAlipayGatewayUrl('', 'production'), 'https://openapi.alipay.com/gateway.do');
+  assert.equal(resolveAlipayGatewayUrl('https://gw.example.com/gateway.do', 'sandbox'), 'https://gw.example.com/gateway.do');
+});
+
+await test('formatAlipayTimestamp 为北京时间 yyyy-MM-dd HH:mm:ss', () => {
+  const ts = formatAlipayTimestamp(new Date('2026-12-15T02:03:04.000Z'));
+  assert.equal(ts, '2026-12-15 10:03:04');
+});
+
+await test('extractJsonNodeRaw / verifyAlipayResponseSign 按原始 JSON 节点文本验签', async () => {
+  const nodeRaw = '{"code":"10000","msg":"Success","nested":{"a":"}"},"out_trade_no":"EC1"}';
+  const sign = await signRsa2(nodeRaw, alipayKeys.privateKey);
+  const rawText = `{\n  "alipay_trade_query_response" : ${nodeRaw},\n  "sign": "${sign}"\n}`;
+  assert.equal(extractJsonNodeRaw(rawText, 'alipay_trade_query_response'), nodeRaw);
   assert.equal(
-    await verifyAlipayNotify({ ...signed, total_amount: '0.01' }, alipayKeys.publicKey),
+    await verifyAlipayResponseSign(rawText, 'alipay_trade_query_response', sign, alipayKeys.publicKey),
+    true
+  );
+  assert.equal(
+    await verifyAlipayResponseSign(rawText, 'alipay_trade_query_response', sign, otherKeys.publicKey),
     false
   );
-  // 缺失 sign
-  const { sign, ...noSign } = signed;
-  assert.equal(await verifyAlipayNotify(noSign, alipayKeys.publicKey), false);
-  // 非 RSA2
-  const rsaSigned = await signNotify(fields);
   assert.equal(
-    await verifyAlipayNotify({ ...rsaSigned, sign_type: 'RSA' }, alipayKeys.publicKey),
+    await verifyAlipayResponseSign(rawText.replace('10000', '10001'), 'alipay_trade_query_response', sign, alipayKeys.publicKey),
     false
   );
-  assert.equal(await verifyAlipayNotify(signed, otherKeys.publicKey), false);
+  assert.equal(extractJsonNodeRaw('not json', 'alipay_trade_query_response'), null);
 });
 
-await test('formatAlipayTimestamp 按北京时间 UTC+8 输出', () => {
-  assert.equal(formatAlipayTimestamp(new Date('2026-12-14T16:30:05Z')), '2026-12-15 00:30:05');
-  assert.equal(formatAlipayTimestamp(new Date('2026-01-02T03:04:05Z')), '2026-01-02 11:04:05');
-  assert.match(formatAlipayTimestamp(), /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+await test('parseNotifyForm 解析 urlencoded 异步通知参数', () => {
+  const params = parseNotifyForm('out_trade_no=EC1&total_amount=199.00&subject=%E7%94%B5%E5%95%86+%E7%AD%96%E5%BA%93');
+  assert.equal(params.out_trade_no, 'EC1');
+  assert.equal(params.total_amount, '199.00');
+  assert.equal(params.subject, '电商 策库');
 });
 
-await test('网关地址与通知表单解析', () => {
-  assert.ok(getAlipayGatewayUrl(false).includes('openapi.alipay.com'));
-  assert.ok(getAlipayGatewayUrl(true).includes('sandbox'));
-  const form = parseNotifyForm(
-    'app_id=2021&out_trade_no=EC%2B1&total_amount=138.00&subject=%E7%94%B5%E5%95%86+%E7%AD%96%E5%BA%93'
-  );
-  assert.equal(form.app_id, '2021');
-  assert.equal(form.out_trade_no, 'EC+1');
-  assert.equal(form.subject, '电商 策库');
+await test('服务端 API 参数构造：trade.query / refund / refund.query / close', async () => {
+  const queryParams = await buildTradeQueryParams({
+    appId: '2021',
+    privateKeyPem: appKeys.privateKey,
+    outTradeNo: 'EC1',
+    timestamp: '2026-12-15 10:00:00',
+  });
+  assert.equal(queryParams.method, 'alipay.trade.query');
+  assert.deepEqual(JSON.parse(queryParams.biz_content), { out_trade_no: 'EC1' });
+  assert.equal(await verifyRsa2(buildSignContent(queryParams), queryParams.sign, appKeys.publicKey), true);
+
+  const refundParams = await buildRefundParams({
+    appId: '2021',
+    privateKeyPem: appKeys.privateKey,
+    outTradeNo: 'EC1',
+    refundAmount: '50.00',
+    outRequestNo: 'RF-001',
+    reason: '用户申请',
+    timestamp: '2026-12-15 10:00:00',
+  });
+  assert.equal(refundParams.method, 'alipay.trade.refund');
+  assert.deepEqual(JSON.parse(refundParams.biz_content), {
+    out_trade_no: 'EC1',
+    refund_amount: '50.00',
+    out_request_no: 'RF-001',
+    refund_reason: '用户申请',
+  });
+  assert.equal(await verifyRsa2(buildSignContent(refundParams), refundParams.sign, appKeys.publicKey), true);
+
+  const refundQueryParams = await buildRefundQueryParams({
+    appId: '2021',
+    privateKeyPem: appKeys.privateKey,
+    outTradeNo: 'EC1',
+    outRequestNo: 'RF-001',
+  });
+  assert.equal(refundQueryParams.method, 'alipay.trade.fastpay.refund.query');
+  assert.deepEqual(JSON.parse(refundQueryParams.biz_content), {
+    out_trade_no: 'EC1',
+    out_request_no: 'RF-001',
+  });
+
+  const closeParams = await buildCloseParams({
+    appId: '2021',
+    privateKeyPem: appKeys.privateKey,
+    outTradeNo: 'EC1',
+  });
+  assert.equal(closeParams.method, 'alipay.trade.close');
+  assert.deepEqual(JSON.parse(closeParams.biz_content), { out_trade_no: 'EC1' });
 });
 
-/* --------------------------------- 2. 目录与金额 --------------------------------- */
+/* -------------------------------------------------------------------------- */
+/* 2. 目录与金额                                                               */
+/* -------------------------------------------------------------------------- */
 
-section('2. 商品目录、金额精确换算与脱敏');
+section('2. 统一目录 / 服务端计价 / 金额计算');
 
-await test('parseAmountToCents 精确处理字符串/数字并拒绝超两位小数', () => {
-  assert.equal(parseAmountToCents('138'), 13800);
-  assert.equal(parseAmountToCents('138.5'), 13850);
-  assert.equal(parseAmountToCents('138.50'), 13850);
+await test('parseAmountToCents / formatCents 严格两位小数', () => {
+  assert.equal(parseAmountToCents('199.00'), 19900);
+  assert.equal(parseAmountToCents('99.9'), 9990);
   assert.equal(parseAmountToCents('¥1,299.50'), 129950);
-  assert.equal(parseAmountToCents('0.01'), 1);
-  assert.equal(parseAmountToCents(138), 13800);
-  assert.equal(parseAmountToCents(12.34), 1234);
-  assert.equal(parseAmountToCents(0.1 + 0.2), 30);
-  assert.equal(parseAmountToCents('138.555'), null);
+  assert.equal(parseAmountToCents(199), 19900);
+  assert.equal(parseAmountToCents('199.001'), null);
+  assert.equal(parseAmountToCents('-1'), null);
   assert.equal(parseAmountToCents('abc'), null);
-  assert.equal(parseAmountToCents(''), null);
-  assert.equal(parseAmountToCents(-1), null);
-  assert.equal(parseAmountToCents(Number.NaN), null);
-  assert.equal(parseAmountToCents(null), null);
+  assert.equal(parseAmountToCents(NaN), null);
+  assert.equal(formatCents(19900), '199.00');
+  assert.equal(formatCents(9990), '99.90');
+  assert.equal(formatCents(1), '0.01');
 });
 
-await test('formatCents 输出支付宝 total_amount 两位小数格式', () => {
-  assert.equal(formatCents(13800), '138.00');
-  assert.equal(formatCents(27800), '278.00');
-  assert.equal(formatCents(5), '0.05');
-  assert.equal(formatCents(0), '0.00');
-  assert.equal(formatCents(123456), '1234.56');
-});
-
-await test('DEFAULT_CATALOG 含 6 个与 /store/ 对齐的 SKU', () => {
-  assert.equal(DEFAULT_CATALOG.length, 6);
+await test('DEFAULT_CATALOG 包含 3 个主站会员 + store-pro + 6 个商店商品，定价与 site-config 对齐', () => {
+  assert.equal(DEFAULT_CATALOG.length, 10);
   const byId = Object.fromEntries(DEFAULT_CATALOG.map((item) => [item.skuId, item]));
-  assert.equal(byId['chatgpt-plus'].memberPrice, 138);
-  assert.equal(byId['chatgpt-plus'].referencePrice, 168);
-  assert.equal(byId['claude-pro'].memberPrice, 148);
-  assert.equal(byId['cursor-pro'].memberPrice, 118);
-  assert.equal(byId['cloud-api'].active, false);
-  for (const item of DEFAULT_CATALOG) {
-    assert.ok(item.referencePrice >= item.memberPrice);
+
+  // 主站会员
+  assert.equal(byId['pro-annual'].bizType, 'membership');
+  assert.equal(byId['pro-annual'].memberPrice, 199);
+  assert.equal(byId['pro-lifetime'].bizType, 'membership');
+  assert.equal(byId['pro-lifetime'].memberPrice, 99);
+  assert.equal(byId['pro-lifetime-regular'].bizType, 'membership');
+  assert.equal(byId['pro-lifetime-regular'].memberPrice, 299);
+
+  // 独立商店
+  assert.equal(byId['store-pro'].bizType, 'store');
+  assert.equal(byId['store-pro'].memberPrice, 29);
+  const storeExpect = {
+    'chatgpt-plus': [138, 168],
+    'claude-pro': [148, 180],
+    'cursor-pro': [118, 140],
+    'us-apple-gift': [75, 88],
+    'hk-apple-gift': [78, 92],
+    'cloud-api': [99, 129],
+  };
+  for (const [skuId, [memberPrice, referencePrice]] of Object.entries(storeExpect)) {
+    assert.equal(byId[skuId].bizType, 'store', skuId);
+    assert.equal(byId[skuId].memberPrice, memberPrice, `${skuId} memberPrice`);
+    assert.equal(byId[skuId].referencePrice, referencePrice, `${skuId} referencePrice`);
+    assert.equal(byId[skuId].active, true, `${skuId} active`);
+    assert.ok(byId[skuId].instructions && byId[skuId].instructions.length > 0, `${skuId} instructions`);
   }
 });
 
-await test('sanitizeCatalogItem 严格白名单，丢弃 cost/margin/profit 等字段', () => {
-  const item = sanitizeCatalogItem({
+await test('resolveUnitPriceCents：会员/store-pro 固定价，商店商品按 isStorePro 取会员价或常规价', () => {
+  const byId = Object.fromEntries(DEFAULT_CATALOG.map((item) => [item.skuId, item]));
+  // 主站会员：即使传 isStorePro=true 也不能打折/改价
+  assert.equal(resolveUnitPriceCents(byId['pro-annual'], false), 19900);
+  assert.equal(resolveUnitPriceCents(byId['pro-annual'], true), 19900);
+  assert.equal(resolveUnitPriceCents(byId['pro-lifetime'], false), 9900);
+  assert.equal(resolveUnitPriceCents(byId['pro-lifetime'], true), 9900);
+  assert.equal(resolveUnitPriceCents(byId['pro-lifetime-regular'], true), 29900);
+  // store-pro 固定 ¥29，不受 isStorePro 影响
+  assert.equal(resolveUnitPriceCents(byId['store-pro'], false), 2900);
+  assert.equal(resolveUnitPriceCents(byId['store-pro'], true), 2900);
+  // 商店商品
+  assert.equal(resolveUnitPriceCents(byId['chatgpt-plus'], false), 16800);
+  assert.equal(resolveUnitPriceCents(byId['chatgpt-plus'], true), 13800);
+  assert.equal(resolveUnitPriceCents(byId['cloud-api'], false), 12900);
+  assert.equal(resolveUnitPriceCents(byId['cloud-api'], true), 9900);
+});
+
+await test('sanitizeCatalogItem 白名单清洗：丢弃 cost/margin/profit/secret，校验 bizType 与价格', () => {
+  const item = sanitizeCatalogItem(
+    {
+      skuId: 'chatgpt-plus',
+      name: 'ChatGPT Plus',
+      memberPrice: '138.00',
+      referencePrice: 168,
+      active: true,
+      cost: 80,
+      margin: 0.5,
+      profit: 58,
+      internalNote: 'secret',
+      supplierToken: 'abc',
+    },
+    { fallbackBizType: 'store' }
+  );
+  assert.deepEqual(item, {
     skuId: 'chatgpt-plus',
     name: 'ChatGPT Plus',
-    memberPrice: 139,
-    referencePrice: 170,
+    bizType: 'store',
+    memberPrice: 138,
+    referencePrice: 168,
     active: true,
-    cost: 99,
-    marginPct: 12,
-    profit: 40,
-    supplier: 'secret-supplier',
-    purchasePrice: 88,
-    extraNested: { cost: 1 },
   });
-  assert.deepEqual(Object.keys(item).sort(), ['active', 'memberPrice', 'name', 'referencePrice', 'skuId']);
-  assert.equal(item.memberPrice, 139);
-  assert.throws(() => sanitizeCatalogItem({ skuId: 'x', name: 'X', memberPrice: 100, referencePrice: 90 }), /不应低于/);
-  assert.throws(() => sanitizeCatalogItem({ skuId: 'x', name: 'X', memberPrice: 0, referencePrice: 90 }), /memberPrice/);
-  assert.throws(() => sanitizeCatalogItem({ skuId: '../bad', name: 'X', memberPrice: 10, referencePrice: 12 }), /skuId/);
-  assert.throws(() => sanitizeCatalogItem({ skuId: 'ok', name: 'X', memberPrice: 10.999, referencePrice: 12 }), /memberPrice/);
-  assert.throws(() => sanitizeCatalogItems([]), /不能为空/);
-  assert.throws(
-    () => sanitizeCatalogItems([
-      { skuId: 'dup', name: 'A', memberPrice: 10, referencePrice: 12 },
-      { skuId: 'dup', name: 'B', memberPrice: 11, referencePrice: 13 },
-    ]),
-    /重复/
-  );
+  assert.ok(!('cost' in item) && !('margin' in item) && !('profit' in item));
+  assert.equal(sanitizeCatalogItem({ skuId: 'pro-test', name: 'x', memberPrice: 1, referencePrice: 1 }).bizType, 'membership');
+  assert.equal(sanitizeCatalogItem({ skuId: 'other', name: 'x', memberPrice: 1, referencePrice: 1 }).bizType, 'store');
+  assert.throws(() => sanitizeCatalogItem({ skuId: 'bad id', name: 'x', memberPrice: 1, referencePrice: 1 }));
+  assert.throws(() => sanitizeCatalogItem({ skuId: 'x', name: 'x', memberPrice: 10, referencePrice: 9 }));
+  assert.throws(() => sanitizeCatalogItem({ skuId: 'x', name: 'x', memberPrice: 0, referencePrice: 1 }));
+  assert.throws(() => sanitizeCatalogItem({ skuId: 'x', name: 'x', memberPrice: 1, referencePrice: 1, bizType: 'other' }));
+  assert.throws(() => sanitizeCatalogItems([{ skuId: 'x', name: 'x', memberPrice: 1, referencePrice: 1 }, { skuId: 'x', name: 'y', memberPrice: 1, referencePrice: 1 }]));
 });
 
-/* --------------------------------- 3. 管理接口与库存 --------------------------------- */
-
-section('3. 管理接口鉴权、卡密导入与目录同步');
-
-const sharedEnv = makeEnv();
-
-await test('管理接口拒绝缺失或错误令牌，未配置 ADMIN_TOKEN 时 fail closed', async () => {
-  const noAuth = await call(sharedEnv, 'GET', '/api/admin/stock/summary');
-  assert.equal(noAuth.status, 401);
-  assert.equal(noAuth.json.code, 'UNAUTHORIZED');
-  const wrongAuth = await call(sharedEnv, 'POST', '/api/admin/stock/import', {
-    headers: { Authorization: 'Bearer wrong-token' },
-    body: { skuId: 'chatgpt-plus', codes: ['X'] },
-  });
-  assert.equal(wrongAuth.status, 401);
-  const noConfigEnv = makeEnv({ ADMIN_TOKEN: '' });
-  const noConfig = await call(noConfigEnv, 'GET', '/api/admin/stock/summary', {
-    headers: adminHeaders(),
-  });
-  assert.equal(noConfig.status, 503);
-  assert.equal(noConfig.json.code, 'ADMIN_NOT_CONFIGURED');
-  const wrongCatalog = await call(sharedEnv, 'POST', '/api/admin/catalog/sync', {
-    headers: { Authorization: 'Bearer nope' },
-    body: { items: [] },
-  });
-  assert.equal(wrongCatalog.status, 401);
-});
-
-await test('批量导入卡密：自动去重、按行文本/数组均支持', async () => {
-  const first = await importStock(sharedEnv, 'chatgpt-plus', 'CODE-A1\nCODE-A2\nCODE-A1\n\nCODE-A3');
-  assert.equal(first.status, 200);
-  assert.equal(first.json.added, 3);
-  assert.equal(first.json.duplicates, 1);
-  assert.equal(first.json.total, 3);
-  assert.deepEqual(await readStockCodes(sharedEnv, 'chatgpt-plus'), ['CODE-A1', 'CODE-A2', 'CODE-A3']);
-
-  const again = await importStock(sharedEnv, 'chatgpt-plus', ['CODE-A3', 'CODE-A4']);
-  assert.equal(again.json.added, 1);
-  assert.equal(again.json.duplicates, 1);
-  assert.equal(again.json.total, 4);
-
-  const batch = await call(sharedEnv, 'POST', '/api/admin/stock/import', {
-    headers: adminHeaders(),
-    body: {
-      items: [
-        { skuId: 'claude-pro', codes: ['CL-1', 'CL-2'] },
-        { skuId: 'cursor-pro', codes: 'CU-1' },
-      ],
-    },
-  });
-  assert.equal(batch.status, 200);
-  assert.equal(batch.json.added, 3);
-  assert.equal(batch.json.results.length, 2);
-  assert.equal(batch.json.results[0].skuId, 'claude-pro');
-  assert.equal(batch.json.results[1].skuId, 'cursor-pro');
-});
-
-await test('导入非法参数被拒绝（非法 skuId / 非字符串卡密 / 缺失 codes）', async () => {
-  const badSku = await importStock(sharedEnv, '../evil', ['A']);
-  assert.equal(badSku.status, 400);
-  const badCodes = await importStock(sharedEnv, 'claude-pro', [123]);
-  assert.equal(badCodes.status, 400);
-  const missing = await call(sharedEnv, 'POST', '/api/admin/stock/import', {
-    headers: adminHeaders(),
-    body: { skuId: 'claude-pro' },
-  });
-  assert.equal(missing.status, 400);
-  const badJson = await call(sharedEnv, 'POST', '/api/admin/stock/import', {
-    rawBody: '{not-json',
-    headers: { ...adminHeaders(), 'Content-Type': 'application/json' },
-  });
-  assert.equal(badJson.status, 400);
-});
-
-await test('目录同步：服务端覆盖 KV 并丢弃夹带的成本/利润字段', async () => {
-  const sync = await call(sharedEnv, 'POST', '/api/admin/catalog/sync', {
-    headers: adminHeaders(),
-    body: {
-      source: 'supplier-monitor',
-      syncedAt: '2026-12-14T10:00:00.000Z',
-      items: [
-        {
-          skuId: 'chatgpt-plus',
-          name: 'ChatGPT Plus 官方月度代充（同步版）',
-          category: 'AI 订阅',
-          memberPrice: 139,
-          referencePrice: 170,
-          active: true,
-          cost: 99,
-          marginPct: 12.34,
-          profit: 40,
-          supplier: '上游甲',
-          purchasePrice: 88,
-        },
-      ],
-    },
-  });
-  assert.equal(sync.status, 200);
-  assert.equal(sync.json.synced, 1);
-  assert.equal(sync.json.total, 6);
-  assert.ok(sync.json.skus.includes('chatgpt-plus'));
-  assert.ok(sync.json.skus.includes('claude-pro'));
-
-  const rawStored = await sharedEnv.STORE_KV.get('catalog:current');
-  assert.equal(typeof rawStored, 'string');
-  const parsedStored = JSON.parse(rawStored);
-  for (const item of parsedStored.items) {
-    for (const forbiddenKey of ['cost', 'marginPct', 'profit', 'supplier', 'purchasePrice', 'extraNested']) {
-      assert.equal(
-        Object.prototype.hasOwnProperty.call(item, forbiddenKey),
-        false,
-        `KV 目录商品项不应包含字段 ${forbiddenKey}`
-      );
-    }
-  }
-  for (const forbidden of ['"cost"', '"marginPct"', '"profit"', '"supplier"', '"purchasePrice"']) {
-    assert.equal(rawStored.includes(forbidden), false, `KV 目录不应包含 ${forbidden}`);
-  }
-  const catalog = await getEffectiveCatalog(sharedEnv.STORE_KV);
-  const chatgpt = catalog.find((item) => item.skuId === 'chatgpt-plus');
-  assert.equal(chatgpt.memberPrice, 139);
-  assert.equal(chatgpt.referencePrice, 170);
-  assert.equal(chatgpt.name, 'ChatGPT Plus 官方月度代充（同步版）');
-  const claude = catalog.find((item) => item.skuId === 'claude-pro');
-  assert.equal(claude.memberPrice, 148);
-
-  const bad = await call(sharedEnv, 'POST', '/api/admin/catalog/sync', {
-    headers: adminHeaders(),
-    body: { items: [{ skuId: 'bad', name: 'Bad', memberPrice: 100, referencePrice: 90 }] },
-  });
-  assert.equal(bad.status, 400);
-  assert.equal(bad.json.code, 'INVALID_CATALOG');
-});
-
-/* --------------------------------- 4. 创建订单与状态查询 --------------------------------- */
-
-section('4. 创建订单（服务端定价）与状态查询');
-
-let mockOrderNo = '';
-let mockQueryToken = '';
-
-await test('创建订单忽略前端传入价格，按服务端目录会员价计算', async () => {
-  const created = await createOrder(sharedEnv, {
-    skuId: 'chatgpt-plus',
-    quantity: 2,
-    contact: 'buyer@example.com',
-    isStorePro: true,
-    price: 0.01,
-    amount: '0.01',
-    unitPrice: 1,
-    memberPrice: 0.01,
-    total_amount: '0.01',
-  });
-  assert.equal(created.status, 200);
-  assert.equal(created.json.ok, true);
-  assert.equal(created.json.amount, '278.00');
-  assert.equal(created.json.unitPrice, '139.00');
-  assert.equal(created.json.mode, 'mock');
-  assert.equal(created.json.skuId, 'chatgpt-plus');
-  assert.equal(created.json.quantity, 2);
-  assert.match(created.json.orderNo, /^EC\d{14}[0-9A-F]{8}$/);
-  assert.match(created.json.queryToken, /^[0-9a-f]{48}$/);
-  assert.ok(created.json.qrCode.startsWith('mockpay://'));
-  assert.ok(Date.parse(created.json.expiresAt) > Date.now());
-  assert.equal('cost' in created.json, false);
-  assert.equal('profit' in created.json, false);
-
-  const stored = await getOrderFromKv(sharedEnv, created.json.orderNo);
-  assert.equal(stored.status, 'PENDING');
-  assert.equal(stored.unitPriceCents, 13900);
-  assert.equal(stored.amountCents, 27800);
-  assert.equal(stored.amount, '278.00');
-  assert.equal(stored.isStorePro, true);
-  assert.equal(stored.queryToken, created.json.queryToken);
-  assert.ok(stored.instructions.length > 0);
-
-  // 创建订单不预扣库存
-  assert.equal((await readStockCodes(sharedEnv, 'chatgpt-plus')).length, 4);
-
-  mockOrderNo = created.json.orderNo;
-  mockQueryToken = created.json.queryToken;
-  assert.ok(stored.instructions.length > 0);
-});
-
-await test('非会员按参考价计算，同样忽略前端篡改金额', async () => {
-  const created = await createOrder(sharedEnv, {
-    skuId: 'claude-pro',
-    quantity: 1,
-    isStorePro: false,
-    amount: '0.01',
-    referencePrice: 0.01,
-  });
-  assert.equal(created.status, 200);
-  assert.equal(created.json.amount, '180.00');
-  assert.equal(created.json.unitPrice, '180.00');
-  assert.equal(created.json.isStorePro, false);
-});
-
-await test('创建订单参数与库存校验：缺 SKU / 不存在 / 下架 / 非法数量 / 库存不足', async () => {
-  const missing = await createOrder(sharedEnv, {});
-  assert.equal(missing.status, 400);
-  assert.equal(missing.json.code, 'MISSING_SKU');
-
-  const unknown = await createOrder(sharedEnv, { skuId: 'not-exist' });
-  assert.equal(unknown.status, 404);
-  assert.equal(unknown.json.code, 'SKU_NOT_FOUND');
-
-  const inactive = await createOrder(sharedEnv, { skuId: 'cloud-api' });
-  assert.equal(inactive.status, 409);
-  assert.equal(inactive.json.code, 'SKU_INACTIVE');
-
-  for (const quantity of [0, -1, 1.5, 21, '2']) {
-    const badQty = await createOrder(sharedEnv, { skuId: 'chatgpt-plus', quantity });
-    assert.equal(badQty.status, 400, `quantity=${String(quantity)}`);
-    assert.equal(badQty.json.code, 'INVALID_QUANTITY');
-  }
-
-  const outOfStock = await createOrder(sharedEnv, { skuId: 'us-apple-gift', quantity: 1 });
-  assert.equal(outOfStock.status, 409);
-  assert.equal(outOfStock.json.code, 'OUT_OF_STOCK');
-
-  // claude-pro 当前仅 2 条库存，买 3 条应拒绝
-  const tooMany = await createOrder(sharedEnv, { skuId: 'claude-pro', quantity: 3 });
-  assert.equal(tooMany.status, 409);
-  assert.equal(tooMany.json.code, 'OUT_OF_STOCK');
-});
-
-await test('状态查询：缺失参数 400、订单不存在 404、令牌错误 403、正确返回 PENDING', async () => {
-  const missing = await call(sharedEnv, 'GET', '/api/orders/status');
-  assert.equal(missing.status, 400);
-  assert.equal(missing.json.code, 'MISSING_PARAMS');
-
-  const missingToken = await call(
-    sharedEnv,
-    'GET',
-    `/api/orders/status?orderNo=${encodeURIComponent(mockOrderNo)}`
-  );
-  assert.equal(missingToken.status, 400);
-
-  const notFound = await call(
-    sharedEnv,
-    'GET',
-    '/api/orders/status?orderNo=EC20990101000000DEADBEEF&token=abc'
-  );
-  assert.equal(notFound.status, 404);
-  assert.equal(notFound.json.code, 'ORDER_NOT_FOUND');
-
-  const wrongToken = await call(
-    sharedEnv,
-    'GET',
-    `/api/orders/status?orderNo=${encodeURIComponent(mockOrderNo)}&token=wrong-token`
-  );
-  assert.equal(wrongToken.status, 403);
-  assert.equal(wrongToken.json.code, 'FORBIDDEN');
-
-  const pending = await call(
-    sharedEnv,
-    'GET',
-    `/api/orders/status?orderNo=${encodeURIComponent(mockOrderNo)}&token=${encodeURIComponent(mockQueryToken)}`
-  );
-  assert.equal(pending.status, 200);
-  assert.equal(pending.json.status, 'PENDING');
-  assert.equal(pending.json.amount, '278.00');
-  assert.equal('activationCode' in pending.json, false);
-  assert.equal('queryToken' in pending.json, false);
-  assert.equal('contact' in pending.json, false);
-});
-
-await test('MOCK_MODE=false 时 mock-pay 被禁用', async () => {
-  const liveEnv = makeEnv({ MOCK_MODE: 'false' });
-  const res = await call(liveEnv, 'POST', '/api/orders/mock-pay', {
-    body: { orderNo: mockOrderNo, token: mockQueryToken },
-  });
-  assert.equal(res.status, 404);
-  assert.equal(res.json.code, 'MOCK_DISABLED');
-});
-
-await test('离线模拟支付：令牌校验、扣减库存并发放卡密，重复调用幂等', async () => {
-  const wrongToken = await call(sharedEnv, 'POST', '/api/orders/mock-pay', {
-    body: { orderNo: mockOrderNo, token: 'bad-token' },
-  });
-  assert.equal(wrongToken.status, 403);
-
-  const paid = await call(sharedEnv, 'POST', '/api/orders/mock-pay', {
-    body: { orderNo: mockOrderNo, token: mockQueryToken },
-  });
-  assert.equal(paid.status, 200);
-  assert.equal(paid.json.status, 'PAID');
-  assert.equal(paid.json.activationCode, 'CODE-A1\nCODE-A2');
-  assert.ok(paid.json.paidAt);
-  assert.ok(paid.json.instructions.length > 0);
-  assert.deepEqual(await readStockCodes(sharedEnv, 'chatgpt-plus'), ['CODE-A3', 'CODE-A4']);
-
-  const stored = await getOrderFromKv(sharedEnv, mockOrderNo);
-  assert.equal(stored.status, 'PAID');
-  assert.equal(stored.activationCode, 'CODE-A1\nCODE-A2');
-  assert.equal(stored.tradeNo, `MOCK-${mockOrderNo}`);
-
-  // 重复 mock-pay 不重复发卡
-  const again = await call(sharedEnv, 'POST', '/api/orders/mock-pay', {
-    body: { orderNo: mockOrderNo, token: mockQueryToken },
-  });
-  assert.equal(again.status, 200);
-  assert.equal(again.json.status, 'PAID');
-  assert.equal(again.json.activationCode, 'CODE-A1\nCODE-A2');
-  assert.deepEqual(await readStockCodes(sharedEnv, 'chatgpt-plus'), ['CODE-A3', 'CODE-A4']);
-
-  // 支付后状态查询返回卡密与使用说明
-  const status = await call(
-    sharedEnv,
-    'GET',
-    `/api/orders/status?orderNo=${encodeURIComponent(mockOrderNo)}&token=${encodeURIComponent(mockQueryToken)}`
-  );
-  assert.equal(status.status, 200);
-  assert.equal(status.json.status, 'PAID');
-  assert.equal(status.json.activationCode, 'CODE-A1\nCODE-A2');
-  assert.ok(status.json.instructions.length > 0);
-  assert.ok(status.json.paidAt);
-});
-
-await test('过期订单：状态查询返回 EXPIRED，mock-pay 拒绝', async () => {
-  const env = makeEnv();
-  await importStock(env, 'us-apple-gift', ['US-1']);
-  const created = await createOrder(env, { skuId: 'us-apple-gift', isStorePro: true });
-  assert.equal(created.status, 200);
-  const orderNo = created.json.orderNo;
-  const token = created.json.queryToken;
-  const stored = await getOrderFromKv(env, orderNo);
-  stored.expiresAt = new Date(Date.now() - 60 * 1000).toISOString();
-  await env.STORE_KV.put(`order:${orderNo}`, JSON.stringify(stored));
-
-  const status = await call(
-    env,
-    'GET',
-    `/api/orders/status?orderNo=${encodeURIComponent(orderNo)}&token=${encodeURIComponent(token)}`
-  );
-  assert.equal(status.status, 200);
-  assert.equal(status.json.status, 'EXPIRED');
-
-  const pay = await call(env, 'POST', '/api/orders/mock-pay', {
-    body: { orderNo, token },
-  });
-  assert.equal(pay.status, 409);
-  assert.equal(pay.json.code, 'ORDER_EXPIRED');
-  assert.deepEqual(await readStockCodes(env, 'us-apple-gift'), ['US-1']);
-});
-
-/* --------------------------------- 5. 真实预下单（fetch 桩） --------------------------------- */
-
-section('5. alipay.trade.precreate 真实签名预下单（离线 fetch 桩）');
-
-const liveEnv = makeEnv({ MOCK_MODE: 'false', ALIPAY_SANDBOX: 'true' });
-await importStock(liveEnv, 'claude-pro', ['CL-1', 'CL-2']);
-await importStock(liveEnv, 'cursor-pro', ['CU-1']);
-await importStock(liveEnv, 'chatgpt-plus', ['CG-1', 'CG-2']);
-
-const originalFetch = globalThis.fetch;
-let liveOrder = null;
-
-await test('预下单：向沙箱网关发送已签名请求并返回真实 qr_code，不信任前端价格', async () => {
-  let captured = null;
-  globalThis.fetch = async (url, init) => {
-    captured = { url: String(url), init };
-    return new Response(
-      JSON.stringify({
-        alipay_trade_precreate_response: {
-          code: '10000',
-          msg: 'Success',
-          out_trade_no: 'ignored-echo',
-          qr_code: 'https://qr.alipay.com/bax_test_123456',
-        },
-      }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
-    );
-  };
-  try {
-    const created = await createOrder(liveEnv, {
-      skuId: 'claude-pro',
-      quantity: 1,
-      contact: 'live-buyer@example.com',
-      isStorePro: false,
-      amount: '0.01',
-      price: 0.01,
-    });
-    assert.equal(created.status, 200);
-    assert.equal(created.json.mode, 'sandbox');
-    assert.equal(created.json.qrCode, 'https://qr.alipay.com/bax_test_123456');
-    assert.equal(created.json.amount, '180.00');
-    assert.match(created.json.orderNo, /^EC\d{14}[0-9A-F]{8}$/);
-
-    assert.ok(captured, '应调用支付宝网关');
-    assert.equal(captured.url, 'https://openapi-sandbox.dl.alipaydev.com/gateway.do');
-    assert.equal(captured.init.method, 'POST');
-    assert.match(captured.init.headers['Content-Type'], /application\/x-www-form-urlencoded/);
-
-    const sent = Object.fromEntries(new URLSearchParams(captured.init.body).entries());
-    assert.equal(sent.method, 'alipay.trade.precreate');
-    assert.equal(sent.app_id, liveEnv.ALIPAY_APP_ID);
-    assert.equal(sent.sign_type, 'RSA2');
-    assert.equal(sent.version, '1.0');
-    assert.equal(sent.charset, 'utf-8');
-    assert.equal(sent.format, 'JSON');
-    assert.equal(sent.notify_url, 'https://store.example.com/api/alipay/notify');
-    assert.match(sent.timestamp, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-    assert.ok(sent.sign && sent.sign.length > 100);
-
-    const biz = JSON.parse(sent.biz_content);
-    assert.equal(biz.out_trade_no, created.json.orderNo);
-    assert.equal(biz.total_amount, '180.00');
-    assert.ok(biz.subject.includes('电商策库'));
-    assert.ok(biz.subject.includes('Claude Pro'));
-
-    // 出站请求签名可被应用公钥验证，且篡改 biz_content 后验证失败
-    const content = buildSignContent(sent);
-    assert.equal(await verifyRsa2(content, sent.sign, appKeys.publicKey), true);
-    assert.equal(
-      await verifyRsa2(
-        buildSignContent({ ...sent, biz_content: JSON.stringify({ ...biz, total_amount: '0.01' }) }),
-        sent.sign,
-        appKeys.publicKey
-      ),
-      false
-    );
-
-    const stored = await getOrderFromKv(liveEnv, created.json.orderNo);
-    assert.equal(stored.status, 'PENDING');
-    assert.equal(stored.mode, 'sandbox');
-    assert.equal(stored.qrCode, 'https://qr.alipay.com/bax_test_123456');
-    assert.equal(stored.amountCents, 18000);
-    assert.equal(stored.unitPriceCents, 18000);
-    liveOrder = created.json;
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-await test('预下单失败分支：支付宝返回错误码 / 网络异常 / 缺少支付配置 / 未启用 MOCK', async () => {
-  globalThis.fetch = async () =>
-    new Response(
-      JSON.stringify({
-        alipay_trade_precreate_response: { code: '40004', msg: 'Business Failed', sub_msg: '交易已被限制' },
-      }),
-      { status: 200 }
-    );
-  try {
-    const failed = await createOrder(liveEnv, { skuId: 'chatgpt-plus', isStorePro: true });
-    assert.equal(failed.status, 502);
-    assert.equal(failed.json.code, 'ALIPAY_PRECREATE_FAILED');
-    assert.ok(failed.json.error.includes('交易已被限制'));
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-
-  globalThis.fetch = async () => {
-    throw new Error('network down');
-  };
-  try {
-    const netErr = await createOrder(liveEnv, { skuId: 'chatgpt-plus', isStorePro: true });
-    assert.equal(netErr.status, 502);
-    assert.equal(netErr.json.code, 'ALIPAY_GATEWAY_ERROR');
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-
-  const unconfigured = makeEnv({ MOCK_MODE: 'false', ALIPAY_PRIVATE_KEY: '' });
-  await importStock(unconfigured, 'chatgpt-plus', ['X-1']);
-  const noConfig = await createOrder(unconfigured, { skuId: 'chatgpt-plus' });
-  assert.equal(noConfig.status, 500);
-  assert.equal(noConfig.json.code, 'PAYMENT_NOT_CONFIGURED');
-});
-
-/* --------------------------------- 6. 异步通知幂等发卡与兜底 -------------------------------- */
-
-section('6. 支付宝异步通知验签、幂等发卡与 PAID_WAIT_RESTOCK 兜底');
-
-await test('异步通知：篡改金额/签名/错误 app_id/非法状态/未知订单均返回 failure', async () => {
-  const baseFields = {
-    app_id: liveEnv.ALIPAY_APP_ID,
-    out_trade_no: liveOrder.orderNo,
-    trade_no: '20261214220014000001',
-    trade_status: 'TRADE_SUCCESS',
-    total_amount: '180.00',
-    seller_id: '2088000000000001',
-    notify_id: 'notify-1',
-  };
-
-  // 1) 篡改金额但沿用旧签名
-  const validSigned = await signNotify(baseFields);
-  const tamperedForm = await postNotify(liveEnv, { ...validSigned, total_amount: '0.01' });
-  assert.equal(tamperedForm.status, 200);
-  assert.equal(tamperedForm.text, 'failure');
-
-  // 2) 签名正确但金额与订单不符（签名由支付宝私钥重签，模拟发错金额的通知）
-  const wrongAmountSigned = await signNotify({ ...baseFields, total_amount: '0.01' });
-  assert.equal((await postNotify(liveEnv, wrongAmountSigned)).text, 'failure');
-
-  // 3) 篡改签名
-  const badSign = {
-    ...validSigned,
-    sign: validSigned.sign.slice(0, -6) + (validSigned.sign.endsWith('AAAAAA') ? 'BBBBBB' : 'AAAAAA'),
-  };
-  assert.equal((await postNotify(liveEnv, badSign)).text, 'failure');
-
-  // 4) 缺少签名 / 非 RSA2
-  const { sign: _ignoredSign, ...noSign } = validSigned;
-  assert.equal((await postNotify(liveEnv, noSign)).text, 'failure');
-  const wrongSignType = await signNotify(baseFields);
-  assert.equal((await postNotify(liveEnv, { ...wrongSignType, sign_type: 'RSA' })).text, 'failure');
-
-  // 5) app_id 不一致（签名有效）
-  const wrongApp = await signNotify({ ...baseFields, app_id: '2021999999999999' });
-  assert.equal((await postNotify(liveEnv, wrongApp)).text, 'failure');
-
-  // 6) 非成功交易状态
-  const wrongStatus = await signNotify({ ...baseFields, trade_status: 'WAIT_BUYER_PAY' });
-  assert.equal((await postNotify(liveEnv, wrongStatus)).text, 'failure');
-
-  // 7) 未知订单
-  const unknownOrder = await signNotify({ ...baseFields, out_trade_no: 'EC20990101000000NOTFOUND' });
-  assert.equal((await postNotify(liveEnv, unknownOrder)).text, 'failure');
-
-  // 以上失败均不得改变订单或库存
-  const stored = await getOrderFromKv(liveEnv, liveOrder.orderNo);
-  assert.equal(stored.status, 'PENDING');
-  assert.deepEqual(await readStockCodes(liveEnv, 'claude-pro'), ['CL-1', 'CL-2']);
-});
-
-let livePaidAt = '';
-
-await test('有效异步通知：验签通过并发放卡密，重复通知幂等不重复扣库存', async () => {
-  const fields = {
-    app_id: liveEnv.ALIPAY_APP_ID,
-    out_trade_no: liveOrder.orderNo,
-    trade_no: '20261214220014000001',
-    trade_status: 'TRADE_SUCCESS',
-    total_amount: '180.00',
-    seller_id: '2088000000000001',
-    notify_id: 'notify-ok-1',
-    notify_time: '2026-12-14 12:00:00',
-  };
-  const signed = await signNotify(fields);
-  const first = await postNotify(liveEnv, signed);
-  assert.equal(first.status, 200);
-  assert.equal(first.text, 'success');
-  assert.match(first.headers.get('Content-Type'), /text\/plain/);
-
-  const stored = await getOrderFromKv(liveEnv, liveOrder.orderNo);
-  assert.equal(stored.status, 'PAID');
-  assert.equal(stored.activationCode, 'CL-1');
-  assert.equal(stored.tradeNo, '20261214220014000001');
-  assert.equal(stored.paidAmountCents, 18000);
-  assert.ok(stored.paidAt);
-  livePaidAt = stored.paidAt;
-  assert.deepEqual(await readStockCodes(liveEnv, 'claude-pro'), ['CL-2']);
-
-  // 相同通知重放
-  const replay = await postNotify(liveEnv, signed);
-  assert.equal(replay.status, 200);
-  assert.equal(replay.text, 'success');
-  assert.deepEqual(await readStockCodes(liveEnv, 'claude-pro'), ['CL-2']);
-  const afterReplay = await getOrderFromKv(liveEnv, liveOrder.orderNo);
-  assert.equal(afterReplay.activationCode, 'CL-1');
-  assert.equal(afterReplay.paidAt, livePaidAt);
-
-  // TRADE_FINISHED 二次通知（不同 trade_no），仍应幂等
-  const finished = await signNotify({
-    ...fields,
-    trade_status: 'TRADE_FINISHED',
-    trade_no: '20261214220014000002',
-    notify_id: 'notify-ok-2',
-  });
-  const second = await postNotify(liveEnv, finished);
-  assert.equal(second.text, 'success');
-  assert.deepEqual(await readStockCodes(liveEnv, 'claude-pro'), ['CL-2']);
-  const afterSecond = await getOrderFromKv(liveEnv, liveOrder.orderNo);
-  assert.equal(afterSecond.activationCode, 'CL-1');
-  assert.equal(afterSecond.tradeNo, '20261214220014000001');
-
-  // 用户凭令牌查询到卡密与说明
-  const status = await call(
-    liveEnv,
-    'GET',
-    `/api/orders/status?orderNo=${encodeURIComponent(liveOrder.orderNo)}&token=${encodeURIComponent(liveOrder.queryToken)}`
-  );
-  assert.equal(status.status, 200);
-  assert.equal(status.json.status, 'PAID');
-  assert.equal(status.json.activationCode, 'CL-1');
-  assert.ok(status.json.instructions.length > 0);
-  assert.equal(status.json.paidAt, livePaidAt);
-});
-
-let waitOrderA = null;
-let waitOrderB = null;
-
-await test('库存并发耗尽：第二笔已支付订单降级 PAID_WAIT_RESTOCK 且通知仍返回 success', async () => {
-  // cursor-pro 仅 1 条库存 CU-1，但允许两笔订单同时创建（创建时不预扣库存）
-  let createdA;
-  let createdB;
-  await withPrecreateStub(async () => {
-    createdA = await createOrder(liveEnv, {
-      skuId: 'cursor-pro',
-      quantity: 1,
-      contact: 'a@example.com',
-      isStorePro: true,
-    });
-    createdB = await createOrder(liveEnv, {
-      skuId: 'cursor-pro',
-      quantity: 1,
-      contact: 'b@example.com',
-      isStorePro: true,
-    });
-  });
-  assert.equal(createdA.status, 200);
-  assert.equal(createdB.status, 200);
-  assert.equal(createdA.json.amount, '118.00');
-  assert.equal(createdB.json.amount, '118.00');
-  waitOrderA = createdA.json;
-  waitOrderB = createdB.json;
-
-  const fieldsA = {
-    app_id: liveEnv.ALIPAY_APP_ID,
-    out_trade_no: waitOrderA.orderNo,
-    trade_no: '20261214220014000010',
-    trade_status: 'TRADE_SUCCESS',
-    total_amount: '118.00',
-  };
-  const notifyA = await postNotify(liveEnv, await signNotify(fieldsA));
-  assert.equal(notifyA.text, 'success');
-  const storedA = await getOrderFromKv(liveEnv, waitOrderA.orderNo);
-  assert.equal(storedA.status, 'PAID');
-  assert.equal(storedA.activationCode, 'CU-1');
-  assert.deepEqual(await readStockCodes(liveEnv, 'cursor-pro'), []);
-
-  const fieldsB = {
-    app_id: liveEnv.ALIPAY_APP_ID,
-    out_trade_no: waitOrderB.orderNo,
-    trade_no: '20261214220014000011',
-    trade_status: 'TRADE_SUCCESS',
-    total_amount: '118.00',
-  };
-  const signedB = await signNotify(fieldsB);
-  const notifyB = await postNotify(liveEnv, signedB);
-  assert.equal(notifyB.status, 200);
-  assert.equal(notifyB.text, 'success');
-  const storedB = await getOrderFromKv(liveEnv, waitOrderB.orderNo);
-  assert.equal(storedB.status, 'PAID_WAIT_RESTOCK');
-  assert.equal(storedB.activationCode, undefined);
-  assert.ok(storedB.paidAt);
-  assert.equal(storedB.tradeNo, '20261214220014000011');
-  assert.deepEqual(await readStockCodes(liveEnv, 'cursor-pro'), []);
-
-  // 重复通知仍返回 success，状态与库存不变
-  const replayB = await postNotify(liveEnv, signedB);
-  assert.equal(replayB.text, 'success');
-  const afterReplay = await getOrderFromKv(liveEnv, waitOrderB.orderNo);
-  assert.equal(afterReplay.status, 'PAID_WAIT_RESTOCK');
-  assert.equal(afterReplay.paidAt, storedB.paidAt);
-
-  // 用户查询能看到待补发状态且没有卡密
-  const statusB = await call(
-    liveEnv,
-    'GET',
-    `/api/orders/status?orderNo=${encodeURIComponent(waitOrderB.orderNo)}&token=${encodeURIComponent(waitOrderB.queryToken)}`
-  );
-  assert.equal(statusB.status, 200);
-  assert.equal(statusB.json.status, 'PAID_WAIT_RESTOCK');
-  assert.equal('activationCode' in statusB.json, false);
-  assert.ok(statusB.json.message.includes('补发'));
-});
-
-await test('管理台库存汇总：各 SKU 剩余数量、低库存标记与待补发订单列表', async () => {
-  const summary = await call(liveEnv, 'GET', '/api/admin/stock/summary', {
-    headers: adminHeaders(),
-  });
-  assert.equal(summary.status, 200);
-  const bySku = Object.fromEntries(summary.json.stocks.map((row) => [row.skuId, row]));
-  assert.equal(bySku['claude-pro'].remaining, 1);
-  assert.equal(bySku['cursor-pro'].remaining, 0);
-  assert.equal(bySku['cursor-pro'].lowStock, true);
-  assert.equal(bySku['chatgpt-plus'].remaining, 2);
-  assert.equal(bySku['us-apple-gift'].remaining, 0);
-  assert.equal(summary.json.restockThreshold, 5);
-  assert.equal(summary.json.waitRestockOrders.length, 1);
-  assert.equal(summary.json.waitRestockOrders[0].orderNo, waitOrderB.orderNo);
-  assert.equal(summary.json.waitRestockOrders[0].skuId, 'cursor-pro');
-  assert.equal(summary.json.waitRestockOrders[0].amount, '118.00');
-  assert.equal(summary.json.waitRestockOrders[0].contact, 'b@example.com');
-  assert.equal(summary.json.totals.waitRestockCount, 1);
-  assert.equal(summary.json.totals.totalCodes, 3);
-});
-
-await test('补发流程：无库存补发被拒，导入卡密后补发成功且幂等', async () => {
-  const auth = await call(liveEnv, 'POST', '/api/admin/orders/fulfill', {
-    body: { orderNo: waitOrderB.orderNo },
-  });
-  assert.equal(auth.status, 401);
-
-  const stillEmpty = await call(liveEnv, 'POST', '/api/admin/orders/fulfill', {
-    headers: adminHeaders(),
-    body: { orderNo: waitOrderB.orderNo },
-  });
-  assert.equal(stillEmpty.status, 409);
-  assert.equal(stillEmpty.json.code, 'STILL_OUT_OF_STOCK');
-
-  // 未支付订单不可补发
-  const pendingCreated = await withPrecreateStub(() =>
-    createOrder(liveEnv, {
-      skuId: 'chatgpt-plus',
-      quantity: 1,
-      isStorePro: true,
+await test('KV catalog:default 覆盖默认目录，缺失字段保留默认值；旧 key catalog:current 可回退读取', async () => {
+  const kv = new MemoryKV();
+  await kv.put(
+    CATALOG_KEY,
+    JSON.stringify({
+      items: [{ skuId: 'chatgpt-plus', name: 'ChatGPT Plus 特惠', memberPrice: 139, referencePrice: 170 }],
+      updatedAt: '2026-12-15T00:00:00.000Z',
     })
   );
-  assert.equal(pendingCreated.status, 200);
-  const notPaid = await call(liveEnv, 'POST', '/api/admin/orders/fulfill', {
-    headers: adminHeaders(),
-    body: { orderNo: pendingCreated.json.orderNo },
-  });
-  assert.equal(notPaid.status, 409);
-  assert.equal(notPaid.json.code, 'ORDER_NOT_PAID');
+  const catalog = await getEffectiveCatalog(kv);
+  const sku = catalog.find((item) => item.skuId === 'chatgpt-plus');
+  assert.equal(sku.memberPrice, 139);
+  assert.equal(sku.referencePrice, 170);
+  assert.equal(sku.bizType, 'store');
+  assert.ok(sku.instructions.includes('专属激活凭证码'));
+  assert.equal(catalog.length, 10);
 
-  // 补货后补发
-  const restock = await importStock(liveEnv, 'cursor-pro', ['CU-2', 'CU-3']);
-  assert.equal(restock.json.added, 2);
-  assert.equal(restock.json.total, 2);
-
-  const before = await getOrderFromKv(liveEnv, waitOrderB.orderNo);
-  const fulfilled = await call(liveEnv, 'POST', '/api/admin/orders/fulfill', {
-    headers: adminHeaders(),
-    body: { orderNo: waitOrderB.orderNo },
-  });
-  assert.equal(fulfilled.status, 200);
-  assert.equal(fulfilled.json.status, 'PAID');
-  assert.equal(fulfilled.json.activationCode, 'CU-2');
-  assert.equal(fulfilled.json.paidAt, before.paidAt);
-  assert.deepEqual(await readStockCodes(liveEnv, 'cursor-pro'), ['CU-3']);
-
-  // 重复补发幂等，不再扣库存
-  const fulfilledAgain = await call(liveEnv, 'POST', '/api/admin/orders/fulfill', {
-    headers: adminHeaders(),
-    body: { orderNo: waitOrderB.orderNo },
-  });
-  assert.equal(fulfilledAgain.status, 200);
-  assert.equal(fulfilledAgain.json.activationCode, 'CU-2');
-  assert.deepEqual(await readStockCodes(liveEnv, 'cursor-pro'), ['CU-3']);
-
-  const summary = await call(liveEnv, 'GET', '/api/admin/stock/summary', {
-    headers: adminHeaders(),
-  });
-  assert.equal(summary.json.waitRestockOrders.length, 0);
-  const cursorRow = summary.json.stocks.find((row) => row.skuId === 'cursor-pro');
-  assert.equal(cursorRow.remaining, 1);
+  const legacyKv = new MemoryKV();
+  await legacyKv.put(
+    LEGACY_CATALOG_KEY,
+    JSON.stringify([{ skuId: 'cloud-api', name: '海外云与 API 充值协助', memberPrice: 100, referencePrice: 120, active: false }])
+  );
+  const legacyCatalog = await getEffectiveCatalog(legacyKv);
+  const cloud = legacyCatalog.find((item) => item.skuId === 'cloud-api');
+  assert.equal(cloud.memberPrice, 100);
+  assert.equal(cloud.active, false);
+  assert.equal(cloud.bizType, 'store');
 });
 
-await test('通知接口在缺少支付宝公钥配置时安全返回 failure', async () => {
-  const env = makeEnv({ MOCK_MODE: 'false', ALIPAY_PUBLIC_KEY: '' });
-  const signed = await signNotify({
-    app_id: env.ALIPAY_APP_ID,
-    out_trade_no: liveOrder.orderNo,
-    total_amount: '180.00',
-    trade_status: 'TRADE_SUCCESS',
-  });
-  const res = await postNotify(env, signed);
-  assert.equal(res.status, 200);
-  assert.equal(res.text, 'failure');
+/* -------------------------------------------------------------------------- */
+/* 3. 健康检查 / 运行模式隔离 / CORS                                            */
+/* -------------------------------------------------------------------------- */
+
+section('3. 运行模式 / 健康检查 / CORS');
+
+await test('getPaymentMode：缺凭证自动 demo；PAYMENT_MODE=demo 与 MOCK_MODE=true 强制 demo；ALIPAY_ENV 区分 sandbox/production', () => {
+  assert.equal(getPaymentMode(makeDemoEnv()), 'demo');
+  assert.equal(getPaymentMode(makeEnv({ PAYMENT_MODE: 'demo' })), 'demo');
+  assert.equal(getPaymentMode(makeEnv({ MOCK_MODE: 'true' })), 'demo');
+  assert.equal(getPaymentMode(makeEnv({ ALIPAY_ENV: 'sandbox' })), 'sandbox');
+  assert.equal(getPaymentMode(makeEnv({ ALIPAY_ENV: 'production' })), 'production');
+  // 旧版兼容：ALIPAY_SANDBOX=true
+  assert.equal(getPaymentMode(makeEnv({ ALIPAY_ENV: '', ALIPAY_SANDBOX: 'true' })), 'sandbox');
+  // 均未设置时默认 production（生产凭证场景）
+  assert.equal(getPaymentMode(makeEnv({ ALIPAY_ENV: '', ALIPAY_SANDBOX: '' })), 'production');
 });
 
-/* --------------------------------- 7. CORS 与路由 --------------------------------- */
+await test('GET /api/health：返回运行模式、可用 SKU 数、CORS 状态，不泄露任何密钥', async () => {
+  const demoEnv = makeDemoEnv({ ALLOWED_ORIGINS: '' });
+  const demoHealth = await call(demoEnv, 'GET', '/api/health');
+  assert.equal(demoHealth.status, 200);
+  assert.equal(demoHealth.json.ok, true);
+  assert.equal(demoHealth.json.service, 'alipay-store-api');
+  assert.equal(demoHealth.json.mode, 'demo');
+  assert.equal(demoHealth.json.gateway, 'demo');
+  assert.equal(demoHealth.json.skuCount, 10);
+  assert.equal(demoHealth.json.activeSkuCount, 10);
+  assert.equal(demoHealth.json.cors.configured, false);
+  assert.deepEqual(demoHealth.json.cors.allowedOrigins, [
+    'https://milo2026ok.github.io',
+    'http://localhost:4321',
+    'http://127.0.0.1:4321',
+  ]);
 
-section('7. CORS 白名单、健康检查与路由兜底');
+  const sandboxEnv = makeEnv();
+  const sandboxHealth = await call(sandboxEnv, 'GET', '/api/health');
+  assert.equal(sandboxHealth.json.mode, 'sandbox');
+  assert.equal(sandboxHealth.json.gateway, 'https://openapi-sandbox.dl.alipaydev.com/gateway.do');
+  assert.equal(sandboxHealth.json.cors.configured, true);
 
-await test('CORS：允许白名单 Origin 并正确处理预检，拒绝非白名单 Origin', async () => {
-  const allowed = await call(sharedEnv, 'GET', '/api/health', {
-    headers: { Origin: 'https://shop.example.com' },
-  });
-  assert.equal(allowed.status, 200);
-  assert.equal(allowed.json.ok, true);
-  assert.equal(allowed.json.service, 'alipay-store-api');
+  const prodHealth = await call(makeEnv({ ALIPAY_ENV: 'production' }), 'GET', '/api/health');
+  assert.equal(prodHealth.json.mode, 'production');
+  assert.equal(prodHealth.json.gateway, 'https://openapi.alipay.com/gateway.do');
+
+  const customHealth = await call(makeEnv({ ALIPAY_GATEWAY_URL: 'https://gw.example.com/gateway.do' }), 'GET', '/api/health');
+  assert.equal(customHealth.json.gateway, 'https://gw.example.com/gateway.do');
+
+  // 任何密钥片段都不得出现在 health 响应中
+  const privateKeyChunk = appKeys.privateKey.split('\n')[1].slice(0, 32);
+  const publicKeyChunk = alipayKeys.publicKey.split('\n')[1].slice(0, 32);
+  assert.ok(!sandboxHealth.text.includes(privateKeyChunk));
+  assert.ok(!sandboxHealth.text.includes(publicKeyChunk));
+  assert.ok(!sandboxHealth.text.includes(ADMIN_TOKEN));
+  assert.ok(!sandboxHealth.text.includes('2021000000000001'));
+});
+
+await test('CORS：白名单 Origin 回显、预检 204，非白名单 403 / 不回声', async () => {
+  const env = makeEnv();
+  const allowed = await call(env, 'OPTIONS', '/api/orders/create', { origin: 'https://shop.example.com' });
+  assert.equal(allowed.status, 204);
   assert.equal(allowed.headers.get('Access-Control-Allow-Origin'), 'https://shop.example.com');
   assert.equal(allowed.headers.get('Vary'), 'Origin');
 
-  const local = await call(sharedEnv, 'GET', '/api/health', {
-    headers: { Origin: 'http://localhost:4321' },
-  });
-  assert.equal(local.headers.get('Access-Control-Allow-Origin'), 'http://localhost:4321');
+  const forbidden = await call(env, 'OPTIONS', '/api/orders/create', { origin: 'https://evil.example.com' });
+  assert.equal(forbidden.status, 403);
+  assert.equal(forbidden.json.code, 'CORS_FORBIDDEN');
 
-  const denied = await call(sharedEnv, 'GET', '/api/health', {
-    headers: { Origin: 'https://evil.example.com' },
-  });
-  assert.equal(denied.status, 200);
-  assert.equal(denied.headers.get('Access-Control-Allow-Origin'), null);
-  assert.equal(denied.headers.get('Vary'), 'Origin');
-
-  const preflightOk = await call(sharedEnv, 'OPTIONS', '/api/orders/create', {
-    headers: { Origin: 'https://shop.example.com' },
-  });
-  assert.equal(preflightOk.status, 204);
-  assert.equal(preflightOk.headers.get('Access-Control-Allow-Origin'), 'https://shop.example.com');
-  assert.match(preflightOk.headers.get('Access-Control-Allow-Methods'), /POST/);
-  assert.match(preflightOk.headers.get('Access-Control-Allow-Headers'), /Authorization/);
-  assert.match(preflightOk.headers.get('Access-Control-Allow-Headers'), /Content-Type/);
-
-  const preflightDenied = await call(sharedEnv, 'OPTIONS', '/api/orders/create', {
-    headers: { Origin: 'https://evil.example.com' },
-  });
-  assert.equal(preflightDenied.status, 403);
-  assert.equal(preflightDenied.headers.get('Access-Control-Allow-Origin'), null);
-
-  // 错误响应也带 CORS 头，便于前端读取错误信息
-  const unauthorized = await call(sharedEnv, 'GET', '/api/admin/stock/summary', {
-    headers: { Origin: 'https://shop.example.com' },
-  });
-  assert.equal(unauthorized.status, 401);
-  assert.equal(unauthorized.headers.get('Access-Control-Allow-Origin'), 'https://shop.example.com');
+  const actual = await call(env, 'GET', '/api/health', { origin: 'https://shop.example.com' });
+  assert.equal(actual.headers.get('Access-Control-Allow-Origin'), 'https://shop.example.com');
+  const actualDenied = await call(env, 'GET', '/api/health', { origin: 'https://evil.example.com' });
+  assert.equal(actualDenied.headers.get('Access-Control-Allow-Origin'), null);
 });
 
-await test('默认 CORS 白名单包含本地 http://localhost:4321 与 GitHub Pages 站点', async () => {
-  const env = makeEnv({ ALLOWED_ORIGINS: '' });
-  const local = await call(env, 'GET', '/api/health', {
-    headers: { Origin: 'http://localhost:4321' },
-  });
-  assert.equal(local.headers.get('Access-Control-Allow-Origin'), 'http://localhost:4321');
-  const module = await import('../src/index.ts');
-  assert.equal(module.DEFAULT_ALLOWED_ORIGINS.includes('http://localhost:4321'), true);
-  assert.ok(module.DEFAULT_ALLOWED_ORIGINS.some((origin) => origin.endsWith('.github.io')));
-  const pagesOrigin = module.DEFAULT_ALLOWED_ORIGINS.find((origin) => origin.endsWith('.github.io'));
-  const pages = await call(env, 'GET', '/api/health', {
-    headers: { Origin: pagesOrigin },
-  });
-  assert.equal(pages.headers.get('Access-Control-Allow-Origin'), pagesOrigin);
+/* -------------------------------------------------------------------------- */
+/* 4. returnUrl 白名单                                                          */
+/* -------------------------------------------------------------------------- */
+
+section('4. returnUrl 防开放重定向');
+
+await test('resolveReturnUrl：默认指向 `${PUBLIC_SITE_URL}/pay/result/` 并附带 orderNo', () => {
+  const env = makeEnv({ PUBLIC_SITE_URL: '' });
+  const url = resolveReturnUrl(env, undefined, 'EC20261215000000ABCDEF12');
+  assert.equal(
+    url,
+    'https://milo2026ok.github.io/ecom-space/pay/result/?orderNo=EC20261215000000ABCDEF12'
+  );
+
+  const subpathEnv = makeEnv({ PUBLIC_SITE_URL: 'https://shop.example.com/app/' });
+  assert.equal(
+    resolveReturnUrl(subpathEnv, '', 'EC1'),
+    'https://shop.example.com/app/pay/result/?orderNo=EC1'
+  );
+  const explicitResultEnv = makeEnv({ PUBLIC_SITE_URL: 'https://shop.example.com/app/pay/result' });
+  assert.equal(
+    resolveReturnUrl(explicitResultEnv, undefined, 'EC1'),
+    'https://shop.example.com/app/pay/result/?orderNo=EC1'
+  );
 });
 
-await test('未知接口、错误方法与末尾斜杠处理', async () => {
-  const notFound = await call(sharedEnv, 'GET', '/api/unknown');
+await test('resolveReturnUrl：白名单内 Origin 允许并保留原 query/hash；非法与绕过写法一律拒绝', () => {
+  const env = makeEnv();
+  const okGithub = resolveReturnUrl(env, 'https://milo2026ok.github.io/ecom-space/pay/result/?from=store#done', 'EC1');
+  assert.equal(okGithub, 'https://milo2026ok.github.io/ecom-space/pay/result/?from=store&orderNo=EC1#done');
+  assert.equal(resolveReturnUrl(env, 'http://localhost:4321/pay/result/', 'EC2'), 'http://localhost:4321/pay/result/?orderNo=EC2');
+  assert.equal(resolveReturnUrl(env, 'http://127.0.0.1:4321/pay/result/', 'EC3'), 'http://127.0.0.1:4321/pay/result/?orderNo=EC3');
+
+  const badInputs = [
+    'https://evil.example.com/pay/result/',
+    'https://milo2026ok.github.io.evil.example.com/pay/result/',
+    'https://milo2026ok.github.io@evil.example.com/pay/result/',
+    'https://evil.example.com#@milo2026ok.github.io',
+    'http://milo2026ok.github.io/pay/result/',
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    '//evil.example.com/pay/result/',
+    'https://shop.example.com.evil.example.com/',
+    'ftp://milo2026ok.github.io/x',
+    'http://localhost:9999/pay/result/',
+    'https://user:pass@milo2026ok.github.io/pay/result/',
+    'not a url',
+    'https://shop.example.com/' + 'a'.repeat(600),
+  ];
+  for (const bad of badInputs) {
+    assert.throws(() => resolveReturnUrl(env, bad, 'EC1'), /returnUrl/, `应拒绝 ${bad}`);
+  }
+  assert.throws(() => resolveReturnUrl(env, 12345, 'EC1'));
+});
+
+await test('ALLOWED_RETURN_ORIGINS 环境变量可覆盖默认白名单（缺省 returnUrl 仍走 PUBLIC_SITE_URL）', () => {
+  const env = makeEnv({ ALLOWED_RETURN_ORIGINS: 'https://pay.example.com', PUBLIC_SITE_URL: 'https://site.example.com/app' });
+  assert.equal(resolveReturnUrl(env, 'https://pay.example.com/result', 'EC1'), 'https://pay.example.com/result?orderNo=EC1');
+  assert.throws(() => resolveReturnUrl(env, 'https://milo2026ok.github.io/pay/result/', 'EC1'));
+  assert.equal(resolveReturnUrl(env, undefined, 'EC1'), 'https://site.example.com/app/pay/result/?orderNo=EC1');
+});
+
+await test('创建订单时非法 returnUrl 返回 400 INVALID_RETURN_URL，且不消耗库存', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'pro-annual', ['PRO-1']);
+  const res = await createOrder(env, { skuId: 'pro-annual', returnUrl: 'https://evil.example.com/steal' });
+  assert.equal(res.status, 400);
+  assert.equal(res.json.code, 'INVALID_RETURN_URL');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PRO-1']);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 5. 创建订单（demo 模式）与服务端计价                                         */
+/* -------------------------------------------------------------------------- */
+
+section('5. 创建订单（demo 模式）+ 服务端计价权威');
+
+await test('未配置凭证自动进入 demo 模式：返回完整 Vibe Pay 字段且不伪装真实支付', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'pro-annual', ['PRO-ANNUAL-001', 'PRO-ANNUAL-002']);
+  const res = await createOrder(env, { skuId: 'pro-annual', contact: 'buyer@example.com' });
+  assert.equal(res.status, 200, res.text);
+  const data = res.json;
+  assert.equal(data.ok, true);
+  assert.equal(data.status, 'PENDING');
+  assert.equal(data.mode, 'demo');
+  assert.equal(data.payMethod, 'alipay_page_pay');
+  assert.equal(data.skuId, 'pro-annual');
+  assert.equal(data.skuTitle, '电商策库 · 工具与资料年度会员');
+  assert.equal(data.bizType, 'membership');
+  assert.equal(data.amount, '199.00');
+  assert.equal(data.unitPrice, '199.00');
+  assert.equal(data.quantity, 1);
+  assert.match(data.orderNo, /^EC\d{14}[0-9A-F]{8}$/);
+  assert.match(data.queryToken, /^[0-9a-f]{48}$/);
+  assert.match(data.payRedirectUrl, /^https:\/\/api\.example\.com\/api\/orders\/pay\?orderNo=EC/);
+  assert.ok(data.payRedirectUrl.includes(`token=${data.queryToken}`));
+  assert.ok(data.payFormHtml.includes('/api/orders/pay'));
+  assert.ok(data.payFormHtml.includes(data.orderNo));
+  assert.equal(data.returnUrl, `https://milo2026ok.github.io/ecom-space/pay/result/?orderNo=${data.orderNo}`);
+  assert.ok(Date.parse(data.expiresAt) > Date.now());
+  assert.equal(data.qrCode, undefined);
+
+  const kvOrder = await getOrderFromKv(env, data.orderNo);
+  assert.equal(kvOrder.mode, 'demo');
+  assert.equal(kvOrder.status, 'PENDING');
+  assert.equal(kvOrder.bizType, 'membership');
+  assert.equal(kvOrder.payMethod, 'alipay_page_pay');
+  assert.equal(kvOrder.returnUrl, data.returnUrl);
+  assert.equal(kvOrder.amountCents, 19900);
+  assert.equal(kvOrder.queryToken, data.queryToken);
+});
+
+await test('PAYMENT_MODE=demo 显式强制演示模式（即使已配置真实密钥）', async () => {
+  const env = makeEnv({ PAYMENT_MODE: 'demo' });
+  await importStock(env, 'pro-annual', ['PRO-1']);
+  const res = await createOrder(env, { skuId: 'pro-annual' });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.mode, 'demo');
+  assert.ok(res.json.payFormHtml.includes('/api/orders/pay'));
+});
+
+await test('MOCK_MODE=true 旧版开关映射为 demo 模式', async () => {
+  const env = makeDemoEnv({ MOCK_MODE: 'true' });
+  await importStock(env, 'pro-annual', ['PRO-1']);
+  const res = await createOrder(env, { skuId: 'pro-annual' });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.mode, 'demo');
+});
+
+await test('服务端计价忽略前端 amount/price/total_amount；主站会员固定价不受 isStorePro 影响', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'pro-annual', Array.from({ length: 10 }, (_, i) => `PA-${i}`));
+  await importStock(env, 'pro-lifetime', Array.from({ length: 10 }, (_, i) => `PL-${i}`));
+  await importStock(env, 'pro-lifetime-regular', Array.from({ length: 10 }, (_, i) => `PR-${i}`));
+  await importStock(env, 'store-pro', Array.from({ length: 10 }, (_, i) => `SP-${i}`));
+  await importStock(env, 'chatgpt-plus', Array.from({ length: 10 }, (_, i) => `GPT-${i}`));
+
+  const annual = await createOrder(env, {
+    skuId: 'pro-annual',
+    isStorePro: true,
+    amount: 0.01,
+    price: 0.01,
+    total_amount: '0.01',
+  });
+  assert.equal(annual.status, 200, annual.text);
+  assert.equal(annual.json.amount, '199.00');
+
+  const lifetime = await createOrder(env, { skuId: 'pro-lifetime', isStorePro: true, amount: 1 });
+  assert.equal(lifetime.json.amount, '99.00');
+
+  const lifetimeRegular = await createOrder(env, { skuId: 'pro-lifetime-regular', amount: '1.00' });
+  assert.equal(lifetimeRegular.json.amount, '299.00');
+
+  const storeProNonMember = await createOrder(env, { skuId: 'store-pro', isStorePro: false, amount: 0.01 });
+  assert.equal(storeProNonMember.json.amount, '29.00');
+  const storeProMember = await createOrder(env, { skuId: 'store-pro', isStorePro: true });
+  assert.equal(storeProMember.json.amount, '29.00');
+
+  const nonMember = await createOrder(env, { skuId: 'chatgpt-plus', quantity: 2, isStorePro: false, amount: 0.01 });
+  assert.equal(nonMember.status, 200, nonMember.text);
+  assert.equal(nonMember.json.amount, '336.00');
+  assert.equal(nonMember.json.unitPrice, '168.00');
+  assert.equal(nonMember.json.quantity, 2);
+
+  const member = await createOrder(env, { skuId: 'chatgpt-plus', quantity: 2, isStorePro: true, amount: 0.01 });
+  assert.equal(member.status, 200, member.text);
+  assert.equal(member.json.amount, '276.00');
+  assert.equal(member.json.unitPrice, '138.00');
+  assert.equal(member.json.isStorePro, true);
+});
+
+await test('bizType 与 SKU 隔离：membership 传 store 或非法值被拒绝', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'pro-annual', ['PA-1']);
+  await importStock(env, 'chatgpt-plus', ['GPT-1']);
+
+  const mismatch1 = await createOrder(env, { skuId: 'pro-annual', bizType: 'store' });
+  assert.equal(mismatch1.status, 400);
+  assert.equal(mismatch1.json.code, 'BIZ_TYPE_MISMATCH');
+  const mismatch2 = await createOrder(env, { skuId: 'chatgpt-plus', bizType: 'membership' });
+  assert.equal(mismatch2.status, 400);
+  assert.equal(mismatch2.json.code, 'BIZ_TYPE_MISMATCH');
+  const invalid = await createOrder(env, { skuId: 'pro-annual', bizType: 'vip' });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.json.code, 'INVALID_BIZ_TYPE');
+
+  const ok = await createOrder(env, { skuId: 'pro-annual', bizType: 'membership' });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.json.bizType, 'membership');
+  const okStore = await createOrder(env, { skuId: 'chatgpt-plus', bizType: 'store' });
+  assert.equal(okStore.status, 200, okStore.text);
+  assert.equal(okStore.json.bizType, 'store');
+});
+
+await test('参数与库存校验：缺 skuId / 非法数量 / 未知 SKU / 下架 / 库存不足', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'chatgpt-plus', ['GPT-1']);
+  await env.STORE_KV.put(
+    CATALOG_KEY,
+    JSON.stringify({ items: [{ skuId: 'hk-apple-gift', name: '港区 Apple 礼品卡', memberPrice: 78, referencePrice: 92, active: false }] })
+  );
+
+  const missingSku = await createOrder(env, {});
+  assert.equal(missingSku.status, 400);
+  assert.equal(missingSku.json.code, 'MISSING_SKU');
+
+  const badSku = await createOrder(env, { skuId: '../etc' });
+  assert.equal(badSku.status, 400);
+  assert.equal(badSku.json.code, 'INVALID_SKU');
+
+  for (const quantity of [0, 21, 1.5, '2']) {
+    const res = await createOrder(env, { skuId: 'chatgpt-plus', quantity });
+    assert.equal(res.status, 400, `quantity=${quantity}`);
+    assert.equal(res.json.code, 'INVALID_QUANTITY');
+  }
+
+  const unknown = await createOrder(env, { skuId: 'not-exist' });
+  assert.equal(unknown.status, 404);
+  assert.equal(unknown.json.code, 'SKU_NOT_FOUND');
+
+  const inactive = await createOrder(env, { skuId: 'hk-apple-gift' });
+  assert.equal(inactive.status, 409);
+  assert.equal(inactive.json.code, 'SKU_INACTIVE');
+
+  const noStock = await createOrder(env, { skuId: 'chatgpt-plus', quantity: 2 });
+  assert.equal(noStock.status, 409);
+  assert.equal(noStock.json.code, 'OUT_OF_STOCK');
+
+  const ok = await createOrder(env, { skuId: 'chatgpt-plus', quantity: 1 });
+  assert.equal(ok.status, 200, ok.text);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 6. alipay.trade.page.pay / GET /api/orders/pay                              */
+/* -------------------------------------------------------------------------- */
+
+section('6. 支付宝收银台 page.pay 与 GET /api/orders/pay');
+
+await test('sandbox 模式创建订单：payFormHtml 为支付宝沙箱网关 POST 自动提交表单，签名可验', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-1']);
+  const res = await createOrder(env, { skuId: 'pro-annual', returnUrl: 'http://localhost:4321/ecom-space/pay/result/' });
+  assert.equal(res.status, 200, res.text);
+  const data = res.json;
+  assert.equal(data.mode, 'sandbox');
+  assert.equal(data.payMethod, 'alipay_page_pay');
+  assert.equal(data.amount, '199.00');
+
+  const html = data.payFormHtml;
+  assert.equal(
+    extractFormAction(html),
+    'https://openapi-sandbox.dl.alipaydev.com/gateway.do?charset=utf-8'
+  );
+  assert.match(html, /method="POST"/);
+  assert.match(html, /document\.forms\['alipaysubmit'\]\.submit\(\)/);
+
+  const params = extractFormParams(html);
+  assert.equal(params.method, 'alipay.trade.page.pay');
+  assert.equal(params.app_id, '2021000000000001');
+  assert.equal(params.sign_type, 'RSA2');
+  assert.equal(params.return_url, `http://localhost:4321/ecom-space/pay/result/?orderNo=${data.orderNo}`);
+  assert.equal(params.notify_url, 'https://api.example.com/api/alipay/notify');
+  const biz = JSON.parse(params.biz_content);
+  assert.equal(biz.out_trade_no, data.orderNo);
+  assert.equal(biz.total_amount, '199.00');
+  assert.equal(biz.product_code, 'FAST_INSTANT_TRADE_PAY');
+  assert.ok(biz.subject.includes('电商策库'));
+  assert.equal(await verifyRsa2(buildSignContent(params), params.sign, appKeys.publicKey), true);
+});
+
+await test('本地请求且未配置公网地址时省略 notify_url；ALIPAY_NOTIFY_URL / WORKER_PUBLIC_URL 可显式配置', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-1', 'PA-2', 'PA-3']);
+
+  const localRes = await createOrder(env, { skuId: 'pro-annual' }, { base: 'http://127.0.0.1:8787' });
+  assert.equal(localRes.status, 200, localRes.text);
+  const localParams = extractFormParams(localRes.json.payFormHtml);
+  assert.equal(localParams.notify_url, undefined);
+  assert.equal(localRes.json.payRedirectUrl.startsWith('http://127.0.0.1:8787/api/orders/pay?'), true);
+
+  const notifyEnv = makeEnv({ ALIPAY_NOTIFY_URL: 'https://hooks.example.com/alipay/notify' });
+  await importStock(notifyEnv, 'pro-annual', ['PA-1']);
+  const notifyRes = await createOrder(notifyEnv, { skuId: 'pro-annual' });
+  assert.equal(extractFormParams(notifyRes.json.payFormHtml).notify_url, 'https://hooks.example.com/alipay/notify');
+
+  const workerEnv = makeEnv({ WORKER_PUBLIC_URL: 'https://pay.example.workers.dev/' });
+  await importStock(workerEnv, 'pro-annual', ['PA-1']);
+  const workerRes = await createOrder(workerEnv, { skuId: 'pro-annual' }, { base: 'http://127.0.0.1:8787' });
+  assert.equal(
+    extractFormParams(workerRes.json.payFormHtml).notify_url,
+    'https://pay.example.workers.dev/api/alipay/notify'
+  );
+  assert.equal(workerRes.json.payRedirectUrl.startsWith('https://pay.example.workers.dev/api/orders/pay?'), true);
+});
+
+await test('production 模式使用正式网关；旧版 ALIPAY_SANDBOX=true 走沙箱；ALIPAY_GATEWAY_URL 可覆盖', async () => {
+  const prodEnv = makeEnv({ ALIPAY_ENV: 'production' });
+  await importStock(prodEnv, 'pro-annual', ['PA-1']);
+  const prodRes = await createOrder(prodEnv, { skuId: 'pro-annual' });
+  assert.equal(prodRes.json.mode, 'production');
+  assert.equal(extractFormAction(prodRes.json.payFormHtml), 'https://openapi.alipay.com/gateway.do?charset=utf-8');
+
+  const legacyEnv = makeEnv({ ALIPAY_ENV: '', ALIPAY_SANDBOX: 'true' });
+  await importStock(legacyEnv, 'pro-annual', ['PA-1']);
+  const legacyRes = await createOrder(legacyEnv, { skuId: 'pro-annual' });
+  assert.equal(legacyRes.json.mode, 'sandbox');
+  assert.equal(
+    extractFormAction(legacyRes.json.payFormHtml),
+    'https://openapi-sandbox.dl.alipaydev.com/gateway.do?charset=utf-8'
+  );
+
+  const customEnv = makeEnv({ ALIPAY_GATEWAY_URL: 'https://gw.example.com/gateway.do' });
+  await importStock(customEnv, 'pro-annual', ['PA-1']);
+  const customRes = await createOrder(customEnv, { skuId: 'pro-annual' });
+  assert.equal(extractFormAction(customRes.json.payFormHtml), 'https://gw.example.com/gateway.do?charset=utf-8');
+  const payPage = await call(customEnv, 'GET', `/api/orders/pay?orderNo=${customRes.json.orderNo}&token=${customRes.json.queryToken}`);
+  assert.equal(payPage.status, 200);
+  assert.equal(extractFormAction(payPage.text), 'https://gw.example.com/gateway.do?charset=utf-8');
+});
+
+await test('GET /api/orders/pay：校验 token，返回 text/html 自动提交表单到支付宝收银台', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-1']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const { orderNo, queryToken } = created.json;
+
+  const missing = await call(env, 'GET', '/api/orders/pay');
+  assert.equal(missing.status, 400);
+  assert.equal(missing.json.code, 'MISSING_PARAMS');
+
+  const wrongToken = await call(env, 'GET', `/api/orders/pay?orderNo=${orderNo}&token=deadbeef`);
+  assert.equal(wrongToken.status, 403);
+  assert.equal(wrongToken.json.code, 'FORBIDDEN');
+
+  const notFound = await call(env, 'GET', `/api/orders/pay?orderNo=EC00000000000000FFFFFFFF&token=deadbeef`);
   assert.equal(notFound.status, 404);
-  assert.equal(notFound.json.code, 'NOT_FOUND');
+  assert.equal(notFound.json.code, 'ORDER_NOT_FOUND');
 
-  const wrongMethod = await call(sharedEnv, 'GET', '/api/orders/create');
-  assert.equal(wrongMethod.status, 404);
-
-  const healthSlash = await call(sharedEnv, 'GET', '/api/health/');
-  assert.equal(healthSlash.status, 200);
-  assert.equal(healthSlash.json.ok, true);
+  const ok = await call(env, 'GET', `/api/orders/pay?orderNo=${orderNo}&token=${queryToken}`);
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get('Content-Type') || '', /^text\/html; charset=utf-8$/);
+  assert.equal(ok.headers.get('Cache-Control'), 'no-store');
+  assert.equal(
+    extractFormAction(ok.text),
+    'https://openapi-sandbox.dl.alipaydev.com/gateway.do?charset=utf-8'
+  );
+  const params = extractFormParams(ok.text);
+  assert.equal(params.method, 'alipay.trade.page.pay');
+  assert.equal(params.app_id, '2021000000000001');
+  const biz = JSON.parse(params.biz_content);
+  assert.equal(biz.out_trade_no, orderNo);
+  assert.equal(biz.total_amount, '199.00');
+  assert.equal(biz.product_code, 'FAST_INSTANT_TRADE_PAY');
+  assert.equal(params.return_url, created.json.returnUrl);
+  assert.equal(await verifyRsa2(buildSignContent(params), params.sign, appKeys.publicKey), true);
 });
 
-/* --------------------------------- 汇总 --------------------------------- */
+await test('GET /api/orders/pay（demo）：输出清晰的演示确认页，订单信息正确转义防 XSS', async () => {
+  const env = makeDemoEnv();
+  await env.STORE_KV.put(
+    CATALOG_KEY,
+    JSON.stringify({
+      items: [
+        {
+          skuId: 'pro-annual',
+          name: '<script>alert("xss")</script>年度会员',
+          memberPrice: 199,
+          referencePrice: 199,
+        },
+      ],
+    })
+  );
+  await importStock(env, 'pro-annual', ['PA-1']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  assert.equal(created.status, 200, created.text);
+  const { orderNo, queryToken } = created.json;
+
+  const page = await call(env, 'GET', `/api/orders/pay?orderNo=${orderNo}&token=${queryToken}`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('Content-Type') || '', /^text\/html; charset=utf-8$/);
+  assert.ok(page.text.includes('DEMO 演示模式 · 非真实支付'));
+  assert.ok(page.text.includes('不会产生任何真实扣款'));
+  assert.ok(page.text.includes(orderNo));
+  assert.ok(page.text.includes('¥199.00'));
+  assert.ok(page.text.includes('action="/api/orders/demo-confirm"'));
+  assert.ok(page.text.includes(`value="${orderNo}"`));
+  assert.ok(page.text.includes(`value="${queryToken}"`));
+  assert.ok(page.text.includes(created.json.returnUrl));
+  assert.ok(!page.text.includes('<script>alert("xss")</script>'));
+  assert.ok(page.text.includes('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;年度会员'));
+});
+
+await test('GET /api/orders/pay：已支付订单 302 回跳 returnUrl；过期 410；已关闭 409', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'pro-annual', ['PA-1', 'PA-2']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const { orderNo, queryToken } = created.json;
+  await call(env, 'POST', '/api/orders/demo-confirm', { body: { orderNo, token: queryToken } });
+
+  const paidPage = await call(env, 'GET', `/api/orders/pay?orderNo=${orderNo}&token=${queryToken}`);
+  assert.equal(paidPage.status, 302);
+  assert.equal(paidPage.headers.get('Location'), created.json.returnUrl);
+
+  const expiredCreated = await createOrder(env, { skuId: 'pro-annual' });
+  const expiredOrder = await getOrderFromKv(env, expiredCreated.json.orderNo);
+  expiredOrder.expiresAt = new Date(Date.now() - 1000).toISOString();
+  await env.STORE_KV.put(`order:${expiredOrder.orderNo}`, JSON.stringify(expiredOrder));
+  const expiredPage = await call(
+    env,
+    'GET',
+    `/api/orders/pay?orderNo=${expiredCreated.json.orderNo}&token=${expiredCreated.json.queryToken}`
+  );
+  assert.equal(expiredPage.status, 410);
+  assert.ok(expiredPage.text.includes('订单已过期'));
+
+  const closedCreated = await createOrder(env, { skuId: 'pro-annual' });
+  const closeRes = await call(env, 'POST', '/api/admin/orders/close', {
+    headers: adminHeaders(),
+    body: { orderNo: closedCreated.json.orderNo },
+  });
+  assert.equal(closeRes.status, 200, closeRes.text);
+  const closedPage = await call(
+    env,
+    'GET',
+    `/api/orders/pay?orderNo=${closedCreated.json.orderNo}&token=${closedCreated.json.queryToken}`
+  );
+  assert.equal(closedPage.status, 409);
+  assert.ok(closedPage.text.includes('订单已关闭'));
+});
+
+/* -------------------------------------------------------------------------- */
+/* 7. demo-confirm / 旧版 mock-pay / 模式隔离                                   */
+/* -------------------------------------------------------------------------- */
+
+section('7. demo-confirm 与模式隔离');
+
+await test('demo-confirm：模拟支付成功发卡、幂等重放不重复扣库存、token/过期校验', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'pro-annual', ['PA-CODE-1', 'PA-CODE-2']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const { orderNo, queryToken } = created.json;
+
+  const missing = await call(env, 'POST', '/api/orders/demo-confirm', { body: { orderNo } });
+  assert.equal(missing.status, 400);
+  const wrong = await call(env, 'POST', '/api/orders/demo-confirm', { body: { orderNo, token: 'bad' } });
+  assert.equal(wrong.status, 403);
+
+  const confirmed = await call(env, 'POST', '/api/orders/demo-confirm', { body: { orderNo, token: queryToken } });
+  assert.equal(confirmed.status, 200, confirmed.text);
+  assert.equal(confirmed.json.status, 'PAID');
+  assert.equal(confirmed.json.activationCode, 'PA-CODE-1');
+  assert.ok(confirmed.json.instructions.includes('解锁会员'));
+  assert.equal(confirmed.json.mode, 'demo');
+  assert.equal(confirmed.json.skuTitle, '电商策库 · 工具与资料年度会员');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-CODE-2']);
+
+  const kvOrder = await getOrderFromKv(env, orderNo);
+  assert.equal(kvOrder.status, 'PAID');
+  assert.equal(kvOrder.tradeNo, `DEMO-${orderNo}`);
+  assert.equal(kvOrder.paidAmountCents, 19900);
+
+  const replay = await call(env, 'POST', '/api/orders/demo-confirm', { body: { orderNo, token: queryToken } });
+  assert.equal(replay.status, 200);
+  assert.equal(replay.json.status, 'PAID');
+  assert.equal(replay.json.activationCode, 'PA-CODE-1');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-CODE-2']);
+
+  const expiredCreated = await createOrder(env, { skuId: 'pro-annual' });
+  const expiredOrder = await getOrderFromKv(env, expiredCreated.json.orderNo);
+  expiredOrder.expiresAt = new Date(Date.now() - 1000).toISOString();
+  await env.STORE_KV.put(`order:${expiredOrder.orderNo}`, JSON.stringify(expiredOrder));
+  const expired = await call(env, 'POST', '/api/orders/demo-confirm', {
+    body: { orderNo: expiredCreated.json.orderNo, token: expiredCreated.json.queryToken },
+  });
+  assert.equal(expired.status, 409);
+  assert.equal(expired.json.code, 'ORDER_EXPIRED');
+});
+
+await test('demo-confirm 支持 urlencoded 表单提交并 303 回跳 returnUrl（demo 页面无 JS 兜底）', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'pro-annual', ['PA-1']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const { orderNo, queryToken } = created.json;
+
+  const res = await call(env, 'POST', '/api/orders/demo-confirm', {
+    rawBody: new URLSearchParams({ orderNo, token: queryToken }).toString(),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('Location'), created.json.returnUrl);
+  const kvOrder = await getOrderFromKv(env, orderNo);
+  assert.equal(kvOrder.status, 'PAID');
+  assert.equal(kvOrder.activationCode, 'PA-1');
+});
+
+await test('demo-confirm 在 sandbox / production 模式返回 403 DEMO_DISABLED', async () => {
+  for (const alipayEnv of ['sandbox', 'production']) {
+    const env = makeEnv({ ALIPAY_ENV: alipayEnv });
+    await importStock(env, 'pro-annual', ['PA-1']);
+    const created = await createOrder(env, { skuId: 'pro-annual' });
+    const res = await call(env, 'POST', '/api/orders/demo-confirm', {
+      body: { orderNo: created.json.orderNo, token: created.json.queryToken },
+    });
+    assert.equal(res.status, 403, alipayEnv);
+    assert.equal(res.json.code, 'DEMO_DISABLED');
+    assert.equal((await getOrderFromKv(env, created.json.orderNo)).status, 'PENDING');
+  }
+});
+
+await test('demo 模式下真实订单不能通过 demo-confirm 模拟支付（MODE_MISMATCH）', async () => {
+  const sandboxEnv = makeEnv();
+  await importStock(sandboxEnv, 'pro-annual', ['PA-1']);
+  const created = await createOrder(sandboxEnv, { skuId: 'pro-annual' });
+  assert.equal(created.json.mode, 'sandbox');
+
+  // 同一份 KV 切换到 demo 环境（无密钥）
+  const demoSameKvEnv = makeDemoEnv({ STORE_KV: sandboxEnv.STORE_KV });
+  const res = await call(demoSameKvEnv, 'POST', '/api/orders/demo-confirm', {
+    body: { orderNo: created.json.orderNo, token: created.json.queryToken },
+  });
+  assert.equal(res.status, 409);
+  assert.equal(res.json.code, 'MODE_MISMATCH');
+  assert.equal((await getOrderFromKv(sandboxEnv, created.json.orderNo)).status, 'PENDING');
+});
+
+await test('旧版 /api/orders/mock-pay：demo 下可用（tradeNo 前缀 MOCK-），非 demo 返回 404 MOCK_DISABLED', async () => {
+  const demoEnv = makeDemoEnv();
+  await importStock(demoEnv, 'pro-annual', ['PA-1']);
+  const created = await createOrder(demoEnv, { skuId: 'pro-annual' });
+  const ok = await call(demoEnv, 'POST', '/api/orders/mock-pay', {
+    body: { orderNo: created.json.orderNo, token: created.json.queryToken },
+  });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.json.status, 'PAID');
+  assert.equal((await getOrderFromKv(demoEnv, created.json.orderNo)).tradeNo, `MOCK-${created.json.orderNo}`);
+
+  const sandboxEnv = makeEnv();
+  await importStock(sandboxEnv, 'pro-annual', ['PA-1']);
+  const sandboxCreated = await createOrder(sandboxEnv, { skuId: 'pro-annual' });
+  const disabled = await call(sandboxEnv, 'POST', '/api/orders/mock-pay', {
+    body: { orderNo: sandboxCreated.json.orderNo, token: sandboxCreated.json.queryToken },
+  });
+  assert.equal(disabled.status, 404);
+  assert.equal(disabled.json.code, 'MOCK_DISABLED');
+});
+
+await test('demo 订单拒绝真实支付宝异步通知（即使签名与金额都合法）', async () => {
+  const env = makeEnv({ PAYMENT_MODE: 'demo' });
+  await importStock(env, 'pro-annual', ['PA-1']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  assert.equal(created.json.mode, 'demo');
+
+  const res = await notifyPaid(env, created.json);
+  assert.equal(res.status, 400);
+  assert.equal(res.text, 'failure');
+  assert.equal((await getOrderFromKv(env, created.json.orderNo)).status, 'PENDING');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-1']);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 8. 异步通知 POST /api/alipay/notify                                          */
+/* -------------------------------------------------------------------------- */
+
+section('8. 异步通知验签 / 金额核对 / 幂等发卡 / 缺货兜底');
+
+await test('notify 校验失败一律返回 HTTP 400 + failure 且不发卡', async () => {
+  const env = makeEnv({ ALIPAY_SELLER_ID: '2088000000000001' });
+  await importStock(env, 'pro-annual', ['PA-1']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const order = created.json;
+
+  const base = baseNotifyParams(env, order);
+
+  const cases = [
+    ['缺少签名', await postNotify(env, base, { skipSign: true })],
+    ['错误私钥签名', await postNotify(env, base, { privateKey: otherKeys.privateKey })],
+    ['签名后篡改金额', await postNotify(env, base, { mutate: (p) => { p.total_amount = '0.01'; } })],
+    ['签名后篡改单号', await postNotify(env, base, { mutate: (p) => { p.out_trade_no = 'EC99999999999999AAAAAAAA'; } })],
+    ['sign_type 非 RSA2', await postNotify(env, base, { mutate: (p) => { p.sign_type = 'RSA'; } })],
+    ['app_id 不一致', await notifyPaid(env, order, { app_id: '2021999999999999' })],
+    ['seller_id 不一致', await notifyPaid(env, order, { seller_id: '2088999999999999' })],
+    ['trade_status=WAIT_BUYER_PAY', await notifyPaid(env, order, { trade_status: 'WAIT_BUYER_PAY' })],
+    ['trade_status=TRADE_CLOSED', await notifyPaid(env, order, { trade_status: 'TRADE_CLOSED' })],
+    ['合法签名但金额少付', await notifyPaid(env, order, { total_amount: '0.01' })],
+    ['未知订单', await notifyPaid(env, { orderNo: 'EC00000000000000FFFFFFFF', amount: '199.00' })],
+    ['非法订单号', await notifyPaid(env, { orderNo: 'bad order!', amount: '199.00' })],
+  ];
+  for (const [label, res] of cases) {
+    assert.equal(res.status, 400, label);
+    assert.equal(res.text, 'failure', label);
+  }
+
+  const emptySignType = { ...base, sign_type: '' };
+  const resEmpty = await postNotify(env, emptySignType);
+  assert.equal(resEmpty.status, 400);
+
+  // 缺少公钥配置时 fail closed
+  const noKeyEnv = makeEnv({ ALIPAY_PUBLIC_KEY: '' });
+  const noKeyRes = await postNotify(noKeyEnv, base);
+  assert.equal(noKeyRes.status, 400);
+  assert.equal(noKeyRes.text, 'failure');
+
+  // 订单保持 PENDING，卡密未动
+  assert.equal((await getOrderFromKv(env, order.orderNo)).status, 'PENDING');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-1']);
+
+  // 非 POST 方法不允许
+  const notAllowed = await call(env, 'GET', '/api/alipay/notify');
+  assert.equal(notAllowed.status, 405);
+  assert.equal(notAllowed.json.code, 'METHOD_NOT_ALLOWED');
+});
+
+await test('notify 验签通过：返回 200 success，幂等发卡并记录支付凭证；重复通知/TRADE_FINISHED 不重复扣库存', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-1', 'PA-2']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const order = created.json;
+
+  const first = await notifyPaid(env, order, { trade_no: '2026121522001400000000000009' });
+  assert.equal(first.status, 200, first.text);
+  assert.equal(first.text, 'success');
+  const kvOrder = await getOrderFromKv(env, order.orderNo);
+  assert.equal(kvOrder.status, 'PAID');
+  assert.equal(kvOrder.activationCode, 'PA-1');
+  assert.equal(kvOrder.tradeNo, '2026121522001400000000000009');
+  assert.equal(kvOrder.paidAmountCents, 19900);
+  assert.ok(kvOrder.paidAt);
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-2']);
+
+  const replay = await notifyPaid(env, order);
+  assert.equal(replay.status, 200);
+  assert.equal(replay.text, 'success');
+  const finished = await notifyPaid(env, order, { trade_status: 'TRADE_FINISHED' });
+  assert.equal(finished.status, 200);
+  assert.equal(finished.text, 'success');
+  const after = await getOrderFromKv(env, order.orderNo);
+  assert.equal(after.activationCode, 'PA-1');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-2']);
+
+  // 已支付订单再次通知但金额被篡改 → 400 failure，不得误报成功
+  const tampered = await notifyPaid(env, order, { total_amount: '0.01' });
+  assert.equal(tampered.status, 400);
+  assert.equal(tampered.text, 'failure');
+});
+
+await test('并发通知 + 库存只剩 1 条：一个 PAID、一个 PAID_WAIT_RESTOCK，不丢订单、不重复发卡', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-ONLY-1']);
+  const createdA = await createOrder(env, { skuId: 'pro-annual' });
+  const createdB = await createOrder(env, { skuId: 'pro-annual' });
+  assert.equal(createdA.status, 200, createdA.text);
+  assert.equal(createdB.status, 200, createdB.text);
+
+  const [resA, resB] = await Promise.all([
+    notifyPaid(env, createdA.json, { trade_no: '20261215220014000000000000A1' }),
+    notifyPaid(env, createdB.json, { trade_no: '20261215220014000000000000B1' }),
+  ]);
+  assert.equal(resA.status, 200, resA.text);
+  assert.equal(resB.status, 200, resB.text);
+  assert.equal(resA.text, 'success');
+  assert.equal(resB.text, 'success');
+
+  const orderA = await getOrderFromKv(env, createdA.json.orderNo);
+  const orderB = await getOrderFromKv(env, createdB.json.orderNo);
+  const statuses = [orderA.status, orderB.status].sort();
+  assert.deepEqual(statuses, ['PAID', 'PAID_WAIT_RESTOCK']);
+  const paidOrder = orderA.status === 'PAID' ? orderA : orderB;
+  const waitOrder = orderA.status === 'PAID_WAIT_RESTOCK' ? orderA : orderB;
+  assert.equal(paidOrder.activationCode, 'PA-ONLY-1');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), []);
+  // 缺货订单保留完整支付凭证
+  assert.ok(waitOrder.paidAt);
+  assert.equal(waitOrder.paidAmountCents, 19900);
+  assert.ok(waitOrder.tradeNo);
+  assert.equal(waitOrder.activationCode, undefined);
+
+  // 重复通知仍返回 success 且状态不变
+  const replayWait = await notifyPaid(env, { orderNo: waitOrder.orderNo, amount: waitOrder.amount });
+  assert.equal(replayWait.status, 200);
+  assert.equal(replayWait.text, 'success');
+  assert.equal((await getOrderFromKv(env, waitOrder.orderNo)).status, 'PAID_WAIT_RESTOCK');
+
+  // 状态查询返回 PAID_WAIT_RESTOCK 文案
+  const waitCreated = orderA.status === 'PAID_WAIT_RESTOCK' ? createdA : createdB;
+  const statusRes = await call(
+    env,
+    'GET',
+    `/api/orders/status?orderNo=${waitOrder.orderNo}&token=${waitCreated.json.queryToken}`
+  );
+  assert.equal(statusRes.status, 200);
+  assert.equal(statusRes.json.status, 'PAID_WAIT_RESTOCK');
+  assert.ok(statusRes.json.message.includes('补发'));
+
+  // 管理端补货后 fulfill 补发
+  await importStock(env, 'pro-annual', ['PA-RESTOCK-1']);
+  const fulfillRes = await call(env, 'POST', '/api/admin/orders/fulfill', {
+    headers: adminHeaders(),
+    body: { orderNo: waitOrder.orderNo },
+  });
+  assert.equal(fulfillRes.status, 200, fulfillRes.text);
+  assert.equal(fulfillRes.json.status, 'PAID');
+  assert.equal(fulfillRes.json.activationCode, 'PA-RESTOCK-1');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), []);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 9. 主动查单 GET /api/orders/status（alipay.trade.query）                      */
+/* -------------------------------------------------------------------------- */
+
+section('9. 主动查单兜底 alipay.trade.query');
+
+await test('status 对 PENDING 的 sandbox 订单主动 trade.query，验签+金额核对后幂等发卡', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-Q-1', 'PA-Q-2']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const { orderNo, queryToken, amount } = created.json;
+
+  await withFetchStub(
+    async (entry) => {
+      assert.equal(entry.method, 'POST');
+      assert.equal(entry.url, 'https://openapi-sandbox.dl.alipaydev.com/gateway.do');
+      assert.equal(entry.params.method, 'alipay.trade.query');
+      assert.equal(entry.params.app_id, '2021000000000001');
+      assert.equal(entry.params.sign_type, 'RSA2');
+      assert.equal(await verifyRsa2(buildSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
+      assert.deepEqual(JSON.parse(entry.params.biz_content), { out_trade_no: orderNo });
+      return signedGatewayResponse('alipay_trade_query_response', {
+        code: '10000',
+        msg: 'Success',
+        out_trade_no: orderNo,
+        trade_no: '2026121522001400000000000777',
+        trade_status: 'TRADE_SUCCESS',
+        total_amount: amount,
+      });
+    },
+    async (calls) => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 200, res.text);
+      assert.equal(calls.length, 1);
+      assert.equal(res.json.status, 'PAID');
+      assert.equal(res.json.activationCode, 'PA-Q-1');
+      assert.equal(res.json.paidAt.length > 0, true);
+      assert.ok(res.json.instructions.includes('解锁会员'));
+      assert.equal(res.json.bizType, 'membership');
+      assert.equal(res.json.skuTitle, '电商策库 · 工具与资料年度会员');
+    }
+  );
+
+  const kvOrder = await getOrderFromKv(env, orderNo);
+  assert.equal(kvOrder.status, 'PAID');
+  assert.equal(kvOrder.tradeNo, '2026121522001400000000000777');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-Q-2']);
+
+  // 已支付后不再请求网关
+  await withFetchStub(
+    async () => {
+      throw new Error('已支付订单不应再请求网关');
+    },
+    async (calls) => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, 'PAID');
+      assert.equal(res.json.activationCode, 'PA-Q-1');
+      assert.equal(calls.length, 0);
+    }
+  );
+});
+
+await test('trade.query 返回 WAIT_BUYER_PAY / ACQ.TRADE_NOT_EXIST / 网络异常 → 保持 PENDING 不发卡', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-W-1', 'PA-W-2', 'PA-W-3']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const { orderNo, queryToken, amount } = created.json;
+
+  // WAIT_BUYER_PAY
+  await withFetchStub(
+    async () =>
+      signedGatewayResponse('alipay_trade_query_response', {
+        code: '10000',
+        msg: 'Success',
+        out_trade_no: orderNo,
+        trade_status: 'WAIT_BUYER_PAY',
+        total_amount: amount,
+      }),
+    async () => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, 'PENDING');
+    }
+  );
+
+  // ACQ.TRADE_NOT_EXIST
+  await withFetchStub(
+    async () =>
+      new Response(
+        JSON.stringify({
+          alipay_trade_query_response: {
+            code: '40004',
+            msg: 'Business Failed',
+            sub_code: 'ACQ.TRADE_NOT_EXIST',
+            sub_msg: '交易不存在',
+          },
+        }),
+        { status: 200 }
+      ),
+    async () => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, 'PENDING');
+    }
+  );
+
+  // 网络异常
+  await withFetchStub(
+    async () => {
+      throw new Error('network down');
+    },
+    async () => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, 'PENDING');
+    }
+  );
+
+  assert.equal((await getOrderFromKv(env, orderNo)).status, 'PENDING');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-W-1', 'PA-W-2', 'PA-W-3']);
+});
+
+await test('trade.query 金额不一致 → 502 ALIPAY_AMOUNT_MISMATCH 阻止发卡；验签失败/单号不一致 → 保持 PENDING', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-M-1', 'PA-M-2', 'PA-M-3']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const { orderNo, queryToken, amount } = created.json;
+
+  // 金额不一致
+  await withFetchStub(
+    async () =>
+      signedGatewayResponse('alipay_trade_query_response', {
+        code: '10000',
+        out_trade_no: orderNo,
+        trade_status: 'TRADE_SUCCESS',
+        total_amount: '0.01',
+        trade_no: 'T1',
+      }),
+    async () => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 502);
+      assert.equal(res.json.code, 'ALIPAY_AMOUNT_MISMATCH');
+    }
+  );
+
+  // 响应由错误私钥签名（验签失败）
+  await withFetchStub(
+    async () =>
+      signedGatewayResponse(
+        'alipay_trade_query_response',
+        {
+          code: '10000',
+          out_trade_no: orderNo,
+          trade_status: 'TRADE_SUCCESS',
+          total_amount: amount,
+          trade_no: 'T2',
+        },
+        otherKeys.privateKey
+      ),
+    async () => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, 'PENDING');
+    }
+  );
+
+  // 响应缺少签名
+  await withFetchStub(
+    async () =>
+      new Response(
+        JSON.stringify({
+          alipay_trade_query_response: {
+            code: '10000',
+            out_trade_no: orderNo,
+            trade_status: 'TRADE_SUCCESS',
+            total_amount: amount,
+            trade_no: 'T3',
+          },
+        }),
+        { status: 200 }
+      ),
+    async () => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, 'PENDING');
+    }
+  );
+
+  // out_trade_no 与本地订单不一致
+  await withFetchStub(
+    async () =>
+      signedGatewayResponse('alipay_trade_query_response', {
+        code: '10000',
+        out_trade_no: 'EC00000000000000FFFFFFFF',
+        trade_status: 'TRADE_SUCCESS',
+        total_amount: amount,
+        trade_no: 'T4',
+      }),
+    async () => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, 'PENDING');
+    }
+  );
+
+  assert.equal((await getOrderFromKv(env, orderNo)).status, 'PENDING');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-M-1', 'PA-M-2', 'PA-M-3']);
+});
+
+await test('trade.query 返回 TRADE_CLOSED → 本地订单标记 CLOSED；production 模式走正式网关', async () => {
+  const env = makeEnv({ ALIPAY_ENV: 'production' });
+  await importStock(env, 'pro-annual', ['PA-C-1']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const { orderNo, queryToken, amount } = created.json;
+
+  await withFetchStub(
+    async (entry) => {
+      assert.equal(entry.url, 'https://openapi.alipay.com/gateway.do');
+      return signedGatewayResponse('alipay_trade_query_response', {
+        code: '10000',
+        out_trade_no: orderNo,
+        trade_status: 'TRADE_CLOSED',
+        total_amount: amount,
+      });
+    },
+    async () => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, 'CLOSED');
+      assert.ok(res.json.message.includes('关闭'));
+    }
+  );
+  const kvOrder = await getOrderFromKv(env, orderNo);
+  assert.equal(kvOrder.status, 'CLOSED');
+  assert.ok(kvOrder.closedAt);
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-C-1']);
+});
+
+await test('demo 订单 status 不触发 trade.query；token 校验保持生效', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'pro-annual', ['PA-1']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const { orderNo, queryToken } = created.json;
+
+  await withFetchStub(
+    async () => {
+      throw new Error('demo 订单不应请求支付宝网关');
+    },
+    async (calls) => {
+      const res = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, 'PENDING');
+      assert.equal(res.json.mode, 'demo');
+      assert.equal(calls.length, 0);
+    }
+  );
+
+  const wrong = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=bad`);
+  assert.equal(wrong.status, 403);
+  const missing = await call(env, 'GET', '/api/orders/status');
+  assert.equal(missing.status, 400);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 10. 管理员退款 / 退款查询 / 关单                                             */
+/* -------------------------------------------------------------------------- */
+
+section('10. 管理端退款 / 退款查询 / 关单');
+
+async function setupPaidSandboxOrder(env, skuId = 'pro-annual', codes = ['PA-1', 'PA-2']) {
+  await importStock(env, skuId, codes);
+  const created = await createOrder(env, { skuId });
+  assert.equal(created.status, 200, created.text);
+  const notify = await notifyPaid(env, created.json);
+  assert.equal(notify.status, 200, notify.text);
+  return created.json;
+}
+
+await test('新管理接口鉴权：缺失/错误 Bearer 返回 401；未配置 ADMIN_TOKEN 返回 503', async () => {
+  const env = makeEnv();
+  const noTokenEnv = makeEnv({ ADMIN_TOKEN: '' });
+  const orderNo = 'EC20261215000000AAAAAAAA';
+
+  const endpoints = [
+    ['POST', '/api/admin/orders/refund', { orderNo }],
+    ['POST', '/api/admin/orders/close', { orderNo }],
+  ];
+  for (const [method, path, body] of endpoints) {
+    const missing = await call(env, method, path, { body });
+    assert.equal(missing.status, 401, path);
+    assert.equal(missing.json.code, 'UNAUTHORIZED');
+    const wrong = await call(env, method, path, { body, headers: adminHeaders('wrong-token') });
+    assert.equal(wrong.status, 401, path);
+    const notConfigured = await call(noTokenEnv, method, path, { body, headers: adminHeaders() });
+    assert.equal(notConfigured.status, 503, path);
+    assert.equal(notConfigured.json.code, 'ADMIN_NOT_CONFIGURED');
+  }
+  const queryMissing = await call(env, 'GET', `/api/admin/orders/refund-query?orderNo=${orderNo}&outRequestNo=RF1`);
+  assert.equal(queryMissing.status, 401);
+  const queryNotConfigured = await call(noTokenEnv, 'GET', `/api/admin/orders/refund-query?orderNo=${orderNo}&outRequestNo=RF1`, {
+    headers: adminHeaders(),
+  });
+  assert.equal(queryNotConfigured.status, 503);
+});
+
+await test('refund：调用 alipay.trade.refund（金额/请求号/原因/签名正确），全额退款后订单 REFUNDED', async () => {
+  const env = makeEnv();
+  const order = await setupPaidSandboxOrder(env, 'pro-annual', ['PA-1', 'PA-2']);
+
+  await withFetchStub(
+    async (entry) => {
+      assert.equal(entry.url, 'https://openapi-sandbox.dl.alipaydev.com/gateway.do');
+      assert.equal(entry.params.method, 'alipay.trade.refund');
+      assert.equal(entry.params.app_id, '2021000000000001');
+      assert.equal(await verifyRsa2(buildSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
+      const biz = JSON.parse(entry.params.biz_content);
+      assert.equal(biz.out_trade_no, order.orderNo);
+      assert.equal(biz.refund_amount, '199.00');
+      assert.equal(biz.refund_reason, '用户申请退款');
+      assert.match(biz.out_request_no, /^RFEC/);
+      return signedGatewayResponse('alipay_trade_refund_response', {
+        code: '10000',
+        msg: 'Success',
+        out_trade_no: order.orderNo,
+        trade_no: '2026121522001400000000000777',
+        refund_fee: '199.00',
+        fund_change: 'Y',
+      });
+    },
+    async (calls) => {
+      const res = await call(env, 'POST', '/api/admin/orders/refund', {
+        headers: adminHeaders(),
+        body: { orderNo: order.orderNo, reason: '用户申请退款' },
+      });
+      assert.equal(res.status, 200, res.text);
+      assert.equal(calls.length, 1);
+      assert.equal(res.json.ok, true);
+      assert.equal(res.json.refundAmount, '199.00');
+      assert.equal(res.json.refundStatus, 'SUCCESS');
+      assert.equal(res.json.fundChange, 'Y');
+      assert.equal(res.json.refundedAmount, '199.00');
+      assert.equal(res.json.remainingRefundable, '0.00');
+      assert.equal(res.json.status, 'REFUNDED');
+      assert.equal(res.json.outRequestNo, JSON.parse(calls[0].params.biz_content).out_request_no);
+      assert.equal(res.json.refund.status, 'SUCCESS');
+    }
+  );
+
+  const kvOrder = await getOrderFromKv(env, order.orderNo);
+  assert.equal(kvOrder.status, 'REFUNDED');
+  assert.equal(kvOrder.refundedAmountCents, 19900);
+  assert.equal(kvOrder.refunds.length, 1);
+  assert.equal(kvOrder.refunds[0].amount, '199.00');
+  assert.equal(kvOrder.refunds[0].reason, '用户申请退款');
+  assert.equal(kvOrder.refunds[0].mode, 'sandbox');
+
+  const statusRes = await call(env, 'GET', `/api/orders/status?orderNo=${order.orderNo}&token=${order.queryToken}`);
+  assert.equal(statusRes.json.status, 'REFUNDED');
+  assert.equal(statusRes.json.refundedAmount, '199.00');
+
+  // 已全额退款再次退款
+  const again = await call(env, 'POST', '/api/admin/orders/refund', {
+    headers: adminHeaders(),
+    body: { orderNo: order.orderNo },
+  });
+  assert.equal(again.status, 409);
+  assert.equal(again.json.code, 'ORDER_NOT_REFUNDABLE');
+});
+
+await test('部分退款：金额校验、累计退款、outRequestNo 幂等、超退拒绝', async () => {
+  const env = makeEnv();
+  const order = await setupPaidSandboxOrder(env, 'pro-annual', ['PA-1']);
+
+  const invalid = await call(env, 'POST', '/api/admin/orders/refund', {
+    headers: adminHeaders(),
+    body: { orderNo: order.orderNo, amount: '10.555' },
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.json.code, 'INVALID_REFUND_AMOUNT');
+
+  const exceeded = await call(env, 'POST', '/api/admin/orders/refund', {
+    headers: adminHeaders(),
+    body: { orderNo: order.orderNo, amount: '200.00' },
+  });
+  assert.equal(exceeded.status, 400);
+  assert.equal(exceeded.json.code, 'REFUND_AMOUNT_EXCEEDED');
+
+  await withFetchStub(
+    async (entry) => {
+      const biz = JSON.parse(entry.params.biz_content);
+      return signedGatewayResponse('alipay_trade_refund_response', {
+        code: '10000',
+        msg: 'Success',
+        out_trade_no: order.orderNo,
+        trade_no: 'T1',
+        refund_fee: biz.refund_amount,
+        fund_change: 'Y',
+      });
+    },
+    async (calls) => {
+      const first = await call(env, 'POST', '/api/admin/orders/refund', {
+        headers: adminHeaders(),
+        body: { orderNo: order.orderNo, amount: '50.00', outRequestNo: 'RF-PART-1' },
+      });
+      assert.equal(first.status, 200, first.text);
+      assert.equal(first.json.refundStatus, 'SUCCESS');
+      assert.equal(first.json.refundedAmount, '50.00');
+      assert.equal(first.json.remainingRefundable, '149.00');
+      assert.equal(first.json.status, 'PAID');
+
+      // 相同 outRequestNo 重放：幂等返回，不再调用网关
+      const replay = await call(env, 'POST', '/api/admin/orders/refund', {
+        headers: adminHeaders(),
+        body: { orderNo: order.orderNo, amount: '50.00', outRequestNo: 'RF-PART-1' },
+      });
+      assert.equal(replay.status, 200);
+      assert.equal(replay.json.idempotent, true);
+      assert.equal(replay.json.outRequestNo, 'RF-PART-1');
+      assert.equal(replay.json.refundAmount, '50.00');
+      assert.equal(calls.length, 1);
+
+      const tooMuch = await call(env, 'POST', '/api/admin/orders/refund', {
+        headers: adminHeaders(),
+        body: { orderNo: order.orderNo, amount: '150.00' },
+      });
+      assert.equal(tooMuch.status, 400);
+      assert.equal(tooMuch.json.code, 'REFUND_AMOUNT_EXCEEDED');
+
+      const second = await call(env, 'POST', '/api/admin/orders/refund', {
+        headers: adminHeaders(),
+        body: { orderNo: order.orderNo, amount: '149.00', outRequestNo: 'RF-PART-2' },
+      });
+      assert.equal(second.status, 200, second.text);
+      assert.equal(second.json.refundedAmount, '199.00');
+      assert.equal(second.json.remainingRefundable, '0.00');
+      assert.equal(second.json.status, 'REFUNDED');
+      assert.equal(calls.length, 2);
+      assert.equal(JSON.parse(calls[1].params.biz_content).out_request_no, 'RF-PART-2');
+    }
+  );
+
+  const kvOrder = await getOrderFromKv(env, order.orderNo);
+  assert.equal(kvOrder.refunds.length, 2);
+  assert.equal(kvOrder.refundedAmountCents, 19900);
+  assert.equal(kvOrder.status, 'REFUNDED');
+});
+
+await test('refund 异常分支：未支付 409、支付宝失败 502、响应验签失败 502 且订单不变、网关异常 502', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-1']);
+  const pending = await createOrder(env, { skuId: 'pro-annual' });
+  const pendingRes = await call(env, 'POST', '/api/admin/orders/refund', {
+    headers: adminHeaders(),
+    body: { orderNo: pending.json.orderNo },
+  });
+  assert.equal(pendingRes.status, 409);
+  assert.equal(pendingRes.json.code, 'ORDER_NOT_REFUNDABLE');
+
+  const order = await setupPaidSandboxOrder(env, 'pro-annual', ['PA-2']);
+
+  // 支付宝业务失败
+  await withFetchStub(
+    async () =>
+      new Response(
+        JSON.stringify({
+          alipay_trade_refund_response: {
+            code: '40004',
+            msg: 'Business Failed',
+            sub_code: 'ACQ.TRADE_NOT_EXIST',
+            sub_msg: '交易不存在',
+          },
+        }),
+        { status: 200 }
+      ),
+    async () => {
+      const res = await call(env, 'POST', '/api/admin/orders/refund', {
+        headers: adminHeaders(),
+        body: { orderNo: order.orderNo },
+      });
+      assert.equal(res.status, 502);
+      assert.equal(res.json.code, 'ALIPAY_REFUND_FAILED');
+      assert.ok(res.json.error.includes('交易不存在'));
+    }
+  );
+
+  // 响应验签失败
+  await withFetchStub(
+    async () =>
+      signedGatewayResponse(
+        'alipay_trade_refund_response',
+        {
+          code: '10000',
+          msg: 'Success',
+          out_trade_no: order.orderNo,
+          refund_fee: '199.00',
+          fund_change: 'Y',
+        },
+        otherKeys.privateKey
+      ),
+    async () => {
+      const res = await call(env, 'POST', '/api/admin/orders/refund', {
+        headers: adminHeaders(),
+        body: { orderNo: order.orderNo },
+      });
+      assert.equal(res.status, 502);
+      assert.equal(res.json.code, 'ALIPAY_RESPONSE_SIGN_INVALID');
+    }
+  );
+
+  // 网络异常
+  await withFetchStub(
+    async () => {
+      throw new Error('network broken');
+    },
+    async () => {
+      const res = await call(env, 'POST', '/api/admin/orders/refund', {
+        headers: adminHeaders(),
+        body: { orderNo: order.orderNo },
+      });
+      assert.equal(res.status, 502);
+      assert.equal(res.json.code, 'ALIPAY_GATEWAY_ERROR');
+    }
+  );
+
+  const kvOrder = await getOrderFromKv(env, order.orderNo);
+  assert.equal(kvOrder.status, 'PAID');
+  assert.equal(kvOrder.refundedAmountCents, undefined);
+  assert.equal(kvOrder.refunds, undefined);
+});
+
+await test('refund-query：fund_change=N 记录 PROCESSING，退款查询 REFUND_SUCCESS 后累计退款并置 REFUNDED', async () => {
+  const env = makeEnv();
+  const order = await setupPaidSandboxOrder(env, 'pro-annual', ['PA-1']);
+
+  // 退款返回 fund_change=N → PROCESSING
+  await withFetchStub(
+    async () =>
+      signedGatewayResponse('alipay_trade_refund_response', {
+        code: '10000',
+        msg: 'Success',
+        out_trade_no: order.orderNo,
+        trade_no: 'T-REFUND',
+        refund_fee: '199.00',
+        fund_change: 'N',
+      }),
+    async () => {
+      const res = await call(env, 'POST', '/api/admin/orders/refund', {
+        headers: adminHeaders(),
+        body: { orderNo: order.orderNo, outRequestNo: 'RF-PENDING-1' },
+      });
+      assert.equal(res.status, 200, res.text);
+      assert.equal(res.json.refundStatus, 'PROCESSING');
+      assert.equal(res.json.fundChange, 'N');
+      assert.equal(res.json.status, 'PAID');
+      assert.equal(res.json.refundedAmount, '0.00');
+    }
+  );
+
+  // 参数校验
+  const missingOut = await call(env, 'GET', `/api/admin/orders/refund-query?orderNo=${order.orderNo}`, {
+    headers: adminHeaders(),
+  });
+  assert.equal(missingOut.status, 400);
+  assert.equal(missingOut.json.code, 'MISSING_OUT_REQUEST_NO');
+  const unknownOrder = await call(env, 'GET', '/api/admin/orders/refund-query?orderNo=EC00000000000000FFFFFFFF&outRequestNo=RF1', {
+    headers: adminHeaders(),
+  });
+  assert.equal(unknownOrder.status, 404);
+  assert.equal(unknownOrder.json.code, 'ORDER_NOT_FOUND');
+
+  // 退款查询成功 → 更新记录并置 REFUNDED
+  await withFetchStub(
+    async (entry) => {
+      assert.equal(entry.params.method, 'alipay.trade.fastpay.refund.query');
+      assert.equal(await verifyRsa2(buildSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
+      assert.deepEqual(JSON.parse(entry.params.biz_content), {
+        out_trade_no: order.orderNo,
+        out_request_no: 'RF-PENDING-1',
+      });
+      return signedGatewayResponse('alipay_trade_fastpay_refund_query_response', {
+        code: '10000',
+        msg: 'Success',
+        out_trade_no: order.orderNo,
+        trade_no: 'T-REFUND',
+        out_request_no: 'RF-PENDING-1',
+        refund_amount: '199.00',
+        refund_fee: '199.00',
+        total_amount: '199.00',
+        refund_status: 'REFUND_SUCCESS',
+      });
+    },
+    async (calls) => {
+      const res = await call(
+        env,
+        'GET',
+        `/api/admin/orders/refund-query?orderNo=${order.orderNo}&outRequestNo=RF-PENDING-1`,
+        { headers: adminHeaders() }
+      );
+      assert.equal(res.status, 200, res.text);
+      assert.equal(calls.length, 1);
+      assert.equal(res.json.ok, true);
+      assert.equal(res.json.found, true);
+      assert.equal(res.json.refundStatus, 'REFUND_SUCCESS');
+      assert.equal(res.json.refundAmount, '199.00');
+      assert.equal(res.json.refundFee, '199.00');
+      assert.equal(res.json.totalAmount, '199.00');
+      assert.equal(res.json.tradeNo, 'T-REFUND');
+      assert.equal(res.json.orderStatus, 'REFUNDED');
+    }
+  );
+
+  const kvOrder = await getOrderFromKv(env, order.orderNo);
+  assert.equal(kvOrder.status, 'REFUNDED');
+  assert.equal(kvOrder.refundedAmountCents, 19900);
+  assert.equal(kvOrder.refunds[0].status, 'SUCCESS');
+
+  // 响应验签失败
+  await withFetchStub(
+    async () =>
+      signedGatewayResponse(
+        'alipay_trade_fastpay_refund_query_response',
+        { code: '10000', refund_status: 'REFUND_SUCCESS', refund_amount: '199.00' },
+        otherKeys.privateKey
+      ),
+    async () => {
+      const res = await call(
+        env,
+        'GET',
+        `/api/admin/orders/refund-query?orderNo=${order.orderNo}&outRequestNo=RF-PENDING-1`,
+        { headers: adminHeaders() }
+      );
+      assert.equal(res.status, 502);
+      assert.equal(res.json.code, 'ALIPAY_RESPONSE_SIGN_INVALID');
+    }
+  );
+});
+
+await test('refund-query：支付宝 ACQ.TRADE_NOT_EXIST 返回 found=false；demo 模式本地模拟查询', async () => {
+  const env = makeEnv();
+  const order = await setupPaidSandboxOrder(env, 'pro-annual', ['PA-1']);
+  await withFetchStub(
+    async () =>
+      new Response(
+        JSON.stringify({
+          alipay_trade_fastpay_refund_query_response: {
+            code: '40004',
+            msg: 'Business Failed',
+            sub_code: 'ACQ.TRADE_NOT_EXIST',
+            sub_msg: '交易不存在',
+          },
+        }),
+        { status: 200 }
+      ),
+    async () => {
+      const res = await call(
+        env,
+        'GET',
+        `/api/admin/orders/refund-query?orderNo=${order.orderNo}&outRequestNo=RF-X`,
+        { headers: adminHeaders() }
+      );
+      assert.equal(res.status, 200);
+      assert.equal(res.json.found, false);
+      assert.equal(res.json.refundStatus, 'NOT_FOUND');
+    }
+  );
+
+  // demo 模式：模拟退款后可查询
+  const demoEnv = makeDemoEnv();
+  await importStock(demoEnv, 'pro-annual', ['PA-1']);
+  const created = await createOrder(demoEnv, { skuId: 'pro-annual' });
+  await call(demoEnv, 'POST', '/api/orders/demo-confirm', {
+    body: { orderNo: created.json.orderNo, token: created.json.queryToken },
+  });
+  const refundDemo = await call(demoEnv, 'POST', '/api/admin/orders/refund', {
+    headers: adminHeaders(),
+    body: { orderNo: created.json.orderNo, reason: '演示退款' },
+  });
+  assert.equal(refundDemo.status, 200, refundDemo.text);
+  assert.equal(refundDemo.json.refundStatus, 'SUCCESS');
+  assert.equal(refundDemo.json.status, 'REFUNDED');
+
+  const queryDemo = await call(
+    demoEnv,
+    'GET',
+    `/api/admin/orders/refund-query?orderNo=${created.json.orderNo}&outRequestNo=${refundDemo.json.outRequestNo}`,
+    { headers: adminHeaders() }
+  );
+  assert.equal(queryDemo.status, 200);
+  assert.equal(queryDemo.json.found, true);
+  assert.equal(queryDemo.json.refundStatus, 'REFUND_SUCCESS');
+  assert.equal(queryDemo.json.refundAmount, '199.00');
+
+  const queryUnknown = await call(
+    demoEnv,
+    'GET',
+    `/api/admin/orders/refund-query?orderNo=${created.json.orderNo}&outRequestNo=RF-NOPE`,
+    { headers: adminHeaders() }
+  );
+  assert.equal(queryUnknown.status, 200);
+  assert.equal(queryUnknown.json.found, false);
+  assert.equal(queryUnknown.json.refundStatus, 'NOT_FOUND');
+});
+
+await test('close：调用 alipay.trade.close 关单并置 CLOSED；幂等重放不再请求网关；已支付订单 409', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-1', 'PA-2', 'PA-3']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const { orderNo, queryToken } = created.json;
+
+  await withFetchStub(
+    async (entry) => {
+      assert.equal(entry.params.method, 'alipay.trade.close');
+      assert.equal(await verifyRsa2(buildSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
+      assert.deepEqual(JSON.parse(entry.params.biz_content), { out_trade_no: orderNo });
+      return signedGatewayResponse('alipay_trade_close_response', {
+        code: '10000',
+        msg: 'Success',
+        out_trade_no: orderNo,
+        trade_no: 'T-CLOSE',
+      });
+    },
+    async (calls) => {
+      const res = await call(env, 'POST', '/api/admin/orders/close', {
+        headers: adminHeaders(),
+        body: { orderNo },
+      });
+      assert.equal(res.status, 200, res.text);
+      assert.equal(calls.length, 1);
+      assert.equal(res.json.status, 'CLOSED');
+      assert.equal(res.json.alreadyClosed, false);
+      assert.ok(res.json.closedAt);
+
+      const replay = await call(env, 'POST', '/api/admin/orders/close', {
+        headers: adminHeaders(),
+        body: { orderNo },
+      });
+      assert.equal(replay.status, 200);
+      assert.equal(replay.json.alreadyClosed, true);
+      assert.equal(calls.length, 1);
+    }
+  );
+
+  const kvOrder = await getOrderFromKv(env, orderNo);
+  assert.equal(kvOrder.status, 'CLOSED');
+  assert.ok(kvOrder.closedAt);
+  const statusRes = await call(env, 'GET', `/api/orders/status?orderNo=${orderNo}&token=${queryToken}`);
+  assert.equal(statusRes.json.status, 'CLOSED');
+
+  // 已支付订单不能关闭
+  const paid = await setupPaidSandboxOrder(env, 'pro-annual', ['PA-3']);
+  const paidClose = await call(env, 'POST', '/api/admin/orders/close', {
+    headers: adminHeaders(),
+    body: { orderNo: paid.orderNo },
+  });
+  assert.equal(paidClose.status, 409);
+  assert.equal(paidClose.json.code, 'ORDER_PAID');
+
+  // 已关闭订单拒绝异步通知
+  const notifyClosed = await notifyPaid(env, { orderNo, amount: '199.00' });
+  assert.equal(notifyClosed.status, 400);
+  assert.equal(notifyClosed.text, 'failure');
+  assert.equal((await getOrderFromKv(env, orderNo)).status, 'CLOSED');
+  // 关单不消耗库存；已支付订单消耗一条，剩余 PA-2 / PA-3
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-2', 'PA-3']);
+});
+
+await test('close 异常分支：支付宝失败 502、响应验签失败 502、ACQ.TRADE_NOT_EXIST 视为已关单', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-1', 'PA-2', 'PA-3']);
+  const o1 = await createOrder(env, { skuId: 'pro-annual' });
+  const o2 = await createOrder(env, { skuId: 'pro-annual' });
+  const o3 = await createOrder(env, { skuId: 'pro-annual' });
+
+  await withFetchStub(
+    async () =>
+      new Response(
+        JSON.stringify({
+          alipay_trade_close_response: { code: '40004', sub_code: 'ACQ.TRADE_STATUS_ERROR', sub_msg: '交易状态不合法' },
+        }),
+        { status: 200 }
+      ),
+    async () => {
+      const res = await call(env, 'POST', '/api/admin/orders/close', {
+        headers: adminHeaders(),
+        body: { orderNo: o1.json.orderNo },
+      });
+      assert.equal(res.status, 502);
+      assert.equal(res.json.code, 'ALIPAY_CLOSE_FAILED');
+      assert.equal((await getOrderFromKv(env, o1.json.orderNo)).status, 'PENDING');
+    }
+  );
+
+  await withFetchStub(
+    async () =>
+      signedGatewayResponse(
+        'alipay_trade_close_response',
+        { code: '10000', msg: 'Success', out_trade_no: o2.json.orderNo },
+        otherKeys.privateKey
+      ),
+    async () => {
+      const res = await call(env, 'POST', '/api/admin/orders/close', {
+        headers: adminHeaders(),
+        body: { orderNo: o2.json.orderNo },
+      });
+      assert.equal(res.status, 502);
+      assert.equal(res.json.code, 'ALIPAY_RESPONSE_SIGN_INVALID');
+      assert.equal((await getOrderFromKv(env, o2.json.orderNo)).status, 'PENDING');
+    }
+  );
+
+  await withFetchStub(
+    async () =>
+      new Response(
+        JSON.stringify({
+          alipay_trade_close_response: { code: '40004', sub_code: 'ACQ.TRADE_NOT_EXIST', sub_msg: '交易不存在' },
+        }),
+        { status: 200 }
+      ),
+    async () => {
+      const res = await call(env, 'POST', '/api/admin/orders/close', {
+        headers: adminHeaders(),
+        body: { orderNo: o3.json.orderNo },
+      });
+      assert.equal(res.status, 200, res.text);
+      assert.equal(res.json.status, 'CLOSED');
+      assert.equal((await getOrderFromKv(env, o3.json.orderNo)).status, 'CLOSED');
+    }
+  );
+});
+
+await test('demo 订单退款/关单均为本地模拟，不请求支付宝网关', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'pro-annual', ['PA-1', 'PA-2', 'PA-3']);
+  const paidOrder = await createOrder(env, { skuId: 'pro-annual' });
+  await call(env, 'POST', '/api/orders/demo-confirm', {
+    body: { orderNo: paidOrder.json.orderNo, token: paidOrder.json.queryToken },
+  });
+  const pendingOrder = await createOrder(env, { skuId: 'pro-annual' });
+
+  await withFetchStub(
+    async () => {
+      throw new Error('demo 模式不应请求支付宝网关');
+    },
+    async (calls) => {
+      const refundRes = await call(env, 'POST', '/api/admin/orders/refund', {
+        headers: adminHeaders(),
+        body: { orderNo: paidOrder.json.orderNo },
+      });
+      assert.equal(refundRes.status, 200, refundRes.text);
+      assert.equal(refundRes.json.refundStatus, 'SUCCESS');
+      assert.equal(refundRes.json.mode, 'demo');
+
+      const closeRes = await call(env, 'POST', '/api/admin/orders/close', {
+        headers: adminHeaders(),
+        body: { orderNo: pendingOrder.json.orderNo },
+      });
+      assert.equal(closeRes.status, 200, closeRes.text);
+      assert.equal(closeRes.json.status, 'CLOSED');
+      assert.equal(closeRes.json.mode, 'demo');
+      assert.equal(calls.length, 0);
+    }
+  );
+});
+
+/* -------------------------------------------------------------------------- */
+/* 11. 旧版管理能力兼容：库存 / 目录同步 / 补发                                  */
+/* -------------------------------------------------------------------------- */
+
+section('11. 旧版管理接口兼容（库存 / 目录同步 / 补发）');
+
+await test('stock import：单 SKU 去重、多 SKU 批量、非法参数校验', async () => {
+  const env = makeEnv();
+  const first = await importStock(env, 'pro-annual', ['PA-1', 'PA-2', 'PA-1']);
+  assert.equal(first.added, 2);
+  assert.equal(first.duplicates, 1);
+  assert.equal(first.total, 2);
+
+  const second = await importStock(env, 'pro-annual', 'PA-2\nPA-3\n\n');
+  assert.equal(second.added, 1);
+  assert.equal(second.duplicates, 1);
+  assert.equal(second.total, 3);
+
+  const batch = await call(env, 'POST', '/api/admin/stock/import', {
+    headers: adminHeaders(),
+    body: {
+      items: [
+        { skuId: 'store-pro', codes: ['SP-1'] },
+        { skuId: 'chatgpt-plus', codes: ['GPT-1', 'GPT-2'] },
+      ],
+    },
+  });
+  assert.equal(batch.status, 200, batch.text);
+  assert.equal(batch.json.added, 3);
+  assert.equal(batch.json.results.length, 2);
+
+  const missing = await call(env, 'POST', '/api/admin/stock/import', { headers: adminHeaders(), body: {} });
+  assert.equal(missing.status, 400);
+  assert.equal(missing.json.code, 'MISSING_FIELDS');
+  const badSku = await call(env, 'POST', '/api/admin/stock/import', {
+    headers: adminHeaders(),
+    body: { skuId: 'bad sku', codes: ['x'] },
+  });
+  assert.equal(badSku.status, 400);
+  assert.equal(badSku.json.code, 'INVALID_SKU');
+  const badCodes = await call(env, 'POST', '/api/admin/stock/import', {
+    headers: adminHeaders(),
+    body: { skuId: 'pro-annual', codes: [123] },
+  });
+  assert.equal(badCodes.status, 400);
+  assert.equal(badCodes.json.code, 'INVALID_CODES');
+});
+
+await test('stock summary：包含 10 个内置 SKU 的 bizType/剩余数量、低库存标记与待补发订单', async () => {
+  const env = makeEnv({ RESTOCK_THRESHOLD: '1' });
+  await importStock(env, 'pro-annual', ['PA-1']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  // 直接构造缺货：先支付再清空库存不现实，用仅 1 条库存但先不支付，再手动清库存并通知
+  await env.STORE_KV.put('stock:pro-annual', JSON.stringify([]));
+  const notify = await notifyPaid(env, created.json);
+  assert.equal(notify.status, 200);
+
+  const res = await call(env, 'GET', '/api/admin/stock/summary', { headers: adminHeaders() });
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.json.totals.skuCount, 10);
+  assert.equal(res.json.totals.waitRestockCount, 1);
+  assert.equal(res.json.waitRestockOrders.length, 1);
+  assert.equal(res.json.waitRestockOrders[0].orderNo, created.json.orderNo);
+  const pa = res.json.stocks.find((s) => s.skuId === 'pro-annual');
+  assert.equal(pa.bizType, 'membership');
+  assert.equal(pa.remaining, 0);
+  assert.equal(pa.lowStock, true);
+  const gpt = res.json.stocks.find((s) => s.skuId === 'chatgpt-plus');
+  assert.equal(gpt.bizType, 'store');
+});
+
+await test('catalog sync：写入 catalog:default、白名单丢弃成本字段、保留 bizType，并即时影响下单价格', async () => {
+  const env = makeDemoEnv();
+  await importStock(env, 'chatgpt-plus', ['GPT-1', 'GPT-2']);
+
+  const syncRes = await call(env, 'POST', '/api/admin/catalog/sync', {
+    headers: adminHeaders(),
+    body: {
+      source: 'supplier-monitor',
+      items: [
+        {
+          skuId: 'chatgpt-plus',
+          name: 'ChatGPT Plus 官方月度代充',
+          memberPrice: 139,
+          referencePrice: 170,
+          cost: 90,
+          margin: 0.35,
+          profit: 49,
+          internalNote: 'secret-note',
+        },
+      ],
+    },
+  });
+  assert.equal(syncRes.status, 200, syncRes.text);
+  assert.equal(syncRes.json.total, 10);
+  assert.equal(syncRes.json.synced, 1);
+  assert.equal(syncRes.json.skus.includes('cloud-api'), true);
+
+  const stored = await env.STORE_KV.get(CATALOG_KEY);
+  assert.ok(stored);
+  assert.ok(!stored.includes('"cost"'));
+  assert.ok(!stored.includes('"margin"'));
+  assert.ok(!stored.includes('"profit"'));
+  assert.ok(!stored.includes('secret-note'));
+  const storedItems = JSON.parse(stored).items;
+  const updatedGpt = storedItems.find((item) => item.skuId === 'chatgpt-plus');
+  assert.equal(updatedGpt.bizType, 'store');
+  assert.equal(updatedGpt.memberPrice, 139);
+  assert.equal(updatedGpt.referencePrice, 170);
+
+  const created = await createOrder(env, { skuId: 'chatgpt-plus', quantity: 2 });
+  assert.equal(created.status, 200, created.text);
+  assert.equal(created.json.unitPrice, '170.00');
+  assert.equal(created.json.amount, '340.00');
+
+  const invalid = await call(env, 'POST', '/api/admin/catalog/sync', {
+    headers: adminHeaders(),
+    body: { items: [{ skuId: 'x', name: 'x', memberPrice: 0, referencePrice: 1 }] },
+  });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.json.code, 'INVALID_CATALOG');
+
+  // 新增自定义 SKU 也可售
+  const addRes = await call(env, 'POST', '/api/admin/catalog/sync', {
+    headers: adminHeaders(),
+    body: {
+      items: [{ skuId: 'custom-gift', name: '自定义礼品', bizType: 'store', memberPrice: 10, referencePrice: 20 }],
+    },
+  });
+  assert.equal(addRes.status, 200, addRes.text);
+  assert.equal(addRes.json.total, 11);
+  await importStock(env, 'custom-gift', ['CG-1']);
+  const customOrder = await createOrder(env, { skuId: 'custom-gift' });
+  assert.equal(customOrder.status, 200, customOrder.text);
+  assert.equal(customOrder.json.amount, '20.00');
+  assert.equal(customOrder.json.bizType, 'store');
+});
+
+await test('admin fulfill：未支付 409，已支付幂等返回原卡密', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-1', 'PA-2']);
+  const created = await createOrder(env, { skuId: 'pro-annual' });
+  const pending = await call(env, 'POST', '/api/admin/orders/fulfill', {
+    headers: adminHeaders(),
+    body: { orderNo: created.json.orderNo },
+  });
+  assert.equal(pending.status, 409);
+  assert.equal(pending.json.code, 'ORDER_NOT_PAID');
+
+  const notify = await notifyPaid(env, created.json);
+  assert.equal(notify.status, 200);
+  const paid = await call(env, 'POST', '/api/admin/orders/fulfill', {
+    headers: adminHeaders(),
+    body: { orderNo: created.json.orderNo },
+  });
+  assert.equal(paid.status, 200);
+  assert.equal(paid.json.status, 'PAID');
+  assert.equal(paid.json.activationCode, 'PA-1');
+  assert.deepEqual(await readStockCodes(env, 'pro-annual'), ['PA-2']);
+});
+
+/* -------------------------------------------------------------------------- */
+/* 12. 路由边界                                                                 */
+/* -------------------------------------------------------------------------- */
+
+section('12. 路由与异常处理');
+
+await test('未知路由 404、尾斜杠归一化、方法不匹配 404', async () => {
+  const env = makeEnv();
+  const unknown = await call(env, 'GET', '/api/does-not-exist');
+  assert.equal(unknown.status, 404);
+  assert.equal(unknown.json.code, 'NOT_FOUND');
+
+  const trailing = await call(env, 'GET', '/api/health/');
+  assert.equal(trailing.status, 200);
+  assert.equal(trailing.json.ok, true);
+
+  const wrongMethod = await call(env, 'GET', '/api/orders/create');
+  assert.equal(wrongMethod.status, 404);
+  assert.equal(wrongMethod.json.code, 'NOT_FOUND');
+
+  const invalidJson = await call(env, 'POST', '/api/orders/create', {
+    rawBody: '{bad json',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  assert.equal(invalidJson.status, 400);
+  assert.equal(invalidJson.json.code, 'INVALID_JSON');
+});
+
+/* -------------------------------------------------------------------------- */
+/* 汇总                                                                        */
+/* -------------------------------------------------------------------------- */
 
 console.log(`\n通过 ${passed} 项，失败 ${failed} 项`);
 if (failed > 0) {
+  console.error('失败列表：');
   for (const item of failures) {
-    console.error(`\n[失败] ${item.name}`);
-    console.error(item.error instanceof Error ? item.error.stack : item.error);
+    console.error(` - ${item.name}: ${item.error && item.error.message}`);
   }
   process.exit(1);
 }

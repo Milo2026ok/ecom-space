@@ -3,18 +3,32 @@ main = "src/index.ts"
 compatibility_date = "2025-11-01"
 
 [vars]
+# 运行模式：sandbox（沙箱联调）/ production（正式收款）/ demo（离线演练，绝不伪装真实支付）
+# 未配置 ALIPAY_APP_ID / ALIPAY_PRIVATE_KEY 时会自动退化为 demo
+PAYMENT_MODE = "sandbox"
+ALIPAY_ENV = "sandbox"
+
+# 前端站点地址：用于生成默认回跳地址 `${PUBLIC_SITE_URL}/pay/result/?orderNo=...`
+PUBLIC_SITE_URL = "https://milo2026ok.github.io/ecom-space"
+# Worker 公网地址（部署后替换为实际地址）：用于生成 notify_url = `${WORKER_PUBLIC_URL}/api/alipay/notify`
+# WORKER_PUBLIC_URL = "https://ecom-space-alipay-store-api.<你的子域>.workers.dev"
+# 或直接显式指定 notify_url（优先级更高）
+# ALIPAY_NOTIFY_URL = "https://ecom-space-alipay-store-api.<你的子域>.workers.dev/api/alipay/notify"
+
 # 允许跨域访问的前端来源白名单（多个用英文逗号分隔，仅回显白名单内的 Origin）
-ALLOWED_ORIGINS = "https://milo2026ok.github.io,http://localhost:4321"
+ALLOWED_ORIGINS = "https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
+# returnUrl 允许回跳的 Origin 白名单（留空使用内置默认：github.io 站点 + localhost:4321 + 127.0.0.1:4321）
+# ALLOWED_RETURN_ORIGINS = "https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
+
 # 待支付订单有效期（秒），默认 900 秒 = 15 分钟
 ORDER_TTL_SECONDS = "900"
 # 管理台库存预警阈值（仅用于 /api/admin/stock/summary 的 lowStock 标记）
 RESTOCK_THRESHOLD = "5"
-# 上线前保持 MOCK_MODE 未设置或 false；本地离线演练时可在 .dev.vars 中设为 true
-# MOCK_MODE = "false"
-# 接入支付宝沙箱时设为 true；生产环境保持未设置或 false
-# ALIPAY_SANDBOX = "false"
-# 可选：自定义异步通知地址，缺省使用请求域名 + /api/alipay/notify
-# ALIPAY_NOTIFY_URL = "https://你的Worker域名/api/alipay/notify"
+
+# 可选：自定义支付宝网关（缺省按 PAYMENT_MODE / ALIPAY_ENV 自动选择）
+# 沙箱：https://openapi-sandbox.dl.alipaydev.com/gateway.do
+# 生产：https://openapi.alipay.com/gateway.do
+# ALIPAY_GATEWAY_URL = "https://openapi-sandbox.dl.alipaydev.com/gateway.do"
 # 可选：开启异步通知 seller_id 校验（建议填入你的支付宝商户 PID）
 # ALIPAY_SELLER_ID = "2088xxxxxxxxxxxx"
 
@@ -30,3 +44,10 @@ id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 #    npx wrangler secret put ALIPAY_PRIVATE_KEY
 #    npx wrangler secret put ALIPAY_PUBLIC_KEY
 #    npx wrangler secret put ADMIN_TOKEN
+#
+# 3. 正式上线切换（签约「AI 付 / 网页应用收款」aipay.alipay.com 并拿到正式凭证后）：
+#    npx wrangler secret put ALIPAY_APP_ID       # 正式应用 APPID
+#    npx wrangler secret put ALIPAY_PRIVATE_KEY  # 正式应用私钥（PKCS#8）
+#    npx wrangler secret put ALIPAY_PUBLIC_KEY   # 正式支付宝公钥
+#    将本文件 [vars] 中 PAYMENT_MODE 改为 "production"、ALIPAY_ENV 改为 "production" 后重新 deploy：
+#    npx wrangler deploy
