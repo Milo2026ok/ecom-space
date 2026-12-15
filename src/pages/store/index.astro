@@ -1573,7 +1573,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
             </h2>
           </div>
           <button type="button" class="orders-clear-btn" id="orders-clear-btn" hidden>
-            清空演示记录
+            清空本地记录
           </button>
         </div>
 
@@ -1658,7 +1658,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
               placeholder="请输入商店会员码，例如 STORE-PRO-29"
             />
             <p class="store-modal-demo">
-              演示会员码：<code class="mono">{STORE_CONFIG.demoTrialCode}</code>（仅用于本页演示验收）
+              演示会员码：<code class="mono">{STORE_CONFIG.demoTrialCode}</code>（可用于体验会员价切换效果）
             </p>
             <p class="store-modal-error" id="store-code-error" role="alert"></p>
 
@@ -1715,7 +1715,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
                 <input type="radio" name="co-access-mode" value="regular" checked />
                 <div>
                   <div class="gate-opt-title" id="co-regular-title">
-                    按常规参考价直接下单（支付宝付款）
+                    按常规价直接下单（支付宝付款）
                   </div>
                   <div class="gate-opt-desc" id="co-regular-desc">
                     无需先买会员，直接下单购买当前商品，到账后自动发放激活码。
@@ -1840,10 +1840,10 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
               {qrSrc ? (
                 <img src={qrSrc} alt="扫码支付二维码" class="pay-qr-img" />
               ) : (
-                <div class="pay-qr-mock" aria-label="收款码通道占位">
-                  <span class="pay-qr-mock-kicker">WECHAT / ALIPAY QR</span>
+                <div class="pay-qr-mock" aria-label="订单金额与客服微信核验">
+                  <span class="pay-qr-mock-kicker">ORDER AMOUNT</span>
                   <span class="pay-qr-mock-amt tabular-nums" id="pay-qr-amt">¥0</span>
-                  <span class="pay-qr-mock-sub">请扫码完成付款</span>
+                  <span class="pay-qr-mock-sub">请添加店员微信核验付款</span>
                 </div>
               )}
               <div style="font-size:12px;color:var(--store-ink-2);">
@@ -1865,7 +1865,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
             </div>
 
             <div class="pay-demo-banner">
-              <strong>演示发码模式：</strong>当前尚未接入真实支付回调接口，点击下方按钮即可模拟付款确认并立即发放演示卡密/激活码；后端接通后自动切换真实支付核验。
+              <strong>模拟核验模式：</strong>当前下单流程处于本地模拟演示模式（未产生真实扣款），点击下方按钮可预览生成示例凭证；如需真实购买，请添加店员微信核对到账。
             </div>
 
             <div class="store-modal-actions">
@@ -1881,7 +1881,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           <!-- STEP 3: Instant Code / Key Voucher -->
           <div id="checkout-step-3" hidden>
             <div class="voucher-box">
-              <div class="voucher-kicker">DELIVERED · 卡密 / 激活凭证已发放（演示发码模式）</div>
+              <div class="voucher-kicker">DELIVERED · 模拟凭证已生成（非真实交易）</div>
               <div class="voucher-code mono" id="voucher-code-val">ECOM-GPT-0000-0000</div>
               <button type="button" class="voucher-copy-btn" id="voucher-copy-btn">
                 一键复制卡密
@@ -2170,7 +2170,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
               code: ord.code || '',
               contact: ord.contact || '',
               createdAt: ord.createdAt,
-              statusLabel: '下单延长质保 · 演示发码',
+              statusLabel: '模拟体验订单',
               isRealBackend: false,
               detailHref: '',
             });
@@ -2308,13 +2308,13 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           if (proPaySub) {
             proPaySub.textContent = apiBase
               ? '到账后自动跳转结果页发放商店 Pro 会员激活码'
-              : '未配置线上收银台时，将进入本地演示发码通道体验完整流程';
+              : '支持先体验下单流程，或添加店员微信人工核验开通';
           }
           if (proAlipayBtn) {
             proAlipayBtn.disabled = false;
             proAlipayBtn.textContent = apiBase
               ? `前往支付宝付款开通 ¥${proPrice}/年 →`
-              : `支付宝 / 演示下单开通 ¥${proPrice}/年 →`;
+              : `确认开通 ¥${proPrice}/年 →`;
           }
           if (proPayErr) proPayErr.textContent = '';
           if (proErr) proErr.textContent = '';
@@ -2399,7 +2399,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           if (alipaySub) {
             alipaySub.textContent = apiBase
               ? 'PC 与手机通用，支付确认后自动回跳 /pay/result/ 查单发码'
-              : '未配置线上支付接口时，下一步将进入本地演示发码模式体验完整流程';
+              : '确认订单后将进入付款核验引导（支持模拟体验）';
           }
 
           if (isProSku) {
@@ -2413,7 +2413,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
               goPayBtn.disabled = false;
               goPayBtn.textContent = apiBase
                 ? `前往支付宝付款（¥${proPrice}）→`
-                : `确认订单，进入演示支付（¥${proPrice}）→`;
+                : `确认订单，进入核验引导（¥${proPrice}）→`;
             }
             return;
           }
@@ -2432,7 +2432,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
               goPayBtn.disabled = false;
               goPayBtn.textContent = apiBase
                 ? `前往支付宝付款（¥${currentOrderTotal}）→`
-                : `确认订单，进入演示支付（¥${currentOrderTotal}）→`;
+                : `确认订单，进入核验引导（¥${currentOrderTotal}）→`;
             }
             return;
           }
@@ -2460,7 +2460,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           if (bundleTitle) {
             bundleTitle.textContent = apiBase
               ? `先用支付宝开通 ¥${proPrice}/年商店 Pro（开通后享会员价 ¥${currentProduct.memberPriceAmount}）`
-              : `开通 ¥${proPrice}/年商店 Pro 并按会员专享价购买（演示套餐）`;
+              : `开通 ¥${proPrice}/年商店 Pro 并按会员专享价购买（组合开通）`;
           }
           if (bundleDesc) {
             bundleDesc.textContent = apiBase
@@ -2479,7 +2479,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
               goPayBtn.disabled = false;
               goPayBtn.textContent = apiBase
                 ? `前往支付宝付款（¥${currentOrderTotal}）→`
-                : `确认订单，进入演示支付（¥${currentOrderTotal}）→`;
+                : `确认订单，进入核验引导（¥${currentOrderTotal}）→`;
             }
           } else if (mode === 'bundle') {
             currentIncludePro = true;
@@ -2487,14 +2487,14 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
             if (totalLabel) {
               totalLabel.textContent = apiBase
                 ? '先开通商店 Pro 年度会员'
-                : `演示套餐合计（含 ¥${proPrice} 商店 Pro 年卡）`;
+                : `组合开通合计（含 ¥${proPrice} 商店 Pro 年卡）`;
             }
             if (totalVal) totalVal.textContent = `¥${currentOrderTotal}`;
             if (goPayBtn) {
               goPayBtn.disabled = false;
               goPayBtn.textContent = apiBase
                 ? `前往支付宝开通商店 Pro（¥${proPrice}）→`
-                : `确认订单，进入演示支付（¥${currentOrderTotal}）→`;
+                : `确认订单，进入核验引导（¥${currentOrderTotal}）→`;
             }
           } else {
             currentIncludePro = false;
@@ -2598,7 +2598,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
             const err = document.getElementById('co-inline-code-err');
             const val = input ? input.value.trim() : '';
             if (!isValidStoreProCode(val)) {
-              if (err) err.textContent = `会员码无效，演示验收请输入 ${demoCode}`;
+              if (err) err.textContent = `会员码无效，请核对后重试（演示码：${demoCode}）`;
               return;
             }
             if (err) err.textContent = '';
@@ -2725,7 +2725,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
             }
 
             setCheckoutStep(3);
-            showToast('演示支付已确认，卡密已发放并保存至本机订单记录！');
+            showToast('已生成模拟体验凭证并保存至本机记录');
           });
         }
 
@@ -2765,7 +2765,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           clearOrdersBtn.addEventListener('click', () => {
             writeDemoOrders([]);
             renderOrders();
-            showToast('已清空本机演示订单记录');
+            showToast('已清空本机订单记录');
           });
         }
 

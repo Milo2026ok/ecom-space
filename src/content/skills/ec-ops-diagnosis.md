@@ -32,9 +32,9 @@ notFor:
   - "期待 AI 承诺“改完必涨 X% 转化率或预测 GMV 涨幅”的场景"
   - "将本 Skill 打包成付费课程、付费社群权益或代运营商业交付物出售（违反 CC BY-NC 4.0）"
 relatedIds:
-  - "sheets/qianchuan-daily-dashboard"
-  - "sheets/breakeven-roi-calculator"
   - "articles/qianchuan-juguang-review-sop"
+  - "articles/pdp-first-three-screens"
+  - "articles/high-return-profit-stop-bleeding"
 tags:
   - "全链路诊断"
   - "主图诊断"
@@ -58,7 +58,7 @@ updatedAt: "2026-12-13"
 ## 二、v1.8.0 新增：症状分诊、诊断存档与「张发财」角色层
 
 - **症状分诊**：不需要背流程名，直接说“最近转化掉了”“主图点击低”，路由自动送进对应诊断段。
-- **诊断存档 + 回填催收**：单店诊断快照落盘至 `data/诊断存档/`，方便下次复诊对照验收。
+- **诊断存档 + 回填催收**：单店诊断快照落盘至 `data/诊断存档/`，方便下次复诊对照复核。
 - **附带 `AGENT.md`（电商运营助手·张发财）**：诊断官 + 执行教练实例层，支持 **问诊 / 决策 / 复盘** 三模式与哨兵校验，所有结论落成统一**六槽位决策卡**（结论严格四选一：**建议 / 不建议 / 暂缓 / 需要补数**），数据不够强制触发「需要补数」，绝不骑墙和稀泥。装完后对 AI 说「读 `AGENT.md`，以张发财角色工作」即可启用。
 
 ## 三、多种安装与零门槛用法（取自真实 README）

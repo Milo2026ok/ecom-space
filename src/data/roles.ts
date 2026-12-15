@@ -83,9 +83,9 @@ export const DELIVERY_STANDARDS: DeliveryStandard[] = [
   },
   {
     code: '06',
-    name: '客观数据验收',
+    name: '客观效果核验',
     en: 'VERIFICATION',
-    detail: '用改前改后的真实指标对比验收效果，指标不改善就继续改，不靠自我评价。',
+    detail: '用改前改后的真实指标对比核验效果，指标不改善就继续调整，不靠自我评价。',
   },
 ];
 
@@ -97,8 +97,8 @@ export const ROLES: RoleWorkbench[] = [
     shortName: '运营',
     enLabel: 'E-COMMERCE OPS',
     status: 'live',
-    statusLabel: '已上线',
-    progressSummary: '3 项工具已上线 · 6 套实盘原件开发中',
+    statusLabel: '核心工作台',
+    progressSummary: '全链路诊断 · 求职巡检 · 本机记忆库',
     headline: '从全链路诊断到求职巡检，把一线操盘手的复盘纪律装进本机',
     summary:
       '覆盖主力款五段全链路诊断（ec-ops-diagnosis）、三平台求职巡检（job-hunter-ops）与本机记忆库（Personal Memory）。日常围绕生意参谋、抖店罗盘、巨量千川、万相台无界与小红书聚光的真实后台数据，核对坑产、UV 价值、自然搜索占比、千川空耗计划、转化成本（CPA）、扣退货实收净投产（净 ROI）、动销率与滞销库龄、推广费比，输出可执行的复盘动作。',
@@ -148,7 +148,7 @@ export const ROLES: RoleWorkbench[] = [
       },
       {
         code: '06',
-        name: '客观数据验收',
+        name: '客观效果核验',
         en: 'VERIFICATION',
         criteria: '诊断快照自动落盘至 `data/诊断存档/`，整改后复诊只看 delta，收敛即停、最多 3 轮验证实效。',
       },
@@ -175,11 +175,11 @@ export const ROLES: RoleWorkbench[] = [
     shortName: '主播/场控',
     enLabel: 'LIVE HOST & CONTROL',
     status: 'polishing',
-    statusLabel: '开发中 · 早鸟锁定',
-    progressSummary: '全岗通用 2 项已上线 · 主播/场控专岗开发中',
+    statusLabel: '通用工作流可用',
+    progressSummary: '求职巡检 · 本机记忆 · 直播指标口径',
     headline: '让下播复盘不再凭感觉，用抖店罗盘分钟级曲线对齐话术与过品节拍',
     summary:
-      '主播与场控的日常判断集中在场观、在线峰值、瞬时流失率、人均停留时长、评论/加粉互动率、小黄车弹窗曝光点击率（CTR）与千次观看成交额（GPM）。当前可直接使用全岗通用的求职巡检与本机记忆库；主播/场控专岗工具正基于抖店罗盘分钟级曲线与巨量百应场控记录开发中，重点处理极速流承接与极限词/违规断流。',
+      '主播与场控的日常判断集中在场观、在线峰值、瞬时流失率、人均停留时长、评论/加粉互动率、小黄车弹窗曝光点击率（CTR）与千次观看成交额（GPM）。本工作台提供全岗通用的求职巡检与本机记忆库工具，辅助沉淀直播复盘口径、话术案例与个人项目档案。',
     kpiFocus: [
       '场观与在线峰值',
       '瞬时流失率与人均停留时长',
@@ -226,7 +226,7 @@ export const ROLES: RoleWorkbench[] = [
       },
       {
         code: '06',
-        name: '客观数据验收',
+        name: '客观效果核验',
         en: 'VERIFICATION',
         criteria: '次日同款同价开播对比人均停留时长、小黄车 CTR 与 GPM 变化，量化验证新版话术是否有效。',
       },
@@ -253,11 +253,11 @@ export const ROLES: RoleWorkbench[] = [
     shortName: '美工/视觉',
     enLabel: 'VISUAL & PDP DESIGN',
     status: 'polishing',
-    statusLabel: '开发中 · 早鸟锁定',
-    progressSummary: '全岗通用 2 项已上线 · 运营诊断前两段可协同 · 视觉专岗开发中',
+    statusLabel: '视觉协同工作台',
+    progressSummary: '主图与详情诊断 · 前三屏结构 · 求职与记忆',
     headline: '终止“感觉不够高级”的无效返工，用首图点击率与前三屏跳失率说话',
     summary:
-      '美工与视觉的返工大多不是执行问题，而是需求 Brief 没锁死：运营说不清核心卖点层级与转化阻断点，改 5 稿仍不知道哪张能抬高首图点击率（CTR）。除全岗通用的求职与本机记忆库外，`ec-ops-diagnosis` 的主图与详情页前两段已可辅助协同；3:4 竖版主图、直通车/引力魔方测图赛马、搜索瀑布流同屏竞品对比与详情页前三屏跳失率诊断工具正在开发中。',
+      '美工与视觉的返工大多不是执行问题，而是需求 Brief 没锁死：运营说不清核心卖点层级与转化阻断点，改 5 稿仍不知道哪张能抬高首图点击率（CTR）。除全岗通用的求职巡检与本机记忆库外，`ec-ops-diagnosis` 的主图与详情页诊断段及前三屏方法指南可直接用于定位转化阻断点。',
     kpiFocus: [
       '首图点击率（CTR）',
       '详情页前三屏跳失率',
@@ -267,7 +267,7 @@ export const ROLES: RoleWorkbench[] = [
       '需求 Brief 冻结签字率',
     ],
     painPoints: [
-      '需求单只有“参考竞品做高级点”，缺少核心卖点层级与转化阻断点排序，Brief 不签字就开稿，最后反复推翻返工。',
+      '需求单只有“照着竞品做高级点”，缺少核心卖点层级与转化阻断点排序，Brief 不签字就开稿，最后反复推翻返工。',
       '花 3 天精修详情页，上线后前三屏跳失率不降、平均停留时长不动，说不清是视觉层次问题还是价格/利益点没承接住。',
       '大促期间同时切几十个 SKU 的 3:4 竖版主图与活动页，缺少标准化检查清单，漏掉核心卖点就要重做。',
     ],
@@ -304,7 +304,7 @@ export const ROLES: RoleWorkbench[] = [
       },
       {
         code: '06',
-        name: '客观数据验收',
+        name: '客观效果核验',
         en: 'VERIFICATION',
         criteria: '配合直通车/引力魔方测图赛马对比改稿前后的首图 CTR、加购率与返工次数，用实盘结果校准视觉规范。',
       },
@@ -331,8 +331,8 @@ export const ROLES: RoleWorkbench[] = [
     shortName: '财务',
     enLabel: 'E-COMMERCE FINANCE',
     status: 'polishing',
-    statusLabel: '开发中 · 早鸟锁定',
-    progressSummary: '全岗通用 2 项已上线 · 利润框架可读 · 多平台对账开发中',
+    statusLabel: '财务测算工作台',
+    progressSummary: '保本 ROI 测算 · 高退货止血 · 库存现金流',
     headline: '拉齐平台账单、退货冲减与库存现金流，让每一笔毛利和净利都有迹可循',
     summary:
       '电商财务的难点不在通用会计准则，而在多平台结算周期错配：抖店资金结算账单、支付宝商家账务明细、拼多多货款账户与聚水潭 / 旺店通 ERP 明细口径各异，三方勾稽（订单明细—平台结算—银行流水）一动就是两天。还要处理权责发生制 vs 收付实现制、跨期在途未结算货款、技术服务费、精选联盟/团长佣金、运费险与小额打款、不可二次销售退货折损，最终落到 SKU 边际贡献与实收净利率。',
@@ -382,9 +382,9 @@ export const ROLES: RoleWorkbench[] = [
       },
       {
         code: '06',
-        name: '客观数据验收',
+        name: '客观效果核验',
         en: 'VERIFICATION',
-        criteria: '内置三方勾稽校验（订单明细—平台结算—银行流水），差异不为零即报警定位；验收看 SKU 边际贡献与实收净利率。',
+        criteria: '内置三方勾稽校验（订单明细—平台结算—银行流水），差异不为零即报警定位，围绕 SKU 边际贡献与实收净利率核对结果。',
       },
     ],
     roadmap: [
@@ -409,11 +409,11 @@ export const ROLES: RoleWorkbench[] = [
     shortName: '客服/售后',
     enLabel: 'CUSTOMER SERVICE',
     status: 'polishing',
-    statusLabel: '开发中 · 早鸟锁定',
-    progressSummary: '全岗通用 2 项已上线 · 客服专岗开发中',
+    statusLabel: '私域与客服工作台',
+    progressSummary: '私域复购方法 · 求职巡检 · 本机记忆',
     headline: '把每天被淹没的聊天记录与售后工单，变成可拦截退货、反哺选品的一线情报',
     summary:
-      '客服与售后不是只会复制粘贴的成本中心：飞鸽与千牛客服工作台里每天沉淀着最真实的询单转化率与退货根因。当前可使用全岗通用的求职巡检与本机记忆库；聊天记录诊断与售后聚类工具正在开发中，目标是把发货前仅退款与签收后异常仅退款分开归因，降低平台介入纠纷率与判责扣分，守住店铺体验分（抖店体验分 / 淘天综合体验星级）。',
+      '客服与售后不是只会复制粘贴的成本中心：飞鸽与千牛客服工作台里每天沉淀着最真实的询单转化率与退货根因。本工作台整合企微私域复购拆解方法以及全岗通用的求职巡检与本机记忆库，辅助沉淀售后话术与高价值老客复购路径。',
     kpiFocus: [
       '3 分钟人工响应率',
       '询单转化率',
@@ -460,7 +460,7 @@ export const ROLES: RoleWorkbench[] = [
       },
       {
         code: '06',
-        name: '客观数据验收',
+        name: '客观效果核验',
         en: 'VERIFICATION',
         criteria: '持续追踪 TOP 3 追问频次是否随详情页补充而下降、同类售后退货率与询单转化率是否改善、判责扣分是否收敛。',
       },

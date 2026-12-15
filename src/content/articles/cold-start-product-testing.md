@@ -3,7 +3,7 @@ title: "0-1 新品测款不烧冤枉钱：7 天小预算赛马筛选法"
 summary: "抛弃“拍脑袋备大货再硬投”的老做法，用 3,000 元预算在 7 天内完成点击率、加购率与首单转化三轮淘汰赛，跑出真正有自然动销基因的潜力款。"
 scene: "选品测款"
 roles: ["ops"]
-readiness: "blueprint"
+readiness: "live"
 platforms:
   - "抖店/千川"
   - "小红书/聚光"
@@ -22,9 +22,8 @@ goodFit:
 notFor:
   - "研发周期超过 1 年、单 SKU 模具投入数百万的重资产硬件产品"
 relatedIds:
-  - "sheets/xhs-kol-roi-tracker"
-  - "skills/new-sku-launch-scout"
   - "articles/pdp-first-three-screens"
+  - "skills/ec-ops-diagnosis"
 tags:
   - "新品测款"
   - "赛马机制"
@@ -38,7 +37,7 @@ updatedAt: "2026-12-10"
 
 真正高效的测款遵循一个反直觉原则：**先轻资产验证“有没有人点、有没有人问”，再重资产投入“精修视觉、批量备货与放量投流”。**
 
-## 二、7 天三轮赛马筛选框架
+## 二、7 天三轮赛马筛选方法
 
 假设你筛选出 6 个候选新品，每款准备 500 元小预算（总计 3,000 元），严格执行三轮淘汰：
 

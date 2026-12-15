@@ -1,0 +1,74 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { withBase } from '../lib/site';
+---
+
+<BaseLayout
+  title="页面未找到"
+  description="当前访问的页面地址不存在或已调整，请返回电商策库首页或使用站内导航。"
+>
+  <section class="container-narrow not-found-page">
+    <div class="not-found-card panel">
+      <span class="kicker not-found-kicker">404 · NOT FOUND</span>
+      <h1 class="not-found-title">当前页面不存在或地址已调整</h1>
+      <p class="not-found-desc">
+        你访问的链接可能已迁回主站目录，或地址拼写有误。可以直接返回首页检索当前可用的实战工具、免费保本 ROI 计算器与岗位指南。
+      </p>
+      <div class="not-found-actions">
+        <a href={withBase('/')} class="btn btn-primary">返回电商策库首页 →</a>
+        <a href={withBase('/tools/roi-calculator/')} class="btn">单品保本 ROI 计算器</a>
+        <a href={withBase('/roles/ops/')} class="btn">五大岗位工作台</a>
+        <a href={withBase('/unlock/')} class="btn btn-subtle">卡密下载中心</a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .not-found-page {
+    padding: 56px 0 88px;
+  }
+
+  .not-found-card {
+    padding: 36px 32px;
+    border-radius: var(--r-lg);
+  }
+
+  .not-found-kicker {
+    display: inline-block;
+    color: var(--clay-accent);
+    margin-bottom: 10px;
+  }
+
+  .not-found-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(24px, 3vw, 32px);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    color: var(--ink);
+  }
+
+  .not-found-desc {
+    margin: 12px 0 0;
+    font-size: 14.5px;
+    line-height: 1.68;
+    color: var(--ink-2);
+    max-width: 58ch;
+  }
+
+  .not-found-actions {
+    margin-top: 24px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  @media (max-width: 640px) {
+    .not-found-card {
+      padding: 26px 20px;
+    }
+  }
+</style>

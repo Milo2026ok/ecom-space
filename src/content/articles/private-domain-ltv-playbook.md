@@ -3,7 +3,7 @@ title: "视频号与企微私域复购拆解：把一次性流量做成高毛利
 summary: "当公域获客成本越来越贵，如何用低打扰包裹卡加微、精准消耗周期触达与视频号老客专场，把复购毛利做成店铺的真正利润池。"
 scene: "私域复购"
 roles: ["ops","cs"]
-readiness: "blueprint"
+readiness: "live"
 platforms:
   - "视频号/私域"
   - "小红书/聚光"
@@ -11,8 +11,8 @@ takeaway: "公域流量负责“打平获客”，私域复购负责“赚纯利
 readingTime: "7 分钟"
 sourceName: "电商策库编委会 · 私域运营"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
-tier: "pro"
-tierLabel: "会员专享"
+tier: "free"
+tierLabel: "免费阅读"
 featuredRank: 6
 roleLevel: "操盘进阶"
 goodFit:
@@ -21,7 +21,8 @@ goodFit:
 notFor:
   - "纯一锤子买卖、客单极低且无差异化品质的引流低价品"
 relatedIds:
-  - "skills/wechat-private-repurchase"
+  - "skills/personal-memory"
+  - "skills/job-hunter-ops"
 tags:
   - "视频号"
   - "企微私域"

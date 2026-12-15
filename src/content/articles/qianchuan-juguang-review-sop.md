@@ -3,7 +3,7 @@ title: "千川与聚光每日 15 分钟复盘法：从瞎调价到结构化止�
 summary: "建立“大盘先看净利 → 计划按漏斗归因 → 素材按生命周期迭代”的三步日复盘纪律，告别盯着后台每半小时乱改出价的焦虑。"
 scene: "投流转化"
 roles: ["ops"]
-readiness: "blueprint"
+readiness: "live"
 platforms:
   - "抖店/千川"
   - "小红书/聚光"
@@ -21,9 +21,8 @@ goodFit:
 notFor:
   - "纯做品牌品宣曝光、不考核转化 ROI 的大品牌公关投放"
 relatedIds:
-  - "skills/qianchuan-daily-diagnose"
-  - "sheets/qianchuan-daily-dashboard"
-  - "sheets/breakeven-roi-calculator"
+  - "skills/ec-ops-diagnosis"
+  - "articles/high-return-profit-stop-bleeding"
 tags:
   - "千川复盘"
   - "聚光投放"

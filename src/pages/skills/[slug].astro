@@ -4,16 +4,18 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import CopyCommand from '../../components/CopyCommand.astro';
 import FitGuide from '../../components/FitGuide.astro';
 import RelatedStrip from '../../components/RelatedStrip.astro';
-import { getCatalogMap, resolveReadinessLabel, resolveTierLabel } from '../../lib/catalog';
+import { getCatalogMap, resolveTierLabel } from '../../lib/catalog';
 import { ROLE_MAP } from '../../data/roles';
 import { withBase } from '../../lib/site';
 
 export async function getStaticPaths() {
   const entries = await getCollection('skills');
-  return entries.map((entry) => ({
-    params: { slug: entry.id },
-    props: { entry },
-  }));
+  return entries
+    .filter((entry) => entry.data.readiness === 'live')
+    .map((entry) => ({
+      params: { slug: entry.id },
+      props: { entry },
+    }));
 }
 
 const { entry } = Astro.props;
@@ -23,8 +25,6 @@ const meta = catalogMap.get(`skills/${entry.id}`);
 const related = meta?.related ?? [];
 const isPro = entry.data.tier === 'pro';
 const tierLabel = resolveTierLabel('skill', entry.data.tier, entry.data.tierLabel);
-const isLive = entry.data.readiness === 'live';
-const readinessLabel = resolveReadinessLabel(entry.data.readiness);
 ---
 
 <BaseLayout title={entry.data.title} description={entry.data.summary} activeNav="skill">
@@ -41,7 +41,6 @@ const readinessLabel = resolveReadinessLabel(entry.data.readiness);
       <div class="detail-meta-row">
         <span class="kicker">{isPro ? 'PRO SKILL' : 'OPEN SKILL'}</span>
         <span class="detail-meta-sep">/</span>
-        <span class:list={['meta-tag', isLive ? 'tag-live' : 'tag-blueprint']}>{readinessLabel}</span>
         <span class:list={['meta-tag', isPro ? 'tag-pro' : 'tag-free']}>{tierLabel}</span>
         <span class="meta-tag">{entry.data.scene}</span>
         {entry.data.roles.map((r) => (
@@ -74,7 +73,7 @@ const readinessLabel = resolveReadinessLabel(entry.data.readiness);
             >
               {entry.data.ctaLabel ?? '会员专享 · 买断解锁完整代码包与上手向导'}
             </button>
-            <a href={withBase('/#pricing')} class="btn">查看三档权益对比 →</a>
+            <a href={withBase('/#pricing')} class="btn">查看会员权益对比 →</a>
           </>
         ) : (
           <>

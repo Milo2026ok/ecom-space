@@ -35,8 +35,6 @@ const sheetCount = catalogItems.filter((i) => i.type === 'sheet').length;
 const articleCount = catalogItems.filter((i) => i.type === 'article').length;
 const freeCount = catalogItems.filter((i) => i.tier === 'free').length;
 const proCount = catalogItems.filter((i) => i.tier === 'pro').length;
-const liveCount = catalogItems.filter((i) => i.readiness === 'live').length;
-const blueprintCount = catalogItems.filter((i) => i.readiness !== 'live').length;
 
 // 3 Real Engineering-Grade Flagship Projects
 const flagshipDiagnosis = catalogMap.get('skills/ec-ops-diagnosis')!;
@@ -116,14 +114,14 @@ const CAREER_CHAIN = [
   <section class="hero" id="top">
     <div class="container">
       <div class="hero-copy">
-        <span class="kicker hero-kicker tabular-nums">
-          E-COMMERCE OPERATOR WORKBENCH · {SITE_CONFIG.releaseLabel}
+        <span class="kicker hero-kicker">
+          E-COMMERCE OPERATOR WORKBENCH
         </span>
         <h1 class="hero-title">
           把一线电商运营的测算表、复盘口径与 AI 工作流，<br class="hero-br" />装进你的电脑
         </h1>
         <p class="hero-subtitle">
-          面向电商运营、主播场控、美工视觉、电商财务、客服售后五大岗位的工作台：已上线的工具可直接运行，开发中的条目如实标注。
+          提供店铺全链路诊断与求职巡检工作流、本机记忆库、单品保本 ROI 计算器及各岗位运营指南，辅助完成诊断、算账与日常复盘。
         </p>
 
         <div class="hero-cta-row">
@@ -137,10 +135,6 @@ const CAREER_CHAIN = [
           </button>
           <a href={withBase('/unlock')} class="btn btn-subtle">卡密下载中心</a>
         </div>
-
-        <p class="hero-manifest tabular-nums">
-          {liveCount} 项工具已上线 · {blueprintCount} 项框架参考（实盘原件开发中）· 5 个岗位工作台 · 免费单品保本 ROI 计算器
-        </p>
       </div>
 
       <!-- 6 Problem Entries: 2 × 3 Hairline Matrix -->
@@ -337,21 +331,19 @@ const CAREER_CHAIN = [
 
         <div class="roles-matrix" aria-label="五个独立岗位工作台入口">
           {ROLES.map((role) => {
-            const roleLiveCount = catalogItems.filter(
-              (item) => item.roles.includes(role.key) && item.readiness === 'live'
+            const roleItemCount = catalogItems.filter((item) =>
+              item.roles.includes(role.key)
             ).length;
             return (
               <a href={withBase(`/roles/${role.key}`)} class="role-cell">
                 <div class="role-cell-top tabular-nums">
                   <span class="role-cell-idx mono">{role.index}</span>
-                  <span class:list={['role-cell-status', role.status === 'live' ? 'is-live' : 'is-polishing']}>
-                    {role.status === 'live' ? '已上线' : '开发中 · 早鸟锁定'}
-                  </span>
+                  <span class="role-cell-status">{role.shortName}工作台</span>
                 </div>
                 <h3 class="role-cell-name">{role.name}</h3>
                 <p class="role-cell-progress">{role.progressSummary}</p>
                 <div class="role-cell-foot tabular-nums">
-                  <span class="role-cell-count">当前可用工具 {roleLiveCount} 项</span>
+                  <span class="role-cell-count">可用工具与指南 {roleItemCount} 项</span>
                   <span class="role-cell-go">进入工作台 →</span>
                 </div>
               </a>
@@ -367,30 +359,27 @@ const CAREER_CHAIN = [
     <div class="container">
       <div class="section-head">
         <div>
-          <span class="kicker section-kicker">EFFICIENCY DELTA · 五岗新旧做法对照</span>
-          <h2 class="section-title">覆盖五大岗位的高频动作，把重复导表与手工核算换成标准化工作流</h2>
+          <span class="kicker section-kicker">EFFICIENCY DELTA · 新旧做法对照</span>
+          <h2 class="section-title">覆盖高频经营环节，把重复导表与手工核算换成标准化工作流</h2>
           <p class="section-desc">
-            电商运营已有 3 项工具可直接使用；主播场控、美工视觉、电商财务、客服售后四岗的专岗工具正在开发中，页面如实标注进度。
+            围绕全链路诊断、保本 ROI 测算、视觉转化审稿、私域复购与求职沉淀，把散落的多平台导出表整理为可直接执行的动作单。
           </p>
         </div>
       </div>
 
-      <!-- Hairline Two-Column Editorial Comparison Table (5 Roles) -->
-      <div class="delta-table" role="table" aria-label="五岗新旧效率代差对照">
+      <!-- Hairline Two-Column Editorial Comparison Table -->
+      <div class="delta-table" role="table" aria-label="新旧效率对照">
         <div class="delta-row delta-head" role="row">
           <div class="delta-col-scene" role="columnheader">岗位与高频动作</div>
           <div class="delta-col-old" role="columnheader">纯手工硬扛的传统做法</div>
-          <div class="delta-col-new" role="columnheader">使用电商策库岗位工作台</div>
+          <div class="delta-col-new" role="columnheader">使用电商策库工作流</div>
         </div>
         {EFFICIENCY_DELTA_ROWS.map((row) => (
           <div class="delta-row" role="row">
             <div class="delta-col-scene" role="cell">
-              <a href={withBase(`/roles/${row.roleKey}`)} class="delta-role-link">
+              <a href={withBase(row.href || `/roles/${row.roleKey}`)} class="delta-role-link">
                 <span class="delta-scene-name">{row.roleName} · {row.scenario}</span>
               </a>
-              <span class:list={['delta-role-tag', row.roleStatus === '已上线' ? 'is-live' : 'is-polishing']}>
-                {row.roleStatus}
-              </span>
             </div>
             <div class="delta-col-old" role="cell">
               <p class="delta-text">{row.legacyWay}</p>
@@ -398,7 +387,7 @@ const CAREER_CHAIN = [
             </div>
             <div class="delta-col-new" role="cell">
               <p class="delta-text is-strong">{row.workbenchWay}</p>
-              <span class:list={['delta-cost mono tabular-nums', row.roleStatus === '已上线' ? 'is-good' : 'is-pending']}>
+              <span class="delta-cost is-good mono tabular-nums">
                 {row.workbenchCost}
               </span>
             </div>
@@ -476,7 +465,7 @@ const CAREER_CHAIN = [
           <span class="kicker section-kicker">TOOL INDEX · 全部工具与模板索引</span>
           <h2 class="section-title">按岗位、权限、场景与平台即时检索</h2>
           <p class="section-desc">
-            按<strong>已上线</strong>与<strong>框架参考（实盘原件开发中）</strong>标注交付状态，并标明开源免费与工具与资料会员卡密解锁；支持 <span class="mono">⌘K</span> 全量秒搜。
+            覆盖可直接使用的 AI Skill 与深度实操文章，标明开源免费与会员卡密解锁范围；支持 <span class="mono">⌘K</span> 全量秒搜。
           </p>
         </div>
       </div>
@@ -489,9 +478,11 @@ const CAREER_CHAIN = [
           <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="skill">
             实战 Skill <span class="tab-count tabular-nums" data-count-for="skill">{skillCount}</span>
           </button>
-          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="sheet">
-            表格模型 <span class="tab-count tabular-nums" data-count-for="sheet">{sheetCount}</span>
-          </button>
+          {sheetCount > 0 && (
+            <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="sheet">
+              表格模型 <span class="tab-count tabular-nums" data-count-for="sheet">{sheetCount}</span>
+            </button>
+          )}
           <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="article">
             深度文章 <span class="tab-count tabular-nums" data-count-for="article">{articleCount}</span>
           </button>
@@ -505,7 +496,7 @@ const CAREER_CHAIN = [
           <input
             id="global-search"
             type="search"
-            placeholder="搜索张发财、求职巡检、保本 ROI、退货..."
+            placeholder="搜索张发财、求职巡检、退货、复盘..."
             autocomplete="off"
             aria-label="搜索实战资源"
           />
@@ -550,7 +541,7 @@ const CAREER_CHAIN = [
 
       <div class="index-meta-bar">
         <span id="result-summary" class="result-summary tabular-nums">
-          当前展示精选前 <strong>{Math.min(DEFAULT_VISIBLE_LIMIT, catalogItems.length)}</strong> 项（全库共 {catalogItems.length} 项）· 点击任意一行展开暖纸抽屉速览
+          共检索到 <strong>{Math.min(DEFAULT_VISIBLE_LIMIT, catalogItems.length)}</strong> 项精选资源 · 点击任意一行展开详情速览
         </span>
         <button type="button" id="reset-filters" class="btn btn-sm" hidden>重置筛选</button>
       </div>
@@ -564,7 +555,6 @@ const CAREER_CHAIN = [
             data-type={item.type}
             data-tier={item.tier}
             data-roles={item.roles.join('|')}
-            data-readiness={item.readiness}
             data-scene={item.scene}
             data-platforms={item.platforms.join('|')}
             data-search={item.searchText}
@@ -574,12 +564,9 @@ const CAREER_CHAIN = [
             role="button"
             aria-label={`预览 ${item.title}`}
           >
-            <!-- Col 1: Kicker + Readiness + Tier + Scene (158px) -->
+            <!-- Col 1: Kicker + Tier + Scene (158px) -->
             <div class="row-col-type">
               <span class="kicker">{item.typeKicker}</span>
-              <span class:list={['readiness-pill', item.readiness === 'live' ? 'is-live' : 'is-blueprint']}>
-                {item.readinessLabel}
-              </span>
               <div class="row-tier-line">
                 <span class:list={['tier-pill', item.tier === 'pro' ? 'is-pro' : 'is-free']}>
                   {item.tierLabel}
@@ -814,11 +801,11 @@ const CAREER_CHAIN = [
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>1 年内全站原件：覆盖 5 大岗位实盘表格模板与私有工具</span>
+              <span>1 年内持续更新：有效期内新增实战工具与实盘表格同卡密直接下载</span>
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>1 年内免费更新：有效期内新增工具同卡密直接下载</span>
+              <span>多岗资料同步：覆盖电商运营与各岗位后续新增工具及表格资料</span>
             </li>
             <li class="promo-line is-no">
               <span class="promo-mark" aria-hidden="true">✕</span>
@@ -869,7 +856,7 @@ const CAREER_CHAIN = [
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>永久免费拿 5 岗上新：运营/主播/美工/财务/客服全部工具与实盘原件</span>
+              <span>永久同步更新：有效期内后续新增岗位工具与实盘表格免二次付费</span>
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
@@ -965,12 +952,12 @@ const CAREER_CHAIN = [
 
   .hero-copy {
     max-width: 1020px;
-    margin-bottom: 26px;
+    margin-bottom: 22px;
   }
 
   .hero-kicker {
     display: inline-block;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
 
   .hero-title {
@@ -984,7 +971,7 @@ const CAREER_CHAIN = [
   }
 
   .hero-subtitle {
-    margin: 14px 0 0;
+    margin: 12px 0 0;
     font-size: 15px;
     line-height: 1.66;
     color: var(--ink-2);
@@ -992,18 +979,11 @@ const CAREER_CHAIN = [
   }
 
   .hero-cta-row {
-    margin-top: 20px;
+    margin-top: 18px;
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 10px;
-  }
-
-  .hero-manifest {
-    margin: 14px 0 0;
-    font-size: 12.5px;
-    color: var(--ink-3);
-    letter-spacing: 0.01em;
   }
 
   /* 6 Problem Entries · 2 × 3 hairline matrix */
@@ -3675,14 +3655,14 @@ const CAREER_CHAIN = [
           resultSummary.innerHTML =
             '当前展示精选前 <strong>' +
             shownCount +
-            '</strong> 项（全库共 ' +
+            '</strong> 项（共 ' +
             matchedRows.length +
-            ' 项）· 点击任意一行展开暖纸抽屉速览';
+            ' 项）· 点击任意一行展开详情速览';
         } else {
           resultSummary.innerHTML =
             '共检索到 <strong>' +
             matchedRows.length +
-            '</strong> 项工具 · 点击任意一行展开暖纸抽屉速览';
+            '</strong> 项精选资源 · 点击任意一行展开详情速览';
         }
       }
     }
@@ -3702,7 +3682,12 @@ const CAREER_CHAIN = [
       try {
         var params = new URLSearchParams(window.location.search);
         var typeParam = params.get('type');
-        if (typeParam === 'skill' || typeParam === 'sheet' || typeParam === 'article') {
+        if (
+          typeParam &&
+          typeTabs.some(function (t) {
+            return t.getAttribute('data-type') === typeParam;
+          })
+        ) {
           state.type = typeParam;
         }
         var roleParam = params.get('role');

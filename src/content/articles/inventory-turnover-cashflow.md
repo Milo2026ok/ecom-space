@@ -3,7 +3,7 @@ title: "为什么卖爆了反而没现金？中小电商库存周转与补货纪
 summary: "拆解“旺季盲目追单 → 季末尾货吃掉全年利润”的典型死循环，用安全库存、分批快反与滞销清理红线守住经营现金流。"
 scene: "库存补货"
 roles: ["ops","finance"]
-readiness: "blueprint"
+readiness: "live"
 platforms:
   - "淘天/阿里妈妈"
   - "拼多多"
@@ -12,8 +12,8 @@ takeaway: "电商公司真正赚到的钱不是利润表上的数字，而是旺
 readingTime: "7 分钟"
 sourceName: "电商策库编委会 · 供应链实战"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
-tier: "pro"
-tierLabel: "会员专享"
+tier: "free"
+tierLabel: "免费阅读"
 featuredRank: 5
 roleLevel: "团队汇报"
 goodFit:
@@ -22,9 +22,8 @@ goodFit:
 notFor:
   - "零库存纯分销或纯代运营服务商"
 relatedIds:
-  - "sheets/multi-sku-safety-stock"
-  - "skills/multi-sku-restock-alert"
-  - "sheets/promo-schedule-pit-output"
+  - "articles/high-return-profit-stop-bleeding"
+  - "articles/cold-start-product-testing"
 tags:
   - "库存周转"
   - "现金流"

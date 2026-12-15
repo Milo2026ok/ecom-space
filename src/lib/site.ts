@@ -13,9 +13,9 @@ export const READINESS_STATES = ['live', 'blueprint', 'upcoming'] as const;
 export type ReadinessState = (typeof READINESS_STATES)[number];
 
 export const READINESS_LABELS: Record<ReadinessState, string> = {
-  live: '已上线',
-  blueprint: '框架参考（实盘原件开发中）',
-  upcoming: '开发中',
+  live: '可直接使用',
+  blueprint: '未交付（仅配置保留）',
+  upcoming: '未交付（仅配置保留）',
 };
 
 export const SCENES = [

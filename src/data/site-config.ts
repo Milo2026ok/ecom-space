@@ -138,7 +138,7 @@ export interface FaqItem {
 export interface EfficiencyDeltaRow {
   roleKey: RoleKey;
   roleName: string;
-  roleStatus: '已上线' | '开发中';
+  href?: string;
   scenario: string;
   legacyWay: string;
   legacyCost: string;
@@ -177,21 +177,22 @@ export interface ComplianceRule {
 }
 
 export const SITE_CONFIG = {
+  /** 内部版本标识（仅配置保留，不在访客页面渲染） */
   version: 'v2026.12',
   releaseLabel: 'V2026.12',
   wechatId: 'zhangfacai_ecom',
   /**
    * 替换为真实微信/收款二维码路径（如 '/images/wechat-qr.png' 或完整 https URL）。
-   * 留空时，前端自动展示精致的编辑部占位二维码框与一键复制微信号引导。
+   * 留空时，前端展示微信号复制与人工核验引导。
    */
   qrImageUrl: '',
   /**
-   * 可选发卡平台购买直达链接（如爱发电 / 独立发卡页）。留空时仅展示占位说明，不渲染死链。
+   * 可选发卡平台购买直达链接（如爱发电 / 独立发卡页）。留空时不渲染外链。
    */
   cardShopUrl: '',
-  cardShopLabel: '发卡平台自助购卡（配置后启用）',
+  cardShopLabel: '发卡平台自助购卡',
   /**
-   * 线上权益验证服务地址（不含末尾斜杠）。留空时页面运行在体验通道。
+   * 线上权益验证服务地址（不含末尾斜杠）。
    */
   unlockApiUrl: '',
   demoRedeemCode: 'DEMO-ECOM-2026',
@@ -208,7 +209,7 @@ export const SITE_CONFIG = {
   yearlyNoteCode: '电商策库年度199',
   paymentApiBase: PAYMENT_API_BASE,
   notice:
-    '工具与资料会员支持通过支付宝官方收银台在线付款，到账后自动回跳结果页发放激活卡密，也支持扫码备注人工核验；凭卡密在 /unlock/ 验证权益并下载完整资料包，早鸟买断一次付费锁定五大岗位后续更新。海外账号代充与礼品卡为独立商店 /store/，其商店 Pro 会员不含电商工具与知识资料卡密。',
+    '工具与资料会员支持通过支付宝官方收银台在线付款，到账后自动回跳结果页发放激活卡密，也支持添加微信备注口令核验；凭卡密在 /unlock/ 验证权益并下载完整资料包，早鸟买断一次付费永久有效并同步五大岗位后续更新。海外账号代充与礼品卡为独立商店 /store/，其商店 Pro 会员不含电商工具与知识资料卡密。',
   deliverySteps: [
     {
       index: '01',
@@ -223,11 +224,11 @@ export const SITE_CONFIG = {
     {
       index: '03',
       title: '前往 /unlock/ 验证卡密并下载完整资料包',
-      desc: '一键带入卡密完成校验，下载 job-hunter-ops 工程包与实盘原件，后续四岗更新自动同步。',
+      desc: '一键带入卡密完成校验，下载 job-hunter-ops 工程包与配套资料，后续更新自动同步。',
     },
   ],
   announcementText:
-    '电商策库 v2026.12 · 早鸟永久买断 ¥99（原价 ¥299）锁定五大岗位后续更新 · 海外代充与礼品卡请前往独立商店',
+    '电商策库 · 早鸟永久买断 ¥99（原价 ¥299）同步五大岗位更新 · 海外代充与礼品卡请前往独立商店',
 } as const;
 
 /**
@@ -270,42 +271,33 @@ export const EARLY_BIRD_PROMO = {
 } as const;
 
 /**
- * 体验通道下的展示清单（仅作页面结构与交互演示，不包含任何真实私有文件或密钥）
+ * 演示模式下的展示清单（仅作页面结构与交互演示，不包含任何真实私有文件或密钥）
  */
 export const DEMO_UNLOCK_MANIFEST: {
   planLabel: string;
   expiresLabel: string;
   downloads: DemoDownloadItem[];
 } = {
-  planLabel: '早鸟永久买断 · 五大岗位后续更新（体验态）',
-  expiresLabel: '永久有效 · 体验通道仅展示结构',
+  planLabel: '早鸟永久买断 · 五大岗位权益（演示预览）',
+  expiresLabel: '永久有效（演示）',
   downloads: [
     {
       id: 'job-hunter-ops-pkg',
-      title: 'job-hunter-ops · 三平台求职巡检旗舰工程包',
+      title: 'job-hunter-ops · 三平台求职巡检工程包',
       version: 'v1.0.0',
       roleLabel: '全 5 岗通用',
       filename: 'job-hunter-ops-v1.0.0.zip',
-      sizeLabel: '私有资料包',
+      sizeLabel: '会员资料包',
       note: '含 11 个本地脚本、8 份 SOP、onboarding.mjs --demo 与离线自检 self-test.mjs',
     },
     {
-      id: 'ops-real-workbooks',
-      title: '电商运营实盘带公式 Excel 原件合集（持续更新）',
-      version: 'v2026.12',
-      roleLabel: '01 电商运营',
-      filename: 'ecom-ops-real-sheets-bundle.zip',
-      sizeLabel: '私有资料包',
-      note: '随框架参考逐套替换为经脱敏校验的实盘原件，同卡密持续获取最新包',
-    },
-    {
       id: 'five-roles-early-sync',
-      title: '主播 / 美工 / 财务 / 客服 四岗后续工具更新通道',
-      version: '按验收节奏',
-      roleLabel: '02–05 四岗锁定',
-      filename: 'five-roles-roadmap-manifest.txt',
-      sizeLabel: '按发版同步',
-      note: '其余四岗每项新工具通过验收后，直接出现在本卡密下载列表中',
+      title: '五大岗位后续新增工具与表格更新通道',
+      version: '持续同步',
+      roleLabel: '全 5 岗会员权益',
+      filename: 'ecom-space-member-updates.zip',
+      sizeLabel: '随更新同步',
+      note: '有效期内五大岗位新增工具与实盘表格模板，凭同一卡密直接在此获取最新下载包',
     },
   ],
 };
@@ -592,35 +584,35 @@ export const SERVICE_COMPLIANCE_RULES: ComplianceRule[] = [
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026.12.14',
-    version: 'v2026.12',
-    tag: 'ARCHITECTURE',
-    title: '上线五大岗位工作台、6 项交付标准与卡密下载流程',
+    version: 'release',
+    tag: 'ROI TOOL',
+    title: '单品保本 ROI 与扣退货净利测算器',
     detail:
-      '独立上线电商运营、主播/场控、美工/视觉、电商财务、客服/售后 5 个工作台路由；按「已上线 / 开发中」如实标注交付状态；上线 /unlock/ 卡密下载页与独立海外商店 /store/。',
-  },
-  {
-    date: '2026.12.13',
-    version: 'v2026.12',
-    tag: 'FLAGSHIP',
-    title: '上架 job-hunter-ops v1.0 与 ec-ops-diagnosis v1.8.0',
-    detail:
-      '新增三平台求职巡检 7 步发前校验流程（Pro 旗舰），同步升级电商运营诊断至 v1.8.0 症状分诊、诊断存档与「张发财」六槽位决策卡。',
-  },
-  {
-    date: '2026.12.11',
-    version: 'v2026.11',
-    tag: 'MCP BASE',
-    title: '上线 Personal Memory 本机 AI 持久记忆库预览版',
-    detail:
-      'Windows x64 独立本地服务（127.0.0.1:8765），支持双击一键安装与 MCP 接入，把店铺复盘口径与个人履历留在本机按需检索。',
+      '提供单笔资金流向堆叠拆解图、退款率敏感度柱状与保本线双轴图，支持本地草稿自动恢复与 30 条 SKU 测算历史回填。',
   },
   {
     date: '2026.12.14',
-    version: 'v2026.12',
-    tag: 'ROI TOOL',
-    title: '上线单品保本 ROI 专业测算器（双 SVG 图表 + 历史记忆）',
+    version: 'release',
+    tag: 'WORKBENCH',
+    title: '五大岗位工作台与卡密下载中心',
     detail:
-      '提供单笔资金流向堆叠拆解图、退款率敏感度柱状与保本线双轴图，支持本地草稿自动恢复与 30 条 SKU 测算历史回填。',
+      '按电商运营、主播/场控、美工/视觉、电商财务、客服/售后五大岗位整合实战工具与方法指南，支持在线查单与卡密下载。',
+  },
+  {
+    date: '2026.12.13',
+    version: 'release',
+    tag: 'FLAGSHIP',
+    title: 'job-hunter-ops 与 ec-ops-diagnosis v1.8.0',
+    detail:
+      '提供三平台求职巡检 7 步发前校验流程（会员专享），以及电商运营诊断 v1.8.0 症状分诊、诊断存档与「张发财」六槽位决策卡。',
+  },
+  {
+    date: '2026.12.11',
+    version: 'release',
+    tag: 'MCP BASE',
+    title: 'Personal Memory 本机 AI 持久记忆库',
+    detail:
+      'Windows x64 独立本地服务（127.0.0.1:8765），支持双击一键安装与 MCP 接入，把店铺复盘口径与个人履历留在本机按需检索。',
   },
 ];
 
@@ -628,62 +620,62 @@ export const EFFICIENCY_DELTA_ROWS: EfficiencyDeltaRow[] = [
   {
     roleKey: 'ops',
     roleName: '电商运营',
-    roleStatus: '已上线',
-    scenario: '全链路诊断、周一复盘与求职投递',
+    href: '/skills/ec-ops-diagnosis/',
+    scenario: '全链路诊断与周一早会复盘',
     legacyWay:
-      '在生意参谋、抖店罗盘、巨量千川之间来回导表，手工拼 4 张表丢给通用 AI 得到空泛套话；下班手动刷三平台招聘耗时且易踩坑',
-    legacyCost: '复盘 2 小时 + 刷岗 2 小时',
+      '在生意参谋、抖店罗盘、巨量千川之间来回导表，手工拼多张表丢给通用 AI 只能得到无法溯源的套话',
+    legacyCost: '复盘拼表 2 小时',
     workbenchWay:
-      '目标能力：在生意参谋、抖店罗盘、巨量千川、万相台无界、小红书聚光之间对齐口径，围绕坑产、UV 价值、自然搜索占比、千川空耗计划、转化成本（CPA）、扣退货实收净投产（净 ROI）、动销率与滞销库龄、推广费比输出诊断卡，并附次日调优动作',
-    workbenchCost: '15 分钟决策卡 / 10 分钟确认',
+      '按「主图 → 详情页 → 人群 → 数据 → 运营策略」五段逐层归因，缺数据时强制标注补数边界并输出六槽位决策卡',
+    workbenchCost: '15 分钟决策卡',
   },
   {
-    roleKey: 'anchor',
-    roleName: '主播 / 场控',
-    roleStatus: '开发中',
-    scenario: '下播流速掉点归因与过品节拍复用',
+    roleKey: 'finance',
+    roleName: '利润与投流',
+    href: '/tools/roi-calculator/',
+    scenario: '单品保本 ROI 与扣退货净利测算',
     legacyWay:
-      '下播凭体感复盘“今天流量不行”，说不清场观、在线峰值与瞬时流失率的关系；换人代播 GPM 腰斩，极限词违规断流事后才发现',
-    legacyCost: '复盘难落点 / 新人接不住',
+      '只看账面毛利率或直接按支付 ROI 估算盈亏，漏算退货率、运费险、达人佣金与退货折损，越放量越亏',
+    legacyCost: '人工试算易漏项',
     workbenchWay:
-      '目标能力：抖店罗盘分钟级曲线 × 巨量百应逐字稿对齐掉点 + 场观、在线峰值、瞬时流失率、人均停留时长、评论/加粉互动率、小黄车弹窗曝光点击率（CTR）与千次观看成交额（GPM）复盘 + 过品节拍卡（福利引流款 → 憋单转款 → 利润款拉均价）+ 极速流承接与极限词/违规断流自检',
-    workbenchCost: '开发中 · 早鸟锁定',
+      '在线输入 8 项真实经营参数，实时输出账面与真实保本 ROI、单笔资金流向拆解与退款率敏感度对比图',
+    workbenchCost: '3 分钟算清保本线',
   },
   {
     roleKey: 'design',
     roleName: '美工 / 视觉',
-    roleStatus: '开发中',
-    scenario: '首图 CTR 诊断与详情页前三屏审稿',
+    href: '/roles/design/',
+    scenario: '主图点击与详情页前三屏审稿',
     legacyWay:
-      '运营口头提“做高级点”，没有核心卖点层级与转化阻断点，改 5 稿仍不知道首图点击率为什么低，大促切图易漏卖点',
-    legacyCost: '返工 3–5 轮 / 权责扯皮',
+      '口头讨论“做高级点”，缺少核心卖点层级与转化阻断点拆解，反复改稿仍不知道点击率或跳失率卡在哪里',
+    legacyCost: '反复返工 3–5 轮',
     workbenchWay:
-      '目标能力：3:4 竖版主图同屏审计 + 直通车/引力魔方测图赛马 + 首图点击率（CTR）、搜索瀑布流同屏竞品对比、详情页前三屏跳失率与平均停留时长诊断 + 核心卖点层级与转化阻断点标注 + 需求 Brief 冻结签字（锁死返工边界）',
-    workbenchCost: '开发中 · 早鸟锁定',
-  },
-  {
-    roleKey: 'finance',
-    roleName: '电商财务',
-    roleStatus: '开发中',
-    scenario: '多平台账单三方勾稽与 SKU 实收净利',
-    legacyWay:
-      '抖店资金结算账单、支付宝商家账务明细、拼多多货款账户与聚水潭/旺店通 ERP 明细手工 VLOOKUP，漏算仅退款、运费险与技术服务费',
-    legacyCost: '月初对账 2 天 / 口径打架',
-    workbenchWay:
-      '目标能力：抖店资金结算账单、支付宝商家账务明细、拼多多货款账户与聚水潭/旺店通 ERP 明细三方勾稽 + 权责发生制 vs 收付实现制口径对齐 + 跨期在途未结算货款、技术服务费、精选联盟/团长佣金、运费险与小额打款、不可二次销售退货折损逐项还原 + SKU 边际贡献与实收净利率测算',
-    workbenchCost: '开发中 · 早鸟锁定',
+      '借助 ec-ops-diagnosis 主图与详情页诊断段配合前三屏信息架构方法，先把人群痛点、证据链与改稿优先级说清',
+    workbenchCost: '直击转化阻断点',
   },
   {
     roleKey: 'cs',
-    roleName: '客服 / 售后',
-    roleStatus: '开发中',
-    scenario: '询单流失归因与售后退货反哺选品',
+    roleName: '私域与复购',
+    href: '/articles/private-domain-ltv-playbook/',
+    scenario: '企微首单承接与消耗周期唤醒',
     legacyWay:
-      '飞鸽与千牛客服工作台几百段聊天记录沉底，只考核 3 分钟人工响应率，询单转化率与退货根因没人复盘',
-    legacyCost: '一线信息沉没 / 退货反复',
+      '加微后直接发满减优惠券群发轰炸，拉黑率高，退货原因与老客反馈散落聊天记录里无法沉淀',
+    legacyCost: '群发高流失低复购',
     workbenchWay:
-      '目标能力：飞鸽/千牛客服工作台记录脱敏归因 + 3 分钟人工响应率与询单转化率拆解 + 发货前仅退款 vs 签收后异常仅退款分类 + 平台介入纠纷率与判责扣分追踪 + 店铺体验分（抖店体验分 / 淘天综合体验星级）监控 + 退货根因归类（质量/尺码偏差/描述不符/物流破损）周报 + 申诉举证四件套模板',
-    workbenchCost: '开发中 · 早鸟锁定',
+      '用包裹卡确定性服务替代返现套路，按加微 7 天节奏与产品消耗周期做分段唤醒，联动视频号老客专场',
+    workbenchCost: '提升复购毛利留存',
+  },
+  {
+    roleKey: 'ops',
+    roleName: '求职与本机档案',
+    href: '/skills/job-hunter-ops/',
+    scenario: '在职看机会与个人项目沉淀',
+    legacyWay:
+      '下班后手动刷 BOSS/智联/猎聘，逐条写打招呼容易重复疲劳；换个 AI 对话又要重新贴 20 分钟店铺背景',
+    legacyCost: '每晚刷岗 2 小时',
+    workbenchWay:
+      'Personal Memory 本机留存店铺口径与项目案例；job-hunter-ops 完成三平台硬筛、HR 复核与草稿队列，本人确认后再发送',
+    workbenchCost: '10 分钟确认队列',
   },
 ];
 
@@ -691,33 +683,33 @@ export const ONBOARDING_STEPS = [
   {
     index: '01',
     duration: '第 1–3 分钟',
-    title: '进入对应岗位工作台查看已上线工具',
-    desc: '先跑免费开源的 ec-ops-diagnosis 与免费 ROI 计算器，确认是否契合你的日常工作流。',
+    title: '进入对应岗位工作台或免费工具',
+    desc: '先跑免费开源的 ec-ops-diagnosis 与单品保本 ROI 计算器，确认是否契合你的日常工作流。',
   },
   {
     index: '02',
     duration: '第 4–7 分钟',
     title: '输入卡密，验证权益并下载资料包',
-    desc: '获取卡密后直接前往 /unlock/ 验证并下载完整资料包；也可先用公开演示码 DEMO-ECOM-2026 预览解锁后页面。',
+    desc: '获取卡密后前往 /unlock/ 验证并下载完整资料包；也可先用演示码 DEMO-ECOM-2026 预览解锁页面。',
   },
   {
     index: '03',
     duration: '第 8–10 分钟',
-    title: '把店铺核算口径存入本机记忆库，持续获取 5 岗后续更新',
-    desc: '用 Personal Memory 保存店铺核算口径与个人项目经历，后续五大岗位新增工具会在同一卡密下同步。',
+    title: '把店铺核算口径存入本机记忆库，持续同步更新',
+    desc: '用 Personal Memory 保存店铺核算口径与个人项目经历，会员有效期内五大岗位新增工具在同一卡密下同步获取。',
   },
 ] as const;
 
 export const FAQ_ITEMS: FaqItem[] = [
   {
-    question: '为什么主播、美工、财务、客服四岗标着「开发中」，部分表格标着「框架参考」？',
+    question: '当前免费工具与付费会员资料分别包含哪些内容？',
     answer:
-      '这些岗位的工具还在用真实店铺数据做验收，未通过验收前不会标成已上线。当前 3 个工程项目（ec-ops-diagnosis、job-hunter-ops、Personal Memory）已可直接使用；早期整理的表格与文章标为「框架参考（实盘原件开发中）」，可先免费查阅方法，等实盘原件替换后同一卡密直接下载。',
+      '站内的单品保本 ROI 在线计算器、ec-ops-diagnosis（电商运营诊断 Skill）、Personal Memory（本机 AI 记忆库）以及 6 篇深度实操文章均可免费使用或阅读；年度 ¥199 与早鸟买断 ¥99 会员解锁 job-hunter-ops（三平台求职巡检 11 脚本 + 8 份 SOP 工程包）及五大岗位后续新增的实战工具与表格更新。',
   },
   {
-    question: '卡密解锁和下载怎么用？没有接入线上验证前能体验吗？',
+    question: '卡密解锁和下载怎么使用？购买前可以先预览吗？',
     answer:
-      '流程是「输入卡密 → 验证权益 → 下载完整资料包」。在 /unlock/ 输入卡密即可查看已解锁权益与下载清单；当前未接入线上验证接口，可先用演示码 DEMO-ECOM-2026 预览解锁后的页面。',
+      '流程是「输入卡密 → 验证权益 → 下载资料包」。购买后在 /unlock/ 或「开通会员」弹窗的卡密标签页输入专属卡密即可下载；购买前也可输入演示码 DEMO-ECOM-2026 预览解锁后的清单结构。',
   },
   {
     question: '不会写代码，能用 ec-ops-diagnosis 和 job-hunter-ops 这些 AI Skill 吗？',
@@ -727,7 +719,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: '早鸟买断 ¥99 和年度 ¥199 有什么区别？海外 AI 账号订阅问题怎么解决？',
     answer:
-      '两者解锁的工具与资料权益完全一致；区别在于年度会员为 ¥199/年，而早鸟永久买断当前限时 ¥99（原价 ¥299），一次付费永久有效并锁定后续运营及主播/美工/财务/客服四岗新增工具同步。如运行 AI Skill 时遇到海外官方账号订阅或支付障碍，可前往独立海外商店 /store/。',
+      '两者解锁的工具与资料权益完全一致；区别在于年度会员为 ¥199/年，而早鸟永久买断当前限时 ¥99（原价 ¥299），一次付费永久有效并同步获取五大岗位后续新增工具与表格更新。如运行 AI Skill 时遇到海外官方账号订阅或支付障碍，可前往独立海外商店 /store/。',
   },
   {
     question: '买断或年度会员包含 ¥29 商店 Pro 会员吗？',

@@ -146,8 +146,8 @@ export function resolveTierLabel(
   if (explicit) return explicit;
   if (tier === 'pro') return '会员卡密解锁';
   if (type === 'skill') return '开源免费';
-  if (type === 'sheet') return '免费口径试领';
-  return '开源免费阅读';
+  if (type === 'sheet') return '免费模板';
+  return '免费阅读';
 }
 
 export function resolveReadinessLabel(readiness: ReadinessState): string {
@@ -183,6 +183,7 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
   ]);
 
   const skillItems: CatalogItem[] = skills
+    .filter((entry) => entry.data.readiness === 'live')
     .map((entry) => {
       const tier = entry.data.tier;
       const tierLabel = resolveTierLabel('skill', tier, entry.data.tierLabel);
@@ -228,8 +229,6 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
           entry.data.scene,
           ...roles,
           ...roleNames,
-          readiness,
-          readinessLabel,
           tier === 'pro' ? 'pro 会员 买断 付费 卡密' : '免费 开源 free',
           tierLabel,
           entry.data.roleLevel ?? '',
@@ -251,6 +250,7 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
     .sort((a, b) => (a.featuredRank ?? 999) - (b.featuredRank ?? 999));
 
   const sheetItems: CatalogItem[] = sheets
+    .filter((entry) => entry.data.readiness === 'live')
     .map((entry) => {
       const normalizedRows = normalizePreviewRows(entry.data.previewRows);
       const tier = entry.data.tier;
@@ -296,9 +296,7 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
           entry.data.scene,
           ...roles,
           ...roleNames,
-          readiness,
-          readinessLabel,
-          tier === 'pro' ? 'pro 会员 买断 付费 卡密' : '免费 试领 free',
+          tier === 'pro' ? 'pro 会员 买断 付费 卡密' : '免费 free',
           tierLabel,
           entry.data.roleLevel ?? '',
           entry.data.timeSaved ?? '',
@@ -317,6 +315,7 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
     .sort((a, b) => (a.featuredRank ?? 999) - (b.featuredRank ?? 999));
 
   const articleItems: CatalogItem[] = articles
+    .filter((entry) => entry.data.readiness === 'live')
     .map((entry) => {
       const tier = entry.data.tier;
       const tierLabel = resolveTierLabel('article', tier, entry.data.tierLabel);
@@ -360,8 +359,6 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
           entry.data.scene,
           ...roles,
           ...roleNames,
-          readiness,
-          readinessLabel,
           tier === 'pro' ? 'pro 会员 买断 付费 卡密' : '免费 开源 free',
           tierLabel,
           entry.data.roleLevel ?? '',

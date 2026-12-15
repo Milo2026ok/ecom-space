@@ -5,9 +5,11 @@
   "description": "电商策库（ecom-space）— 面向国内电商操盘手与 AI Agent 的开源实战工作台",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && npm run check:copy",
     "preview": "astro preview",
     "check": "astro check",
+    "check:copy": "node scripts/check-visitor-copy.mjs",
+    "test:copy": "node scripts/check-visitor-copy.test.mjs",
     "astro": "astro"
   },
   "dependencies": {

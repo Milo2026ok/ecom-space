@@ -34,7 +34,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         <span class="kicker">ORDER VERIFICATION · 订单状态核验</span>
         <span class="detail-meta-sep">/</span>
         <span id="pay-channel-pill" class:list={['meta-tag', hasPaymentApi ? 'tag-live' : 'tag-neutral']}>
-          {hasPaymentApi ? '实时核验已就绪' : '静态预览态'}
+          {hasPaymentApi ? '实时核验已就绪' : '订单查询中心'}
         </span>
       </div>
       <h1 class="detail-title">支付结果核验与专属卡密领取</h1>
@@ -1094,10 +1094,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (!apiBase) {
         const localOrder = findPayOrder(activeOrderNo);
         renderNeutralState(
-          '当前为静态预览态，待支付服务配置上线后自动核验',
+          '暂未获取到在线查单服务',
           localOrder
-            ? '已读取本机保存的订单信息；线上核验接口接通后可实时向支付宝同步支付状态与卡密。'
-            : '当前站点尚未配置线上收银台服务地址，暂不发起网络查单请求。',
+            ? '已读取本机保存的订单信息；如需进一步核对支付结果或补发卡密，请联系客服微信。'
+            : '当前暂无法连接在线订单核验服务，请稍后重试或联系客服人工核对。',
           localOrder
         );
         return;
@@ -1323,8 +1323,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         if (!apiBase) {
           const cached = findPayOrder(orderNo);
           renderNeutralState(
-            '当前为静态预览态，暂未连接线上查单服务',
-            '配置线上收银台服务地址后即可实时向支付宝核验订单状态与发码。',
+            '暂无法连接在线查单服务',
+            '当前在线查单服务暂不可用，请保留订单编号联系客服人工核对。',
             cached
           );
           return;
@@ -1338,7 +1338,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     // Boot: update channel pill + determine order context strictly without trusting URL success params
     const resolvedApi = resolvePaymentApiBase(PAYMENT_API_BASE);
     if (channelPill) {
-      channelPill.textContent = resolvedApi ? '实时核验已就绪' : '静态预览态';
+      channelPill.textContent = resolvedApi ? '实时核验已就绪' : '订单查询中心';
       channelPill.className = `meta-tag ${resolvedApi ? 'tag-live' : 'tag-neutral'}`;
     }
 

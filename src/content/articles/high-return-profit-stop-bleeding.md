@@ -3,7 +3,7 @@ title: "退货率 45% 还能赚到钱吗？高退货类目利润止血四步法"
 summary: "从财务口径纠偏、SKU 级出血审计、尺码与预期管理，到精准人群定向，系统拆解女装、鞋靴等高退货类目如何把退货率压降 8~12 个百分点。"
 scene: "利润财务"
 roles: ["ops","finance"]
-readiness: "blueprint"
+readiness: "live"
 platforms:
   - "抖店/千川"
   - "淘天/阿里妈妈"
@@ -12,8 +12,8 @@ takeaway: "高退货类目的利润不是靠“拼命把 ROI 卷高 0.5”抠出
 readingTime: "9 分钟"
 sourceName: "电商策库编委会 · 财务经营"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
-tier: "pro"
-tierLabel: "会员专享"
+tier: "free"
+tierLabel: "免费阅读"
 featuredRank: 4
 roleLevel: "团队汇报"
 goodFit:
@@ -22,9 +22,8 @@ goodFit:
 notFor:
   - "客单价极低且无退货负担的标品消耗品类目"
 relatedIds:
-  - "sheets/high-return-hidden-loss"
-  - "skills/sku-profit-bleed-audit"
-  - "sheets/breakeven-roi-calculator"
+  - "articles/inventory-turnover-cashflow"
+  - "skills/ec-ops-diagnosis"
 tags:
   - "高退货率"
   - "利润止血"

@@ -40,7 +40,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
   >
     <div class="pro-modal-head">
       <div class="pro-modal-head-meta">
-        <span class="kicker">MEMBERSHIP &amp; CHECKOUT · {SITE_CONFIG.releaseLabel}</span>
+        <span class="kicker">MEMBERSHIP &amp; CHECKOUT</span>
         <span class="pro-head-sep">/</span>
         <span id="pro-modal-context" class="pro-context-text">工具与资料会员 · 支付宝在线开通</span>
       </div>
@@ -107,7 +107,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         <div class="pro-modal-intro">
           <h2 id="pro-modal-title" class="pro-modal-title">选择会员档位，通过支付宝官方收银台付款并自动获取卡密</h2>
           <p id="pro-modal-desc" class="pro-modal-desc">
-            一次解锁 <span class="mono">job-hunter-ops</span> 三平台求职巡检旗舰包、后续替换的实盘公式原件，以及主播、美工、财务、客服四岗后续新增工具。
+            一次解锁 <span class="mono">job-hunter-ops</span> 三平台求职巡检旗舰包，以及有效期内五大岗位持续新增的实战工具与表格资料。
           </p>
         </div>
 
@@ -213,7 +213,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
             <span id="pro-pay-channel-note" class="pro-pay-channel-note">
               {hasPaymentApi
                 ? '在线收银台已就绪：点击后将跳转至支付宝官方收银台，支付完成自动返回结果页领取卡密。'
-                : '待后端支付接口配置上线后，点击按钮将自动跳转支付宝官方收银台；当前亦可直接通过下方扫码备注人工获取卡密。'}
+                : '当前支持通过下方微信扫码或复制备注口令人工核验开通，确认到账后发放激活卡密。'}
             </span>
             <a href={payResultHref} class="pro-inline-link">查询历史订单与卡密 →</a>
           </div>
@@ -244,14 +244,14 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
               {qrSrc ? (
                 <img src={qrSrc} alt="添加作者微信二维码" class="pro-qr-img" />
               ) : (
-                <div class="pro-qr-placeholder" aria-label="收款与联系二维码占位">
+                <div class="pro-qr-placeholder" aria-label="添加作者微信人工核验开通">
                   <span class="qr-corner qr-tl" aria-hidden="true"></span>
                   <span class="qr-corner qr-tr" aria-hidden="true"></span>
                   <span class="qr-corner qr-bl" aria-hidden="true"></span>
                   <span class="qr-corner qr-br" aria-hidden="true"></span>
-                  <span class="kicker">CONTACT QR</span>
-                  <strong class="qr-placeholder-title">收款 / 联系码占位</strong>
-                  <span class="qr-placeholder-sub">扫码备注口令，人工核验发卡密</span>
+                  <span class="kicker">CONTACT WECHAT</span>
+                  <strong class="qr-placeholder-title">微信人工核验开通</strong>
+                  <span class="qr-placeholder-sub">添加微信号并备注口令，核验后发卡密</span>
                 </div>
               )}
               <div class="pro-qr-caption">
@@ -316,8 +316,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           <h2 class="pro-modal-title">输入卡密，验证权益并下载资料包</h2>
           <p class="pro-modal-desc">
             {hasUnlockApi
-              ? '已接入权益验证，输入卡密后实时核对有效期并生成资料包下载清单。'
-              : '当前为体验通道，可输入演示码 DEMO-ECOM-2026 预览解锁后页面；正式卡密验证后显示可下载文件。'}
+              ? '输入专属卡密后实时核对有效期，并生成资料包下载清单。'
+              : '输入购买后获得的专属卡密即可验证权益并下载资料包；也可使用演示码 DEMO-ECOM-2026 预览解锁流程。'}
           </p>
         </div>
 
@@ -338,7 +338,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           </div>
           {!hasUnlockApi && (
             <div class="modal-demo-bar">
-              <span class="modal-demo-note">体验通道演示码：<code class="mono">{SITE_CONFIG.demoRedeemCode}</code></span>
+              <span class="modal-demo-note">演示预览码：<code class="mono">{SITE_CONFIG.demoRedeemCode}</code></span>
               <button type="button" id="modal-fill-demo" class="pro-inline-copy">一键填入演示码</button>
             </div>
           )}
@@ -1361,7 +1361,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (payChannelNoteEl) {
         payChannelNoteEl.textContent = apiBase
           ? '在线收银台已就绪：点击后将跳转至支付宝官方收银台，支付完成自动返回结果页领取卡密。'
-          : '待后端支付接口配置上线后，点击按钮将自动跳转支付宝官方收银台；当前亦可直接通过下方扫码备注人工获取卡密。';
+          : '当前支持通过下方微信扫码或复制备注口令人工核验开通，确认到账后发放激活卡密。';
       }
     }
 
@@ -1500,7 +1500,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         if (!apiBase) {
           setPayStatus(
             'info',
-            `当前为静态预览态，待后端收银台服务配置上线后，点击「前往支付宝付款」将自动跳转支付宝官方收银台（${spec.label} ¥${spec.price}）。现在可直接使用下方收款码或复制备注口令人工核验获取卡密。`
+            `当前暂未启用在线自动收银（${spec.label} ¥${spec.price}），请使用下方作者微信号与备注口令人工核验开通并获取卡密。`
           );
           if (manualWrapEl) {
             manualWrapEl.classList.add('is-highlighted');
@@ -1627,15 +1627,15 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
               });
               showFeedback(
                 true,
-                '演示码验证通过（体验通道）：已保存解锁状态，请点击下方按钮进入 /unlock/ 查看资料包清单预览。'
+                '演示码校验通过：已为您展示资料包清单预览，可点击下方按钮进入 /unlock/ 查看详情。'
               );
               if (typeof window.__ecomToast === 'function') {
-                window.__ecomToast('体验通道解锁成功');
+                window.__ecomToast('演示预览已开启');
               }
             } else {
               showFeedback(
                 false,
-                `当前为体验通道，请输入演示码 ${SITE_CONFIG.demoRedeemCode} 预览解锁后页面。`
+                `未识别到该卡密，请核对后重试；如需预览流程可输入演示码 ${SITE_CONFIG.demoRedeemCode}。`
               );
             }
           }

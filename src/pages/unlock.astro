@@ -23,23 +23,23 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
         <span class="kicker">LICENSE &amp; DOWNLOAD · 卡密下载中心</span>
         <span class="detail-meta-sep">/</span>
         <span class:list={['meta-tag', hasUnlockApi ? 'tag-live' : 'tag-demo']}>
-          {hasUnlockApi ? '权益验证已接入' : '体验通道'}
+          {hasUnlockApi ? '实时权益验证' : '卡密验证与预览'}
         </span>
       </div>
 
       <h1 class="detail-title">输入卡密，下载完整资料包</h1>
       <p class="detail-summary">
-        已购买工具与资料会员的用户在这里完成三步：输入卡密 → 验证权益 → 下载完整资料包。资料包包含 job-hunter-ops 工程包、后续替换的实盘原件，以及五大岗位新增工具。
+        已购买工具与资料会员的用户在这里完成三步：输入卡密 → 验证权益 → 下载完整资料包。资料包包含 job-hunter-ops 工程包以及有效期内同步更新的工具与表格资料。
       </p>
 
       {!hasUnlockApi && (
         <div class="mode-notice panel" role="note">
           <div class="mode-notice-top">
-            <span class="kicker mode-kicker">体验通道</span>
+            <span class="kicker mode-kicker">演示预览</span>
             <span class="mono mode-code-pill">演示码：{SITE_CONFIG.demoRedeemCode}</span>
           </div>
           <p class="mode-notice-text">
-            当前为体验通道，输入演示码 <code class="mono">{SITE_CONFIG.demoRedeemCode}</code> 可预览解锁后页面。
+            购买前可先输入演示码 <code class="mono">{SITE_CONFIG.demoRedeemCode}</code> 预览解锁后的清单结构。
           </p>
         </div>
       )}
@@ -62,7 +62,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
             id="unlock-code-input"
             type="text"
             class="unlock-input mono"
-            placeholder={hasUnlockApi ? '请输入卡密，例如 ECOM-XXXX-XXXX-XXXX' : '请输入卡密（体验通道请填 DEMO-ECOM-2026）'}
+            placeholder={hasUnlockApi ? '请输入卡密，例如 ECOM-XXXX-XXXX-XXXX' : '请输入卡密，或填入 DEMO-ECOM-2026 预览'}
             autocomplete="off"
             spellcheck="false"
           />
@@ -562,7 +562,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
       var isDemo = state.mode !== 'live';
       if (modeKickerEl) {
         modeKickerEl.textContent = isDemo
-          ? 'DEMO UNLOCKED · 体验通道（页面预览）'
+          ? 'DEMO PREVIEW · 演示清单预览'
           : 'UNLOCKED · 权益验证通过';
       }
       if (planLabelEl) planLabelEl.textContent = state.planLabel || '工具与资料会员';
@@ -571,7 +571,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
       if (timeDisplayEl) timeDisplayEl.textContent = formatTime(state.unlockedAt);
       if (channelDisplayEl) {
         channelDisplayEl.textContent = isDemo
-          ? '体验通道'
+          ? '演示预览'
           : (state.remainingRedeems !== undefined
               ? '权益有效 · 剩余次数 ' + state.remainingRedeems
               : '权益有效');
@@ -588,7 +588,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
           var actionHtml =
             !isDemo && file.downloadUrl
               ? '<a class="btn btn-sm btn-primary" href="' + esc(file.downloadUrl) + '" rel="noopener noreferrer">下载 ↓</a>'
-              : '<span class="dl-demo-pill mono">体验通道 · 预览清单</span>';
+              : '<span class="dl-demo-pill mono">演示预览 · 清单示例</span>';
 
           return (
             '<article class="dl-row">' +
@@ -696,7 +696,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
           } else {
             if (code !== demoCode.toUpperCase()) {
               showError(
-                '当前为体验通道，请输入演示码 ' + demoCode + ' 预览解锁后页面。'
+                '未识别到该卡密，请核对后重试；如需预览页面可输入演示码 ' + demoCode + '。'
               );
               return;
             }

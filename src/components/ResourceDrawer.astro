@@ -7,7 +7,11 @@ interface Props {
 }
 
 const { items } = Astro.props;
-const serialized = JSON.stringify(items).replace(/</g, '\\u003c');
+const safeItems = items.map(({ readiness, readinessLabel, featuredRank, relatedIds, searchText, ...rest }) => ({
+  ...rest,
+  related: rest.related.map(({ readiness: _r, readinessLabel: _rl, ...relRest }) => relRest),
+}));
+const serialized = JSON.stringify(safeItems).replace(/</g, '\\u003c');
 ---
 
 <div id="resource-drawer" class="drawer-root" hidden aria-hidden="true">
@@ -585,13 +589,10 @@ const serialized = JSON.stringify(items).replace(/</g, '\\u003c');
 
       if (badgesEl) {
         var tierCls = item.tier === 'pro' ? 'dr-tier-pro' : 'dr-tier-free';
-        var readyCls = item.readiness === 'live' ? 'dr-tier-free' : '';
         var metaParts = [
           '<span class="dr-kicker">' + esc(item.typeKicker || item.typeLabel) + '</span>',
           '<span class="dr-sep">/</span>',
-          '<span class="' + readyCls + '">' + esc(item.readinessLabel || '框架参考（实盘原件开发中）') + '</span>',
-          '<span class="dr-sep">/</span>',
-          '<span class="' + tierCls + '">' + esc(item.tierLabel || (item.tier === 'pro' ? 'Pro 卡密解锁' : '开源免费')) + '</span>',
+          '<span class="' + tierCls + '">' + esc(item.tierLabel || (item.tier === 'pro' ? '会员卡密解锁' : '开源免费')) + '</span>',
           '<span class="dr-sep">/</span>',
           '<span>' + esc(item.scene) + '</span>',
         ];
@@ -762,7 +763,7 @@ const serialized = JSON.stringify(items).replace(/</g, '\\u003c');
               '<a class="btn" href="' + esc(item.downloadUrl) + '" target="_blank" rel="noopener noreferrer">获取模板 ↗</a>';
           } else if (item.type === 'article' && item.sourceUrl) {
             secondaryEl.innerHTML =
-              '<a class="btn" href="' + esc(item.sourceUrl) + '" target="_blank" rel="noopener noreferrer">参考出处 ↗</a>';
+              '<a class="btn" href="' + esc(item.sourceUrl) + '" target="_blank" rel="noopener noreferrer">项目仓库 ↗</a>';
           } else {
             secondaryEl.innerHTML = '';
           }

@@ -3,7 +3,7 @@ title: "决定转化的前三屏：高客单价详情页视觉信息架构拆解
 summary: "手机端用户平均只给详情页 6 秒耐心。拆解如何用“身份确认 → 痛点对比 → 确定性证据”重构前三屏，让设计师不再靠猜做图。"
 scene: "视觉详情页"
 roles: ["ops","design"]
-readiness: "blueprint"
+readiness: "live"
 platforms:
   - "淘天/阿里妈妈"
   - "小红书/聚光"
@@ -21,7 +21,7 @@ goodFit:
 notFor:
   - "靠直播间主播口播秒杀成交、用户几乎不点开详情页的纯低价冲动品"
 relatedIds:
-  - "skills/pdp-conversion-rewrite"
+  - "skills/ec-ops-diagnosis"
   - "articles/cold-start-product-testing"
 tags:
   - "详情页"
