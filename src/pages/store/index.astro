@@ -2355,6 +2355,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         type StoredPayOrder,
       } from '../../lib/payment';
       import {
+        buildStoreMemberProof,
         createStoreManualOrder,
         createStoreRequestId,
         describeStoreOrder,
@@ -2363,6 +2364,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         isStoreApiError,
         isStoreMemberActive,
         lookupStoreOrder,
+        parseStoreMemberProof,
         queryStoreMember,
         resolveStoreApiBase,
         type StoreMemberCredentials,
@@ -2718,6 +2720,16 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           return Boolean(readVerifiedStoreProState());
         }
 
+        function getServerMemberProof(): string {
+          const state = readVerifiedStoreProState();
+          if (!state || state.source !== 'store_api_member') return '';
+          if (state.memberProof) return state.memberProof;
+          if (state.orderNo && state.queryToken) {
+            return buildStoreMemberProof(state.orderNo, state.queryToken);
+          }
+          return '';
+        }
+
         function syncUnlockedUi(verifiedState: VerifiedStoreProState | null) {
           const effective = Boolean(verifiedState);
           if (activeBar) activeBar.hidden = !effective;
@@ -3065,6 +3077,8 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           }
           try {
             const returnUrl = buildPayResultReturnUrl(payResultHref);
+            const memberProof =
+              params.skuId !== 'store-pro' && params.isStorePro ? getServerMemberProof() : '';
             const order = await createPaymentOrder(
               apiBase,
               {
@@ -3072,6 +3086,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                 quantity: params.quantity,
                 contact: params.contact,
                 isStorePro: params.isStorePro,
+                ...(memberProof ? { memberProof } : {}),
                 bizType: 'store',
                 returnUrl,
               },
@@ -3618,7 +3633,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           if (params.errorEl) params.errorEl.textContent = '';
           const contactEl = document.getElementById('co-contact-input') as HTMLInputElement | null;
           const contact = contactEl ? contactEl.value.trim() : '';
-          const signature = `${target.skuId}|${target.quantity}|${target.mode}|${target.unlocked ? '1' : '0'}|${product.id}`;
+          const memberProof =
+            target.skuId !== 'store-pro' && target.unlocked ? getServerMemberProof() : '';
+          const signature = `${target.skuId}|${target.quantity}|${target.mode}|${target.unlocked ? '1' : '0'}|${product.id}|${memberProof}`;
           const requestId = ensureManualRequestId(signature);
           const epoch = invalidatePendingStoreRequest();
           const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -3632,7 +3649,12 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           try {
             const created = await createStoreManualOrder(
               apiBase,
-              { skuId: target.skuId, quantity: target.quantity, requestId },
+              {
+                skuId: target.skuId,
+                quantity: target.quantity,
+                requestId,
+                ...(memberProof ? { memberProof } : {}),
+              },
               controller ? { signal: controller.signal } : undefined
             );
             if (epoch !== storeRequestEpoch) return false;
@@ -3667,7 +3689,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               queryToken: created.queryToken,
               status: created.status,
               fulfillmentStatus: '',
-              memberProof: created.memberProof,
+              memberProof: created.memberProof || memberProof || undefined,
             };
             const list = readManualOrders().filter((o) => o.orderId !== created.orderId);
             list.unshift(record);
@@ -3833,18 +3855,36 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           return false;
         }
 
-        function buildMemberCredentialsForLookup(
+        interface LookupMemberTarget {
+          credentials: StoreMemberCredentials;
+          ownerOrderId: string;
+          proof: string;
+          isAnnual: boolean;
+        }
+
+        function resolveLookupMemberTarget(
           response: StoreOrderLookupResponse,
           queryToken: string,
           stored: ManualStoreOrder | null
-        ): StoreMemberCredentials | null {
+        ): LookupMemberTarget | null {
           if (response.skuId === 'store-pro') {
             if (!response.orderId || !queryToken) return null;
-            return { orderId: response.orderId, queryToken };
+            return {
+              credentials: { orderId: response.orderId, queryToken },
+              ownerOrderId: response.orderId,
+              proof: buildStoreMemberProof(response.orderId, queryToken),
+              isAnnual: true,
+            };
           }
-          const proof = response.memberProof || (stored && stored.memberProof) || '';
-          if (proof) return { memberProof: proof };
-          return null;
+          const proof = (response.memberProof || (stored && stored.memberProof) || '').trim();
+          if (!proof) return null;
+          const parsed = parseStoreMemberProof(proof);
+          return {
+            credentials: { memberProof: proof },
+            ownerOrderId: parsed ? parsed.orderId : response.orderId,
+            proof,
+            isAnnual: false,
+          };
         }
 
         function lookupStatusClass(view: StoreOrderStatusView): string {
@@ -3882,7 +3922,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             view.paymentStage === 'submitted'
               ? '<p class="store-lookup-guidance">「已提交」仅表示订单已记录，尚未完成人工核对与收款，未核款不发货；请将订单号与查询凭证发送给客服微信完成核对。</p>'
               : view.paymentStage === 'paid' && !view.delivered
-                ? '<p class="store-lookup-guidance">已核验收款，但履约尚未标记为实际完成；请以履约状态与客服说明为准。</p>'
+                ? view.fulfillmentStage === 'wait_restock'
+                  ? '<p class="store-lookup-guidance">已核验收款，当前库存待补发，尚未完成交付；请等待补发或添加客服微信核对。</p>'
+                  : '<p class="store-lookup-guidance">已核验收款，但履约尚未完成；请以履约状态与客服说明为准。</p>'
                 : view.delivered
                   ? '<p class="store-lookup-guidance">订单已核验收款且履约已标记为实际完成，请按客服说明使用权益。</p>'
                   : '<p class="store-lookup-guidance">该订单当前不支持继续履约；如有疑问请添加客服微信核对。</p>';
@@ -4013,16 +4055,12 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             renderOrders();
 
             let memberOutcome: LookupMemberOutcome | null = null;
-            const memberCapable =
-              response.skuId === 'store-pro' ||
-              Boolean(response.memberProof) ||
-              Boolean(existing && existing.memberProof) ||
-              Boolean(existing && existing.isProOrder && existing.source === 'store_api');
+            const memberTarget = resolveLookupMemberTarget(response, queryToken, storedRecord);
 
             if (view.revoked) {
-              const revoked = revokeMemberForOrder(response.orderId);
-              updateStoredOrderMember(response.orderId, { memberActive: false });
-              if (memberCapable) {
+              if (response.skuId === 'store-pro') {
+                const revoked = revokeMemberForOrder(response.orderId);
+                updateStoredOrderMember(response.orderId, { memberActive: false });
                 memberOutcome = {
                   tone: 'revoked',
                   title: '订单已退款 / 关闭 · 对应会员权益已撤销',
@@ -4030,70 +4068,120 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                     ? '本机已撤销该订单对应的商店 Pro 会员权益；如对退款或售后状态有疑问，请添加客服微信核对。'
                     : '该订单对应的商店 Pro 会员权益已按退款 / 关闭状态撤销或未生效；请勿继续使用相关权益。',
                 };
+              } else {
+                updateStoredOrderMember(response.orderId, { memberActive: false });
+                if (memberTarget) {
+                  memberOutcome = {
+                    tone: 'warn',
+                    title: '本单已退款 / 关闭 · 不交付',
+                    detail:
+                      `本单为会员价商品订单；该订单退款或关闭不会自动撤销对应年卡权益，请使用年卡订单号与查询凭证另行查单核对，或添加客服微信 ${wechatId} 核对。`,
+                  };
+                }
               }
-            } else if (memberCapable) {
-              const credentials = buildMemberCredentialsForLookup(response, queryToken, storedRecord);
-              if (credentials) {
-                try {
-                  const memberResp = await queryStoreMember(
-                    apiBase,
-                    credentials,
-                    controller ? { signal: controller.signal } : undefined
-                  );
-                  if (epoch !== lookupEpoch) return;
-                  const active = isStoreMemberActive(memberResp);
-                  if (active) {
-                    const expiry = memberResp.expiresAt || response.expiresAt || '';
-                    const proof = credentials.memberProof || memberResp.memberProof || response.memberProof || '';
-                    const existingState = readVerifiedStoreProState();
-                    setUnlocked(true, {
-                      verified: true,
-                      source: 'store_api_member',
-                      orderNo: response.orderId,
-                      expiresAt: expiry,
-                      queryToken: response.skuId === 'store-pro' ? queryToken : undefined,
-                      memberProof: proof || undefined,
-                      skuId: response.skuId,
-                      activatedAt:
-                        existingState && existingState.orderNo === response.orderId
-                          ? existingState.activatedAt
-                          : new Date().toISOString(),
-                    });
-                    updateStoredOrderMember(response.orderId, {
+            } else if (memberTarget) {
+              try {
+                const memberResp = await queryStoreMember(
+                  apiBase,
+                  memberTarget.credentials,
+                  controller ? { signal: controller.signal } : undefined
+                );
+                if (epoch !== lookupEpoch) return;
+                const active = isStoreMemberActive(memberResp);
+                const expiry = memberResp.expiresAt || response.expiresAt || '';
+                const proof =
+                  memberTarget.proof || memberResp.memberProof || response.memberProof || '';
+                const ownerOrderId = memberTarget.ownerOrderId || response.orderId;
+                const parsedProof = parseStoreMemberProof(proof);
+                if (active) {
+                  const existingState = readVerifiedStoreProState();
+                  setUnlocked(true, {
+                    verified: true,
+                    source: 'store_api_member',
+                    orderNo: ownerOrderId,
+                    expiresAt: expiry || undefined,
+                    queryToken: memberTarget.isAnnual
+                      ? queryToken
+                      : parsedProof
+                        ? parsedProof.queryToken
+                        : undefined,
+                    memberProof: proof || undefined,
+                    skuId: 'store-pro',
+                    activatedAt:
+                      existingState && existingState.orderNo === ownerOrderId
+                        ? existingState.activatedAt
+                        : new Date().toISOString(),
+                  });
+                  updateStoredOrderMember(response.orderId, {
+                    memberActive: true,
+                    memberProof: proof || undefined,
+                    expiresAt: expiry || undefined,
+                  });
+                  if (ownerOrderId !== response.orderId) {
+                    updateStoredOrderMember(ownerOrderId, {
                       memberActive: true,
                       memberProof: proof || undefined,
                       expiresAt: expiry || undefined,
                     });
-                    memberOutcome = {
-                      tone: 'ok',
-                      title: '商店 Pro 年卡已恢复，本机会员权益已生效',
-                      detail: expiry
-                        ? `年卡到期时间：${formatDateTimeCN(expiry)}（以订单服务核对结果为准）。`
-                        : '订单服务确认年卡有效，已恢复本机商店 Pro 会员权益。',
-                    };
-                  } else {
-                    const revoked = revokeMemberForOrder(response.orderId);
-                    updateStoredOrderMember(response.orderId, {
-                      memberActive: false,
-                      expiresAt: memberResp.expiresAt || response.expiresAt || undefined,
-                    });
-                    memberOutcome = {
-                      tone: 'warn',
-                      title:
-                        view.paymentStage === 'submitted'
-                          ? '年卡尚未生效：订单已提交，待人工核对收款'
-                          : '年卡当前未生效或已失效',
-                      detail:
-                        view.paymentStage === 'submitted'
-                          ? '已提交不代表已收款，未核款不发货；人工核对到账并开通后，可再次查询恢复本机会员权益。'
-                          : revoked
-                            ? '本机原先缓存的该订单会员权益已撤销；如有疑问请添加客服微信核对。'
-                            : '订单服务返回年卡未激活；如已完成付款请联系客服微信核对。',
-                    };
                   }
-                } catch (memberErr) {
-                  if (epoch !== lookupEpoch) return;
-                  if (isStoreApiAbortError(memberErr)) return;
+                  memberOutcome = {
+                    tone: 'ok',
+                    title: memberTarget.isAnnual
+                      ? '商店 Pro 年卡已恢复，本机会员权益已生效'
+                      : existingState && existingState.orderNo === ownerOrderId
+                        ? '年卡会员有效，本机会员权益已确认'
+                        : '年卡会员有效，本机会员权益已恢复',
+                    detail: expiry
+                      ? `年卡到期时间：${formatDateTimeCN(expiry)}（以订单服务核对结果为准）。`
+                      : '订单服务确认年卡有效，已恢复本机商店 Pro 会员权益。',
+                  };
+                } else {
+                  const revoked = revokeMemberForOrder(ownerOrderId);
+                  const patch = {
+                    memberActive: false,
+                    expiresAt: memberResp.expiresAt || response.expiresAt || undefined,
+                  };
+                  updateStoredOrderMember(response.orderId, patch);
+                  if (ownerOrderId !== response.orderId) {
+                    updateStoredOrderMember(ownerOrderId, patch);
+                  }
+                  const pending = view.paymentStage === 'submitted';
+                  memberOutcome = {
+                    tone: 'warn',
+                    title: pending
+                      ? '年卡尚未生效：订单已提交，待人工核对收款'
+                      : '年卡当前未生效或已失效',
+                    detail: pending
+                      ? '已提交不代表已收款，未核款不发货；人工核对到账并开通后，可再次查询恢复本机会员权益。'
+                      : revoked
+                        ? '本机原先缓存的该订单会员权益已撤销；如有疑问请添加客服微信核对。'
+                        : memberTarget.isAnnual
+                          ? '订单服务返回年卡未激活；如已完成付款请联系客服微信核对。'
+                          : `会员凭证对应的年卡当前未生效、已过期或已撤权；请核对年卡订单状态或联系客服微信 ${wechatId} 核对。`,
+                  };
+                }
+              } catch (memberErr) {
+                if (epoch !== lookupEpoch) return;
+                if (isStoreApiAbortError(memberErr)) return;
+                if (
+                  isStoreApiError(memberErr) &&
+                  (memberErr.code === 'INVALID_MEMBER_PROOF' ||
+                    memberErr.code === 'MEMBER_PROOF_REQUIRED')
+                ) {
+                  const ownerOrderId = memberTarget.ownerOrderId || response.orderId;
+                  const revoked = revokeMemberForOrder(ownerOrderId);
+                  updateStoredOrderMember(response.orderId, { memberActive: false });
+                  if (ownerOrderId !== response.orderId) {
+                    updateStoredOrderMember(ownerOrderId, { memberActive: false });
+                  }
+                  memberOutcome = {
+                    tone: 'revoked',
+                    title: '会员凭证无效或年卡已失效',
+                    detail: revoked
+                      ? '订单服务未认可该会员凭证，本机缓存的对应年卡权益已撤销；请核对年卡订单号与查询凭证，或添加客服微信核对。'
+                      : `订单服务未认可该会员凭证；请核对年卡订单号与查询凭证，或添加客服微信 ${wechatId} 核对。`,
+                  };
+                } else {
                   const msg =
                     memberErr instanceof Error
                       ? memberErr.message
@@ -4104,12 +4192,6 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                     detail: `${msg} 本机现有会员状态暂保持不变，请稍后重试或联系客服微信 ${wechatId} 核对。`,
                   };
                 }
-              } else {
-                memberOutcome = {
-                  tone: 'warn',
-                  title: '缺少年卡核对凭证',
-                  detail: `请确认该订单是否为商店 Pro 年卡订单；如需恢复会员权益，请添加客服微信 ${wechatId} 核对。`,
-                };
               }
             }
 
@@ -4130,33 +4212,58 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           if (!apiBase) return;
           const state = readVerifiedStoreProState();
           if (!state || state.source !== 'store_api_member') return;
-          const credentials: StoreMemberCredentials | null = state.memberProof
-            ? { memberProof: state.memberProof }
-            : state.queryToken
-              ? { orderId: state.orderNo, queryToken: state.queryToken }
-              : null;
-          if (!credentials) return;
+          const parsedStateProof = parseStoreMemberProof(state.memberProof || '');
+          let credentials: StoreMemberCredentials | null = null;
+          let ownerOrderId = state.orderNo;
+          let proof = state.memberProof || '';
+          if (state.orderNo && state.queryToken) {
+            credentials = { orderId: state.orderNo, queryToken: state.queryToken };
+            proof = proof || buildStoreMemberProof(state.orderNo, state.queryToken);
+          } else if (parsedStateProof) {
+            ownerOrderId = parsedStateProof.orderId;
+            credentials = {
+              orderId: parsedStateProof.orderId,
+              queryToken: parsedStateProof.queryToken,
+            };
+            proof = proof || state.memberProof || '';
+          } else if (state.memberProof) {
+            credentials = { memberProof: state.memberProof };
+          }
+          if (!credentials || !ownerOrderId) return;
           try {
             const memberResp = await queryStoreMember(apiBase, credentials);
             const active = isStoreMemberActive(memberResp);
             if (active) {
               const expiry = memberResp.expiresAt || state.expiresAt;
-              const proof = credentials.memberProof || memberResp.memberProof || state.memberProof;
-              setUnlocked(true, {
+              const nextProof =
+                proof || memberResp.memberProof || (credentials.memberProof ?? '');
+              const nextState: VerifiedStoreProState = {
                 ...state,
+                orderNo: ownerOrderId,
                 expiresAt: expiry,
-                memberProof: proof || undefined,
-              });
-              updateStoredOrderMember(state.orderNo, {
+                memberProof: nextProof || undefined,
+              };
+              if (!nextState.queryToken && parsedStateProof) {
+                nextState.queryToken = parsedStateProof.queryToken;
+              }
+              setUnlocked(true, nextState);
+              updateStoredOrderMember(ownerOrderId, {
                 memberActive: true,
-                memberProof: proof || undefined,
+                memberProof: nextProof || undefined,
                 expiresAt: expiry || undefined,
               });
             } else {
               setUnlocked(false);
-              updateStoredOrderMember(state.orderNo, { memberActive: false });
+              updateStoredOrderMember(ownerOrderId, { memberActive: false });
             }
-          } catch {
+          } catch (err) {
+            if (
+              isStoreApiError(err) &&
+              (err.code === 'INVALID_MEMBER_PROOF' || err.code === 'MEMBER_PROOF_REQUIRED')
+            ) {
+              setUnlocked(false);
+              updateStoredOrderMember(ownerOrderId, { memberActive: false });
+            }
             // 网络或服务异常时保留本机已缓存状态，等待用户手动查单核对
           }
         }

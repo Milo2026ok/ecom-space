@@ -46,6 +46,7 @@ export interface CreateOrderRequest {
   quantity?: number;
   contact?: string;
   isStorePro?: boolean;
+  memberProof?: string;
   bizType: PaymentBizType;
   returnUrl: string;
 }
@@ -512,6 +513,9 @@ export async function createPaymentOrder(
   }
   if (typeof payload.isStorePro === 'boolean') {
     body.isStorePro = payload.isStorePro;
+  }
+  if (typeof payload.memberProof === 'string' && payload.memberProof.trim()) {
+    body.memberProof = payload.memberProof.trim().slice(0, 256);
   }
 
   if (options?.signal?.aborted) throw createAbortError();
