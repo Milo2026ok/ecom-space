@@ -217,6 +217,9 @@ export async function executeConfirmPaid({ client, state, statePath, actor, args
       orderId,
       action: 'confirm_paid',
       note: fulfillNote,
+      receivedAmount: round2(receivedCents / 100),
+      channel: method,
+      reference,
       requestId,
     });
     markRequestSucceeded(rec, 'confirm_paid', res, at);

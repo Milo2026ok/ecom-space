@@ -9,6 +9,10 @@
  *   - 商家 CLI（tools/merchant-ops）真实接口联调、确认门禁与只读保护
  *   - 重复 requestId / 重放操作幂等、跨单复用冲突
  *   - 年卡（store-pro）核款后恢复会员凭证、会员价下单
+ *   - 核款凭据强校验、重复支付流水拒绝、expectedAmount 校验、询价礼卡与年卡多份拒绝
+ *   - 缺货补入后 start 重新分配、complete 禁止跳过 start、重复操作不多扣库存
+ *   - 售后登记不撤权、部分/全额退款重放幂等且只撤权一次
+ *   - 生产在线白名单逐项显式匹配（通配符无效、未确认 SKU 不依赖前端）
  *   - 旧 KV 待支付订单：旧管理接口不误到账、旧支付页不绕过生产锁
  *   - 重启 wrangler dev 后 D1/KV 数据与幂等结果保持
  *
@@ -705,6 +709,24 @@ try {
     assert.equal(confirm.json.server.fulfillmentStatus, 'PENDING_FULFILLMENT');
     assert.equal(confirm.json.server.voucherCode, 'IT-VOUCHER-CHATGPT-0001');
     assert.equal(confirm.json.server.idempotent, false);
+    assert.equal(confirm.json.server.paidAmount, 168);
+    assert.equal(confirm.json.server.tradeNo, 'TX-IT-001');
+    assert.equal(confirm.json.server.paymentChannel, 'alipay');
+    assert.equal(confirm.json.server.paymentReference, 'TX-IT-001');
+    assert.equal(confirm.json.server.paymentConfirmedBy, 'admin');
+    assert.ok(confirm.json.server.paymentConfirmedNote.includes('核对到账 ¥168.00'));
+    assert.ok(confirm.json.server.paymentConfirmedNote.includes('账单核对一致'));
+    assert.deepEqual(
+      confirm.json.server.events.find((event) => event.action === 'confirm_paid').detail,
+      {
+        source: 'manual_reconciliation',
+        channel: 'alipay',
+        reference: 'TX-IT-001',
+        tradeNo: 'TX-IT-001',
+        receivedAmountCents: 16800,
+        expectedAmountCents: 16800,
+      }
+    );
     L.confirmRequestId = confirm.json.requestId;
 
     assert.equal(fs.existsSync(ctx.opsStatePath), true, '写操作应保存本地状态');
@@ -884,12 +906,20 @@ try {
         orderId: L.proOrderId,
         action: 'confirm_paid',
         note: '年卡核对到账',
+        receivedAmount: 29,
+        channel: 'wechat',
+        reference: 'IT-PRO-PAY-001',
         requestId: 'it-confirm-pro-001',
       },
     });
-    assert.equal(confirm.status, 200);
+    assert.equal(confirm.status, 200, JSON.stringify(confirm.json));
     assert.equal(confirm.json.status, 'PAID');
     assert.equal(confirm.json.fulfillmentStatus, 'COMPLETED');
+    assert.equal(confirm.json.paidAmount, 29);
+    assert.equal(confirm.json.tradeNo, 'IT-PRO-PAY-001');
+    assert.equal(confirm.json.paymentChannel, 'wechat');
+    assert.equal(confirm.json.paymentReference, 'IT-PRO-PAY-001');
+    assert.equal(confirm.json.idempotent, false);
     assert.ok(confirm.json.events.some((event) => event.action === 'membership_granted'));
 
     const member = await httpRequest(ctx, 'POST', '/api/store/member', {
@@ -969,6 +999,465 @@ try {
     assert.equal(member.status, 200);
     assert.equal(member.json.active, false);
     assert.equal(member.json.expiresAt, null);
+  });
+
+  section('核款凭据、expectedAmount、缺货分派与退款撤权');
+
+  await test('人工下单 expectedAmount 校验、核款凭据强校验并防重复流水', async () => {
+    const badExpected = await httpRequest(ctx, 'POST', '/api/store/manual', {
+      body: { skuId: 'chatgpt-plus', quantity: 1, requestId: 'it-evidence-001', expectedAmount: '167.99' },
+    });
+    assert.equal(badExpected.status, 409);
+    assert.equal(badExpected.json.code, 'EXPECTED_AMOUNT_MISMATCH');
+
+    const invalidExpected = await httpRequest(ctx, 'POST', '/api/store/manual', {
+      body: { skuId: 'chatgpt-plus', quantity: 1, requestId: 'it-evidence-bad', expectedAmount: 'abc' },
+    });
+    assert.equal(invalidExpected.status, 400);
+    assert.equal(invalidExpected.json.code, 'INVALID_EXPECTED_AMOUNT');
+
+    const created = await httpRequest(ctx, 'POST', '/api/store/manual', {
+      body: { skuId: 'chatgpt-plus', quantity: 1, requestId: 'it-evidence-001', expectedAmount: '168.00' },
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.json));
+    assert.equal(created.json.amount, 168);
+    assert.equal(created.json.status, 'PENDING');
+    const orderId = created.json.orderId;
+    const queryToken = created.json.queryToken;
+
+    const replayWrongExpected = await httpRequest(ctx, 'POST', '/api/store/manual', {
+      body: { skuId: 'chatgpt-plus', quantity: 1, requestId: 'it-evidence-001', expectedAmount: 138 },
+    });
+    assert.equal(replayWrongExpected.status, 409);
+    assert.equal(replayWrongExpected.json.code, 'EXPECTED_AMOUNT_MISMATCH');
+
+    const baseConfirm = {
+      orderId,
+      action: 'confirm_paid',
+      note: '人工对账',
+      receivedAmount: 168,
+      channel: 'wechat',
+      reference: 'IT-EVIDENCE-001',
+    };
+    const invalidCases = [
+      [{ ...baseConfirm, note: '', requestId: 'it-evidence-neg-note' }, 400, 'MISSING_PAYMENT_NOTE'],
+      [
+        { ...baseConfirm, receivedAmount: undefined, requestId: 'it-evidence-neg-amount' },
+        400,
+        'MISSING_RECEIVED_AMOUNT',
+      ],
+      [
+        { ...baseConfirm, receivedAmount: 100, requestId: 'it-evidence-neg-mismatch' },
+        409,
+        'RECEIVED_AMOUNT_MISMATCH',
+      ],
+      [
+        { ...baseConfirm, channel: undefined, requestId: 'it-evidence-neg-channel' },
+        400,
+        'MISSING_PAYMENT_CHANNEL',
+      ],
+      [
+        { ...baseConfirm, reference: undefined, requestId: 'it-evidence-neg-reference' },
+        400,
+        'MISSING_PAYMENT_REFERENCE',
+      ],
+      [
+        { ...baseConfirm, reference: 'TX-IT-001', requestId: 'it-evidence-neg-duplicate' },
+        409,
+        'PAYMENT_REFERENCE_DUPLICATE',
+      ],
+    ];
+    for (const [body, status, code] of invalidCases) {
+      const res = await httpRequest(ctx, 'POST', '/api/admin/fulfill', { admin: true, body });
+      assert.equal(res.status, status, `${code}: ${JSON.stringify(res.json)}`);
+      assert.equal(res.json.code, code);
+    }
+
+    const stillPending = await httpRequest(ctx, 'POST', '/api/store/lookup', {
+      body: { orderId, queryToken },
+    });
+    assert.equal(stillPending.status, 200);
+    assert.equal(stillPending.json.status, 'PENDING');
+    assert.equal(stillPending.json.fulfillmentStatus, 'UNFULFILLED');
+
+    const confirm = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: {
+        ...baseConfirm,
+        note: ' 人工对账一致 ',
+        channel: ' wechat ',
+        reference: ' IT-EVIDENCE-001 ',
+        requestId: 'it-evidence-ok',
+      },
+    });
+    assert.equal(confirm.status, 200, JSON.stringify(confirm.json));
+    assert.equal(confirm.json.idempotent, false);
+    assert.equal(confirm.json.status, 'PAID');
+    assert.equal(confirm.json.fulfillmentStatus, 'PENDING_FULFILLMENT');
+    assert.equal(confirm.json.voucherCode, 'IT-VOUCHER-CHATGPT-0002');
+    assert.equal(confirm.json.paidAmount, 168);
+    assert.equal(confirm.json.tradeNo, 'IT-EVIDENCE-001');
+    assert.equal(confirm.json.paymentChannel, 'wechat');
+    assert.equal(confirm.json.paymentReference, 'IT-EVIDENCE-001');
+    assert.equal(confirm.json.paymentConfirmedBy, 'admin');
+    assert.equal(confirm.json.paymentConfirmedNote, '人工对账一致');
+    assert.deepEqual(
+      confirm.json.events.find((event) => event.action === 'confirm_paid').detail,
+      {
+        source: 'manual_reconciliation',
+        channel: 'wechat',
+        reference: 'IT-EVIDENCE-001',
+        tradeNo: 'IT-EVIDENCE-001',
+        receivedAmountCents: 16800,
+        expectedAmountCents: 16800,
+      }
+    );
+    const eventCount = confirm.json.events.length;
+
+    const replay = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'confirm_paid', note: '重放无需凭据字段', requestId: 'it-evidence-ok' },
+    });
+    assert.equal(replay.status, 200);
+    assert.equal(replay.json.idempotent, true);
+    assert.equal(replay.json.events.length, eventCount);
+    assert.equal(replay.json.paymentChannel, 'wechat');
+    assert.equal(replay.json.paymentReference, 'IT-EVIDENCE-001');
+
+    const earlyComplete = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'complete', note: '跳过 start', requestId: 'it-evidence-complete-early' },
+    });
+    assert.equal(earlyComplete.status, 409);
+    assert.equal(earlyComplete.json.code, 'INVALID_STATE');
+
+    const afterEarly = await httpRequest(ctx, 'POST', '/api/admin/orders', {
+      admin: true,
+      body: { orderId },
+    });
+    assert.equal(afterEarly.status, 200);
+    assert.equal(afterEarly.json.orders[0].fulfillmentStatus, 'PENDING_FULFILLMENT');
+    assert.equal(afterEarly.json.orders[0].voucherCode, 'IT-VOUCHER-CHATGPT-0002');
+    assert.equal(afterEarly.json.orders[0].events.length, eventCount);
+
+    const start = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'start', note: '开始代充', requestId: 'it-evidence-start' },
+    });
+    assert.equal(start.status, 200, JSON.stringify(start.json));
+    assert.equal(start.json.fulfillmentStatus, 'IN_PROGRESS');
+    assert.equal(start.json.voucherCode, 'IT-VOUCHER-CHATGPT-0002');
+
+    const duplicateStart = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'start', note: '重复分派', requestId: 'it-evidence-start-dup' },
+    });
+    assert.equal(duplicateStart.status, 409);
+    assert.equal(duplicateStart.json.code, 'INVALID_STATE');
+
+    const complete = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'complete', note: '代充完成', requestId: 'it-evidence-complete' },
+    });
+    assert.equal(complete.status, 200, JSON.stringify(complete.json));
+    assert.equal(complete.json.fulfillmentStatus, 'COMPLETED');
+    assert.equal(complete.json.voucherCode, 'IT-VOUCHER-CHATGPT-0002');
+
+    const repeatComplete = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'complete', note: '重复完工', requestId: 'it-evidence-complete-dup' },
+    });
+    assert.equal(repeatComplete.status, 409);
+    assert.equal(repeatComplete.json.code, 'ALREADY_COMPLETED');
+
+    const stockSummary = await httpRequest(ctx, 'GET', '/api/admin/stock/summary', { admin: true });
+    assert.equal(stockSummary.status, 200);
+    const chatgptStock = stockSummary.json.stocks.find((item) => item.skuId === 'chatgpt-plus');
+    assert.equal(chatgptStock.remaining, 0, '重复 start/complete 不应多扣库存');
+  });
+
+  await test('询价礼卡与年卡多份拒绝，缺货核款转待补发且补入后 start 重新分配', async () => {
+    const annualQty2 = await httpRequest(ctx, 'POST', '/api/store/manual', {
+      body: { skuId: 'store-pro', quantity: 2, requestId: 'it-pro-qty2' },
+    });
+    assert.equal(annualQty2.status, 400);
+    assert.equal(annualQty2.json.code, 'INVALID_QUANTITY');
+
+    for (const [skuId, requestId] of [
+      ['us-apple-gift', 'it-quote-us'],
+      ['hk-apple-gift', 'it-quote-hk'],
+    ]) {
+      const quoted = await httpRequest(ctx, 'POST', '/api/store/manual', {
+        body: { skuId, quantity: 1, requestId },
+      });
+      assert.equal(quoted.status, 400, `${skuId} 询价礼卡不得直接下单`);
+      assert.equal(quoted.json.code, 'SKU_QUOTE_ONLY');
+    }
+
+    const created = await httpRequest(ctx, 'POST', '/api/store/manual', {
+      body: { skuId: 'cursor-pro', quantity: 1, requestId: 'it-restock-001', expectedAmount: 140 },
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.json));
+    assert.equal(created.json.amount, 140);
+    const orderId = created.json.orderId;
+
+    const confirm = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: {
+        orderId,
+        action: 'confirm_paid',
+        note: '缺货先核款',
+        receivedAmount: 140,
+        channel: 'bank',
+        reference: 'IT-RESTOCK-001',
+        requestId: 'it-restock-confirm',
+      },
+    });
+    assert.equal(confirm.status, 200, JSON.stringify(confirm.json));
+    assert.equal(confirm.json.status, 'PAID');
+    assert.equal(confirm.json.fulfillmentStatus, 'WAIT_RESTOCK');
+    assert.equal(confirm.json.paidAmount, 140);
+    assert.equal(confirm.json.paymentChannel, 'bank');
+    assert.equal(confirm.json.paymentReference, 'IT-RESTOCK-001');
+
+    const startEmpty = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'start', note: '未补货尝试开始', requestId: 'it-restock-start-empty' },
+    });
+    assert.equal(startEmpty.status, 409);
+    assert.equal(startEmpty.json.code, 'STOCK_NOT_READY');
+
+    const completeEmpty = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'complete', note: '未补货直接完工', requestId: 'it-restock-complete-empty' },
+    });
+    assert.equal(completeEmpty.status, 409);
+    assert.equal(completeEmpty.json.code, 'INVALID_STATE');
+
+    const imported = await httpRequest(ctx, 'POST', '/api/admin/stock/import', {
+      admin: true,
+      body: { skuId: 'cursor-pro', codes: ['IT-VOUCHER-CURSOR-0001'] },
+    });
+    assert.equal(imported.status, 200);
+    assert.equal(imported.json.added, 1);
+
+    const completeBeforeStart = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: {
+        orderId,
+        action: 'complete',
+        note: '补货后仍不得跳过 start',
+        requestId: 'it-restock-complete-skip',
+      },
+    });
+    assert.equal(completeBeforeStart.status, 409);
+    assert.equal(completeBeforeStart.json.code, 'INVALID_STATE');
+
+    const beforeStart = await httpRequest(ctx, 'POST', '/api/admin/orders', {
+      admin: true,
+      body: { orderId },
+    });
+    assert.equal(beforeStart.status, 200);
+    assert.equal(beforeStart.json.orders[0].fulfillmentStatus, 'WAIT_RESTOCK');
+    assert.equal(beforeStart.json.orders[0].voucherCode, undefined);
+
+    const start = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'start', note: '补货后重新分配', requestId: 'it-restock-start-ok' },
+    });
+    assert.equal(start.status, 200, JSON.stringify(start.json));
+    assert.equal(start.json.fulfillmentStatus, 'IN_PROGRESS');
+    assert.equal(start.json.voucherCode, 'IT-VOUCHER-CURSOR-0001');
+    assert.equal(
+      start.json.events.find((event) => event.action === 'start').detail?.reallocatedFromRestock,
+      true
+    );
+
+    const startAgain = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'start', note: '重复 start', requestId: 'it-restock-start-dup' },
+    });
+    assert.equal(startAgain.status, 409);
+    assert.equal(startAgain.json.code, 'INVALID_STATE');
+
+    const complete = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'complete', note: '补货后完成', requestId: 'it-restock-complete-ok' },
+    });
+    assert.equal(complete.status, 200, JSON.stringify(complete.json));
+    assert.equal(complete.json.fulfillmentStatus, 'COMPLETED');
+    assert.equal(complete.json.voucherCode, 'IT-VOUCHER-CURSOR-0001');
+
+    const stockSummary = await httpRequest(ctx, 'GET', '/api/admin/stock/summary', { admin: true });
+    assert.equal(stockSummary.status, 200);
+    const cursorStock = stockSummary.json.stocks.find((item) => item.skuId === 'cursor-pro');
+    assert.equal(cursorStock.remaining, 0, '重复操作不应额外分配或残留库存');
+  });
+
+  await test('售后登记不撤权，部分/全额退款重放幂等且只撤权一次', async () => {
+    const created = await httpRequest(ctx, 'POST', '/api/store/manual', {
+      body: { skuId: 'store-pro', quantity: 1, requestId: 'it-pro-refund-001', expectedAmount: 29 },
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.json));
+    assert.equal(created.json.amount, 29);
+    const orderId = created.json.orderId;
+    const queryToken = created.json.queryToken;
+
+    const confirm = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: {
+        orderId,
+        action: 'confirm_paid',
+        note: '年卡退款测试核款',
+        receivedAmount: 29,
+        channel: 'alipay',
+        reference: 'IT-PRO-REFUND-PAY-001',
+        requestId: 'it-pro-refund-confirm',
+      },
+    });
+    assert.equal(confirm.status, 200, JSON.stringify(confirm.json));
+    assert.equal(confirm.json.status, 'PAID');
+    assert.equal(confirm.json.fulfillmentStatus, 'COMPLETED');
+    assert.equal(confirm.json.member.active, true);
+
+    const afterSale = await httpRequest(ctx, 'POST', '/api/admin/fulfill', {
+      admin: true,
+      body: { orderId, action: 'after_sale', note: '登记售后，不撤权', requestId: 'it-pro-refund-after' },
+    });
+    assert.equal(afterSale.status, 200, JSON.stringify(afterSale.json));
+    assert.equal(afterSale.json.status, 'PAID');
+    assert.equal(afterSale.json.fulfillmentStatus, 'AFTER_SALE');
+    assert.equal(afterSale.json.member.active, true, '售后登记不等于撤权');
+    assert.ok(!afterSale.json.events.some((event) => event.action === 'revoke_membership'));
+
+    const memberAfterSale = await httpRequest(ctx, 'POST', '/api/store/member', {
+      body: { orderId, queryToken },
+    });
+    assert.equal(memberAfterSale.status, 200);
+    assert.equal(memberAfterSale.json.active, true);
+
+    const partial = await httpRequest(ctx, 'POST', '/api/admin/orders/refund', {
+      admin: true,
+      body: { orderNo: orderId, refundAmount: '10.00', outRequestNo: 'IT-PRO-RF-001', reason: '部分退款' },
+    });
+    assert.equal(partial.status, 200, JSON.stringify(partial.json));
+    assert.equal(partial.json.status, 'PAID');
+    assert.equal(partial.json.refundAmount, '10.00');
+    assert.equal(partial.json.refundedAmount, '10.00');
+    assert.equal(partial.json.idempotent, undefined);
+
+    const partialAgain = await httpRequest(ctx, 'POST', '/api/admin/orders/refund', {
+      admin: true,
+      body: {
+        orderNo: orderId,
+        refundAmount: '10.00',
+        outRequestNo: 'IT-PRO-RF-001',
+        reason: '重复提交部分退款',
+      },
+    });
+    assert.equal(partialAgain.status, 200, JSON.stringify(partialAgain.json));
+    assert.equal(partialAgain.json.idempotent, true);
+    assert.equal(partialAgain.json.refundAmount, '10.00');
+    assert.equal(partialAgain.json.refundedAmount, '10.00');
+    assert.equal(partialAgain.json.status, 'PAID');
+
+    const memberAfterPartial = await httpRequest(ctx, 'POST', '/api/store/member', {
+      body: { orderId, queryToken },
+    });
+    assert.equal(memberAfterPartial.status, 200);
+    assert.equal(memberAfterPartial.json.active, true);
+
+    const full = await httpRequest(ctx, 'POST', '/api/admin/orders/refund', {
+      admin: true,
+      body: { orderNo: orderId, refundAmount: '19.00', outRequestNo: 'IT-PRO-RF-002', reason: '剩余退款' },
+    });
+    assert.equal(full.status, 200, JSON.stringify(full.json));
+    assert.equal(full.json.status, 'REFUNDED');
+    assert.equal(full.json.refundAmount, '19.00');
+    assert.equal(full.json.refundedAmount, '29.00');
+    assert.equal(full.json.remainingRefundable, '0.00');
+
+    const memberAfterFull = await httpRequest(ctx, 'POST', '/api/store/member', {
+      body: { orderId, queryToken },
+    });
+    assert.equal(memberAfterFull.status, 200);
+    assert.equal(memberAfterFull.json.active, false);
+
+    const adminAfterFull = await httpRequest(ctx, 'POST', '/api/admin/orders', {
+      admin: true,
+      body: { orderId },
+    });
+    assert.equal(adminAfterFull.status, 200);
+    const view = adminAfterFull.json.orders[0];
+    assert.equal(view.status, 'REFUNDED');
+    assert.equal(view.fulfillmentStatus, 'AFTER_SALE');
+    assert.equal(view.refundedAmount, 29);
+    assert.equal(view.member.active, false);
+    assert.ok(view.member.revokedAt);
+    assert.equal(view.events.filter((event) => event.action === 'refund_partial').length, 1);
+    assert.equal(view.events.filter((event) => event.action === 'refund').length, 1);
+    assert.equal(view.events.filter((event) => event.action === 'revoke_membership').length, 1);
+    const eventCountAfterFull = view.events.length;
+
+    const fullAgain = await httpRequest(ctx, 'POST', '/api/admin/orders/refund', {
+      admin: true,
+      body: {
+        orderNo: orderId,
+        refundAmount: '19.00',
+        outRequestNo: 'IT-PRO-RF-002',
+        reason: '重复提交全额退款',
+      },
+    });
+    assert.equal(fullAgain.status, 200, JSON.stringify(fullAgain.json));
+    assert.equal(fullAgain.json.idempotent, true);
+    assert.equal(fullAgain.json.status, 'REFUNDED');
+    assert.equal(fullAgain.json.refundAmount, '19.00');
+    assert.equal(fullAgain.json.refundedAmount, '29.00');
+
+    const partialAfterFull = await httpRequest(ctx, 'POST', '/api/admin/orders/refund', {
+      admin: true,
+      body: {
+        orderNo: orderId,
+        refundAmount: '10.00',
+        outRequestNo: 'IT-PRO-RF-001',
+        reason: '全额后重放部分退款',
+      },
+    });
+    assert.equal(partialAfterFull.status, 200, JSON.stringify(partialAfterFull.json));
+    assert.equal(partialAfterFull.json.idempotent, true);
+    assert.equal(partialAfterFull.json.status, 'REFUNDED');
+    assert.equal(partialAfterFull.json.refundAmount, '10.00');
+    assert.equal(partialAfterFull.json.refundedAmount, '29.00');
+
+    const crossOrder = await httpRequest(ctx, 'POST', '/api/admin/orders/refund', {
+      admin: true,
+      body: {
+        orderNo: L.pendingProOrderId,
+        refundAmount: '1.00',
+        outRequestNo: 'IT-PRO-RF-001',
+        reason: '跨单复用退款请求号',
+      },
+    });
+    assert.equal(crossOrder.status, 409);
+    assert.equal(crossOrder.json.code, 'REQUEST_ID_CONFLICT');
+
+    const afterRefund = await httpRequest(ctx, 'POST', '/api/admin/orders/refund', {
+      admin: true,
+      body: { orderNo: orderId, refundAmount: '1.00', outRequestNo: 'IT-PRO-RF-003', reason: '已退款新申请' },
+    });
+    assert.equal(afterRefund.status, 409);
+    assert.equal(afterRefund.json.code, 'ORDER_NOT_REFUNDABLE');
+
+    const adminFinal = await httpRequest(ctx, 'POST', '/api/admin/orders', {
+      admin: true,
+      body: { orderId },
+    });
+    assert.equal(adminFinal.status, 200);
+    assert.equal(adminFinal.json.orders[0].events.length, eventCountAfterFull);
+    assert.equal(
+      adminFinal.json.orders[0].events.filter((event) => event.action === 'revoke_membership').length,
+      1
+    );
   });
 
   section('重启持久化与生产锁强化');
@@ -1067,6 +1556,77 @@ try {
     });
     assert.equal(member.status, 200);
     assert.equal(member.json.active, true);
+  });
+
+  await test('生产白名单逐项显式匹配：通配符无效、未确认 SKU、询价礼卡与年卡多份被拒', async () => {
+    await stopServer(ctx);
+    await startServer(ctx, wrangler, [
+      '--var',
+      'STORE_ONLINE_CONFIRMED_SKUS:*,chatgpt-plus,us-apple-gift,store-pro,chatgpt-plus',
+    ]);
+
+    const health = await httpRequest(ctx, 'GET', '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.mode, 'production');
+    assert.deepEqual(health.json.store.online.confirmedSkus, ['chatgpt-plus', 'us-apple-gift', 'store-pro']);
+    assert.equal(health.json.store.online.allowlistEnforced, true);
+    assert.equal(health.json.store.online.publicFlag, false);
+
+    const unconfirmed = await httpRequest(ctx, 'POST', '/api/orders/create', {
+      body: { skuId: 'claude-pro', quantity: 1 },
+    });
+    assert.equal(unconfirmed.status, 403);
+    assert.equal(unconfirmed.json.code, 'ONLINE_SKU_NOT_CONFIRMED');
+
+    const quoteOnly = await httpRequest(ctx, 'POST', '/api/orders/create', {
+      body: { skuId: 'us-apple-gift', quantity: 1 },
+    });
+    assert.equal(quoteOnly.status, 400);
+    assert.equal(quoteOnly.json.code, 'SKU_QUOTE_ONLY');
+
+    const hkGift = await httpRequest(ctx, 'POST', '/api/orders/create', {
+      body: { skuId: 'hk-apple-gift', quantity: 1 },
+    });
+    assert.equal(hkGift.status, 403);
+    assert.equal(hkGift.json.code, 'ONLINE_SKU_NOT_CONFIRMED');
+
+    const annualQty2 = await httpRequest(ctx, 'POST', '/api/orders/create', {
+      body: { skuId: 'store-pro', quantity: 2 },
+    });
+    assert.equal(annualQty2.status, 400);
+    assert.equal(annualQty2.json.code, 'INVALID_QUANTITY');
+
+    const confirmedReachesPayment = await httpRequest(ctx, 'POST', '/api/orders/create', {
+      body: { skuId: 'chatgpt-plus', quantity: 1 },
+    });
+    assert.equal(confirmedReachesPayment.status, 500);
+    assert.equal(confirmedReachesPayment.json.code, 'PAYMENT_NOT_CONFIGURED');
+    assert.equal(confirmedReachesPayment.json.ok, false);
+
+    const confirmedAnnualReachesPayment = await httpRequest(ctx, 'POST', '/api/orders/create', {
+      body: { skuId: 'store-pro', quantity: 1 },
+    });
+    assert.equal(confirmedAnnualReachesPayment.status, 500);
+    assert.equal(confirmedAnnualReachesPayment.json.code, 'PAYMENT_NOT_CONFIGURED');
+  });
+
+  await test('生产白名单仅配置通配符时等于空清单，全部在线 SKU 被拒', async () => {
+    await stopServer(ctx);
+    await startServer(ctx, wrangler, ['--var', 'STORE_ONLINE_CONFIRMED_SKUS:*']);
+
+    const health = await httpRequest(ctx, 'GET', '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.mode, 'production');
+    assert.deepEqual(health.json.store.online.confirmedSkus, []);
+    assert.equal(health.json.store.online.allowlistEnforced, true);
+
+    for (const skuId of ['chatgpt-plus', 'store-pro', 'us-apple-gift']) {
+      const online = await httpRequest(ctx, 'POST', '/api/orders/create', {
+        body: { skuId, quantity: 1 },
+      });
+      assert.equal(online.status, 403, `${skuId} 不得因 * 放行`);
+      assert.equal(online.json.code, 'ONLINE_SKU_NOT_CONFIRMED');
+    }
   });
 } catch (error) {
   failed += 1;

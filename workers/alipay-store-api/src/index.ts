@@ -71,6 +71,7 @@ import { ApiError } from './errors.ts';
 import { withKeyLock } from './locks.ts';
 import {
   adminFulfillStoreOrder,
+  assertSkuPurchasable,
   createManualStoreOrder,
   getStoreHealthInfo,
   getStoreMember,
@@ -972,6 +973,8 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
   if (isStoreSku && requiresOnlineSkuAllowlist(env) && !isOnlineStoreSkuConfirmed(env, sku.skuId)) {
     throw new ApiError(403, 'ONLINE_SKU_NOT_CONFIRMED', '该商品尚未确认开放线上支付，请使用人工接单');
   }
+  // 询价礼卡禁止直接下单；年卡每单仅限 1 份（人工与在线共用同一服务端校验）
+  if (isStoreSku) assertSkuPurchasable(sku.skuId, quantity);
 
   // 会员价服务端校验：绑定 D1 后只认 memberProof，不信任前端 isStorePro
   let effectiveIsStorePro = isStorePro;
@@ -1452,12 +1455,33 @@ async function handleAdminRefund(request: Request, env: Env): Promise<Response> 
       }
       throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
     }
-    if (order.status !== 'PAID' && order.status !== 'PAID_WAIT_RESTOCK') {
-      throw new ApiError(409, 'ORDER_NOT_REFUNDABLE', '仅已支付订单可申请退款');
-    }
     const paidCents = typeof order.paidAmountCents === 'number' ? order.paidAmountCents : order.amountCents;
     const refundedCents = order.refundedAmountCents ?? 0;
     const remainingCents = paidCents - refundedCents;
+
+    // 幂等重放优先于状态/剩余可退校验：同 outRequestNo 已成功登记则返回原回执（含全额退款后 REFUNDED）
+    if (explicitOutRequestNo) {
+      const existing = (order.refunds ?? []).find((item) => item.outRequestNo === explicitOutRequestNo);
+      if (existing) {
+        return jsonResponse({
+          ok: true,
+          orderNo,
+          outRequestNo: explicitOutRequestNo,
+          refundAmount: existing.amount,
+          refundedAmount: formatCents(order.refundedAmountCents ?? 0),
+          remainingRefundable: formatCents(Math.max(0, remainingCents)),
+          refundStatus: existing.status,
+          fundChange: existing.fundChange || '',
+          status: order.status,
+          idempotent: true,
+          refund: existing,
+        });
+      }
+    }
+
+    if (order.status !== 'PAID' && order.status !== 'PAID_WAIT_RESTOCK') {
+      throw new ApiError(409, 'ORDER_NOT_REFUNDABLE', '仅已支付订单可申请退款');
+    }
     if (remainingCents <= 0) {
       throw new ApiError(409, 'ALREADY_REFUNDED', '订单已全额退款');
     }
@@ -1482,24 +1506,7 @@ async function handleAdminRefund(request: Request, env: Env): Promise<Response> 
     const refundAmount = formatCents(amountCents);
 
     let outRequestNo = explicitOutRequestNo;
-    if (outRequestNo) {
-      const existing = (order.refunds ?? []).find((item) => item.outRequestNo === outRequestNo);
-      if (existing) {
-        return jsonResponse({
-          ok: true,
-          orderNo,
-          outRequestNo,
-          refundAmount: existing.amount,
-          refundedAmount: formatCents(order.refundedAmountCents ?? 0),
-          remainingRefundable: formatCents(Math.max(0, remainingCents)),
-          refundStatus: existing.status,
-          fundChange: existing.fundChange || '',
-          status: order.status,
-          idempotent: true,
-          refund: existing,
-        });
-      }
-    } else {
+    if (!outRequestNo) {
       outRequestNo = `RF${orderNo}${randomHex(3).toUpperCase()}`;
     }
 
@@ -1582,6 +1589,7 @@ async function handleAdminRefund(request: Request, env: Env): Promise<Response> 
     if (refundStatus === 'SUCCESS' && isStoreDbEnabled(env)) {
       await onLegacyStoreOrderRefund(env, {
         orderId: orderNo,
+        amountCents,
         refundedAmountCents: newRefundedCents,
         full: updated.status === 'REFUNDED',
         outRequestNo,
@@ -1761,6 +1769,7 @@ async function handleAdminRefundQuery(request: Request, env: Env): Promise<Respo
       if (prev.status !== 'SUCCESS' && nextStatus === 'SUCCESS' && isStoreDbEnabled(env)) {
         await onLegacyStoreOrderRefund(env, {
           orderId: orderNo,
+          amountCents: prev.amountCents,
           refundedAmountCents: refundedCents,
           full: updated.status === 'REFUNDED',
           outRequestNo,

@@ -625,7 +625,7 @@ npx tsc -p workers/alipay-store-api/tsconfig.json --noEmit
 
 ## 11. 商店核心后端（订单 / 支付 / 库存 / 年卡，D1 持久化）
 
-在原有 KV 收款与卡密流程之上新增 **Cloudflare D1（SQLite，免费层可用）** 持久层，绑定名 `STORE_DB`，迁移文件 `migrations/0001_store_core.sql`（`store_orders` / `store_memberships` / `store_stock_codes` / `store_order_events`）。旧接口、旧 KV 数据与旧测试保持兼容。
+在原有 KV 收款与卡密流程之上新增 **Cloudflare D1（SQLite，免费层可用）** 持久层，绑定名 `STORE_DB`，迁移文件 `migrations/0001_store_core.sql`（`store_orders` / `store_memberships` / `store_stock_codes` / `store_order_events`）与 `migrations/0002_manual_trade_no_unique.sql`（人工单 `trade_no` 部分唯一索引，防同一流水跨单重复核账）。旧接口、旧 KV 数据与旧测试保持兼容。
 
 ### 11.1 绑定、迁移与配置
 
@@ -646,8 +646,8 @@ npx wrangler d1 migrations apply STORE_DB --remote
 | `STORE_DB` | D1 binding | 商店订单、年卡、库存码、审计事件（必填；新契约接口未绑定时返回 `500 STORE_NOT_CONFIGURED`） |
 | `STORE_KV` | KV binding | 既有 `order:*` / `stock:*` / `catalog:default`，并镜像新订单状态供旧接口读取 |
 | `ENVIRONMENT` | var | `production` / `prod` 触发生产锁；`PAYMENT_MODE` 或 `ALIPAY_ENV` 为 `production` 时同样上锁 |
-| `STORE_ONLINE_CONFIRMED_SKUS` | var | 显式放行在线支付的商店 skuId（英文逗号分隔，`*` 表示全部）；生产默认/留空 = 全部拒绝 |
-| `PUBLIC_STORE_ONLINE_ENABLED` | var | 单独的前端在线支付开关，默认 `false`；仅 `true` 时前端展示在线支付，服务端仍校验清单 |
+| `STORE_ONLINE_CONFIRMED_SKUS` | var | 显式放行在线支付的商店 skuId（英文逗号分隔，逐项精确匹配；`*`、空白与非法项会被丢弃，不表示全部）；生产默认/留空 = 全部拒绝 |
+| `PUBLIC_STORE_ONLINE_ENABLED` | var | 单独的前端在线支付开关，默认 `false`；仅 `true` 时前端展示在线支付，服务端仍校验清单（不依赖该开关） |
 | `STORE_MEMBER_DURATION_DAYS` | var | 年卡有效期天数，默认 `365` |
 
 **生产仅人工接单（默认配置）**：`ENVIRONMENT="production"`、`STORE_ONLINE_CONFIRMED_SKUS=""`、`PUBLIC_STORE_ONLINE_ENABLED="false"`，即使不配置任何支付宝凭证：
@@ -661,13 +661,15 @@ npx wrangler d1 migrations apply STORE_DB --remote
 
 **人工下单** `POST /api/store/manual`
 ```json
-// 请求 {skuId, quantity, requestId, memberProof?}
-{"skuId":"chatgpt-plus","quantity":1,"requestId":"manual-20261217-001"}
+// 请求 {skuId, quantity, requestId, memberProof?, expectedAmount?}
+{"skuId":"chatgpt-plus","quantity":1,"requestId":"manual-20261217-001","expectedAmount":168}
 // 200
 {"orderId":"SO20261217103000A1B2C3D4","queryToken":"<48位hex>","amount":168,"status":"PENDING"}
 ```
 - 金额为元（数字），由服务端按目录计价；`requestId` 幂等（同内容返回同单，不同内容 `409 REQUEST_ID_CONFLICT`）；`quantity` 1–20；未核款不发货。
+- 可选 `expectedAmount`（元，最多两位小数）：传入时在落单前与会员价后的服务端应收金额比较，非法返回 `400 INVALID_EXPECTED_AMOUNT`，不符返回 `409 EXPECTED_AMOUNT_MISMATCH`（不消耗 `requestId`），不传则跳过该前端校验。
 - 可选 `memberProof`（见下）经服务端校验后按会员价计价。
+- 年卡 `store-pro` 仅允许 `quantity=1`（否则 `400 INVALID_QUANTITY`）；询价礼卡 `us-apple-gift` / `hk-apple-gift` 仅作询价展示，人工与在线下单均返回 `400 SKU_QUOTE_ONLY`。
 
 **订单查询** `POST /api/store/lookup`
 ```json
@@ -703,25 +705,32 @@ npx wrangler d1 migrations apply STORE_DB --remote
 
 **管理端核款与履约** `POST /api/admin/fulfill`（`Authorization: Bearer <ADMIN_TOKEN>`）
 ```json
-// 请求 {orderId, action, note, requestId}
-{"orderId":"SO...","action":"confirm_paid","note":"已核对支付宝账单","requestId":"op-20261217-001"}
+// 请求 {orderId, action, note, requestId, receivedAmount?, channel?, reference?}
+{"orderId":"SO...","action":"confirm_paid","note":"核对到账 ¥168.00；账单一致","receivedAmount":168,"channel":"alipay","reference":"TX-20261217-001","requestId":"op-20261217-001"}
 // 200 返回最新订单视图（含 events 审计数组、action、requestId、idempotent）
 ```
-- `action=confirm_paid`：仅人工单 `PENDING → PAID`（在线单需走验签通知/查单，返回 `409 ONLINE_ORDER_NEEDS_VERIFIED_PAYMENT`）；须保留 `note` 供追溯。
-- `action=start`：`PAID + PENDING_FULFILLMENT → IN_PROGRESS`（待补发返回 `409 STOCK_NOT_READY`）。
-- `action=complete`：`PENDING_FULFILLMENT/IN_PROGRESS → COMPLETED`；待补发单补货后重试（仍缺货 `409 STILL_OUT_OF_STOCK`）。
-- `action=after_sale`：登记售后 → `AFTER_SALE`（保留原凭证与交付记录）。
-- 代充类（如 `chatgpt-plus`）**代充凭证 `voucherCode` 与实际交付分离**：核款发凭证并进入 `PENDING_FULFILLMENT`，`start/complete` 记录操作与交付，不覆盖凭证；直发卡密（`us-apple-gift` / `hk-apple-gift`）核款即 `COMPLETED` 并写 `deliveryCode`；库存不足进入 `WAIT_RESTOCK`，补货后补发。
+- `action=confirm_paid`：仅人工单 `PENDING → PAID`（在线单需走验签通知/查单，返回 `409 ONLINE_ORDER_NEEDS_VERIFIED_PAYMENT`）；服务端强制凭据校验：
+  - `note` 必填非空（`400 MISSING_PAYMENT_NOTE`）；`receivedAmount` 必填且与订单应收金额精确相等（缺失 `400 MISSING_RECEIVED_AMOUNT`、非法 `400 INVALID_RECEIVED_AMOUNT`、不符 `409 RECEIVED_AMOUNT_MISMATCH`）；`channel` 必填（`400 MISSING_PAYMENT_CHANNEL`）；`reference` 必填（`400 MISSING_PAYMENT_REFERENCE`），均做去空白校验；非字符串值拒绝。
+  - `reference`（存入 `trade_no`）在人工单间全局唯一：其它订单已用同一流水返回 `409 PAYMENT_REFERENCE_DUPLICATE`（查询 + `0002` 部分唯一索引双保险）。同单同 `requestId` 重放优先于凭据校验并幂等返回。
+  - 落库 `paid_amount_cents`、`trade_no`、`payment_confirmed_by='admin'`、`payment_confirmed_note`，并写 `confirm_paid` 事件明细 `{source:"manual_reconciliation", channel, reference, tradeNo, receivedAmountCents, expectedAmountCents}`；管理端订单视图返回 `paidAmount / tradeNo / paymentConfirmedBy / paymentConfirmedNote / paymentChannel / paymentReference`。
+  - 仅纯 `note` 文本（无结构化金额/渠道/凭证）的旧调用不再视为有效核款凭据。
+- `action=start`：`PAID + PENDING_FULFILLMENT → IN_PROGRESS`（或直发/年卡核款后直接 `COMPLETED`）；缺货 `WAIT_RESTOCK` 补货后重试 `start` 会重新分配库存并发货（成功写 `reallocatedFromRestock:true` 事件；仍缺货 `409 STOCK_NOT_READY`，订单保持 `WAIT_RESTOCK`）；重复 `start` 返回 `409 INVALID_STATE`，不重复扣库存。
+- `action=complete`：必须已完成 `start`（`IN_PROGRESS`）或直发/年卡核款即 `COMPLETED` 的订单；未 `start` 直接完工返回 `409 INVALID_STATE`（缺货 `WAIT_RESTOCK` 亦然，不可跳过分派直接完工），重复 `complete` 返回 `409 ALREADY_COMPLETED`，均不重复扣库存或发码。
+- `action=after_sale`：登记售后 → `AFTER_SALE`（保留原凭证与交付记录）；**售后登记不撤权**，年卡会员保持有效，以服务端为准。
+- 代充类（如 `chatgpt-plus`、`cursor-pro`）**代充凭证 `voucherCode` 与实际交付分离**：核款发凭证并进入 `PENDING_FULFILLMENT`，`start/complete` 记录操作与交付，不覆盖凭证；直发卡密类核款即 `COMPLETED` 并写 `deliveryCode`；库存不足进入 `WAIT_RESTOCK`，补货后 `start` 重新分配并进入履约。
 - `requestId` 全局幂等：同单同动作重放返回当前视图且 `idempotent:true`，不重复发码/扣库存；跨单或跨动作复用返回 `409 REQUEST_ID_CONFLICT`。
+- 退款：`POST /api/admin/orders/refund` 对人工单同样支持 `outRequestNo` 重放幂等（先按 `outRequestNo` 查重，返回 `idempotent:true` 与已存退款金额/当前状态）；跨订单复用已用 `outRequestNo` 返回 `409 REQUEST_ID_CONFLICT`；不可退状态 `409 ORDER_NOT_REFUNDABLE` / `409 ALREADY_REFUNDED`。部分退款累计已退金额并写 `refund_partial`，**不撤年卡权**；累计全额退款写 `refund` 并撤权（`revoke_membership`，会员 `active:false`），重放不重复退款/不重复撤权。
 
 ### 11.3 在线支付（默认关闭，沿用旧接口）
 
 配置支付宝凭证后，仅当 `PUBLIC_STORE_ONLINE_ENABLED="true"` 且 skuId 在 `STORE_ONLINE_CONFIRMED_SKUS` 中时，前端才可调用旧 `/api/orders/create` 开启在线支付；支付确认继续使用 `/api/alipay/notify`（RSA2 验签）、`/api/orders/status`（主动查单）、`/api/admin/orders/refund` / `refund-query` / `close`，并同步落库 D1、撤权年卡与镜像旧 KV 状态。重复通知/并发回调/并发补发均幂等且只扣一次库存。
 
+白名单校验由服务端强制且不依赖 `PUBLIC_STORE_ONLINE_ENABLED`：生产环境（或显式开启强制）下未在 `STORE_ONLINE_CONFIRMED_SKUS` 显式列出的 SKU 一律 `403 ONLINE_SKU_NOT_CONFIRMED`；通配符 `*` 不是有效放行项（仅配置 `*` 时清单为空）；询价礼卡 `us-apple-gift` / `hk-apple-gift` 即使列入白名单仍返回 `400 SKU_QUOTE_ONLY`；年卡 `store-pro` 仅允许 `quantity=1`（`400 INVALID_QUANTITY`）。
+
 ### 11.4 新契约测试
 
 ```bash
-node workers/alipay-store-api/tests/store-core-test.mjs   # 17 项：D1(node:sqlite 模拟)+KV 隔离全流程与生产负测
+node workers/alipay-store-api/tests/store-core-test.mjs   # 23 项：D1(node:sqlite 模拟)+KV 隔离全流程与生产负测
 node workers/alipay-store-api/tests/self-test.mjs         # 68 项：既有行为回归
 npx tsc -p workers/alipay-store-api/tsconfig.json --noEmit
 
@@ -731,4 +740,4 @@ WRANGLER_BIN=<wrangler 可执行文件或 bin/wrangler.js> \
 # 或在 workers/alipay-store-api 下：WRANGLER_BIN=<...> npm run test:integration
 ```
 
-联调测试会在临时沙箱复制本 Worker、替换占位绑定 ID 并生成随机本地 `ADMIN_TOKEN`，只执行 `wrangler d1 migrations apply STORE_DB --local`、`wrangler dev --local --persist-to <临时目录>` 与本地 KV 夹具写入；覆盖生产默认配置、人工模式禁用在线/演示/旧模拟接口、旧 KV 未支付单不误到账、真实 HTTP + 商家 CLI 的人工下单→查单→核款→分派→完工→售后、重放幂等与冲突、年卡恢复/会员价、重启持久化以及强制注入 demo 变量仍受生产锁约束。未找到 wrangler 时脚本会打印跳过说明并退出 0；`STORE_IT_KEEP=1` 可保留沙箱日志。
+联调测试（16 项）会在临时沙箱复制本 Worker、替换占位绑定 ID 并生成随机本地 `ADMIN_TOKEN`，只执行 `wrangler d1 migrations apply STORE_DB --local`（应用 `0001` + `0002`）、`wrangler dev --local --persist-to <临时目录>` 与本地 KV 夹具写入；覆盖生产默认配置、人工模式禁用在线/演示/旧模拟接口、旧 KV 未支付单不误到账、真实 HTTP + 商家 CLI 的人工下单→查单→核款→分派→完工→售后、重放幂等与冲突、年卡恢复/会员价、`expectedAmount` 校验、`confirm_paid` 凭据强校验与重复流水拒绝、缺货核款转待补发后补货 `start` 重新分配、不可跳过 `start` 直接完工、重复操作不多扣、年卡多份/询价礼卡拒绝、售后登记不撤权、部分/全额退款幂等与撤权一次、重启持久化，以及强制注入 demo 变量仍受生产锁约束、生产白名单逐项精确匹配（通配符无效、仅通配符等于空清单）。未找到 wrangler 时脚本会打印跳过说明并退出 0；`STORE_IT_KEEP=1` 可保留沙箱日志。

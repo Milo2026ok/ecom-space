@@ -297,6 +297,13 @@ async function run() {
       assert.ok(firstCall.body.requestId);
       assert.ok(firstCall.body.note.includes('TX-2026-0001'));
       assert.ok(firstCall.body.note.includes('278'));
+      assert.equal(firstCall.body.receivedAmount, 278, 'confirm_paid 须发送结构化实收金额');
+      assert.equal(firstCall.body.channel, 'alipay', 'confirm_paid 须发送结构化收款渠道');
+      assert.equal(firstCall.body.reference, 'TX-2026-0001', 'confirm_paid 须发送结构化流水号');
+      assert.equal(mock.orders.get(orderA.orderId).paidAmount, 278);
+      assert.equal(mock.orders.get(orderA.orderId).tradeNo, 'TX-2026-0001');
+      assert.equal(mock.orders.get(orderA.orderId).paidChannel, 'alipay');
+      assert.equal(mock.orders.get(orderA.orderId).paidReference, 'TX-2026-0001');
       const countBefore = fulfillCalls().length;
 
       const again = await cli([
@@ -320,6 +327,151 @@ async function run() {
       const rawState = fs.readFileSync(statePath, 'utf8');
       assert.ok(!rawState.includes('test-admin-token'), '状态文件不得保存管理员令牌');
       assert.ok(!rawState.includes(orderA.queryToken), '状态文件不得保存客户 queryToken');
+    });
+
+    await check('模拟服务端契约同步：询价礼卡/年卡份数/expectedAmount/核款凭据/补卡流程与售后不撤权', async () => {
+      const post = async (path, body, admin = false) => {
+        const res = await fetch(`${mock.baseUrl}${path}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(admin ? { Authorization: 'Bearer test-admin-token' } : {}),
+          },
+          body: JSON.stringify(body),
+        });
+        return { status: res.status, json: await res.json() };
+      };
+      const codeOf = (res) => res.json?.error?.code;
+
+      const quote = await post('/api/store/manual', { skuId: 'us-apple-gift', quantity: 1, requestId: 'mock-quote-1' });
+      assert.equal(quote.status, 400);
+      assert.equal(codeOf(quote), 'SKU_QUOTE_ONLY');
+      const hkQuote = await post('/api/store/manual', { skuId: 'hk-apple-gift', quantity: 1, requestId: 'mock-quote-2' });
+      assert.equal(hkQuote.status, 400);
+      assert.equal(codeOf(hkQuote), 'SKU_QUOTE_ONLY');
+      const annualTwo = await post('/api/store/manual', { skuId: 'store-pro', quantity: 2, requestId: 'mock-annual-2' });
+      assert.equal(annualTwo.status, 400);
+      assert.equal(codeOf(annualTwo), 'INVALID_QUANTITY');
+
+      const orderCountBefore = mock.orders.size;
+      const badExpected = await post('/api/store/manual', {
+        skuId: 'chatgpt-plus',
+        quantity: 1,
+        expectedAmount: 140,
+        requestId: 'mock-exp-bad',
+      });
+      assert.equal(badExpected.status, 409);
+      assert.equal(codeOf(badExpected), 'EXPECTED_AMOUNT_MISMATCH');
+      const invalidExpected = await post('/api/store/manual', {
+        skuId: 'chatgpt-plus',
+        quantity: 1,
+        expectedAmount: 'abc',
+        requestId: 'mock-exp-invalid',
+      });
+      assert.equal(invalidExpected.status, 400);
+      assert.equal(codeOf(invalidExpected), 'INVALID_EXPECTED_AMOUNT');
+      assert.equal(mock.orders.size, orderCountBefore, '金额不符/非法不得落单');
+
+      const created = await post('/api/store/manual', {
+        skuId: 'chatgpt-plus',
+        quantity: 1,
+        expectedAmount: 139,
+        requestId: 'mock-exp-ok',
+      });
+      assert.equal(created.status, 200);
+      assert.equal(created.json.amount, 139);
+      const orderD = created.json;
+      assert.equal(mock.orders.size, orderCountBefore + 1);
+
+      const fulfill = (payload) => post('/api/admin/fulfill', payload, true);
+      const base = {
+        orderId: orderD.orderId,
+        action: 'confirm_paid',
+        note: '模拟人工核款',
+        receivedAmount: 139,
+        channel: 'wechat',
+        reference: 'MOCK-FLOW-001',
+      };
+      const noNote = await fulfill({ ...base, note: '   ', requestId: 'mock-c-note' });
+      assert.equal(noNote.status, 400);
+      assert.equal(codeOf(noNote), 'MISSING_PAYMENT_NOTE');
+      const badAmount = await fulfill({ ...base, receivedAmount: 138, requestId: 'mock-c-amount' });
+      assert.equal(badAmount.status, 409);
+      assert.equal(codeOf(badAmount), 'RECEIVED_AMOUNT_MISMATCH');
+      const noChannel = await fulfill({ ...base, channel: '', requestId: 'mock-c-channel' });
+      assert.equal(noChannel.status, 400);
+      assert.equal(codeOf(noChannel), 'MISSING_PAYMENT_CHANNEL');
+      const noRef = await fulfill({ ...base, reference: '', requestId: 'mock-c-ref' });
+      assert.equal(noRef.status, 400);
+      assert.equal(codeOf(noRef), 'MISSING_PAYMENT_REFERENCE');
+      const dupRef = await fulfill({ ...base, reference: 'TX-2026-0001', requestId: 'mock-c-dup' });
+      assert.equal(dupRef.status, 409);
+      assert.equal(codeOf(dupRef), 'PAYMENT_REFERENCE_DUPLICATE');
+      assert.equal(mock.orders.get(orderD.orderId).status, 'PENDING');
+
+      const earlyComplete = await fulfill({
+        orderId: orderD.orderId,
+        action: 'complete',
+        note: '未分派直接完工',
+        requestId: 'mock-complete-early',
+      });
+      assert.equal(earlyComplete.status, 409);
+      assert.equal(codeOf(earlyComplete), 'NOT_STARTED');
+
+      const confirmed = await fulfill({ ...base, requestId: 'mock-c-ok' });
+      assert.equal(confirmed.status, 200);
+      assert.equal(confirmed.json.paidAmount, 139);
+      assert.equal(confirmed.json.tradeNo, 'MOCK-FLOW-001');
+      assert.equal(confirmed.json.paymentChannel, 'wechat');
+      assert.equal(mock.orders.get(orderD.orderId).status, 'PAID');
+
+      // 同 requestId 重放：即使载荷不完整也返回原回执
+      const replay = await fulfill({
+        orderId: orderD.orderId,
+        action: 'confirm_paid',
+        note: '重复点击',
+        requestId: 'mock-c-ok',
+      });
+      assert.equal(replay.status, 200);
+      assert.equal(replay.json.tradeNo, 'MOCK-FLOW-001');
+
+      const started = await fulfill({
+        orderId: orderD.orderId,
+        action: 'start',
+        note: '开始代充',
+        requestId: 'mock-start-1',
+      });
+      assert.equal(started.status, 200);
+      assert.equal(started.json.fulfillmentStatus, 'IN_PROGRESS');
+      const completed = await fulfill({
+        orderId: orderD.orderId,
+        action: 'complete',
+        note: '代充完成',
+        requestId: 'mock-complete-1',
+      });
+      assert.equal(completed.status, 200);
+      assert.equal(completed.json.fulfillmentStatus, 'COMPLETED');
+      const completeAgain = await fulfill({
+        orderId: orderD.orderId,
+        action: 'complete',
+        note: '重复完工',
+        requestId: 'mock-complete-2',
+      });
+      assert.equal(completeAgain.status, 409);
+      const afterSale = await fulfill({
+        orderId: orderD.orderId,
+        action: 'after_sale',
+        note: '登记售后咨询',
+        requestId: 'mock-after-1',
+      });
+      assert.equal(afterSale.status, 200);
+      assert.equal(afterSale.json.fulfillmentStatus, 'AFTER_SALE');
+      // 售后登记不撤权：模拟服务端会员仍有效（以服务端为准）
+      const member = await post('/api/store/member', { orderId: orderD.orderId, queryToken: orderD.queryToken });
+      assert.equal(member.status, 200);
+      assert.equal(member.json.active, true);
+      // 清理本次临时订单，避免影响后续列表筛选/分页用例的既有订单集合
+      mock.orders.delete(orderD.orderId);
     });
 
     /* ------------------------------ 5. 分派与完工 ------------------------------ */

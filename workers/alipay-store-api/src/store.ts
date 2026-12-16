@@ -207,6 +207,8 @@ export interface StoreAdminOrderView {
   tradeNo?: string;
   paymentConfirmedBy?: string;
   paymentConfirmedNote?: string;
+  paymentChannel?: string;
+  paymentReference?: string;
   voucherCode?: string;
   deliveryCode?: string;
   deliveredAt?: string;
@@ -260,10 +262,16 @@ export function isPublicStoreOnlineFlagOn(env: Env): boolean {
 
 export function getConfirmedOnlineSkus(env: Env): string[] {
   const raw = String(env.STORE_ONLINE_CONFIRMED_SKUS ?? '');
-  return raw
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw.split(',')) {
+    const skuId = item.trim();
+    // 通配符不再生效：线上白名单必须逐项显式确认，避免误配 "*" 放行未确认 SKU
+    if (!skuId || skuId === '*' || !VALID_SKU_ID.test(skuId) || seen.has(skuId)) continue;
+    seen.add(skuId);
+    result.push(skuId);
+  }
+  return result;
 }
 
 /**
@@ -276,8 +284,24 @@ export function requiresOnlineSkuAllowlist(env: Env): boolean {
 }
 
 export function isOnlineStoreSkuConfirmed(env: Env, skuId: string): boolean {
-  const list = getConfirmedOnlineSkus(env);
-  return list.includes('*') || list.includes(skuId);
+  return getConfirmedOnlineSkus(env).includes(skuId);
+}
+
+/** 仅询价、不允许直接下单的礼卡 SKU（只提供价格参考，线上下单/人工接单均拒绝） */
+const QUOTE_ONLY_SKUS = new Set(['us-apple-gift', 'hk-apple-gift']);
+
+export function isQuoteOnlySku(skuId: string): boolean {
+  return QUOTE_ONLY_SKUS.has(skuId);
+}
+
+/** 下单前商品可售性校验：询价礼卡拒绝直接下单；年卡每单仅限 1 份 */
+export function assertSkuPurchasable(skuId: string, quantity: number): void {
+  if (isQuoteOnlySku(skuId)) {
+    throw new ApiError(400, 'SKU_QUOTE_ONLY', '该礼卡仅支持询价，不支持直接下单');
+  }
+  if (skuId === 'store-pro' && quantity !== 1) {
+    throw new ApiError(400, 'INVALID_QUANTITY', '年卡会员每单仅限购买 1 份');
+  }
 }
 
 export function resolveFulfillmentKind(skuId: string): StoreFulfillmentKind {
@@ -548,6 +572,19 @@ function toAdminOrderView(
   if (row.trade_no) view.tradeNo = row.trade_no;
   if (row.payment_confirmed_by) view.paymentConfirmedBy = row.payment_confirmed_by;
   if (row.payment_confirmed_note) view.paymentConfirmedNote = row.payment_confirmed_note;
+  if (row.kind === 'manual') {
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const event = events[i];
+      if (event.action !== 'confirm_paid') continue;
+      const detail = parseDetail(event.detail_json);
+      if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
+        const record = detail as Record<string, unknown>;
+        if (typeof record.channel === 'string' && record.channel) view.paymentChannel = record.channel;
+        if (typeof record.reference === 'string' && record.reference) view.paymentReference = record.reference;
+      }
+      break;
+    }
+  }
   if (row.voucher_code) view.voucherCode = row.voucher_code;
   if (row.delivery_code) view.deliveryCode = row.delivery_code;
   if (row.delivered_at) view.deliveredAt = row.delivered_at;
@@ -814,6 +851,20 @@ export async function createManualStoreOrder(
   const quantity = rawQuantity;
   const requestId = getRequestIdField(body.requestId);
 
+  // 可选 expectedAmount（单位：元）：传值则在落单前校验应付金额，避免前端展示价与服务端目录价不一致
+  let expectedAmountCents: number | null = null;
+  if (body.expectedAmount !== undefined && body.expectedAmount !== null) {
+    const parsedExpected = parseAmountToCents(body.expectedAmount);
+    if (parsedExpected === null || parsedExpected <= 0) {
+      throw new ApiError(
+        400,
+        'INVALID_EXPECTED_AMOUNT',
+        'expectedAmount 必须为大于 0 且最多两位小数的金额（元）'
+      );
+    }
+    expectedAmountCents = parsedExpected;
+  }
+
   let contact = '';
   if (typeof body.contact === 'string') contact = sanitizeText(body.contact, 128);
   let memberProofRaw = '';
@@ -834,6 +885,13 @@ export async function createManualStoreOrder(
     if (existing.kind !== 'manual' || existing.sku_id !== skuId || Number(existing.quantity) !== quantity) {
       throw new ApiError(409, 'REQUEST_ID_CONFLICT', 'requestId 已被其他订单内容占用');
     }
+    if (expectedAmountCents !== null && expectedAmountCents !== Number(existing.amount_cents)) {
+      throw new ApiError(
+        409,
+        'EXPECTED_AMOUNT_MISMATCH',
+        `订单应付金额 ${formatCents(Number(existing.amount_cents))} 元与 expectedAmount ${formatCents(expectedAmountCents)} 元不一致`
+      );
+    }
     return manualViewFromRow(existing);
   }
 
@@ -844,6 +902,7 @@ export async function createManualStoreOrder(
   if (sku.bizType !== 'store') {
     throw new ApiError(400, 'STORE_SKU_REQUIRED', '人工接单仅支持商店商品');
   }
+  assertSkuPurchasable(sku.skuId, quantity);
 
   let memberPriced = false;
   let memberProofOrderId: string | null = null;
@@ -863,6 +922,13 @@ export async function createManualStoreOrder(
   const amountCents = unitPriceCents * quantity;
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
     throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
+  }
+  if (expectedAmountCents !== null && expectedAmountCents !== amountCents) {
+    throw new ApiError(
+      409,
+      'EXPECTED_AMOUNT_MISMATCH',
+      `订单应付金额 ${formatCents(amountCents)} 元与 expectedAmount ${formatCents(expectedAmountCents)} 元不一致`
+    );
   }
 
   const now = new Date();
@@ -917,6 +983,13 @@ export async function createManualStoreOrder(
       if (raced) {
         if (raced.kind !== 'manual' || raced.sku_id !== skuId || Number(raced.quantity) !== quantity) {
           throw new ApiError(409, 'REQUEST_ID_CONFLICT', 'requestId 已被其他订单内容占用');
+        }
+        if (expectedAmountCents !== null && expectedAmountCents !== Number(raced.amount_cents)) {
+          throw new ApiError(
+            409,
+            'EXPECTED_AMOUNT_MISMATCH',
+            `订单应付金额 ${formatCents(Number(raced.amount_cents))} 元与 expectedAmount ${formatCents(expectedAmountCents)} 元不一致`
+          );
         }
         return manualViewFromRow(raced);
       }
@@ -1696,8 +1769,137 @@ async function reloadAdminView(
   return adminViewWithAction(row, events, membership, action, requestId, idempotent);
 }
 
+const CONFIRM_AMOUNT_FIELDS = [
+  'receivedAmount',
+  'received_amount',
+  'paidAmount',
+  'paid_amount',
+  'actualAmount',
+  'actual_amount',
+  'receiptAmount',
+  'receipt_amount',
+  'received',
+  'amount',
+];
+const CONFIRM_CHANNEL_FIELDS = [
+  'channel',
+  'payChannel',
+  'pay_channel',
+  'paymentChannel',
+  'payment_channel',
+  'method',
+  'paymentMethod',
+  'payment_method',
+  'payMethod',
+  'pay_method',
+];
+const CONFIRM_REFERENCE_FIELDS = [
+  'reference',
+  'referenceNo',
+  'reference_no',
+  'paymentReference',
+  'payment_reference',
+  'tradeNo',
+  'trade_no',
+  'transactionNo',
+  'transaction_no',
+  'flowNo',
+  'flow_no',
+  'serialNo',
+  'serial_no',
+  'receiptNo',
+  'receipt_no',
+  'voucherNo',
+  'voucher_no',
+];
+
+function pickConfirmField(body: Record<string, unknown>, keys: string[]): unknown {
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(body, key)) continue;
+    const value = body[key];
+    if (value !== undefined && value !== null && value !== '') return value;
+  }
+  for (const nestedKey of ['payment', 'paymentCheck', 'payment_check', 'paymentInfo', 'payment_info']) {
+    const nested = body[nestedKey];
+    if (!nested || typeof nested !== 'object' || Array.isArray(nested)) continue;
+    const record = nested as Record<string, unknown>;
+    for (const key of keys) {
+      if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
+      const value = record[key];
+      if (value !== undefined && value !== null && value !== '') return value;
+    }
+  }
+  return undefined;
+}
+
+/** 兼容从凭据说明 note 中提取旧版 CLI 前缀（核对到账 ¥X；渠道 M；凭证 REF） */
+function parseConfirmEvidenceFromNote(note: string): {
+  receivedRaw?: string;
+  channel?: string;
+  reference?: string;
+} {
+  const match = note.match(
+    /核对到账\s*[¥￥]?\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*[;；,，]\s*渠道\s*[:：]?\s*([^\s;；,，]+)\s*[;；,，]\s*凭证\s*[:：]?\s*([^\s;；,，]+)/
+  );
+  if (!match) return {};
+  return {
+    receivedRaw: match[1].replace(/,/g, ''),
+    channel: match[2],
+    reference: match[3],
+  };
+}
+
+interface ConfirmPaidEvidence {
+  receivedCents: number;
+  channel: string;
+  reference: string;
+}
+
+function resolveConfirmPaidEvidence(
+  body: Record<string, unknown>,
+  note: string,
+  expectedAmountCents: number
+): ConfirmPaidEvidence {
+  if (!note) {
+    throw new ApiError(400, 'MISSING_PAYMENT_NOTE', 'confirm_paid 必须提供非空核款凭据说明 note');
+  }
+  const fromNote = parseConfirmEvidenceFromNote(note);
+  const rawReceived = pickConfirmField(body, CONFIRM_AMOUNT_FIELDS) ?? fromNote.receivedRaw;
+  if (rawReceived === undefined || rawReceived === null || rawReceived === '') {
+    throw new ApiError(400, 'MISSING_RECEIVED_AMOUNT', 'confirm_paid 必须提供实收金额 receivedAmount');
+  }
+  const receivedCents = parseAmountToCents(rawReceived);
+  if (receivedCents === null || receivedCents <= 0) {
+    throw new ApiError(400, 'INVALID_RECEIVED_AMOUNT', 'receivedAmount 必须为大于 0 且最多两位小数的金额（元）');
+  }
+  if (receivedCents !== expectedAmountCents) {
+    throw new ApiError(
+      409,
+      'RECEIVED_AMOUNT_MISMATCH',
+      `实收金额 ${formatCents(receivedCents)} 元与订单应收 ${formatCents(expectedAmountCents)} 元不一致，禁止核款`
+    );
+  }
+  const rawChannel = pickConfirmField(body, CONFIRM_CHANNEL_FIELDS) ?? fromNote.channel;
+  if (rawChannel !== undefined && rawChannel !== null && typeof rawChannel !== 'string') {
+    throw new ApiError(400, 'INVALID_PAYMENT_CHANNEL', '收款渠道必须为字符串');
+  }
+  const channel = typeof rawChannel === 'string' ? sanitizeText(rawChannel, 40) : '';
+  if (!channel) {
+    throw new ApiError(400, 'MISSING_PAYMENT_CHANNEL', 'confirm_paid 必须提供收款渠道 channel');
+  }
+  const rawReference = pickConfirmField(body, CONFIRM_REFERENCE_FIELDS) ?? fromNote.reference;
+  if (rawReference !== undefined && rawReference !== null && typeof rawReference !== 'string') {
+    throw new ApiError(400, 'INVALID_PAYMENT_REFERENCE', '支付流水号必须为字符串');
+  }
+  const reference = typeof rawReference === 'string' ? sanitizeText(rawReference, 120) : '';
+  if (!reference) {
+    throw new ApiError(400, 'MISSING_PAYMENT_REFERENCE', 'confirm_paid 必须提供可追溯的支付流水号 reference');
+  }
+  return { receivedCents, channel, reference };
+}
+
 /**
- * POST /api/admin/fulfill：{orderId, action, note, requestId}
+ * POST /api/admin/fulfill：{orderId, action, note, requestId, receivedAmount?, channel?, reference?}
  * action: confirm_paid（仅人工订单 PENDING→PAID，未核款不发货）
  *         start（代充履约开始）/ complete（完成实际交付；WAIT_RESTOCK 补发）/ after_sale（售后）
  * 所有动作写入 store_order_events 审计，requestId 全局幂等。
@@ -1734,8 +1936,9 @@ export async function adminFulfillStoreOrder(
     if (!row) throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
     const nowIso = new Date().toISOString();
 
-    // 已支付但尚未发码：先做幂等补偿，再执行管理动作
-    if (row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
+    // 已支付但尚未发码：先做幂等补偿，再执行管理动作。
+    // complete 必须先校验已分派（IN_PROGRESS），不得借补偿跳过 start。
+    if (action !== 'complete' && row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
       row = await fulfillAfterPaidLocked(env, row, 'system');
     }
 
@@ -1753,17 +1956,45 @@ export async function adminFulfillStoreOrder(
       if (row.status !== 'PENDING') {
         throw new ApiError(409, 'INVALID_STATE', '当前订单状态不可确认收款');
       }
-      const updateResult = await dbRun(
+      const evidence = resolveConfirmPaidEvidence(body, note, Number(row.amount_cents));
+      const duplicate = await dbFirst<{ order_id: string }>(
         env,
-        `UPDATE store_orders
-         SET status = 'PAID', paid_at = ?, paid_amount_cents = amount_cents,
-             payment_confirmed_by = 'admin', payment_confirmed_note = ?, updated_at = ?
-         WHERE order_id = ? AND status = 'PENDING'`,
-        nowIso,
-        note,
-        nowIso,
+        'SELECT order_id FROM store_orders WHERE trade_no = ? AND order_id <> ? LIMIT 1',
+        evidence.reference,
         orderId
       );
+      if (duplicate) {
+        throw new ApiError(
+          409,
+          'PAYMENT_REFERENCE_DUPLICATE',
+          `支付流水号已被订单 ${duplicate.order_id} 使用，禁止重复核账`
+        );
+      }
+      let updateResult: D1Result;
+      try {
+        updateResult = await dbRun(
+          env,
+          `UPDATE store_orders
+           SET status = 'PAID', paid_at = ?, paid_amount_cents = ?, trade_no = ?,
+               payment_confirmed_by = 'admin', payment_confirmed_note = ?, updated_at = ?
+           WHERE order_id = ? AND status = 'PENDING'`,
+          nowIso,
+          evidence.receivedCents,
+          evidence.reference,
+          note,
+          nowIso,
+          orderId
+        );
+      } catch (error) {
+        if (isUniqueConstraintError(error)) {
+          throw new ApiError(
+            409,
+            'PAYMENT_REFERENCE_DUPLICATE',
+            '支付流水号已被其他订单使用，禁止重复核账'
+          );
+        }
+        throw error;
+      }
       if (changesOf(updateResult) !== 1) {
         throw new ApiError(409, 'INVALID_STATE', '订单状态已变化，请刷新后重试');
       }
@@ -1778,7 +2009,14 @@ export async function adminFulfillStoreOrder(
           toStatus: 'PAID',
           fromFulfillment: row.fulfillment_status,
           toFulfillment: row.fulfillment_status,
-          detail: { channel: 'manual_reconciliation' },
+          detail: {
+            source: 'manual_reconciliation',
+            channel: evidence.channel,
+            reference: evidence.reference,
+            tradeNo: evidence.reference,
+            receivedAmountCents: evidence.receivedCents,
+            expectedAmountCents: Number(row.amount_cents),
+          },
           createdAt: nowIso,
         });
       } catch (error) {
@@ -1801,8 +2039,54 @@ export async function adminFulfillStoreOrder(
       if (row.status !== 'PAID') {
         throw new ApiError(409, 'ORDER_NOT_PAID', '订单尚未核款/支付，不能开始履约');
       }
+      let reallocatedFromRestock = false;
+      // 缺货补入后重试 start：先尝试用补入的库存重新分配；仍不足则保持 WAIT_RESTOCK 拒绝
       if (row.fulfillment_status === 'WAIT_RESTOCK') {
-        throw new ApiError(409, 'STOCK_NOT_READY', '库存不足待补发，尚不能开始履约');
+        const before = row.fulfillment_status;
+        if (row.fulfillment_kind === 'membership_annual') {
+          row = await grantMembershipLocked(env, row, nowIso);
+        } else {
+          row = await allocateStockLocked(env, row, 'admin');
+        }
+        reallocatedFromRestock = row.fulfillment_status !== before;
+        if (row.fulfillment_status === 'WAIT_RESTOCK') {
+          const availableRow = await dbFirst<{ total: number }>(
+            env,
+            `SELECT COUNT(*) AS total FROM store_stock_codes WHERE sku_id = ? AND status = 'AVAILABLE'`,
+            row.sku_id
+          );
+          throw new ApiError(
+            409,
+            'STOCK_NOT_READY',
+            `库存不足待补发：需要 ${row.quantity} 条，当前可用 ${availableRow ? Number(availableRow.total) : 0} 条，尚不能开始履约`
+          );
+        }
+      }
+      // 直发卡密/年卡补发在重新分配时已直接完成，记录 start 幂等回执，避免重复扣减
+      if (row.fulfillment_status === 'COMPLETED') {
+        try {
+          await insertEvent(env, {
+            orderId,
+            action: 'start',
+            requestId,
+            note,
+            actor: 'admin',
+            fromStatus: 'PAID',
+            toStatus: 'PAID',
+            fromFulfillment: 'WAIT_RESTOCK',
+            toFulfillment: 'COMPLETED',
+            detail: { reallocatedFromRestock: true, settledByAllocation: true },
+            createdAt: nowIso,
+          });
+        } catch (error) {
+          if (isUniqueConstraintError(error)) {
+            const raced = await findEventByRequestId(env, requestId);
+            if (raced) return idempotentFulfillResponse(env, raced, orderId, action);
+          }
+          throw error;
+        }
+        await syncKvOrderFromStore(env, orderId);
+        return reloadAdminView(env, orderId, action, requestId);
       }
       if (row.fulfillment_status !== 'PENDING_FULFILLMENT') {
         throw new ApiError(409, 'INVALID_STATE', '仅待履约订单可以开始履约');
@@ -1829,6 +2113,7 @@ export async function adminFulfillStoreOrder(
           toStatus: 'PAID',
           fromFulfillment: 'PENDING_FULFILLMENT',
           toFulfillment: 'IN_PROGRESS',
+          detail: reallocatedFromRestock ? { reallocatedFromRestock: true } : undefined,
           createdAt: nowIso,
         });
       } catch (error) {
@@ -1851,64 +2136,26 @@ export async function adminFulfillStoreOrder(
       if (row.fulfillment_status === 'AFTER_SALE' || row.fulfillment_status === 'REVOKED') {
         throw new ApiError(409, 'INVALID_STATE', '当前订单处于售后/撤销状态，不能完成履约');
       }
-      if (row.fulfillment_status === 'UNFULFILLED') {
-        row = await fulfillAfterPaidLocked(env, row, 'admin');
-      }
-      let allocatedNow = false;
-      if (row.fulfillment_status === 'WAIT_RESTOCK') {
-        if (row.fulfillment_kind === 'membership_annual') {
-          row = await fulfillAfterPaidLocked(env, row, 'admin');
-        } else {
-          const before = row.fulfillment_status;
-          row = await allocateStockLocked(env, row, 'admin');
-          allocatedNow = before === 'WAIT_RESTOCK' && row.fulfillment_status !== 'WAIT_RESTOCK';
-        }
-        if (row.fulfillment_status === 'WAIT_RESTOCK') {
-          const availableRow = await dbFirst<{ total: number }>(
-            env,
-            `SELECT COUNT(*) AS total FROM store_stock_codes WHERE sku_id = ? AND status = 'AVAILABLE'`,
-            row.sku_id
-          );
-          throw new ApiError(
-            409,
-            'STILL_OUT_OF_STOCK',
-            `库存仍不足：需要 ${row.quantity} 条，当前仅剩 ${availableRow ? Number(availableRow.total) : 0} 条`
-          );
-        }
-      }
-      // instant_code 补发时 allocateStockLocked 已置 COMPLETED；其它情况在此完成交付
-      const settledByAllocation = row.fulfillment_status === 'COMPLETED';
-      if (!settledByAllocation && row.fulfillment_status !== 'PENDING_FULFILLMENT' && row.fulfillment_status !== 'IN_PROGRESS') {
-        throw new ApiError(409, 'INVALID_STATE', '当前履约状态不可完成');
-      }
-      if (!settledByAllocation) {
-        const updateResult = await dbRun(
-          env,
-          `UPDATE store_orders
-           SET fulfillment_status = 'COMPLETED', delivered_at = ?, fulfillment_note = ?, updated_at = ?
-           WHERE order_id = ? AND status = 'PAID'
-             AND fulfillment_status IN ('PENDING_FULFILLMENT', 'IN_PROGRESS')`,
-          nowIso,
-          note || null,
-          nowIso,
-          orderId
+      // 必须先 start 进入 IN_PROGRESS，禁止跳过实际分派直接完工（也不在此自动扣库存/发凭证）
+      if (row.fulfillment_status !== 'IN_PROGRESS') {
+        throw new ApiError(
+          409,
+          'INVALID_STATE',
+          '订单尚未分派（需先 start 进入 IN_PROGRESS），禁止直接完成履约'
         );
-        if (changesOf(updateResult) !== 1) {
-          throw new ApiError(409, 'INVALID_STATE', '订单履约状态已变化，请刷新后重试');
-        }
-      } else {
-        await dbRun(
-          env,
-          `UPDATE store_orders
-           SET fulfillment_note = COALESCE(?, fulfillment_note),
-               delivered_at = COALESCE(delivered_at, ?),
-               updated_at = ?
-           WHERE order_id = ? AND status = 'PAID'`,
-          note || null,
-          nowIso,
-          nowIso,
-          orderId
-        );
+      }
+      const updateResult = await dbRun(
+        env,
+        `UPDATE store_orders
+         SET fulfillment_status = 'COMPLETED', delivered_at = ?, fulfillment_note = ?, updated_at = ?
+         WHERE order_id = ? AND status = 'PAID' AND fulfillment_status = 'IN_PROGRESS'`,
+        nowIso,
+        note || null,
+        nowIso,
+        orderId
+      );
+      if (changesOf(updateResult) !== 1) {
+        throw new ApiError(409, 'INVALID_STATE', '订单履约状态已变化，请刷新后重试');
       }
       try {
         await insertEvent(env, {
@@ -1919,9 +2166,9 @@ export async function adminFulfillStoreOrder(
           actor: 'admin',
           fromStatus: 'PAID',
           toStatus: 'PAID',
-          fromFulfillment: allocatedNow ? 'WAIT_RESTOCK' : row.fulfillment_status,
+          fromFulfillment: 'IN_PROGRESS',
           toFulfillment: 'COMPLETED',
-          detail: { reissuedFromRestock: allocatedNow },
+          detail: { reissuedFromRestock: false },
           createdAt: nowIso,
         });
       } catch (error) {
@@ -1991,6 +2238,7 @@ async function applyRefundToStoreRowLocked(
   env: Env,
   row: StoreOrderRow,
   input: {
+    amountCents: number;
     refundedAmountCents: number;
     full: boolean;
     outRequestNo: string;
@@ -2046,8 +2294,11 @@ async function applyRefundToStoreRowLocked(
         toStatus: input.full ? 'REFUNDED' : row.status,
         detail: {
           outRequestNo: input.outRequestNo,
-          amountCents: input.refundedAmountCents,
+          amount: formatCents(input.amountCents),
+          amountCents: input.amountCents,
+          refundedAmountCents: input.refundedAmountCents,
           full: input.full,
+          reason: input.reason || '',
         },
         createdAt: nowIso,
       });
@@ -2065,6 +2316,7 @@ export async function onLegacyStoreOrderRefund(
   env: Env,
   input: {
     orderId: string;
+    amountCents: number;
     refundedAmountCents: number;
     full: boolean;
     outRequestNo: string;
@@ -2137,13 +2389,61 @@ export async function refundManualStoreOrder(
     if (!row || row.kind !== 'manual') {
       throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
     }
-    if (row.status !== 'PAID') {
-      throw new ApiError(409, 'ORDER_NOT_REFUNDABLE', '仅已核款订单可申请退款');
-    }
     const paidCents =
       typeof row.paid_amount_cents === 'number' ? Number(row.paid_amount_cents) : Number(row.amount_cents);
     const refundedCents = Number(row.refunded_amount_cents) || 0;
     const remainingCents = paidCents - refundedCents;
+
+    // 幂等重放优先于状态/剩余金额校验：同一 outRequestNo 已登记过退款则直接返回原回执，不重复退款/撤权
+    if (input.explicitOutRequestNo) {
+      const replayEvent = await findEventByRequestId(env, `refund:${input.explicitOutRequestNo}`);
+      if (replayEvent) {
+        if (replayEvent.order_id !== row.order_id) {
+          throw new ApiError(409, 'REQUEST_ID_CONFLICT', '退款请求号已用于其他订单');
+        }
+        const detail = (parseDetail(replayEvent.detail_json) ?? {}) as {
+          amount?: string;
+          amountCents?: number;
+          reason?: string;
+        };
+        const storedCents =
+          typeof detail.amountCents === 'number' && Number.isFinite(detail.amountCents) && detail.amountCents > 0
+            ? detail.amountCents
+            : Math.max(0, refundedCents);
+        const storedAmount = detail.amount || formatCents(storedCents);
+        const currentRefunded = Number(row.refunded_amount_cents) || 0;
+        return {
+          ok: true,
+          orderNo: row.order_id,
+          outRequestNo: input.explicitOutRequestNo,
+          refundAmount: storedAmount,
+          refundedAmount: formatCents(currentRefunded),
+          remainingRefundable: formatCents(Math.max(0, paidCents - currentRefunded)),
+          refundStatus: 'SUCCESS',
+          fundChange: 'Y',
+          status: row.status,
+          mode: row.mode,
+          idempotent: true,
+          refund: {
+            outRequestNo: input.explicitOutRequestNo,
+            amount: storedAmount,
+            amountCents: storedCents,
+            reason: detail.reason ?? replayEvent.note ?? '',
+            status: 'SUCCESS',
+            fundChange: 'Y',
+            refundFee: storedAmount,
+            tradeNo: row.trade_no || '',
+            mode: row.mode,
+            createdAt: replayEvent.created_at,
+            updatedAt: replayEvent.created_at,
+          },
+        };
+      }
+    }
+
+    if (row.status !== 'PAID') {
+      throw new ApiError(409, 'ORDER_NOT_REFUNDABLE', '仅已核款订单可申请退款');
+    }
     if (remainingCents <= 0) {
       throw new ApiError(409, 'ALREADY_REFUNDED', '订单已全额退款');
     }
@@ -2167,46 +2467,12 @@ export async function refundManualStoreOrder(
     const refundAmount = formatCents(amountCents);
     let outRequestNo = input.explicitOutRequestNo;
     if (!outRequestNo) outRequestNo = `RF${input.orderId}${randomHex(3).toUpperCase()}`;
-    const eventRequestId = `refund:${outRequestNo}`;
-
-    const existingEvent = await findEventByRequestId(env, eventRequestId);
-    if (existingEvent) {
-      if (existingEvent.order_id !== row.order_id) {
-        throw new ApiError(409, 'REQUEST_ID_CONFLICT', '退款请求号已用于其他订单');
-      }
-      const detail = (parseDetail(existingEvent.detail_json) ?? {}) as { amount?: string };
-      return {
-        ok: true,
-        orderNo: row.order_id,
-        outRequestNo,
-        refundAmount: detail.amount || formatCents(amountCents),
-        refundedAmount: formatCents(Number(row.refunded_amount_cents) || 0),
-        remainingRefundable: formatCents(Math.max(0, paidCents - (Number(row.refunded_amount_cents) || 0))),
-        refundStatus: 'SUCCESS',
-        fundChange: 'Y',
-        status: row.status,
-        mode: row.mode,
-        idempotent: true,
-        refund: {
-          outRequestNo,
-          amount: detail.amount || formatCents(amountCents),
-          amountCents,
-          reason: input.reason,
-          status: 'SUCCESS',
-          fundChange: 'Y',
-          refundFee: detail.amount || formatCents(amountCents),
-          tradeNo: row.trade_no || '',
-          mode: row.mode,
-          createdAt: existingEvent.created_at,
-          updatedAt: existingEvent.created_at,
-        },
-      };
-    }
 
     const newRefundedCents = refundedCents + amountCents;
     const full = newRefundedCents >= paidCents;
     const nowIso = new Date().toISOString();
     await applyRefundToStoreRowLocked(env, row, {
+      amountCents,
       refundedAmountCents: newRefundedCents,
       full,
       outRequestNo,

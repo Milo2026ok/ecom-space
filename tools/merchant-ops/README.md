@@ -25,8 +25,8 @@ node tools/merchant-ops/cli.mjs --help
 - 退出码：`0` 成功；`1` 校验/接口错误；`2` 需要 `--confirm`（未执行写入）。
 - 不绕过上游验证：
   - `order start` 前必须已通过 `order confirm-paid` 做人工到账核对，且本地核对金额与当前服务端订单金额一致；状态为关闭/退款/取消类订单拒绝。
-  - `order complete` 前必须已 `start`。
-  - `confirm-paid` 必须提供 `--received-amount`（必须等于订单金额）、`--method`、`--reference`，核对字段写入本地 `paymentCheck` 供审计。
+  - `order complete` 前必须已 `start`（不可跳过 `start` 直接完工；缺货待补发订单补入库存后以 `order start` 重新分配）。
+  - `confirm-paid` 必须提供 `--received-amount`（必须等于订单金额）、`--method`、`--reference`；除本地校验外，CLI 会向服务端发送结构化凭据 `receivedAmount`、`channel`、`reference` 以及带核对摘要前缀的 `note`（如 `核对到账 ¥168.00；渠道 alipay；凭证 TX-...；备注：...`），由服务端强制校验金额相等、渠道/流水非空及跨单流水唯一，核对字段同时写入本地 `paymentCheck` 供审计。
 - 写操作带 `requestId` 并先落本地，网络/5xx 失败保留待重试状态，重试复用同一 `requestId`（服务端幂等）；4xx 标记失败。
 - 人工采购只做登记，不自动下单、不对外发送消息、不发起真实支付。
 - 卡密：本地状态文件需要保存原始卡密以便后续导入服务端库存，因此状态文件在 `runtime/` 下已 `.gitignore`，请自行限制本机文件权限；命令行与日志只输出脱敏样本（末 4 位）。重复卡密不会进入库存，也不会被导入服务端。
@@ -36,15 +36,15 @@ node tools/merchant-ops/cli.mjs --help
 
 | 接口 | 请求体 | 响应 |
 | --- | --- | --- |
-| `POST /api/store/manual` | `{skuId,quantity,requestId}` | `{orderId,queryToken,amount,status}`（金额为元数字） |
+| `POST /api/store/manual` | `{skuId,quantity,requestId,memberProof?,expectedAmount?}`（`expectedAmount` 可选，单位元，服务端落单前校验，不符 `409 EXPECTED_AMOUNT_MISMATCH`） | `{orderId,queryToken,amount,status}`（金额为元数字） |
 | `POST /api/store/lookup` | `{orderId,queryToken}` | `{orderId,skuId,quantity,amount,status,fulfillmentStatus,expiresAt?}` |
 | `POST /api/store/member` | 年卡 `{orderId,queryToken}`；会员购 `{orderId,memberProof}` | `{active,expiresAt}` |
 | `POST /api/admin/orders` | `{cursor?,status?,orderId?}` | `{orders,nextCursor?}` |
-| `POST /api/admin/fulfill` | `{orderId,action,note,requestId}`，action=`confirm_paid/start/complete/after_sale` | 管理接口响应 |
+| `POST /api/admin/fulfill` | `{orderId,action,note,requestId,receivedAmount?,channel?,reference?}`，action=`confirm_paid/start/complete/after_sale`；`confirm_paid` 服务端要求非空 `note`、`receivedAmount`（等于应收）、`channel`、`reference`，流水跨单唯一 | 管理接口响应（含 `paidAmount/tradeNo/paymentConfirmedBy/paymentConfirmedNote/paymentChannel/paymentReference` 与 `events`） |
 
 管理接口沿用 `Authorization: Bearer <管理员令牌>`。既有接口复用：`GET /api/admin/stock/summary`、`POST /api/admin/stock/import`、`GET /api/admin/orders/refund-query`。
 
-> 注意：基线 `451f2b4` 的 worker 尚未实现上表新增接口；本工具按约定实现客户端，并用本地模拟服务端做端到端验证。上线前需由服务端按契约实现并按确认单品显式放行在线支付（前端开启另需 `PUBLIC_STORE_ONLINE_ENABLED=true`，本工具不涉及前端）。
+> 注意：上表接口已由本仓库 worker（`workers/alipay-store-api`）实现，本工具亦保留本地模拟服务端用于离线端到端验证。生产环境在线支付需服务端按确认单品显式放行（`STORE_ONLINE_CONFIRMED_SKUS` 精确列表，`*` 无效；前端开启另需 `PUBLIC_STORE_ONLINE_ENABLED=true`，本工具不涉及前端）。
 
 ## 操作手册
 
@@ -157,11 +157,11 @@ node tools/merchant-ops/cli.mjs audit tail --limit 20
 node tools/merchant-ops/self-test.mjs
 ```
 
-测试只在 `127.0.0.1` 启动本地模拟服务端（`lib/mock-server.mjs`），不连接真实支付、上游或外网；使用临时状态文件，结束后清理。覆盖：建单与幂等、环境隔离（不读主站变量）、订单分页/筛选/详情、只读查验、未核款禁止分派、到账金额校验与确认、分派/完工幂等、售后与退款查验、报价导入与补货清单、人工采购、验收去重（批内/跨回执）、非卡密批次、入库核对与禁止重复入库、成本对账与库存估值、服务端库存导入去重与核对、令牌/客户凭证不落盘、只读命令不改状态。预期末尾输出 `通过 31 项，失败 0 项` 与 `全部通过（PASS）`。
+测试只在 `127.0.0.1` 启动本地模拟服务端（`lib/mock-server.mjs`），不连接真实支付、上游或外网；使用临时状态文件，结束后清理。覆盖：建单与幂等、环境隔离（不读主站变量）、订单分页/筛选/详情、只读查验、未核款禁止分派、到账金额校验与确认（含结构化 `receivedAmount/channel/reference/note` 载荷与本地核对前缀）、分派/完工幂等、售后与退款查验、报价导入与补货清单、人工采购、验收去重（批内/跨回执）、非卡密批次、入库核对与禁止重复入库、成本对账与库存估值、服务端库存导入去重与核对、令牌/客户凭证不落盘、只读命令不改状态。预期末尾输出 `通过 32 项，失败 0 项` 与 `全部通过（PASS）`。
 
 ## 已知缺口
 
-- 上述新增商店/管理接口在基线 worker 中尚未实现，需要用本地 mock 验证；真实环境联调前需服务端先落地这些接口及 `PUBLIC_STORE_ONLINE_ENABLED` 的显式放行逻辑。
+- 真实 Wrangler 联调由 `workers/alipay-store-api/tests/wrangler-integration-test.mjs` 覆盖；本工具的 `self-test` 仍使用本地模拟服务端，不连接真实环境。
 - 人工采购与回执为本地登记，不对接上游下单 API 或物流系统；“退款”只记录与查验，不自动调用支付退款。
 - 卡密原始值保存在本地状态文件以便导入服务端，请妥善保管状态文件并勿提交到版本库（`tools/merchant-ops/.gitignore` 已忽略 `runtime/`）。
 - 服务端库存导入的 `added/duplicates` 归属无法逐条回传，本地按整批标记已导入并保留汇总审计。
