@@ -18,19 +18,21 @@
 - `PUBLIC_STORE_ONLINE_ENABLED=true` 时必须同时配置合法的 `PUBLIC_STORE_API_BASE`；只要配置了 `PUBLIC_STORE_API_BASE`（人工或在线），构建产物中商店页面直接或间接引用的脚本都必须实际引用该地址，否则构建校验失败。
 - 商店所有接口（人工与在线）只读取 `PUBLIC_STORE_API_BASE`，不要求配置主站 `PUBLIC_PAYMENT_API_BASE`，也不会改写或依赖主站变量。在线支付仅由 `PUBLIC_STORE_ONLINE_ENABLED=true` 与合法的 `PUBLIC_STORE_API_BASE` 决定；新接口只在服务端按已确认单品显式放行，前端开关打开不等于服务端放行，二者需同时满足。
 - 人工核单订单必须保留人工核对付款步骤，**未核款不得发货**；`PUBLIC_STORE_ONLINE_ENABLED=false` 不影响人工核单接口（`/api/store/manual`、`/api/store/lookup`、`/api/store/member`）。
+- 前端报价必须携带 `expectedAmount` 并在会员到期/撤权或金额变化后重新确认；后端以 `expectedAmount`、`memberProof` 与核款凭据为准，不以界面展示或 `isStorePro` 标记代替校验。
 - `PUBLIC_STORE_API_BASE` 与主站 `PUBLIC_PAYMENT_API_BASE` 相同或同源不同路径时仅输出告警，提醒确认后端按路径隔离新旧端点；不会改写主站变量。
 
 ### 商店新接口契约（供前端/后端对齐）
 
 统一 `POST` JSON、无外层包装；非 2xx 响应体含 `error` 字段。
 
-| 接口 | 请求体 | 成功响应 |
+| 接口 | 请求体 | 成功响应 / 关键错误 |
 | --- | --- | --- |
-| `/api/store/manual` | `{ skuId, quantity, requestId }` | `{ orderId, queryToken, amount, status }`，`amount` 为元（数字）；人工核对付款后发货 |
+| `/api/store/manual` | `{ skuId, quantity, requestId, memberProof?, expectedAmount? }` | `{ orderId, queryToken, amount, status }`，`amount` 为元（数字）；人工核对付款后发货。`expectedAmount`（可选，单位元，最多两位小数）在落单前按会员价后的服务端应收金额校验，非法返回 `400 INVALID_EXPECTED_AMOUNT`，不符返回 `409 EXPECTED_AMOUNT_MISMATCH` 且不落单、不消耗 `requestId`。年卡 `store-pro` 仅允许 `quantity=1`（`400 INVALID_QUANTITY`）；询价礼卡 `us-apple-gift` / `hk-apple-gift` 仅展示询价，人工与在线均返回 `400 SKU_QUOTE_ONLY`；无效或过期 `memberProof` 返回 `403 INVALID_MEMBER_PROOF`，不按会员价落单。 |
 | `/api/store/lookup` | `{ orderId, queryToken }` | `{ orderId, skuId, quantity, amount, status, fulfillmentStatus, expiresAt? }` |
 | `/api/store/member` | 年卡 `{ orderId, queryToken }`；或会员凭证 `{ memberProof }`（`${年卡orderId}.${年卡queryToken}`） | `{ active, expiresAt }` |
 | `/api/admin/orders` | `{ cursor?, status?, orderId? }` | `{ orders, nextCursor? }`，沿用现有管理员鉴权 |
-| `/api/admin/fulfill` | `{ orderId, action, note, requestId }`，`action` ∈ `confirm_paid` / `start` / `complete` / `after_sale` | 管理员履约结果，沿用现有管理员鉴权 |
+| `/api/admin/fulfill` | `{ orderId, action, note, requestId, receivedAmount?, channel?, reference? }`，`action` ∈ `confirm_paid` / `start` / `complete` / `after_sale` | 管理员履约结果，沿用现有管理员鉴权。`confirm_paid` 必须同时提供非空 `note`、`receivedAmount`（精确等于订单应收金额）、`channel`、`reference`；缺项/非法金额/金额不符返回 `4xx`，`reference`（存入 `trade_no`）在人工单间全局唯一，重复返回 `409 PAYMENT_REFERENCE_DUPLICATE`（`0002` 部分唯一索引兜底），仅纯 `note` 不再视为有效核款。`start` → `complete` 顺序强制，未 `start` 直接完工返回 `409 INVALID_STATE`；缺货核款后进入 `WAIT_RESTOCK`，补入库存后重试 `start` 重新分配并发放，不可跳过 `start` 直接完工；重复 `start`/`complete` 不重复扣库存或发码。`after_sale` 仅登记售后，**不撤销年卡权益**。 |
+| `/api/admin/orders/refund` | `{ orderNo, refundAmount?, reason, outRequestNo? }` | 人工单同样支持 `outRequestNo` 重放幂等；跨单复用返回 `409 REQUEST_ID_CONFLICT`。部分退款累计已退金额并写 `refund_partial`，**不撤年卡**；累计全额退款写 `refund` 并撤权（会员 `active:false`），重放不重复退款/不重复撤权；不可退状态返回 `409 ORDER_NOT_REFUNDABLE`，已全额退款返回 `409 ALREADY_REFUNDED`。 |
 
 ## 2. 工作流
 
@@ -51,7 +53,8 @@
 ### `store-release-preflight.yml`（只读部署预检，手动触发）
 
 - 权限仅 `contents: read`、`actions: read`、`pages: read`，不部署、不上传 Pages artifact、不改任何远端。
-- 步骤：离线自测 → 文案门禁自测 → Astro typecheck → 变量校验 → 用与生产相同的变量构建预览 → 产物隔离校验 → `preflight --dist dist`（环境变量 + git 状态 + 产物 + GitHub Variables/Pages/环境只读核对）。
+- 运行环境：预检工作流固定 Node 24（Worker 核心契约测试使用 `node:sqlite` 模拟 D1）。
+- 步骤：发布离线自测（含后端迁移/安全默认契约反例）→ Worker 核心契约自测（`store-core-test.mjs`，覆盖 0001+0002 模拟迁移、核款凭据与流水唯一、`expectedAmount`、先分派再完工、缺货重分配、售后不撤权与部分/全额退款）→ 商家 CLI 自测 → 文案门禁自测 → Astro typecheck → 变量校验 → 用与生产相同的变量构建预览 → 产物隔离校验 → `preflight --dist dist`（环境变量 + Worker `0001`/`0002` 迁移与人工模式安全默认静态核对 + git 状态 + 产物 + GitHub Variables/Pages/环境只读核对）。
 - 用于生产发布前确认配置可用，不产生部署副作用。
 
 ## 3. 本地命令与离线验证
@@ -164,7 +167,7 @@ node scripts/store-release.mjs rollback --to <40位已知良好提交SHA> --repo
 
 | 绑定 | 类型 | 用途 | 说明 |
 | --- | --- | --- | --- |
-| `STORE_DB` | D1 | `store_orders` / `store_memberships` / `store_stock_codes` / `store_order_events` | 新契约接口必需；未绑定返回 `500 STORE_NOT_CONFIGURED`。建议库名 `ecom-space-store`，迁移 `workers/alipay-store-api/migrations/0001_store_core.sql`。 |
+| `STORE_DB` | D1 | `store_orders` / `store_memberships` / `store_stock_codes` / `store_order_events` | 新契约接口必需；未绑定返回 `500 STORE_NOT_CONFIGURED`。建议库名 `ecom-space-store`，迁移按序号应用 `migrations/0001_store_core.sql` + `migrations/0002_manual_trade_no_unique.sql`（人工单 `trade_no` 部分唯一索引，防同一流水跨单重复核账）。 |
 | `STORE_KV` | KV | 旧 `order:*` / `stock:*` / `catalog:default`、库存导入与旧接口兼容 | 必需；新订单/库存会同步或镜像使用。 |
 
 ```bash
@@ -174,11 +177,17 @@ npx wrangler d1 create ecom-space-store
 npx wrangler kv namespace create STORE_KV
 # 2) 将返回的 database_id / id 填入 wrangler.toml，替换：
 #    REPLACE_WITH_YOUR_D1_DATABASE_ID / REPLACE_WITH_YOUR_KV_NAMESPACE_ID
-# 3) 本地隔离迁移（可重复执行；只写本地持久化目录）
+# 3) 本地隔离迁移（依次应用 0001 + 0002，可重复执行；只写本地持久化目录）
 npx wrangler d1 migrations apply STORE_DB --local
 # 4) 远程迁移仅在真实 D1 已创建、完成备份与变更确认后由有权限的人手动执行：
 npx wrangler d1 migrations apply STORE_DB --remote
 ```
+
+迁移约束：
+
+- 全新本地数据库执行 `migrations apply` 会应用 `0001_store_core.sql` 与 `0002_manual_trade_no_unique.sql`；
+- 仅应用过 `0001` 的既有本地数据库再次执行 `migrations apply` 只追加 `0002`，既有订单、年卡、库存与事件保留，`store_orders` 行数与订单号不变；新唯一索引仅约束 `kind='manual'` 且 `trade_no` 非空的人工单，在线订单不受影响；
+- 若历史数据已存在重复人工流水，`0002` 会建索引失败，需先核对清理重复核款记录再迁移；禁止跳过迁移直接部署新版本。
 
 禁止把任何真实绑定 ID、令牌或支付宝密钥写入仓库；远程迁移与部署均不在本发布流程或联调脚本中自动执行。
 
@@ -192,14 +201,14 @@ npx wrangler d1 migrations apply STORE_DB --remote
 | `PAYMENT_MODE` | `production` | 即使被覆盖为 `demo` 仍受生产锁忽略。 |
 | `ALIPAY_ENV` | `production` | 网关环境保持正式；仅人工接单时不会调用网关。 |
 | `PUBLIC_STORE_ONLINE_ENABLED` | `false` | 前端在线支付开关默认关闭。 |
-| `STORE_ONLINE_CONFIRMED_SKUS` | `""` | 服务端在线支付单品清单为空 = 全部拒绝在线下单。 |
+| `STORE_ONLINE_CONFIRMED_SKUS` | `""` | 服务端在线支付单品清单为空 = 全部拒绝在线下单；逐项精确匹配 skuId，`*` 不是有效通配项（仅配置 `*` 等于空清单）。 |
 | `STORE_MEMBER_DURATION_DAYS` | `365` | 年卡 `store-pro` 核款后有效期。 |
 | `PUBLIC_SITE_URL` | `https://quceku.app` | 默认回跳地址基址。 |
 | `ALLOWED_ORIGINS` | `https://quceku.app,https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321` | CORS 白名单。 |
 | `ORDER_TTL_SECONDS` | `900` | 待支付订单有效期。 |
 | `RESTOCK_THRESHOLD` | `5` | 库存预警阈值。 |
 
-- **无收款模式唯一必需的 Secret**：`ADMIN_TOKEN`（`wrangler secret put ADMIN_TOKEN` 注入足够长的随机值，禁止写入仓库或日志）。管理端 `/api/admin/orders`、`/api/admin/fulfill` 等沿用 `Authorization: Bearer <ADMIN_TOKEN>`。
+- **无收款模式唯一必需的 Secret**：`ADMIN_TOKEN`（在官方 Cloudflare 环境通过 `wrangler secret put ADMIN_TOKEN` 或受控 CI Secret 注入足够长的随机值，禁止写入 `wrangler.toml` `[vars]`、仓库、构建日志或发布预检输出）。管理端 `/api/admin/orders`、`/api/admin/fulfill`、`/api/admin/orders/refund` 等沿用 `Authorization: Bearer <ADMIN_TOKEN>`。
 - **无需配置** `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY`；缺少凭证时 `paymentConfigured=false`，`mode` 仍为 `production`，所有在线支付入口明确拒绝而不是落入演示模式。后续如确需开启在线支付，必须另行完成支付宝签约、凭证注入、单品验证并将 `STORE_ONLINE_CONFIRMED_SKUS` 与 `PUBLIC_STORE_ONLINE_ENABLED` 显式放行。
 - **GitHub Variables（前端）**：
   - `PUBLIC_STORE_API_BASE` = 已部署 Worker 的 `https://` 根地址（不得是 `quceku.app` / `*.github.io`，不能带路径、查询参数或凭据）；
@@ -220,7 +229,10 @@ npx wrangler deploy --dry-run
 - 可用：`POST /api/store/manual`、`POST /api/store/lookup`、`POST /api/store/member`、`POST /api/admin/orders`、`POST /api/admin/fulfill`（核款 `confirm_paid` / 分派 `start` / 完工 `complete` / 售后 `after_sale`，`requestId` 幂等）、旧库存导入与汇总。
 - 拒绝在线/演示：`POST /api/orders/create` → `403 ONLINE_SKU_NOT_CONFIRMED`；`POST /api/orders/demo-confirm` → `403 DEMO_DISABLED`；`POST /api/orders/mock-pay` → `404 MOCK_DISABLED`；旧 KV demo 订单支付页 → `403 DEMO_DISABLED`；旧 KV 生产待支付订单支付页 → `503 PAYMENT_NOT_CONFIGURED`。
 - 旧接口不误到账：`POST /api/alipay/notify` 无有效签名 → `400 failure`；旧 `/api/admin/orders/fulfill` 对旧 KV 未支付单 → `409 ORDER_NOT_PAID`；旧 `/api/admin/orders/refund` 对未支付单 → `409 ORDER_NOT_REFUNDABLE`；旧 `/api/orders/status` 仍为 `PENDING`。
-- 人工核款前不得发货：`confirm_paid` 需管理员携带 `note`/`requestId`，未核款不产生卡密或会员；核款后待履约订单按库存发凭证/卡密，具体履约由 `start`/`complete` 记录，售后登记不覆盖凭证。
+- 人工核款前不得发货：`confirm_paid` 需管理员携带非空 `note`、`receivedAmount`（等于应收）、`channel`、`reference` 与 `requestId`；缺项、金额不符或流水被其它人工单占用均拒绝且不改单、不扣库存。未核款不产生卡密或会员；核款后待履约订单按库存发凭证/卡密。
+- `expectedAmount`：人工下单传入时落单前校验，不符返回 `409 EXPECTED_AMOUNT_MISMATCH` 且不消耗 `requestId`；不传则跳过前端金额确认（前端必须传入以避免报价与落单金额不一致）。
+- 履约顺序：`confirm_paid` → `start` → `complete`；不可跳过 `start` 直接完工（`409 INVALID_STATE`）。缺货核款进入 `WAIT_RESTOCK`，补入库存后重试 `start` 会重新分配库存，再可 `complete`；重复 `start`/`complete` 不重复扣库存或发码。
+- 退款权益：`after_sale` 仅登记售后、不撤年卡；部分退款累计但不撤年卡；累计全额退款才撤销对应年卡（`active:false`）；同一 `outRequestNo` 重放幂等不重复扣款/撤权，跨单复用 `409 REQUEST_ID_CONFLICT`。
 - **本地隔离联调命令（可重复）**：
 
 ```bash
@@ -231,4 +243,4 @@ STORE_IT_TMP=<临时父目录> \
 node workers/alipay-store-api/tests/wrangler-integration-test.mjs
 ```
 
-2026-12-17 使用锁定版 Wrangler `4.86.0`（兼容 Node >=20.3；当前最新 4.174 需 Node >=22.19）在隔离沙箱执行通过：本地 D1 迁移 + KV 绑定、生产锁与禁用在线/演示、旧 KV 未支付单不误到账、真实 HTTP 与商家 CLI 人工下单→查单→核款→分派→完工→售后、重复操作幂等与跨单冲突、年卡恢复/会员价、重启后 D1/KV 持久化与幂等保持、强制注入 `PAYMENT_MODE=demo`/`MOCK_MODE=true` 仍被生产锁拒绝（11 项全过）。这只证明本地隔离行为，不等同于 Cloudflare 远端部署、远程迁移或真实支付验证。
+2026-12-17 使用锁定版 Wrangler `4.86.0`（兼容 Node >=20.3；当前最新 4.174 需 Node >=22.19）在隔离沙箱执行通过：本地 D1 迁移（`0001` + `0002`）+ KV 绑定、生产锁与禁用在线/演示、旧 KV 未支付单不误到账、真实 HTTP 与商家 CLI 人工下单→查单→核款→分派→完工→售后、重复操作幂等与跨单冲突、年卡恢复/会员价、核款凭据强校验与重复流水拒绝、`expectedAmount` 校验、缺货核款转待补发及补货后 `start` 重新分配、禁止跳过 `start` 直接完工、询价礼卡与年卡多份拒绝、售后不撤权及部分/全额退款重放幂等且只撤权一次、重启后 D1/KV 持久化与幂等保持、强制注入 `PAYMENT_MODE=demo`/`MOCK_MODE=true` 仍被生产锁拒绝、生产在线白名单逐项精确匹配（通配符无效）（16 项全过）。另以真实 Wrangler 本地 D1 验证“全新库”与“仅应用 0001 后升级到 0001+0002”均无丢单；这只证明本地隔离行为，不等同于 Cloudflare 远端部署、远程迁移或真实支付验证。

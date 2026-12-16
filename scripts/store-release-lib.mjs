@@ -406,6 +406,107 @@ export function verifyBuiltSite({ distDir, config }) {
 }
 
 /**
+ * 发布前静态核对商店 Worker 的迁移与安全默认（只读，不访问远端）。
+ * 正式行为契约由 workers/alipay-store-api/tests/store-core-test.mjs 与
+ * Wrangler 本地联调覆盖；此处防止发布分支漏带迁移或退回不安全默认。
+ * @param {{ repoRoot?: string }} [options]
+ */
+export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
+  const errors = [];
+  const stats = {
+    migrations: [],
+    hasTradeNoUniqueIndex: false,
+    hasCoreTablesMigration: false,
+    safeDefaults: false,
+    secretKeysInVars: [],
+  };
+  const workerDir = path.join(repoRoot, 'workers', 'alipay-store-api');
+  const migrationsDir = path.join(workerDir, 'migrations');
+
+  if (!fs.existsSync(migrationsDir)) {
+    errors.push(`缺少商店 Worker 迁移目录：${migrationsDir}`);
+  } else {
+    const sqlFiles = fs
+      .readdirSync(migrationsDir)
+      .filter((name) => name.endsWith('.sql'))
+      .sort();
+    stats.migrations = sqlFiles;
+    for (const required of ['0001_store_core.sql', '0002_manual_trade_no_unique.sql']) {
+      if (!sqlFiles.includes(required)) {
+        errors.push(`商店 Worker 缺少迁移文件 ${required}（需同时具备 0001 基础表与 0002 人工流水唯一索引）`);
+      }
+    }
+    const coreSql = sqlFiles.includes('0001_store_core.sql')
+      ? fs.readFileSync(path.join(migrationsDir, '0001_store_core.sql'), 'utf8')
+      : '';
+    stats.hasCoreTablesMigration = /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+store_orders\b/i.test(coreSql);
+    if (sqlFiles.includes('0001_store_core.sql') && !stats.hasCoreTablesMigration) {
+      errors.push('0001_store_core.sql 缺少 store_orders 基础表定义');
+    }
+    const tradeSql = sqlFiles.includes('0002_manual_trade_no_unique.sql')
+      ? fs.readFileSync(path.join(migrationsDir, '0002_manual_trade_no_unique.sql'), 'utf8')
+      : '';
+    stats.hasTradeNoUniqueIndex =
+      /CREATE\s+UNIQUE\s+INDEX[\s\S]*?\bON\s+store_orders\s*\(\s*trade_no\s*\)[\s\S]*?\bWHERE\s+kind\s*=\s*'manual'/i.test(
+        tradeSql
+      );
+    if (sqlFiles.includes('0002_manual_trade_no_unique.sql') && !stats.hasTradeNoUniqueIndex) {
+      errors.push('0002_manual_trade_no_unique.sql 缺少人工单 trade_no 部分唯一索引（防重复流水跨单核账）');
+    }
+  }
+
+  const tomlPath = path.join(workerDir, 'wrangler.toml');
+  if (!fs.existsSync(tomlPath)) {
+    errors.push(`缺少商店 Worker 配置文件：${tomlPath}`);
+  } else {
+    const toml = fs.readFileSync(tomlPath, 'utf8');
+    const vars = new Map();
+    let inVars = false;
+    for (const line of toml.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      if (/^\[/.test(trimmed)) {
+        inVars = /^\[vars\]$/i.test(trimmed);
+        continue;
+      }
+      if (!inVars) continue;
+      const match = trimmed.match(/^([A-Z0-9_]+)\s*=\s*"([^"]*)"\s*(?:#.*)?$/);
+      if (match) vars.set(match[1], match[2]);
+    }
+    const expectedVars = {
+      ENVIRONMENT: 'production',
+      PAYMENT_MODE: 'production',
+      PUBLIC_STORE_ONLINE_ENABLED: 'false',
+      STORE_ONLINE_CONFIRMED_SKUS: '',
+    };
+    let defaultsOk = true;
+    for (const [key, expected] of Object.entries(expectedVars)) {
+      if (!vars.has(key)) {
+        errors.push(`wrangler.toml [vars] 缺少安全默认 ${key}="${expected}"`);
+        defaultsOk = false;
+      } else if (vars.get(key) !== expected) {
+        errors.push(
+          `wrangler.toml [vars] 的 ${key} 必须为 "${expected}"（当前 "${vars.get(key)}"）；请勿在发布分支放开演示或在线收款`
+        );
+        defaultsOk = false;
+      }
+    }
+    stats.secretKeysInVars = [...vars.keys()].filter((key) =>
+      /^(ADMIN_TOKEN|CLOUDFLARE_|ALIPAY_(APP_ID|PRIVATE_KEY|PUBLIC_KEY|SELLER_ID))/i.test(key)
+    );
+    if (stats.secretKeysInVars.length) {
+      errors.push(
+        `wrangler.toml [vars] 不得写入敏感配置 ${stats.secretKeysInVars.join(', ')}；管理员令牌与支付宝密钥须在官方环境通过 wrangler secret 注入`
+      );
+      defaultsOk = false;
+    }
+    stats.safeDefaults = defaultsOk;
+  }
+
+  return { ok: errors.length === 0, errors, stats };
+}
+
+/**
  * 生成回滚计划。默认只返回命令，不执行任何远端操作。
  * @param {{ repo: string, targetRef: string, workflow?: string, mainBranch?: string }} params
  */

@@ -17,6 +17,7 @@ import {
   buildRollbackPlan,
   validateStoreReleaseConfig,
   verifyBuiltSite,
+  verifyStoreBackendContract,
 } from './store-release-lib.mjs';
 
 let passed = 0;
@@ -503,6 +504,126 @@ check('配置校验：在线开启不要求配置主站 PUBLIC_PAYMENT_API_BASE'
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.equal(result.config.onlineEnabled, true);
   assert.equal(result.config.hasMainPaymentBase, false);
+});
+
+function withTempRepo(files, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-release-repo-'));
+  try {
+    for (const [rel, content] of Object.entries(files)) {
+      const full = path.join(dir, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, content, 'utf8');
+    }
+    fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const SAFE_WRANGLER_TOML = `[vars]
+ENVIRONMENT = "production"
+PAYMENT_MODE = "production"
+PUBLIC_STORE_ONLINE_ENABLED = "false"
+STORE_ONLINE_CONFIRMED_SKUS = ""
+`;
+const CORE_SQL = 'CREATE TABLE IF NOT EXISTS store_orders (order_id TEXT PRIMARY KEY);';
+const TRADE_UNIQUE_SQL =
+  "CREATE UNIQUE INDEX IF NOT EXISTS idx_store_orders_manual_trade_no ON store_orders(trade_no) WHERE kind = 'manual' AND trade_no IS NOT NULL AND trade_no <> '';";
+
+check('后端契约：仓库内迁移 0001+0002 与仅人工安全默认通过', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const result = verifyStoreBackendContract({ repoRoot });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(result.stats.migrations, [
+    '0001_store_core.sql',
+    '0002_manual_trade_no_unique.sql',
+  ]);
+  assert.equal(result.stats.hasTradeNoUniqueIndex, true);
+  assert.equal(result.stats.safeDefaults, true);
+  assert.equal(result.stats.secretKeysInVars.length, 0);
+});
+
+check('后端契约：缺少 0002 人工流水唯一迁移失败', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some((e) => e.includes('0002_manual_trade_no_unique.sql')));
+    }
+  );
+});
+
+check('后端契约：0002 未限制 manual 部分唯一索引失败', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql':
+        "CREATE UNIQUE INDEX idx_trade ON store_orders(trade_no);",
+      'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, false);
+      assert.equal(result.stats.hasTradeNoUniqueIndex, false);
+    }
+  );
+});
+
+check('后端契约：0002 人工流水部分唯一索引通过', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, true, JSON.stringify(result.errors));
+      assert.equal(result.stats.hasTradeNoUniqueIndex, true);
+    }
+  );
+});
+
+check('后端契约：生产默认被改成 demo 或放开在线/白名单失败', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/wrangler.toml': `[vars]
+ENVIRONMENT = "development"
+PAYMENT_MODE = "demo"
+PUBLIC_STORE_ONLINE_ENABLED = "true"
+STORE_ONLINE_CONFIRMED_SKUS = "*"
+`,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, false);
+      assert.equal(result.stats.safeDefaults, false);
+      assert.equal(result.errors.length, 4);
+    }
+  );
+});
+
+check('后端契约：wrangler.toml [vars] 写入管理员令牌或支付宝密钥失败', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/wrangler.toml': `${SAFE_WRANGLER_TOML}ADMIN_TOKEN = "not-a-real-token-placeholder"
+ALIPAY_APP_ID = "2021000000000000"
+`,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, false);
+      assert.deepEqual(result.stats.secretKeysInVars.sort(), ['ADMIN_TOKEN', 'ALIPAY_APP_ID']);
+    }
+  );
 });
 
 check('回滚计划：生成开关关闭与指定提交重发命令，默认不执行', () => {

@@ -22,6 +22,7 @@ import {
   buildRollbackPlan,
   validateStoreReleaseConfig,
   verifyBuiltSite,
+  verifyStoreBackendContract,
 } from './store-release-lib.mjs';
 
 function parseArgs(argv) {
@@ -310,6 +311,27 @@ function runPreflight(options, flags) {
     console.log('  - 提交: 未知（非 git 工作区）');
   }
 
+  const backendResult = verifyStoreBackendContract({ repoRoot: process.cwd() });
+  console.log('[store-release] 后端发布契约（只读静态核对）');
+  console.log(
+    `  - Worker 迁移: ${
+      backendResult.stats.migrations.length ? backendResult.stats.migrations.join(', ') : '未找到'
+    }`
+  );
+  console.log(
+    `  - 0001 基础表: ${backendResult.stats.hasCoreTablesMigration ? '是' : '否'}；0002 人工流水唯一索引: ${
+      backendResult.stats.hasTradeNoUniqueIndex ? '是' : '否'
+    }`
+  );
+  console.log(
+    `  - 生产/仅人工安全默认: ${backendResult.stats.safeDefaults ? '通过' : '未通过'}；[vars] 敏感项: ${
+      backendResult.stats.secretKeysInVars.length
+        ? backendResult.stats.secretKeysInVars.join(', ')
+        : '无'
+    }`
+  );
+  for (const error of backendResult.errors) console.error(`  [error] ${error}`);
+
   const distDir = options.dist || (fs.existsSync('dist') ? 'dist' : '');
   let distResult = { ok: true, errors: [], warnings: [], stats: null };
   if (distDir) {
@@ -336,9 +358,10 @@ function runPreflight(options, flags) {
 
   const hardErrors = [
     ...envResult.errors,
+    ...backendResult.errors,
     ...(distDir ? distResult.errors : []),
   ];
-  if (hardErrors.length || !envResult.ok || (distDir && !distResult.ok)) {
+  if (hardErrors.length || !envResult.ok || !backendResult.ok || (distDir && !distResult.ok)) {
     console.error('[store-release] 预检未通过');
     process.exitCode = 1;
     return;
@@ -382,7 +405,7 @@ function printHelp() {
   node scripts/store-release.mjs verify --dist dist
       在 check 基础上校验构建产物：主站页面不得混入商店 API 地址，在线收款开关与产物一致
   node scripts/store-release.mjs preflight [--dist dist] [--no-remote] [--repo owner/repo]
-      部署前只读预检：环境变量 + git 状态 + 构建产物 + GitHub Variables/Pages/环境只读核对
+      部署前只读预检：环境变量 + 后端迁移/安全默认静态核对 + git 状态 + 构建产物 + GitHub Variables/Pages/环境只读核对
   node scripts/store-release.mjs rollback --to <40位提交SHA> [--repo owner/repo] [--execute]
       生成回滚计划（默认只打印；--execute 才会调用 gh 关闭在线收款并重新部署已知良好提交）
 

@@ -24,7 +24,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # Worker 核心契约测试使用 node:sqlite（Node 22.5+），固定使用 Node 24
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -32,6 +33,14 @@ jobs:
 
       - name: Run store release config self-tests
         run: node scripts/store-release.test.mjs
+
+      # 商店后端契约：0001+0002 迁移、核款凭据与流水唯一、expectedAmount、
+      # 先分派再完工、缺货重分配、退款权益；只使用本地 node:sqlite/模拟网关。
+      - name: Run store Worker core contract tests
+        run: node workers/alipay-store-api/tests/store-core-test.mjs
+
+      - name: Run merchant CLI self-tests
+        run: node tools/merchant-ops/self-test.mjs
 
       - name: Run visitor-copy gate self-tests
         run: npm run test:copy
