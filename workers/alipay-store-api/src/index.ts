@@ -615,7 +615,8 @@ function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): P
     quantity: order.quantity,
     amount: order.amount,
     mode: order.mode,
-    isStorePro: Boolean(order.isStorePro),
+    // 存量旧单可能存入非布尔值（如字符串 "true"），仅严格布尔 true 才回显为已确认会员，与延保说明的严格核验保持一致
+    isStorePro: order.isStorePro === true,
     expiresAt: order.expiresAt,
   };
   const refundedAmount =

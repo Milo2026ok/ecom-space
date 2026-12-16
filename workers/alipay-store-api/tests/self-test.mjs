@@ -2611,6 +2611,7 @@ await test('存量旧单回显：旧说明按订单保存的权益纠正，普�
   assert.equal(regularStatus.status, 200, regularStatus.text);
   assert.ok(regularStatus.json.activationCode);
   assert.equal(regularStatus.json.activationCode, confirmedRegular.json.activationCode);
+  assert.equal(regularStatus.json.isStorePro, false);
   assertUnrelatedChatgptDeliveryKept(regularStatus.json.instructions);
   assert.ok(regularStatus.json.instructions.includes('常规单不含商店 Pro 下单延长质保'));
   assert.ok(!regularStatus.json.instructions.includes('自动生效下单延长质保'));
@@ -2657,6 +2658,7 @@ await test('存量旧单回显：旧说明按订单保存的权益纠正，普�
   assert.equal(memberStatus.status, 200, memberStatus.text);
   assert.ok(memberStatus.json.activationCode);
   assert.equal(memberStatus.json.activationCode, confirmedMember.json.activationCode);
+  assert.equal(memberStatus.json.isStorePro, true);
   assertUnrelatedChatgptDeliveryKept(memberStatus.json.instructions);
   assert.ok(memberStatus.json.instructions.includes('自动生效下单延长质保'));
   assert.ok(!memberStatus.json.instructions.includes('常规单不含'));
@@ -2664,13 +2666,17 @@ await test('存量旧单回显：旧说明按订单保存的权益纠正，普�
 
 await test('旧单资格未知（缺少/非布尔 isStorePro）回显不承诺延保，仍保留卡密与交付步骤', async () => {
   const env = makeDemoEnv();
-  await importStock(env, 'chatgpt-plus', ['GPT-U1', 'GPT-U2', 'GPT-U3', 'GPT-U4', 'GPT-U5']);
+  await importStock(env, 'chatgpt-plus', ['GPT-U1', 'GPT-U2', 'GPT-U3', 'GPT-U4', 'GPT-U5', 'GPT-U6', 'GPT-U7', 'GPT-U8', 'GPT-U9', 'GPT-U10']);
 
   const variants = [
     ['missing', (order) => { delete order.isStorePro; }],
+    ['undefined', (order) => { order.isStorePro = undefined; }],
     ['null', (order) => { order.isStorePro = null; }],
     ['string-true', (order) => { order.isStorePro = 'true'; }],
+    ['string-false', (order) => { order.isStorePro = 'false'; }],
     ['number-one', (order) => { order.isStorePro = 1; }],
+    ['number-zero', (order) => { order.isStorePro = 0; }],
+    ['object', (order) => { order.isStorePro = { value: true }; }],
   ];
   for (const [label, mutate] of variants) {
     const created = await createOrder(env, { skuId: 'chatgpt-plus', isStorePro: false });
@@ -2691,6 +2697,8 @@ await test('旧单资格未知（缺少/非布尔 isStorePro）回显不承诺�
     );
     assert.equal(statusRes.status, 200, `${label}: ${statusRes.text}`);
     assert.equal(statusRes.json.activationCode, confirmed.json.activationCode, label);
+    assert.equal(statusRes.json.isStorePro, false, `${label}: 非严格布尔不得回显为已确认会员`);
+    assert.equal(typeof statusRes.json.isStorePro, 'boolean', label);
     assertUnrelatedChatgptDeliveryKept(statusRes.json.instructions);
     assert.ok(!statusRes.json.instructions.includes('自动生效下单延长质保'), label);
     assert.ok(!statusRes.json.instructions.includes('常规单不含'), label);
