@@ -94,19 +94,19 @@ import {
 
 export { ApiError };
 
-export const DEFAULT_ALLOWED_ORIGINS = [
+const DEFAULT_ALLOWED_ORIGINS = [
   'https://milo2026ok.github.io',
   'http://localhost:4321',
   'http://127.0.0.1:4321',
 ];
 
-export const DEFAULT_ALLOWED_RETURN_ORIGINS = [
+const DEFAULT_ALLOWED_RETURN_ORIGINS = [
   'https://milo2026ok.github.io',
   'http://localhost:4321',
   'http://127.0.0.1:4321',
 ];
 
-export const DEFAULT_PUBLIC_SITE_URL = 'https://milo2026ok.github.io/ecom-space';
+const DEFAULT_PUBLIC_SITE_URL = 'https://milo2026ok.github.io/ecom-space';
 
 const PAY_METHOD_PAGE_PAY = 'alipay_page_pay';
 const DEFAULT_ORDER_TTL_SECONDS = 900; // 15 分钟待支付有效期

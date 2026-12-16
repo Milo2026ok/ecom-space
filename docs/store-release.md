@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | `/api/store/manual` | `{ skuId, quantity, requestId }` | `{ orderId, queryToken, amount, status }`，`amount` 为元（数字）；人工核对付款后发货 |
 | `/api/store/lookup` | `{ orderId, queryToken }` | `{ orderId, skuId, quantity, amount, status, fulfillmentStatus, expiresAt? }` |
-| `/api/store/member` | 年卡 `{ orderId, queryToken }`；会员购 `{ orderId, queryToken, memberProof }` | `{ active, expiresAt }` |
+| `/api/store/member` | 年卡 `{ orderId, queryToken }`；或会员凭证 `{ memberProof }`（`${年卡orderId}.${年卡queryToken}`） | `{ active, expiresAt }` |
 | `/api/admin/orders` | `{ cursor?, status?, orderId? }` | `{ orders, nextCursor? }`，沿用现有管理员鉴权 |
 | `/api/admin/fulfill` | `{ orderId, action, note, requestId }`，`action` ∈ `confirm_paid` / `start` / `complete` / `after_sale` | 管理员履约结果，沿用现有管理员鉴权 |
 
@@ -132,9 +132,10 @@ node scripts/store-release.mjs rollback --to <40位已知良好提交SHA> --repo
   - 最近 `Deploy to GitHub Pages` 运行成功（基线 `451f2b4` 于 2026-12-16 部署成功；Pages 历史部署记录包含 `451f2b4`、`6ac783b` 等）。
   - 仓库 Variables 当前为空（未配置 `PUBLIC_PAYMENT_API_BASE`、`PUBLIC_STORE_API_BASE`、`PUBLIC_STORE_ONLINE_ENABLED`）；Secrets 名称列表为空。
 - **Cloudflare（暂不可自动部署，无法只读确认账号可用性）**：
-  - 本机未安装 `wrangler`（全局 npm 与仓库 `node_modules` 均无，`npx --no-install wrangler` 不可用），没有 `~/.wrangler` 登录配置，环境变量中也没有 `CLOUDFLARE_*` 凭据；仅存在与 Workers 部署无关的 `cloudflared`。
+  - 本机未安装全局 `wrangler`（全局 npm 与仓库 `node_modules` 均无，`npx --no-install wrangler` 不可用），没有 `~/.wrangler` 登录配置，环境变量中也没有 `CLOUDFLARE_*` 凭据；仅存在与 Workers 部署无关的 `cloudflared`。
+  - 补充（2026-12-17 本地隔离联调）：已在独立临时目录用官方 npm 安装锁定版 `wrangler 4.86.0`（未全局安装、未写入仓库依赖），`wrangler whoami` 只读确认当前未登录；仅执行了本地 `--local` 迁移、隔离 `dev` 联调与 `deploy --dry-run`，没有远程迁移、部署、使用实际密钥或真实交易。Cloudflare 远端仍不可自动部署。
   - 因此无法在正常权限、不启动授权的前提下确认当前 Cloudflare 账号、KV 命名空间或 Worker 部署权限；本改造也不新增 Cloudflare 部署工作流。
-  - 仓库内两个 Worker 模板（`workers/alipay-store-api`、`workers/redeem-api`）的 `wrangler.toml` 仍使用 `REPLACE_WITH_YOUR_KV_NAMESPACE_ID` 占位符，且未配置部署凭据。
+  - 仓库内两个 Worker 模板（`workers/alipay-store-api`、`workers/redeem-api`）的 `wrangler.toml` 仍使用 `REPLACE_WITH_YOUR_KV_NAMESPACE_ID` 占位符；`workers/alipay-store-api` 另含 `REPLACE_WITH_YOUR_D1_DATABASE_ID` 占位符，且未配置部署凭据。
 
 ### 实际可自动部署范围
 
@@ -154,3 +155,80 @@ node scripts/store-release.mjs rollback --to <40位已知良好提交SHA> --repo
    - 在服务端配置 CORS/回跳白名单（`quceku.app` 等）并显式为已确认单品开启在线放行；
    - 部署成功后将 Worker 的 `https://` 根地址填入 `PUBLIC_STORE_API_BASE`。
 4. **人工核单基线**：即使未配置任何变量，商店默认关闭在线收款，人工核单仍须保留人工核对付款步骤，未核款不发货。
+
+## 6. 商店核心后端：D1 + KV 与无收款部署配置（仅人工接单）
+
+商店核心后端位于 `workers/alipay-store-api`。在旧 KV 订单/库存/目录之上，人工接单、年卡、库存码与审计事件写入 **Cloudflare D1**；`wrangler.toml` 已内置“生产 + 仅人工接单 + 在线支付关闭”安全默认，**不配置任何支付宝凭证也可上线人工接单**。
+
+### 6.1 绑定与迁移
+
+| 绑定 | 类型 | 用途 | 说明 |
+| --- | --- | --- | --- |
+| `STORE_DB` | D1 | `store_orders` / `store_memberships` / `store_stock_codes` / `store_order_events` | 新契约接口必需；未绑定返回 `500 STORE_NOT_CONFIGURED`。建议库名 `ecom-space-store`，迁移 `workers/alipay-store-api/migrations/0001_store_core.sql`。 |
+| `STORE_KV` | KV | 旧 `order:*` / `stock:*` / `catalog:default`、库存导入与旧接口兼容 | 必需；新订单/库存会同步或镜像使用。 |
+
+```bash
+cd workers/alipay-store-api
+# 1) 创建实际资源（需已获授权的 Cloudflare 账号；本地联调无需执行）
+npx wrangler d1 create ecom-space-store
+npx wrangler kv namespace create STORE_KV
+# 2) 将返回的 database_id / id 填入 wrangler.toml，替换：
+#    REPLACE_WITH_YOUR_D1_DATABASE_ID / REPLACE_WITH_YOUR_KV_NAMESPACE_ID
+# 3) 本地隔离迁移（可重复执行；只写本地持久化目录）
+npx wrangler d1 migrations apply STORE_DB --local
+# 4) 远程迁移仅在真实 D1 已创建、完成备份与变更确认后由有权限的人手动执行：
+npx wrangler d1 migrations apply STORE_DB --remote
+```
+
+禁止把任何真实绑定 ID、令牌或支付宝密钥写入仓库；远程迁移与部署均不在本发布流程或联调脚本中自动执行。
+
+### 6.2 无收款（仅人工接单）生产配置
+
+`wrangler.toml` 的 `[vars]` 采用以下生产默认值，部署前只需补齐上述两个资源 ID（非敏感）：
+
+| 配置 | 生产默认 | 说明 |
+| --- | --- | --- |
+| `ENVIRONMENT` | `production` | 硬锁：禁用 demo / mock-pay / 演示支付页；缺支付宝凭证时不回落 demo。 |
+| `PAYMENT_MODE` | `production` | 即使被覆盖为 `demo` 仍受生产锁忽略。 |
+| `ALIPAY_ENV` | `production` | 网关环境保持正式；仅人工接单时不会调用网关。 |
+| `PUBLIC_STORE_ONLINE_ENABLED` | `false` | 前端在线支付开关默认关闭。 |
+| `STORE_ONLINE_CONFIRMED_SKUS` | `""` | 服务端在线支付单品清单为空 = 全部拒绝在线下单。 |
+| `STORE_MEMBER_DURATION_DAYS` | `365` | 年卡 `store-pro` 核款后有效期。 |
+| `PUBLIC_SITE_URL` | `https://quceku.app` | 默认回跳地址基址。 |
+| `ALLOWED_ORIGINS` | `https://quceku.app,https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321` | CORS 白名单。 |
+| `ORDER_TTL_SECONDS` | `900` | 待支付订单有效期。 |
+| `RESTOCK_THRESHOLD` | `5` | 库存预警阈值。 |
+
+- **无收款模式唯一必需的 Secret**：`ADMIN_TOKEN`（`wrangler secret put ADMIN_TOKEN` 注入足够长的随机值，禁止写入仓库或日志）。管理端 `/api/admin/orders`、`/api/admin/fulfill` 等沿用 `Authorization: Bearer <ADMIN_TOKEN>`。
+- **无需配置** `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY`；缺少凭证时 `paymentConfigured=false`，`mode` 仍为 `production`，所有在线支付入口明确拒绝而不是落入演示模式。后续如确需开启在线支付，必须另行完成支付宝签约、凭证注入、单品验证并将 `STORE_ONLINE_CONFIRMED_SKUS` 与 `PUBLIC_STORE_ONLINE_ENABLED` 显式放行。
+- **GitHub Variables（前端）**：
+  - `PUBLIC_STORE_API_BASE` = 已部署 Worker 的 `https://` 根地址（不得是 `quceku.app` / `*.github.io`，不能带路径、查询参数或凭据）；
+  - `PUBLIC_STORE_ONLINE_ENABLED` = `false`（无收款阶段保持关闭）；
+  - 主站 `PUBLIC_PAYMENT_API_BASE` 不变。
+- **部署前 dry-run（不登录、不上传、仅本地打包校验）**：
+
+```bash
+cd workers/alipay-store-api
+npx wrangler deploy --dry-run
+```
+
+实际部署由有权限的人在完成 dry-run、绑定替换与远程迁移确认后手动执行（`wrangler secret put ADMIN_TOKEN` → `wrangler deploy`）；本仓库工作流不自动部署 Worker。
+
+### 6.3 生产默认行为验收点（本地隔离联调已覆盖）
+
+- `GET /api/health`：`mode="production"`、`paymentConfigured=false`、`store.dbConfigured=true`、`store.productionLock=true`、`store.simulationAllowed=false`、`store.online={publicFlag:false, allowlistEnforced:true, confirmedSkus:[], enabled:false}`。
+- 可用：`POST /api/store/manual`、`POST /api/store/lookup`、`POST /api/store/member`、`POST /api/admin/orders`、`POST /api/admin/fulfill`（核款 `confirm_paid` / 分派 `start` / 完工 `complete` / 售后 `after_sale`，`requestId` 幂等）、旧库存导入与汇总。
+- 拒绝在线/演示：`POST /api/orders/create` → `403 ONLINE_SKU_NOT_CONFIRMED`；`POST /api/orders/demo-confirm` → `403 DEMO_DISABLED`；`POST /api/orders/mock-pay` → `404 MOCK_DISABLED`；旧 KV demo 订单支付页 → `403 DEMO_DISABLED`；旧 KV 生产待支付订单支付页 → `503 PAYMENT_NOT_CONFIGURED`。
+- 旧接口不误到账：`POST /api/alipay/notify` 无有效签名 → `400 failure`；旧 `/api/admin/orders/fulfill` 对旧 KV 未支付单 → `409 ORDER_NOT_PAID`；旧 `/api/admin/orders/refund` 对未支付单 → `409 ORDER_NOT_REFUNDABLE`；旧 `/api/orders/status` 仍为 `PENDING`。
+- 人工核款前不得发货：`confirm_paid` 需管理员携带 `note`/`requestId`，未核款不产生卡密或会员；核款后待履约订单按库存发凭证/卡密，具体履约由 `start`/`complete` 记录，售后登记不覆盖凭证。
+- **本地隔离联调命令（可重复）**：
+
+```bash
+# 需本地有 Wrangler；脚本只使用 --local、127.0.0.1 与随机本地 ADMIN_TOKEN，
+# 不登录 Cloudflare、不读取真实密钥、不执行远程迁移/部署。
+WRANGLER_BIN=<wrangler> \
+STORE_IT_TMP=<临时父目录> \
+node workers/alipay-store-api/tests/wrangler-integration-test.mjs
+```
+
+2026-12-17 使用锁定版 Wrangler `4.86.0`（兼容 Node >=20.3；当前最新 4.174 需 Node >=22.19）在隔离沙箱执行通过：本地 D1 迁移 + KV 绑定、生产锁与禁用在线/演示、旧 KV 未支付单不误到账、真实 HTTP 与商家 CLI 人工下单→查单→核款→分派→完工→售后、重复操作幂等与跨单冲突、年卡恢复/会员价、重启后 D1/KV 持久化与幂等保持、强制注入 `PAYMENT_MODE=demo`/`MOCK_MODE=true` 仍被生产锁拒绝（11 项全过）。这只证明本地隔离行为，不等同于 Cloudflare 远端部署、远程迁移或真实支付验证。

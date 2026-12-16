@@ -8,6 +8,7 @@
     "deploy": "wrangler deploy",
     "test": "node tests/self-test.mjs && node tests/store-core-test.mjs",
     "test:store": "node tests/store-core-test.mjs",
+    "test:integration": "node tests/wrangler-integration-test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

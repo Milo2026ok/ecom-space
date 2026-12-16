@@ -653,7 +653,7 @@ npx wrangler d1 migrations apply STORE_DB --remote
 **生产仅人工接单（默认配置）**：`ENVIRONMENT="production"`、`STORE_ONLINE_CONFIRMED_SKUS=""`、`PUBLIC_STORE_ONLINE_ENABLED="false"`，即使不配置任何支付宝凭证：
 - ✅ 可用：`/api/store/manual` 持久人工下单、`/api/store/lookup` 查单、`/api/store/member` 年卡恢复、`/api/admin/orders`、`/api/admin/fulfill` 授权核款/履约/售后、`/api/admin/stock/import`；
 - ⛔ 拒绝：`/api/orders/create` 在线下单 `403 ONLINE_SKU_NOT_CONFIRMED`（清单放行但缺支付宝凭证时 `500 PAYMENT_NOT_CONFIGURED`，绝不落 demo 单）；`/api/orders/demo-confirm` `403 DEMO_DISABLED`、`/api/orders/mock-pay` `404 MOCK_DISABLED`、演示支付页 `403 DEMO_DISABLED`；
-- ⛔ 旧接口不会产生假到账：旧 KV demo 待支付单仍为 `PENDING`；`/api/alipay/notify` 缺公钥/验签失败返回 400 `failure`；旧 `/api/admin/orders/fulfill` 对未支付单返回 `409 ORDER_NOT_PAID`；旧 `/api/admin/orders/refund` 对未支付单返回 `409 ORDER_NOT_REFUNDABLE`。
+- ⛔ 旧接口不会产生假到账：旧 KV demo 待支付单仍为 `PENDING`；`/api/alipay/notify` 缺公钥/验签失败返回 400 `failure`；旧 `/api/admin/orders/fulfill` 对旧 KV 未支付单返回 `409 ORDER_NOT_PAID`（仅存在于 D1 的人工单未镜像进旧 KV 时返回 `404 ORDER_NOT_FOUND`）；旧 `/api/admin/orders/refund` 对未支付单返回 `409 ORDER_NOT_REFUNDABLE`。
 
 ### 11.2 新契约接口（统一 `POST` JSON，无外层包装，非 2xx 返回 `{error, code}`）
 
@@ -724,4 +724,11 @@ npx wrangler d1 migrations apply STORE_DB --remote
 node workers/alipay-store-api/tests/store-core-test.mjs   # 17 项：D1(node:sqlite 模拟)+KV 隔离全流程与生产负测
 node workers/alipay-store-api/tests/self-test.mjs         # 68 项：既有行为回归
 npx tsc -p workers/alipay-store-api/tsconfig.json --noEmit
+
+# 真实 Wrangler 本地隔离联调（需本机有 wrangler 4.86+；不登录、不联网、不写仓库）
+WRANGLER_BIN=<wrangler 可执行文件或 bin/wrangler.js> \
+  node workers/alipay-store-api/tests/wrangler-integration-test.mjs
+# 或在 workers/alipay-store-api 下：WRANGLER_BIN=<...> npm run test:integration
 ```
+
+联调测试会在临时沙箱复制本 Worker、替换占位绑定 ID 并生成随机本地 `ADMIN_TOKEN`，只执行 `wrangler d1 migrations apply STORE_DB --local`、`wrangler dev --local --persist-to <临时目录>` 与本地 KV 夹具写入；覆盖生产默认配置、人工模式禁用在线/演示/旧模拟接口、旧 KV 未支付单不误到账、真实 HTTP + 商家 CLI 的人工下单→查单→核款→分派→完工→售后、重放幂等与冲突、年卡恢复/会员价、重启持久化以及强制注入 demo 变量仍受生产锁约束。未找到 wrangler 时脚本会打印跳过说明并退出 0；`STORE_IT_KEEP=1` 可保留沙箱日志。
