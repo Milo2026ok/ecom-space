@@ -63,9 +63,9 @@ jobs:
       - name: Run Astro typecheck
         run: npm run check
 
-      # Store release variables are kept separate from the main-site
-      # PUBLIC_PAYMENT_API_BASE. Online store payment stays closed unless the
-      # repository variable PUBLIC_STORE_ONLINE_ENABLED is explicitly "true".
+      # Store requests use PUBLIC_STORE_API_BASE only (manual and online); the
+      # main-site PUBLIC_PAYMENT_API_BASE is neither required nor changed.
+      # Online store payment stays closed unless PUBLIC_STORE_ONLINE_ENABLED is "true".
       - name: Validate store release configuration
         env:
           SITE_URL: https://quceku.app

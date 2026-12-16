@@ -25,8 +25,10 @@ export const PROTECTED_SITE_HOSTS = [
   'milo2026ok.github.io',
 ];
 
+// 在线开启标记兼容两种构建形态：显式 HTML/JS 属性，或前端把
+// STORE_ONLINE_ENABLED 编译出的 true 开关常量（当前 Astro 产物为此形态）。
 export const STORE_ONLINE_ENABLED_MARKER_RE =
-  /data-store-online-enabled\s*=\s*["']true["']/i;
+  /data-store-online-enabled\s*=\s*["']true["']|["']true["']\s*\.trim\(\)\s*\.toLowerCase\(\)\s*===\s*["']true["']/i;
 
 function parseUrlSafe(value) {
   try {
@@ -293,8 +295,45 @@ export function verifyBuiltSite({ distDir, config }) {
   stats.storeHtmlFiles = storeHtmlFiles.length;
 
   const storeApiBase = config.apiBase || '';
-  const mainAssets = new Set();
 
+  // 递归展开 JS 的静态/动态 import：共享 chunk 会经由主站脚本间接加载，
+  // 只检查 HTML 直接引用的脚本会漏掉这类串主站。
+  const collectJsGraph = (htmlFiles) => {
+    const seen = new Set();
+    const queue = [];
+    const enqueueRef = (ref, fromRel) => {
+      let clean = String(ref || '').trim();
+      if (!clean) return;
+      if (clean.startsWith('.')) {
+        const dir = path.posix.dirname(fromRel);
+        const joined = path.posix.normalize(dir === '.' ? clean : `${dir}/${clean}`);
+        clean = joined.replace(/^\.\//, '');
+      }
+      const resolved = resolveAssetRef(clean, fileSet);
+      if (resolved && /\.m?js$/i.test(resolved) && !seen.has(resolved)) {
+        seen.add(resolved);
+        queue.push(resolved);
+      }
+    };
+    for (const rel of htmlFiles) {
+      for (const ref of extractReferencedAssets(readFile(rel))) enqueueRef(ref, rel);
+    }
+    const importRe = /["']((?:\.{1,2}\/|\/)?[^"'\s]+\.m?js)["']/gi;
+    while (queue.length) {
+      const rel = queue.shift();
+      const js = readFile(rel);
+      let match;
+      importRe.lastIndex = 0;
+      while ((match = importRe.exec(js)) !== null) {
+        const spec = match[1];
+        if (!spec.startsWith('.') && !spec.startsWith('/')) continue;
+        enqueueRef(spec, rel);
+      }
+    }
+    return seen;
+  };
+
+  const mainAssets = collectJsGraph(mainHtmlFiles);
   for (const rel of mainHtmlFiles) {
     const html = readFile(rel);
     if (storeApiBase && html.includes(storeApiBase)) {
@@ -303,10 +342,6 @@ export function verifyBuiltSite({ distDir, config }) {
     }
     if (STORE_ONLINE_ENABLED_MARKER_RE.test(html)) {
       errors.push(`主站页面 ${rel} 出现商店在线收款启用标记，疑似串主站`);
-    }
-    for (const ref of extractReferencedAssets(html)) {
-      const resolved = resolveAssetRef(ref, fileSet);
-      if (resolved && /\.m?js$/i.test(resolved)) mainAssets.add(resolved);
     }
   }
 
@@ -322,18 +357,14 @@ export function verifyBuiltSite({ distDir, config }) {
     }
   }
 
-  // 商店自身产物（页面 + 其引用的脚本）
-  const storeAssets = new Set();
+  // 商店自身产物（页面 + 其直接或间接引用的脚本）
+  const storeAssets = collectJsGraph(storeHtmlFiles);
   const storeHtmlContents = [];
   let storeAssetSelfContained = '';
   for (const rel of storeHtmlFiles) {
     const html = readFile(rel);
     storeHtmlContents.push({ rel, html });
     storeAssetSelfContained += html;
-    for (const ref of extractReferencedAssets(html)) {
-      const resolved = resolveAssetRef(ref, fileSet);
-      if (resolved && /\.m?js$/i.test(resolved)) storeAssets.add(resolved);
-    }
   }
   for (const rel of storeAssets) {
     storeAssetSelfContained += readFile(rel);
@@ -352,26 +383,22 @@ export function verifyBuiltSite({ distDir, config }) {
   stats.storeApiBaseInStorePage = storePageHasBase || storeBundleHasBase;
 
   if (storeApiBase && !stats.storeApiBaseInStorePage) {
-    if (config.onlineEnabled) {
-      errors.push(
-        `${STORE_ONLINE_ENABLED_ENV}=true，但商店构建产物未引用 ${STORE_API_BASE_ENV}；请先完成商店前端接入再开启在线收款`
-      );
-    } else {
-      warnings.push(
-        `${STORE_API_BASE_ENV} 已配置但商店构建产物未引用该地址；如前端尚未接入可忽略，接入后该地址应出现在 /store/ 产物中`
-      );
-    }
+    errors.push(
+      config.onlineEnabled
+        ? `${STORE_ONLINE_ENABLED_ENV}=true，但商店构建产物未引用 ${STORE_API_BASE_ENV}；请先完成商店前端接入再开启在线收款`
+        : `${STORE_API_BASE_ENV} 已配置，但商店构建产物未引用该地址；人工接单同样必须由商店产物读取 ${STORE_API_BASE_ENV}`
+    );
   }
 
   if (config.onlineEnabled) {
     if (!STORE_ONLINE_ENABLED_MARKER_RE.test(storeAssetSelfContained)) {
       warnings.push(
-        `未检测到在线收款启用标记（data-store-online-enabled="true"）；请确认前端已读取 ${STORE_ONLINE_ENABLED_ENV} 且服务端已显式放行对应单品`
+        `未检测到在线收款启用标记（data-store-online-enabled="true" 或编译出的 "true" 在线开关常量）；请确认前端已读取 ${STORE_ONLINE_ENABLED_ENV} 且服务端已显式放行对应单品`
       );
     }
   } else if (STORE_ONLINE_ENABLED_MARKER_RE.test(storeAssetSelfContained)) {
     errors.push(
-      `在线收款默认关闭（${STORE_ONLINE_ENABLED_ENV} 非 true），但商店构建产物出现启用标记 data-store-online-enabled="true"`
+      `在线收款默认关闭（${STORE_ONLINE_ENABLED_ENV} 非 true），但商店构建产物出现在线启用标记（data-store-online-enabled="true" 或编译出的 "true" 在线开关常量）`
     );
   }
 

@@ -15,8 +15,8 @@
 
 约束：
 
-- `PUBLIC_STORE_ONLINE_ENABLED=true` 时必须同时配置合法的 `PUBLIC_STORE_API_BASE`，且构建产物中 `/store/` 页面必须实际引用该地址，否则构建校验失败。
-- 在线支付沿用原支付 API；新接口只在服务端按已确认单品显式放行。前端开关打开不等于服务端放行，二者需同时满足。
+- `PUBLIC_STORE_ONLINE_ENABLED=true` 时必须同时配置合法的 `PUBLIC_STORE_API_BASE`；只要配置了 `PUBLIC_STORE_API_BASE`（人工或在线），构建产物中商店页面直接或间接引用的脚本都必须实际引用该地址，否则构建校验失败。
+- 商店所有接口（人工与在线）只读取 `PUBLIC_STORE_API_BASE`，不要求配置主站 `PUBLIC_PAYMENT_API_BASE`，也不会改写或依赖主站变量。在线支付仅由 `PUBLIC_STORE_ONLINE_ENABLED=true` 与合法的 `PUBLIC_STORE_API_BASE` 决定；新接口只在服务端按已确认单品显式放行，前端开关打开不等于服务端放行，二者需同时满足。
 - 人工核单订单必须保留人工核对付款步骤，**未核款不得发货**；`PUBLIC_STORE_ONLINE_ENABLED=false` 不影响人工核单接口（`/api/store/manual`、`/api/store/lookup`、`/api/store/member`）。
 - `PUBLIC_STORE_API_BASE` 与主站 `PUBLIC_PAYMENT_API_BASE` 相同或同源不同路径时仅输出告警，提醒确认后端按路径隔离新旧端点；不会改写主站变量。
 
@@ -43,9 +43,9 @@
 - 构建：将 `PUBLIC_STORE_API_BASE` 与 `PUBLIC_STORE_ONLINE_ENABLED`（未配置时回退 `'false'`）传入 `npm run build`；`PUBLIC_PAYMENT_API_BASE` 仍只读取原来的仓库变量。
 - 构建后：`node scripts/store-release.mjs verify --dist dist`，验证产物隔离：
   - `/store/index.html` 必须存在；
-  - `/store/` 之外的所有 HTML 及其引用的 JS 不得出现商店 API 地址或 `data-store-online-enabled="true"` 标记（防串主站）；
-  - 在线收款开启时，商店产物必须引用 `PUBLIC_STORE_API_BASE`；
-  - 在线收款关闭时，商店产物不得出现 `data-store-online-enabled="true"` 启用标记。
+  - `/store/` 之外的所有 HTML 及其直接或间接 import（含多层共享 chunk）的 JS 不得出现商店 API 地址或在线启用标记（`data-store-online-enabled="true"` 或前端编译出的 `"true"` 在线开关常量），防串主站；
+  - 配置了 `PUBLIC_STORE_API_BASE` 时，无论人工还是在线模式，商店页面及其直接或间接 import 的脚本必须引用该地址；未找到即失败；
+  - 在线收款开启时会核对商店产物中的在线启用标记（未检出仅告警）；在线收款关闭时，商店产物不得出现在线启用标记（失败）。
 - 回滚兼容：对早于本改造的提交执行回滚重发时，缺少 `scripts/store-release*` 的提交会自动跳过新增校验步骤，其它构建步骤不变。
 
 ### `store-release-preflight.yml`（只读部署预检，手动触发）

@@ -340,6 +340,171 @@ check('产物校验：商店启用标记出现在主站页面失败（防串主�
   );
 });
 
+check('产物校验：主站脚本间接 import 的共享 chunk 含商店 API 地址失败', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': 'import{a}from"./shared.js";',
+      '_astro/shared.js': `const u="${VALID_BASE}";`,
+      'store/index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({
+        distDir,
+        config: { apiBase: VALID_BASE, onlineEnabled: false },
+      });
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some((e) => e.includes('_astro/shared.js')));
+      assert.equal(result.stats.storeApiBaseLeakedToMain, true);
+    }
+  );
+});
+
+check('产物校验：商店脚本间接 import 的 chunk 含 API 地址时在线开启通过', () => {
+  withTempDist(
+    {
+      'index.html': '<html></html>',
+      'store/index.html': '<html><script type="module" src="/_astro/store.js"></script></html>',
+      '_astro/store.js': 'import{a}from"./shared.js";',
+      '_astro/shared.js': `const u="${VALID_BASE}";`,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({
+        distDir,
+        config: { apiBase: VALID_BASE, onlineEnabled: true },
+      });
+      assert.equal(result.stats.storeApiBaseInStorePage, true);
+      assert.equal(result.ok, true, JSON.stringify(result.errors));
+    }
+  );
+});
+
+check('产物校验：主站脚本导入的不含商店地址的共享 chunk 通过', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': 'import{a}from"./shared.js";',
+      '_astro/shared.js': 'export const a=1;',
+      'store/index.html': `<html>${VALID_BASE}</html>`,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({
+        distDir,
+        config: { apiBase: VALID_BASE, onlineEnabled: false },
+      });
+      assert.equal(result.ok, true, JSON.stringify(result.errors));
+      assert.equal(result.stats.mainAssetsChecked, 2);
+    }
+  );
+});
+
+check('产物校验：人工模式配置了商店 API 地址但商店产物未引用时失败', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': 'export const x = 1;',
+      'store/index.html': '<html><script type="module" src="/_astro/store.js"></script></html>',
+      '_astro/store.js': 'export const y = 2;',
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({
+        distDir,
+        config: { apiBase: VALID_BASE, onlineEnabled: false },
+      });
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some((e) => e.includes(STORE_API_BASE_ENV)));
+      assert.equal(result.stats.storeApiBaseInStorePage, false);
+    }
+  );
+});
+
+check('产物校验：在线开启时商店脚本编译出的 true 开关常量算启用标记（不再误报缺失）', () => {
+  withTempDist(
+    {
+      'index.html': '<html></html>',
+      'store/index.html': '<html><script type="module" src="/_astro/store.js"></script></html>',
+      '_astro/store.js': 'import{a}from"./shared.js";',
+      '_astro/shared.js': `const u="${VALID_BASE}",v="true".trim().toLowerCase()==="true";`,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({
+        distDir,
+        config: { apiBase: VALID_BASE, onlineEnabled: true },
+      });
+      assert.equal(result.ok, true, JSON.stringify(result.errors));
+      assert.equal(result.warnings.length, 0, JSON.stringify(result.warnings));
+    }
+  );
+});
+
+check('产物校验：在线关闭时商店脚本出现编译后的 true 开关常量失败', () => {
+  withTempDist(
+    {
+      'index.html': '<html></html>',
+      'store/index.html': `<html>${VALID_BASE}<script type="module" src="/_astro/store.js"></script></html>`,
+      '_astro/store.js': 'const v="true".trim().toLowerCase()==="true";',
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({
+        distDir,
+        config: { apiBase: VALID_BASE, onlineEnabled: false },
+      });
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some((e) => e.includes('data-store-online-enabled')));
+    }
+  );
+});
+
+check('产物校验：主站间接 import 的脚本含编译后的 true 开关常量失败（防串主站）', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': 'import{a}from"./shared.js";',
+      '_astro/shared.js': 'export const v="true".trim().toLowerCase()==="true";',
+      'store/index.html': '<html></html>',
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({
+        distDir,
+        config: { apiBase: '', onlineEnabled: true },
+      });
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some((e) => e.includes('_astro/shared.js')));
+    }
+  );
+});
+
+check('产物校验：多层间接 import 的共享 chunk 含商店 API 地址仍失败', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/a.js"></script></html>',
+      '_astro/a.js': 'import{b}from"./b.js";',
+      '_astro/b.js': 'import{c}from"./c.js";',
+      '_astro/c.js': `export const base="${VALID_BASE}";`,
+      'store/index.html': '<html></html>',
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({
+        distDir,
+        config: { apiBase: VALID_BASE, onlineEnabled: false },
+      });
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some((e) => e.includes('_astro/c.js')));
+      assert.equal(result.stats.mainAssetsChecked, 3);
+    }
+  );
+});
+
+check('配置校验：在线开启不要求配置主站 PUBLIC_PAYMENT_API_BASE', () => {
+  const result = validateStoreReleaseConfig({
+    PUBLIC_STORE_API_BASE: VALID_BASE,
+    PUBLIC_STORE_ONLINE_ENABLED: 'true',
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(result.config.onlineEnabled, true);
+  assert.equal(result.config.hasMainPaymentBase, false);
+});
+
 check('回滚计划：生成开关关闭与指定提交重发命令，默认不执行', () => {
   const goodSha = '451f2b4a3fff35ca7a7314b73e8abc80f7cc99eb';
   const plan = buildRollbackPlan({
