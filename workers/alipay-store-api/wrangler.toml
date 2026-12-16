@@ -2,23 +2,40 @@ name = "ecom-space-alipay-store-api"
 main = "src/index.ts"
 compatibility_date = "2025-11-01"
 
+# ============================================================================
+# 生产安全默认（默认 wrangler deploy 即生产）
+#   - ENVIRONMENT=production：彻底禁用 demo 演练与模拟支付，缺支付宝凭证时不回落 demo
+#   - STORE_ONLINE_CONFIRMED_SKUS=""：在线支付单品上线清单为空 → 仅人工接单可用
+#   - PUBLIC_STORE_ONLINE_ENABLED="false"：前端在线支付开关默认关闭
+#   - 人工接单 / 查单 / 年卡恢复 / 管理员核款与履约不依赖支付宝配置与上线清单
+# 本地/沙箱联调请复制 .dev.vars.example 为 .dev.vars（wrangler dev 优先读取）
+# ============================================================================
 [vars]
-# 运行模式：sandbox（沙箱联调）/ production（正式收款）/ demo（离线演练，绝不伪装真实支付）
-# 未配置 ALIPAY_APP_ID / ALIPAY_PRIVATE_KEY 时会自动退化为 demo
-PAYMENT_MODE = "sandbox"
-ALIPAY_ENV = "sandbox"
+ENVIRONMENT = "production"
+
+# 支付模式：production（正式网关；缺凭证时下单返回 PAYMENT_NOT_CONFIGURED，绝不回落 demo）
+PAYMENT_MODE = "production"
+ALIPAY_ENV = "production"
+
+# 商店在线支付：单独的显式上线开关（前端读取）；服务端严格要求单品在 STORE_ONLINE_CONFIRMED_SKUS 中显式放行
+# 仅在确认收款链路与单品后，填写英文逗号分隔的 skuId（例如 "chatgpt-plus,us-apple-gift,store-pro"）
+PUBLIC_STORE_ONLINE_ENABLED = "false"
+STORE_ONLINE_CONFIRMED_SKUS = ""
+
+# 商店年卡（store-pro）有效期天数，默认 365
+STORE_MEMBER_DURATION_DAYS = "365"
 
 # 前端站点地址：用于生成默认回跳地址 `${PUBLIC_SITE_URL}/pay/result/?orderNo=...`
-PUBLIC_SITE_URL = "https://milo2026ok.github.io/ecom-space"
+PUBLIC_SITE_URL = "https://quceku.app"
 # Worker 公网地址（部署后替换为实际地址）：用于生成 notify_url = `${WORKER_PUBLIC_URL}/api/alipay/notify`
 # WORKER_PUBLIC_URL = "https://ecom-space-alipay-store-api.<你的子域>.workers.dev"
 # 或直接显式指定 notify_url（优先级更高）
 # ALIPAY_NOTIFY_URL = "https://ecom-space-alipay-store-api.<你的子域>.workers.dev/api/alipay/notify"
 
 # 允许跨域访问的前端来源白名单（多个用英文逗号分隔，仅回显白名单内的 Origin）
-ALLOWED_ORIGINS = "https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
+ALLOWED_ORIGINS = "https://quceku.app,https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
 # returnUrl 允许回跳的 Origin 白名单（留空使用内置默认：github.io 站点 + localhost:4321 + 127.0.0.1:4321）
-# ALLOWED_RETURN_ORIGINS = "https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
+# ALLOWED_RETURN_ORIGINS = "https://quceku.app,https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
 
 # 待支付订单有效期（秒），默认 900 秒 = 15 分钟
 ORDER_TTL_SECONDS = "900"
@@ -28,26 +45,41 @@ RESTOCK_THRESHOLD = "5"
 # 可选：自定义支付宝网关（缺省按 PAYMENT_MODE / ALIPAY_ENV 自动选择）
 # 沙箱：https://openapi-sandbox.dl.alipaydev.com/gateway.do
 # 生产：https://openapi.alipay.com/gateway.do
-# ALIPAY_GATEWAY_URL = "https://openapi-sandbox.dl.alipaydev.com/gateway.do"
+# ALIPAY_GATEWAY_URL = "https://openapi.alipay.com/gateway.do"
 # 可选：开启异步通知 seller_id 校验（建议填入你的支付宝商户 PID）
 # ALIPAY_SELLER_ID = "2088xxxxxxxxxxxx"
 
-# 1. 创建 KV 命名空间：
+# 1. 创建 KV 命名空间（旧订单/库存/商品目录）：
 #    npx wrangler kv namespace create STORE_KV
 #    将返回的 id 填到下方替换占位符
 [[kv_namespaces]]
 binding = "STORE_KV"
 id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
 
-# 2. 通过 wrangler secret 注入以下 4 个敏感配置（严禁写进本文件）：
+# 2. 创建 D1 数据库（商店订单/年卡/库存码/审计事件，Cloudflare 免费层可用）：
+#    npx wrangler d1 create ecom-space-store
+#    将返回的 database_id 填到下方替换占位符
+[[d1_databases]]
+binding = "STORE_DB"
+database_name = "ecom-space-store"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# 3. 执行数据库迁移（先本地再远程）：
+#    npx wrangler d1 migrations apply STORE_DB --local
+#    npx wrangler d1 migrations apply STORE_DB --remote
+#    迁移文件：migrations/0001_store_core.sql
+#
+# 4. 通过 wrangler secret 注入以下 4 个敏感配置（严禁写进本文件）：
 #    npx wrangler secret put ALIPAY_APP_ID
 #    npx wrangler secret put ALIPAY_PRIVATE_KEY
 #    npx wrangler secret put ALIPAY_PUBLIC_KEY
 #    npx wrangler secret put ADMIN_TOKEN
 #
-# 3. 正式上线切换（签约「AI 付 / 网页应用收款」aipay.alipay.com 并拿到正式凭证后）：
-#    npx wrangler secret put ALIPAY_APP_ID       # 正式应用 APPID
-#    npx wrangler secret put ALIPAY_PRIVATE_KEY  # 正式应用私钥（PKCS#8）
-#    npx wrangler secret put ALIPAY_PUBLIC_KEY   # 正式支付宝公钥
-#    将本文件 [vars] 中 PAYMENT_MODE 改为 "production"、ALIPAY_ENV 改为 "production" 后重新 deploy：
-#    npx wrangler deploy
+# 5. 发布模式说明：
+#    a) 仅人工接单（缺支付宝凭证也可上线）：保持 STORE_ONLINE_CONFIRMED_SKUS=""、
+#       PUBLIC_STORE_ONLINE_ENABLED="false"；人工下单/查单/年卡恢复/管理员核款与履约均可用，
+#       任何在线支付下单、demo-confirm、mock-pay、演示支付页都会被拒绝。
+#    b) 开启在线支付：配置 4 个 secret 后，将 PUBLIC_STORE_ONLINE_ENABLED 改为 "true"，
+#       并在 STORE_ONLINE_CONFIRMED_SKUS 中逐个显式列出已确认可在线收款的 skuId，再重新 deploy：
+#       npx wrangler deploy

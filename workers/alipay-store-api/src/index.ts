@@ -67,6 +67,32 @@ import {
   verifyAlipayNotify,
   verifyAlipayResponseSign,
 } from './alipay.ts';
+import { ApiError } from './errors.ts';
+import { withKeyLock } from './locks.ts';
+import {
+  adminFulfillStoreOrder,
+  createManualStoreOrder,
+  getStoreHealthInfo,
+  getStoreMember,
+  isOnlineStoreSkuConfirmed,
+  isProductionEnvironment,
+  isStoreDbEnabled,
+  listAdminStoreOrders,
+  lookupStoreOrder,
+  markStoreOrderPaid,
+  mirrorStockImportToStoreDb,
+  onLegacyStoreOrderClosed,
+  onLegacyStoreOrderRefund,
+  refundManualStoreOrder,
+  registerOnlineStoreOrder,
+  requiresOnlineSkuAllowlist,
+  retryStoreFulfillmentForLegacy,
+  storeOrderExists,
+  syncKvOrderFromStore,
+  verifyMemberProofForPricing,
+} from './store.ts';
+
+export { ApiError };
 
 export const DEFAULT_ALLOWED_ORIGINS = [
   'https://milo2026ok.github.io',
@@ -95,18 +121,6 @@ const VALID_SKU_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const VALID_OUT_REQUEST_NO = /^[A-Za-z0-9_-]{1,64}$/;
 
 const textEncoder = new TextEncoder();
-
-export class ApiError extends Error {
-  status: number;
-  code: string;
-
-  constructor(status: number, code: string, message: string) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.code = code;
-  }
-}
 
 function isTruthyFlag(value: string | undefined): boolean {
   return String(value ?? '').trim().toLowerCase() === 'true';
@@ -280,27 +294,31 @@ function requireKv(env: Env): KVNamespace {
 
 /**
  * 解析运行模式：
- * - PAYMENT_MODE=demo 或旧版 MOCK_MODE=true → demo
- * - 未配置 ALIPAY_APP_ID / ALIPAY_PRIVATE_KEY → 自动进入 demo（不伪装真实支付）
- * - PAYMENT_MODE=sandbox|production → 显式指定
- * - ALIPAY_ENV=sandbox|production → 指定网关环境
- * - 旧版 ALIPAY_SANDBOX=true → sandbox；均未设置时默认 production
+ * - 生产环境（ENVIRONMENT=production/prod）：硬锁禁止 demo，PAYMENT_MODE=demo / MOCK_MODE=true 一律忽略；
+ *   未配置 ALIPAY_APP_ID / ALIPAY_PRIVATE_KEY 时不再回落 demo，而是返回 production，
+ *   由下单流程明确拒绝（PAYMENT_NOT_CONFIGURED），此时仍可仅人工接单；
+ * - 非生产环境：PAYMENT_MODE=demo 或旧版 MOCK_MODE=true → demo；
+ *   未配置 ALIPAY_APP_ID / ALIPAY_PRIVATE_KEY → 自动进入 demo（不伪装真实支付）；
+ * - PAYMENT_MODE=sandbox|production → 显式指定；
+ * - ALIPAY_ENV=sandbox|production → 指定网关环境；
+ * - 旧版 ALIPAY_SANDBOX=true → sandbox；均未设置时默认 production。
  */
 export function getPaymentMode(env: Env): PaymentMode {
+  const productionLocked = isProductionEnvironment(env);
   const paymentMode = trimEnv(env.PAYMENT_MODE).toLowerCase();
-  if (paymentMode === 'demo' || isTruthyFlag(env.MOCK_MODE)) return 'demo';
+  if (!productionLocked && (paymentMode === 'demo' || isTruthyFlag(env.MOCK_MODE))) return 'demo';
 
   const appId = trimEnv(env.ALIPAY_APP_ID);
   const privateKey = trimEnv(env.ALIPAY_PRIVATE_KEY);
-  if (!appId || !privateKey) return 'demo';
+  if (!appId || !privateKey) return productionLocked ? 'production' : 'demo';
 
-  if (paymentMode === 'sandbox') return 'sandbox';
+  if (paymentMode === 'sandbox') return productionLocked ? 'production' : 'sandbox';
   if (paymentMode === 'production' || paymentMode === 'prod') return 'production';
 
   const alipayEnv = trimEnv(env.ALIPAY_ENV).toLowerCase();
-  if (alipayEnv === 'sandbox') return 'sandbox';
+  if (alipayEnv === 'sandbox') return productionLocked ? 'production' : 'sandbox';
   if (alipayEnv === 'production' || alipayEnv === 'prod') return 'production';
-  if (isTruthyFlag(env.ALIPAY_SANDBOX)) return 'sandbox';
+  if (isTruthyFlag(env.ALIPAY_SANDBOX)) return productionLocked ? 'production' : 'sandbox';
   return 'production';
 }
 
@@ -396,32 +414,7 @@ export function resolveReturnUrl(env: Env, rawReturnUrl: unknown, orderNo: strin
 }
 
 /* -------------------------------------------------------------------------- */
-/* 通用键控互斥锁（同一 isolate 内串行化同一订单/同一 SKU 的库存读写）              */
-/* -------------------------------------------------------------------------- */
-
-const keyLocks = new Map<string, Promise<void>>();
-
-async function withKeyLock<T>(key: string, task: () => Promise<T>): Promise<T> {
-  const previous = keyLocks.get(key) ?? Promise.resolve();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const chained = previous.then(() => gate);
-  keyLocks.set(key, chained);
-  await previous;
-  try {
-    return await task();
-  } finally {
-    release();
-    if (keyLocks.get(key) === chained) {
-      keyLocks.delete(key);
-    }
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/* KV 数据访问                                                                 */
+/* KV 数据访问（withKeyLock 已移至 ./locks.ts 供 index 与 store 共用）           */
 /* -------------------------------------------------------------------------- */
 
 function orderKey(orderNo: string): string {
@@ -534,7 +527,7 @@ function requireAdmin(request: Request, env: Env): void {
 async function fulfillOrder(
   env: Env,
   orderNo: string,
-  payment: { tradeNo?: string; paidAmountCents?: number }
+  payment: { tradeNo?: string; paidAmountCents?: number; source?: string }
 ): Promise<OrderRecord> {
   const kv = requireKv(env);
   return withKeyLock(`order:${orderNo}`, async () => {
@@ -542,6 +535,27 @@ async function fulfillOrder(
     if (!order) {
       throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
     }
+
+    // 商店订单（D1 已绑定且已登记）：支付确认/发码/凭证全部以 D1 为准，
+    // 完成后镜像回 KV 订单视图，供旧查单接口 /api/orders/status 读取。
+    if (order.bizType === 'store' && isStoreDbEnabled(env) && (await storeOrderExists(env, orderNo))) {
+      if (order.status === 'CLOSED' || order.status === 'REFUNDED') {
+        throw new ApiError(409, 'ORDER_CLOSED', '订单已关闭或已退款，不能再次履约');
+      }
+      // 幂等：已支付（含待补发）时补做可能的 D1 对账并同步 KV 视图，绝不重复扣库存
+      const row = await markStoreOrderPaid(env, orderNo, {
+        tradeNo: payment.tradeNo,
+        paidAmountCents: payment.paidAmountCents ?? order.amountCents,
+        source: payment.source || 'payment',
+      });
+      if (row) {
+        await syncKvOrderFromStore(env, orderNo);
+        const fresh = await getOrder(kv, orderNo);
+        if (fresh) return fresh;
+        if (order.status === 'PAID' || order.status === 'PAID_WAIT_RESTOCK') return order;
+      }
+    }
+
     // 幂等：已支付（含待补发）直接返回，绝不再扣减库存
     if (order.status === 'PAID' || order.status === 'PAID_WAIT_RESTOCK') {
       return order;
@@ -872,6 +886,7 @@ async function queryAlipayAndSync(env: Env, order: OrderRecord): Promise<OrderRe
     return fulfillOrder(env, order.orderNo, {
       tradeNo: sanitizeText(node.trade_no ?? '', 128) || undefined,
       paidAmountCents: paidCents,
+      source: 'alipay_query',
     });
   }
   if (tradeStatus === 'TRADE_CLOSED') {
@@ -951,8 +966,42 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     );
   }
 
+  // 商店商品线上支付：按已确认单品显式放行（生产环境始终强制，空清单 = 全部拒绝）
+  const isStoreSku = sku.bizType === 'store';
+  const storeDbAvailable = isStoreDbEnabled(env);
+  if (isStoreSku && requiresOnlineSkuAllowlist(env) && !isOnlineStoreSkuConfirmed(env, sku.skuId)) {
+    throw new ApiError(403, 'ONLINE_SKU_NOT_CONFIRMED', '该商品尚未确认开放线上支付，请使用人工接单');
+  }
+
+  // 会员价服务端校验：绑定 D1 后只认 memberProof，不信任前端 isStorePro
+  let effectiveIsStorePro = isStorePro;
+  let memberProofOrderId: string | null = null;
+  if (isStoreSku && storeDbAvailable) {
+    let rawMemberProof = '';
+    if (body.memberProof !== undefined && body.memberProof !== null && body.memberProof !== '') {
+      if (typeof body.memberProof !== 'string') {
+        throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效');
+      }
+      rawMemberProof = sanitizeText(body.memberProof, 256);
+    }
+    if (sku.skuId !== 'store-pro') {
+      if (rawMemberProof) {
+        const verified = await verifyMemberProofForPricing(env, rawMemberProof);
+        if (!verified.valid || !verified.orderId) {
+          throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+        }
+        effectiveIsStorePro = true;
+        memberProofOrderId = verified.orderId;
+      } else if (isStorePro) {
+        throw new ApiError(403, 'MEMBER_PROOF_REQUIRED', '会员价需提供有效的会员凭证 memberProof');
+      } else {
+        effectiveIsStorePro = false;
+      }
+    }
+  }
+
   // 只按服务端目录价计算金额，忽略前端传入的任何 price / amount / total_amount 字段
-  const unitPriceCents = resolveUnitPriceCents(sku, isStorePro);
+  const unitPriceCents = resolveUnitPriceCents(sku, effectiveIsStorePro);
   if (unitPriceCents === null || unitPriceCents <= 0) {
     throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
   }
@@ -962,9 +1011,12 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
   }
   const amount = formatCents(amountCents);
 
-  const stock = await readStock(kv, sku.skuId);
-  if (stock.length < quantity) {
-    throw new ApiError(409, 'OUT_OF_STOCK', '该商品卡密库存不足，请稍后再试');
+  // 商店订单（D1 已绑定）：允许先收款后补发，不在下单前拦截库存；旧流程保持原预检
+  if (!(isStoreSku && storeDbAvailable)) {
+    const stock = await readStock(kv, sku.skuId);
+    if (stock.length < quantity) {
+      throw new ApiError(409, 'OUT_OF_STOCK', '该商品卡密库存不足，请稍后再试');
+    }
   }
 
   const now = new Date();
@@ -1024,7 +1076,7 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     amountCents,
     amount,
     contact,
-    isStorePro,
+    isStorePro: effectiveIsStorePro,
     status: 'PENDING',
     createdAt: now.toISOString(),
     expiresAt,
@@ -1035,11 +1087,25 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     instructions: resolveOrderInstructions({
       skuId: sku.skuId,
       bizType: sku.bizType,
-      isStorePro,
+      isStorePro: effectiveIsStorePro,
       instructions: sku.instructions || '',
     }),
   };
   await saveOrder(kv, order, ttlSeconds);
+
+  if (isStoreSku && storeDbAvailable) {
+    try {
+      await registerOnlineStoreOrder(env, order, { memberProofOrderId });
+    } catch (error) {
+      try {
+        await kv.delete(orderKey(orderNo));
+      } catch {
+        // 清理失败不覆盖原始错误
+      }
+      console.error('登记 D1 商店订单失败:', error instanceof Error ? error.message : error);
+      throw new ApiError(500, 'STORE_PERSIST_FAILED', '订单保存失败，请稍后重试');
+    }
+  }
 
   return jsonResponse({
     ok: true,
@@ -1059,7 +1125,7 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     payFormHtml,
     returnUrl,
     expiresAt,
-    isStorePro,
+    isStorePro: effectiveIsStorePro,
   });
 }
 
@@ -1102,6 +1168,9 @@ async function handlePayPage(request: Request, env: Env): Promise<Response> {
   }
 
   if (order.mode === 'demo') {
+    if (isProductionEnvironment(env)) {
+      throw new ApiError(403, 'DEMO_DISABLED', '生产环境已禁用演示支付');
+    }
     return htmlResponse(buildDemoPayPageHtml(order, token, finalReturnUrl));
   }
 
@@ -1145,6 +1214,9 @@ async function performDemoPay(
   env: Env,
   options: { tradePrefix: string; allowFormRedirect: boolean }
 ): Promise<Response> {
+  if (isProductionEnvironment(env) || getPaymentMode(env) !== 'demo') {
+    throw new ApiError(403, 'DEMO_DISABLED', '生产环境或非演示模式下禁止模拟支付成功');
+  }
   const kv = requireKv(env);
   const contentType = (request.headers.get('Content-Type') || '').toLowerCase();
   let orderNo = '';
@@ -1193,6 +1265,7 @@ async function performDemoPay(
       ? await fulfillOrder(env, orderNo, {
           tradeNo: `${options.tradePrefix}-${orderNo}`,
           paidAmountCents: order.amountCents,
+          source: 'demo',
         })
       : order;
 
@@ -1205,7 +1278,7 @@ async function performDemoPay(
 
 /** POST /api/orders/demo-confirm：仅 demo 模式允许，生产/沙箱模式返回 403 */
 async function handleDemoConfirm(request: Request, env: Env): Promise<Response> {
-  if (getPaymentMode(env) !== 'demo') {
+  if (isProductionEnvironment(env) || getPaymentMode(env) !== 'demo') {
     throw new ApiError(403, 'DEMO_DISABLED', '仅演示模式（demo）下允许模拟支付确认');
   }
   return performDemoPay(request, env, { tradePrefix: 'DEMO', allowFormRedirect: true });
@@ -1213,7 +1286,7 @@ async function handleDemoConfirm(request: Request, env: Env): Promise<Response> 
 
 /** POST /api/orders/mock-pay：旧版接口兼容别名，仅 demo 模式可用；其他模式保持旧版 404 MOCK_DISABLED */
 async function handleMockPay(request: Request, env: Env): Promise<Response> {
-  if (getPaymentMode(env) !== 'demo') {
+  if (isProductionEnvironment(env) || getPaymentMode(env) !== 'demo') {
     throw new ApiError(404, 'MOCK_DISABLED', '离线模拟支付未启用');
   }
   return performDemoPay(request, env, { tradePrefix: 'MOCK', allowFormRedirect: false });
@@ -1293,6 +1366,14 @@ async function handleAlipayNotify(request: Request, env: Env): Promise<Response>
 
     // 幂等：已支付 / 待补发订单重复通知时直接返回 success，不重复扣库存
     if (order.status === 'PAID' || order.status === 'PAID_WAIT_RESTOCK') {
+      if (isStoreDbEnabled(env) && order.bizType === 'store' && (await storeOrderExists(env, orderNo))) {
+        await markStoreOrderPaid(env, orderNo, {
+          tradeNo: params.trade_no ? sanitizeText(params.trade_no, 128) : undefined,
+          paidAmountCents: paidCents,
+          source: 'alipay_notify',
+        });
+        await syncKvOrderFromStore(env, orderNo);
+      }
       return textResponse('success');
     }
     if (order.status === 'CLOSED' || order.status === 'REFUNDED') {
@@ -1302,6 +1383,7 @@ async function handleAlipayNotify(request: Request, env: Env): Promise<Response>
     await fulfillOrder(env, orderNo, {
       tradeNo: params.trade_no ? sanitizeText(params.trade_no, 128) : undefined,
       paidAmountCents: paidCents,
+      source: 'alipay_notify',
     });
     return textResponse('success');
   } catch (error) {
@@ -1358,6 +1440,16 @@ async function handleAdminRefund(request: Request, env: Env): Promise<Response> 
   return withKeyLock(`order:${orderNo}`, async () => {
     const order = await getOrder(kv, orderNo);
     if (!order) {
+      // 人工接单只有 D1 记录、无 KV 订单：回退到 D1 人工订单退款登记（线下退款，撤销年卡权益）
+      if (isStoreDbEnabled(env)) {
+        const manualResult = await refundManualStoreOrder(env, {
+          orderId: orderNo,
+          rawAmount,
+          reason,
+          explicitOutRequestNo,
+        });
+        return jsonResponse(manualResult);
+      }
       throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
     }
     if (order.status !== 'PAID' && order.status !== 'PAID_WAIT_RESTOCK') {
@@ -1486,6 +1578,16 @@ async function handleAdminRefund(request: Request, env: Env): Promise<Response> 
       updated,
       updated.status === 'REFUNDED' ? REFUNDED_ORDER_RETENTION_SECONDS : DEFAULT_ORDER_RETENTION_SECONDS
     );
+
+    if (refundStatus === 'SUCCESS' && isStoreDbEnabled(env)) {
+      await onLegacyStoreOrderRefund(env, {
+        orderId: orderNo,
+        refundedAmountCents: newRefundedCents,
+        full: updated.status === 'REFUNDED',
+        outRequestNo,
+        reason,
+      });
+    }
 
     return jsonResponse({
       ok: true,
@@ -1656,6 +1758,15 @@ async function handleAdminRefundQuery(request: Request, env: Env): Promise<Respo
           : fresh.status,
       };
       await saveOrder(kv, updated, updated.status === 'REFUNDED' ? REFUNDED_ORDER_RETENTION_SECONDS : DEFAULT_ORDER_RETENTION_SECONDS);
+      if (prev.status !== 'SUCCESS' && nextStatus === 'SUCCESS' && isStoreDbEnabled(env)) {
+        await onLegacyStoreOrderRefund(env, {
+          orderId: orderNo,
+          refundedAmountCents: refundedCents,
+          full: updated.status === 'REFUNDED',
+          outRequestNo,
+          reason: prev.reason || '',
+        });
+      }
       return updated;
     });
   }
@@ -1751,6 +1862,9 @@ async function handleAdminClose(request: Request, env: Env): Promise<Response> {
       closedAt,
     };
     await saveOrder(kv, updated, DEFAULT_ORDER_RETENTION_SECONDS);
+    if (isStoreDbEnabled(env)) {
+      await onLegacyStoreOrderClosed(env, orderNo);
+    }
     return jsonResponse({
       ok: true,
       orderNo,
@@ -1837,6 +1951,7 @@ function parseStockImportEntry(entry: unknown, index: number): StockImportEntry 
 }
 
 async function importStockEntry(
+  env: Env,
   kv: KVNamespace,
   entry: StockImportEntry
 ): Promise<{ skuId: string; added: number; duplicates: number; total: number }> {
@@ -1855,6 +1970,9 @@ async function importStockEntry(
     }
     if (addedCodes.length > 0) {
       await writeStock(kv, entry.skuId, existing.concat(addedCodes));
+      if (isStoreDbEnabled(env)) {
+        await mirrorStockImportToStoreDb(env, entry.skuId, addedCodes);
+      }
     }
     return {
       skuId: entry.skuId,
@@ -1872,7 +1990,7 @@ async function handleAdminStockImport(request: Request, env: Env): Promise<Respo
   const entries = parseStockImportBody(body);
   const results = [];
   for (const entry of entries) {
-    results.push(await importStockEntry(kv, entry));
+    results.push(await importStockEntry(env, kv, entry));
   }
   if (results.length === 1) {
     return jsonResponse({ ok: true, ...results[0] });
@@ -2036,6 +2154,14 @@ async function handleAdminFulfill(request: Request, env: Env): Promise<Response>
     if (current.status === 'CLOSED' || current.status === 'REFUNDED') {
       throw new ApiError(409, 'ORDER_CLOSED', '订单已关闭或已退款，不能补发卡密');
     }
+    // 商店订单（D1 已登记）：补发走 D1 库存池与统一履约状态，避免 KV/D1 双池不一致
+    if (isStoreDbEnabled(env) && current.bizType === 'store' && (await storeOrderExists(env, orderNo))) {
+      await retryStoreFulfillmentForLegacy(env, orderNo);
+      await syncKvOrderFromStore(env, orderNo);
+      const fresh = await getOrder(kv, orderNo);
+      if (fresh) return fresh;
+      return current;
+    }
     // PAID_WAIT_RESTOCK：补货后补发
     return withKeyLock(`stock:${current.skuId}`, async () => {
       const stock = await readStock(kv, current.skuId);
@@ -2082,13 +2208,15 @@ async function handleHealth(env: Env): Promise<Response> {
   return jsonResponse({
     ok: true,
     service: 'alipay-store-api',
-    version: '2.0.0',
+    version: '2.1.0',
     mode,
     gateway: mode === 'demo' ? 'demo' : resolveGatewayUrl(env, mode),
+    paymentConfigured: Boolean(trimEnv(env.ALIPAY_APP_ID) && trimEnv(env.ALIPAY_PRIVATE_KEY)),
     payMethod: PAY_METHOD_PAGE_PAY,
     skuCount: catalog.length,
     activeSkuCount,
     notifyUrlConfigured: Boolean(trimEnv(env.ALIPAY_NOTIFY_URL) || trimEnv(env.WORKER_PUBLIC_URL)),
+    store: getStoreHealthInfo(env),
     cors: {
       configured: Boolean(originConfig),
       allowedOrigins: getAllowedOrigins(env),
@@ -2099,6 +2227,14 @@ async function handleHealth(env: Env): Promise<Response> {
     time: new Date().toISOString(),
   });
 }
+
+const STORE_CONTRACT_PATHS = new Set([
+  '/api/store/manual',
+  '/api/store/lookup',
+  '/api/store/member',
+  '/api/admin/orders',
+  '/api/admin/fulfill',
+]);
 
 async function routeApi(
   request: Request,
@@ -2145,6 +2281,32 @@ async function routeApi(
   if (pathname === '/api/admin/orders/fulfill' && method === 'POST') {
     return handleAdminFulfill(request, env);
   }
+  if (STORE_CONTRACT_PATHS.has(pathname)) {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    if (pathname === '/api/store/manual') {
+      const body = asObject(await readJsonBody(request));
+      return jsonResponse(await createManualStoreOrder(env, body));
+    }
+    if (pathname === '/api/store/lookup') {
+      const body = asObject(await readJsonBody(request));
+      return jsonResponse(await lookupStoreOrder(env, body));
+    }
+    if (pathname === '/api/store/member') {
+      const body = asObject(await readJsonBody(request));
+      return jsonResponse(await getStoreMember(env, body));
+    }
+    if (pathname === '/api/admin/orders') {
+      requireAdmin(request, env);
+      const body = asObject(await readJsonBody(request));
+      return jsonResponse(await listAdminStoreOrders(env, body));
+    }
+    // /api/admin/fulfill
+    requireAdmin(request, env);
+    const body = asObject(await readJsonBody(request));
+    return jsonResponse(await adminFulfillStoreOrder(env, body));
+  }
   throw new ApiError(404, 'NOT_FOUND', '接口不存在');
 }
 
@@ -2179,17 +2341,18 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     return applyCors(response, request, env);
   } catch (error) {
     let response: Response;
+    // 新商店契约接口（/api/store/*、/api/admin/orders、/api/admin/fulfill）统一无外层包装：
+    // 成功直接返回对象，非 2xx 返回 { error, code }；旧接口保持 { ok:false, error, code } 兼容。
+    const newContract = STORE_CONTRACT_PATHS.has(pathname);
     if (error instanceof ApiError) {
-      response = jsonResponse(
-        { ok: false, error: error.message, code: error.code },
-        error.status
-      );
+      response = newContract
+        ? jsonResponse({ error: error.message, code: error.code }, error.status)
+        : jsonResponse({ ok: false, error: error.message, code: error.code }, error.status);
     } else {
       console.error('alipay-store-api 未处理异常:', error);
-      response = jsonResponse(
-        { ok: false, error: '服务器内部错误', code: 'INTERNAL_ERROR' },
-        500
-      );
+      response = newContract
+        ? jsonResponse({ error: '服务器内部错误', code: 'INTERNAL_ERROR' }, 500)
+        : jsonResponse({ ok: false, error: '服务器内部错误', code: 'INTERNAL_ERROR' }, 500);
     }
     return applyCors(response, request, env);
   }

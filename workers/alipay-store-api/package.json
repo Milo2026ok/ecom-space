@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node tests/self-test.mjs",
+    "test": "node tests/self-test.mjs && node tests/store-core-test.mjs",
+    "test:store": "node tests/store-core-test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

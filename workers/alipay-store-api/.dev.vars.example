@@ -3,19 +3,29 @@
 # 线上部署请使用 wrangler secret put 注入同名敏感变量，不要使用本文件。
 #
 # 运行模式判定（从高到低）：
-#   1) PAYMENT_MODE=demo 或 MOCK_MODE=true            → demo（离线演练，不调用支付宝）
-#   2) 缺少 ALIPAY_APP_ID 或 ALIPAY_PRIVATE_KEY        → 自动 demo（不会伪装成真实支付）
-#   3) PAYMENT_MODE=sandbox 或 ALIPAY_ENV=sandbox
-#      或旧版 ALIPAY_SANDBOX=true                     → sandbox（支付宝沙箱网关）
-#   4) 其余（PAYMENT_MODE=production 或 ALIPAY_ENV=production，或未设置）→ production（正式网关）
+#   0) 生产锁：ENVIRONMENT=production/prod，或 PAYMENT_MODE=production/prod，或 ALIPAY_ENV=production/prod
+#      → 永远 production 模式：禁用 demo/mock-pay/演示支付页；缺凭证时下单返回 PAYMENT_NOT_CONFIGURED，绝不回落 demo
+#   1) 非生产且 PAYMENT_MODE=demo 或 MOCK_MODE=true           → demo（离线演练，不调用支付宝）
+#   2) 非生产且缺少 ALIPAY_APP_ID 或 ALIPAY_PRIVATE_KEY        → 自动 demo（不会伪装成真实支付）
+#   3) 非生产且 PAYMENT_MODE=sandbox 或 ALIPAY_ENV=sandbox
+#      或旧版 ALIPAY_SANDBOX=true                             → sandbox（支付宝沙箱网关）
+#   4) 其余 → production（正式网关）
+#
+# 商店在线支付（独立开关，服务端强校验）：
+#   - 生产环境或显式设置了 STORE_ONLINE_CONFIRMED_SKUS 时，在线下单仅放行列出的 skuId；
+#     空清单（""）表示全部拒绝在线支付，仅人工接单可用。
+#   - PUBLIC_STORE_ONLINE_ENABLED="true" 只控制前端是否展示在线支付入口，不替代服务端清单校验。
+#   - 商店 D1 绑定 STORE_DB 需在 wrangler.toml 配置；本地先用
+#     npx wrangler d1 migrations apply STORE_DB --local 建表。
 
-# ---------- 方案 A：离线 demo 演练（不填支付宝凭证即可自动进入 demo） ----------
+# ---------- 方案 A：离线 demo 演练（仅本地；不填支付宝凭证即可自动进入 demo） ----------
 # PAYMENT_MODE="demo"
+# ENVIRONMENT="development"
 
-# ---------- 方案 B：支付宝沙箱联调 ----------
-# 在 open.alipay.com 的「沙箱环境」获取沙箱 APPID、沙箱应用私钥、沙箱支付宝公钥
+# ---------- 方案 B：支付宝沙箱联调（含隔离模拟在线交易） ----------
 PAYMENT_MODE="sandbox"
 ALIPAY_ENV="sandbox"
+ENVIRONMENT="development"
 ALIPAY_APP_ID="请替换为沙箱应用 APPID"
 # 应用私钥：RSA2（2048 位）PKCS#8 格式；单行可用 \n 表示换行，也可直接粘贴多行 PEM
 ALIPAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n请替换为沙箱应用私钥\n-----END PRIVATE KEY-----"
@@ -24,11 +34,17 @@ ALIPAY_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\n请替换为沙箱支付宝公钥
 # 管理接口令牌：请生成足够长的随机字符串（例如 openssl rand -hex 32）
 ADMIN_TOKEN="请替换为足够长的随机管理令牌"
 
+# 商店在线支付配置示例（沙箱联调可按需开启；生产默认关闭）
+PUBLIC_STORE_ONLINE_ENABLED="false"
+# 沙箱联调示例：STORE_ONLINE_CONFIRMED_SKUS="chatgpt-plus,us-apple-gift"
+STORE_ONLINE_CONFIRMED_SKUS=""
+STORE_MEMBER_DURATION_DAYS="365"
+
 # ---------- 可选覆盖 ----------
 # 自定义支付宝网关（默认按 PAYMENT_MODE 自动选择 sandbox / production 网关）
 # ALIPAY_GATEWAY_URL="https://openapi-sandbox.dl.alipaydev.com/gateway.do"
 # 前端站点地址（用于拼默认回跳地址 `${PUBLIC_SITE_URL}/pay/result/`）
-PUBLIC_SITE_URL="https://milo2026ok.github.io/ecom-space"
+PUBLIC_SITE_URL="https://quceku.app"
 # Worker 公网地址（用于拼 notify_url = `${WORKER_PUBLIC_URL}/api/alipay/notify`；本地 wrangler dev 通常留空，由主动查单兜底）
 # WORKER_PUBLIC_URL="https://ecom-space-alipay-store-api.<你的子域>.workers.dev"
 # 显式指定异步通知地址（优先级高于 WORKER_PUBLIC_URL）
@@ -37,8 +53,8 @@ PUBLIC_SITE_URL="https://milo2026ok.github.io/ecom-space"
 # ALIPAY_SELLER_ID="2088xxxxxxxxxxxx"
 
 # CORS 白名单（英文逗号分隔）
-ALLOWED_ORIGINS="https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
+ALLOWED_ORIGINS="https://quceku.app,https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
 # returnUrl 回跳白名单（英文逗号分隔；留空使用内置默认：github.io 站点 + localhost:4321 + 127.0.0.1:4321）
-# ALLOWED_RETURN_ORIGINS="https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
+# ALLOWED_RETURN_ORIGINS="https://quceku.app,https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
 ORDER_TTL_SECONDS="900"
 RESTOCK_THRESHOLD="5"

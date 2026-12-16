@@ -1,0 +1,2268 @@
+/**
+ * 商店核心后端（D1 持久化）
+ * ---------------------------------------------------------------------------
+ * 职责：
+ *  - 人工接单：/api/store/manual（requestId 幂等、服务端定价、会员价需 memberProof）
+ *  - 订单查询：/api/store/lookup（orderId + queryToken）
+ *  - 年卡权益：/api/store/member（年卡凭据跨设备恢复到期 / memberProof 核验 / 退款撤权）
+ *  - 管理端：/api/admin/orders（游标分页 + 状态筛选）、/api/admin/fulfill（可追溯核账/履约/售后）
+ *  - 在线支付对接：沿用 /api/orders/create、/api/alipay/notify、/api/orders/status、
+ *    退款/退款查询；在 D1 中落订单、发码（凭证与交付分离）、库存不足转 WAIT_RESTOCK、
+ *    退款全额后撤销年卡权益。
+ *  - 库存：D1 store_stock_codes 为商店订单的唯一扣减池，兼容从旧 KV stock:<skuId> 镜像；
+ *    扣减后同步从 KV 移除，保持 /api/admin/stock/summary 旧口径一致。
+ */
+
+import type {
+  CatalogItem,
+  D1Database,
+  D1PreparedStatement,
+  D1Result,
+  Env,
+  KVNamespace,
+  OrderRecord,
+  OrderStatus,
+} from './types.ts';
+import {
+  formatCents,
+  getEffectiveCatalog,
+  parseAmountToCents,
+  resolveUnitPriceCents,
+  sanitizeText,
+} from './catalog.ts';
+import { ApiError } from './errors.ts';
+import { withKeyLock } from './locks.ts';
+
+/* -------------------------------------------------------------------------- */
+/* 常量与类型                                                                  */
+/* -------------------------------------------------------------------------- */
+
+const VALID_ORDER_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const VALID_REQUEST_ID = /^[A-Za-z0-9_.:@-]{1,128}$/;
+const VALID_SKU_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const MAX_QUANTITY = 20;
+const DEFAULT_MEMBER_DURATION_DAYS = 365;
+const ADMIN_LIST_LIMIT = 20;
+const ONLINE_ORDER_RETENTION_SECONDS = 7 * 24 * 60 * 60;
+const REFUNDED_ORDER_RETENTION_SECONDS = 30 * 24 * 60 * 60;
+
+export type StoreOrderStatus = 'PENDING' | 'PAID' | 'CLOSED' | 'REFUNDED';
+export type StoreFulfillmentStatus =
+  | 'UNFULFILLED'
+  | 'WAIT_RESTOCK'
+  | 'PENDING_FULFILLMENT'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'AFTER_SALE'
+  | 'REVOKED';
+export type StoreFulfillmentKind = 'membership_annual' | 'voucher_topup' | 'instant_code';
+export type StoreOrderKind = 'manual' | 'online';
+export type AdminFulfillAction = 'confirm_paid' | 'start' | 'complete' | 'after_sale';
+
+const ORDER_STATUSES: StoreOrderStatus[] = ['PENDING', 'PAID', 'CLOSED', 'REFUNDED'];
+const FULFILLMENT_STATUSES: StoreFulfillmentStatus[] = [
+  'UNFULFILLED',
+  'WAIT_RESTOCK',
+  'PENDING_FULFILLMENT',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'AFTER_SALE',
+  'REVOKED',
+];
+const ADMIN_ACTIONS: AdminFulfillAction[] = ['confirm_paid', 'start', 'complete', 'after_sale'];
+const INSTANT_CODE_SKUS = new Set(['us-apple-gift', 'hk-apple-gift']);
+
+interface StoreOrderRow {
+  order_id: string;
+  query_token: string;
+  sku_id: string;
+  sku_name: string;
+  quantity: number;
+  unit_price_cents: number;
+  amount_cents: number;
+  currency: string;
+  kind: StoreOrderKind;
+  mode: string;
+  status: StoreOrderStatus;
+  fulfillment_status: StoreFulfillmentStatus;
+  fulfillment_kind: StoreFulfillmentKind;
+  member_priced: number;
+  member_proof_order_id: string | null;
+  contact: string;
+  request_id: string | null;
+  created_at: string;
+  updated_at: string;
+  expires_at: string | null;
+  paid_at: string | null;
+  paid_amount_cents: number | null;
+  trade_no: string | null;
+  payment_confirmed_by: string | null;
+  payment_confirmed_note: string | null;
+  voucher_code: string | null;
+  delivery_code: string | null;
+  delivered_at: string | null;
+  fulfillment_note: string | null;
+  after_sale_at: string | null;
+  refunded_amount_cents: number;
+  refunded_at: string | null;
+  closed_at: string | null;
+}
+
+interface StoreMembershipRow {
+  order_id: string;
+  sku_id: string;
+  active: number;
+  starts_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  revoke_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface StoreEventRow {
+  id: number;
+  order_id: string;
+  action: string;
+  request_id: string | null;
+  note: string;
+  actor: string;
+  from_status: string | null;
+  to_status: string | null;
+  from_fulfillment: string | null;
+  to_fulfillment: string | null;
+  detail_json: string | null;
+  created_at: string;
+}
+
+interface StoreStockRow {
+  id: number;
+  sku_id: string;
+  code: string;
+  status: string;
+  order_id: string | null;
+  allocation_id: string | null;
+  purpose: string | null;
+  allocated_at: string | null;
+  created_at: string;
+}
+
+export interface StoreLookupView {
+  orderId: string;
+  skuId: string;
+  quantity: number;
+  amount: number;
+  status: StoreOrderStatus;
+  fulfillmentStatus: StoreFulfillmentStatus;
+  expiresAt?: string;
+}
+
+export interface StoreMemberView {
+  active: boolean;
+  expiresAt: string | null;
+}
+
+export interface ManualOrderView {
+  orderId: string;
+  queryToken: string;
+  amount: number;
+  status: StoreOrderStatus;
+}
+
+export interface StoreAdminEventView {
+  action: string;
+  note: string;
+  actor: string;
+  requestId?: string;
+  fromStatus?: string;
+  toStatus?: string;
+  fromFulfillment?: string;
+  toFulfillment?: string;
+  detail?: unknown;
+  createdAt: string;
+}
+
+export interface StoreAdminOrderView {
+  orderId: string;
+  skuId: string;
+  skuName: string;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+  currency: string;
+  kind: StoreOrderKind;
+  mode: string;
+  status: StoreOrderStatus;
+  fulfillmentStatus: StoreFulfillmentStatus;
+  fulfillmentKind: StoreFulfillmentKind;
+  memberPriced: boolean;
+  memberProofOrderId?: string;
+  contact: string;
+  requestId?: string;
+  createdAt: string;
+  updatedAt: string;
+  expiresAt?: string;
+  paidAt?: string;
+  paidAmount?: number;
+  tradeNo?: string;
+  paymentConfirmedBy?: string;
+  paymentConfirmedNote?: string;
+  voucherCode?: string;
+  deliveryCode?: string;
+  deliveredAt?: string;
+  fulfillmentNote?: string;
+  afterSaleAt?: string;
+  refundedAmount?: number;
+  refundedAt?: string;
+  closedAt?: string;
+  member?: { active: boolean; startsAt: string; expiresAt: string; revokedAt?: string; revokeReason?: string };
+  events: StoreAdminEventView[];
+}
+
+/* -------------------------------------------------------------------------- */
+/* 运行环境 / 配置                                                             */
+/* -------------------------------------------------------------------------- */
+
+export function isProductionEnvironment(env: Env): boolean {
+  const raw = String(env?.ENVIRONMENT ?? '').trim().toLowerCase();
+  if (raw === 'production' || raw === 'prod') return true;
+  // 显式声明生产支付环境时同样上锁：即使漏配支付宝凭证也绝不回落 demo
+  const paymentMode = String(env?.PAYMENT_MODE ?? '').trim().toLowerCase();
+  if (paymentMode === 'production' || paymentMode === 'prod') return true;
+  const alipayEnv = String(env?.ALIPAY_ENV ?? '').trim().toLowerCase();
+  if (alipayEnv === 'production' || alipayEnv === 'prod') return true;
+  return false;
+}
+
+export function isStoreDbEnabled(env: Env): boolean {
+  return Boolean(env && env.STORE_DB && typeof env.STORE_DB.prepare === 'function');
+}
+
+export function requireStoreDb(env: Env): D1Database {
+  if (!isStoreDbEnabled(env)) {
+    throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
+  }
+  return env.STORE_DB as D1Database;
+}
+
+function getMemberDurationDays(env: Env): number {
+  const parsed = Number.parseInt(String(env.STORE_MEMBER_DURATION_DAYS ?? ''), 10);
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 3650) {
+    return DEFAULT_MEMBER_DURATION_DAYS;
+  }
+  return parsed;
+}
+
+/** 前端在线支付总开关（构建期 PUBLIC_STORE_ONLINE_ENABLED）；Worker 仅用于健康检查回显 */
+export function isPublicStoreOnlineFlagOn(env: Env): boolean {
+  return String(env.PUBLIC_STORE_ONLINE_ENABLED ?? '').trim().toLowerCase() === 'true';
+}
+
+export function getConfirmedOnlineSkus(env: Env): string[] {
+  const raw = String(env.STORE_ONLINE_CONFIRMED_SKUS ?? '');
+  return raw
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+/**
+ * 是否强制在线单品白名单：
+ * - 生产环境始终强制（未配置 => 全部拒绝，生产默认禁用未确认收款）
+ * - 非生产环境只要显式配置了 STORE_ONLINE_CONFIRMED_SKUS（含空字符串）也强制
+ */
+export function requiresOnlineSkuAllowlist(env: Env): boolean {
+  return isProductionEnvironment(env) || env.STORE_ONLINE_CONFIRMED_SKUS !== undefined;
+}
+
+export function isOnlineStoreSkuConfirmed(env: Env, skuId: string): boolean {
+  const list = getConfirmedOnlineSkus(env);
+  return list.includes('*') || list.includes(skuId);
+}
+
+export function resolveFulfillmentKind(skuId: string): StoreFulfillmentKind {
+  if (skuId === 'store-pro') return 'membership_annual';
+  if (INSTANT_CODE_SKUS.has(skuId)) return 'instant_code';
+  return 'voucher_topup';
+}
+
+/* -------------------------------------------------------------------------- */
+/* 基础工具                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function safeEqual(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const max = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < max; i += 1) {
+    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+function randomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (const byte of bytes) out += byte.toString(16).padStart(2, '0');
+  return out;
+}
+
+function generateStoreOrderId(now: Date = new Date()): string {
+  const beijing = new Date(now.getTime() + 8 * 60 * 60 * 1000);
+  const pad = (n: number, len = 2) => String(n).padStart(len, '0');
+  const stamp =
+    `${beijing.getUTCFullYear()}${pad(beijing.getUTCMonth() + 1)}${pad(beijing.getUTCDate())}` +
+    `${pad(beijing.getUTCHours())}${pad(beijing.getUTCMinutes())}${pad(beijing.getUTCSeconds())}`;
+  return `SO${stamp}${randomHex(4).toUpperCase()}`;
+}
+
+function centsToYuan(cents: number): number {
+  return Math.round(cents) / 100;
+}
+
+function addDaysIso(startIso: string, days: number): string {
+  const startMs = Date.parse(startIso);
+  const base = Number.isFinite(startMs) ? startMs : Date.now();
+  return new Date(base + days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error ?? '');
+  return /unique|constraint/i.test(text);
+}
+
+function normalizeBindValue(value: unknown): unknown {
+  if (value === undefined) return null;
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  return value;
+}
+
+function dbStmt(env: Env, sql: string, ...params: unknown[]): D1PreparedStatement {
+  return requireStoreDb(env)
+    .prepare(sql)
+    .bind(...params.map(normalizeBindValue));
+}
+
+async function dbRun(env: Env, sql: string, ...params: unknown[]): Promise<D1Result> {
+  return dbStmt(env, sql, ...params).run();
+}
+
+async function dbFirst<T>(env: Env, sql: string, ...params: unknown[]): Promise<T | null> {
+  return (await dbStmt(env, sql, ...params).first<T>()) ?? null;
+}
+
+async function dbAll<T>(env: Env, sql: string, ...params: unknown[]): Promise<T[]> {
+  const result = await dbStmt(env, sql, ...params).all<T>();
+  return Array.isArray(result.results) ? result.results : [];
+}
+
+function changesOf(result: D1Result | undefined): number {
+  return Number(result?.meta?.changes ?? 0);
+}
+
+/* -------------------------------------------------------------------------- */
+/* 旧 KV 兼容读写（订单镜像 / 库存镜像）                                         */
+/* -------------------------------------------------------------------------- */
+
+function getKv(env: Env): KVNamespace {
+  if (!env || !env.STORE_KV || typeof env.STORE_KV.get !== 'function') {
+    throw new ApiError(500, 'KV_NOT_CONFIGURED', '服务端未绑定 KV 命名空间 STORE_KV');
+  }
+  return env.STORE_KV;
+}
+
+function parseStockRaw(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw
+      .filter((item): item is string => typeof item === 'string')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((item): item is string => typeof item === 'string')
+          .map((item) => item.trim())
+          .filter(Boolean);
+      }
+    } catch {
+      return raw
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+    }
+    return raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+async function readKvStock(env: Env, skuId: string): Promise<string[]> {
+  const kv = getKv(env);
+  const raw = await kv.get(`stock:${skuId}`);
+  return parseStockRaw(raw);
+}
+
+async function writeKvStock(env: Env, skuId: string, codes: string[]): Promise<void> {
+  const kv = getKv(env);
+  await kv.put(`stock:${skuId}`, JSON.stringify(codes));
+}
+
+async function removeKvStockCodes(env: Env, skuId: string, codes: string[]): Promise<void> {
+  if (!codes.length) return;
+  const kv = getKv(env);
+  const existing = await readKvStock(env, skuId);
+  const used = new Set(codes);
+  const remaining = existing.filter((code) => !used.has(code));
+  if (remaining.length !== existing.length) {
+    await writeKvStock(env, skuId, remaining);
+  }
+}
+
+async function readKvOrder(env: Env, orderNo: string): Promise<OrderRecord | null> {
+  if (!VALID_ORDER_ID.test(orderNo)) return null;
+  const kv = getKv(env);
+  const raw = await kv.get(`order:${orderNo}`);
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+      return parsed as OrderRecord;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as OrderRecord;
+  }
+  return null;
+}
+
+async function saveKvOrder(env: Env, order: OrderRecord, ttlSeconds: number): Promise<void> {
+  const kv = getKv(env);
+  await kv.put(`order:${order.orderNo}`, JSON.stringify(order), { expirationTtl: ttlSeconds });
+}
+
+/* -------------------------------------------------------------------------- */
+/* 行 → 视图映射                                                               */
+/* -------------------------------------------------------------------------- */
+
+async function loadOrderRow(env: Env, orderId: string): Promise<StoreOrderRow | null> {
+  if (!VALID_ORDER_ID.test(orderId)) return null;
+  return dbFirst<StoreOrderRow>(env, 'SELECT * FROM store_orders WHERE order_id = ?', orderId);
+}
+
+async function loadMembershipRow(env: Env, orderId: string): Promise<StoreMembershipRow | null> {
+  return dbFirst<StoreMembershipRow>(env, 'SELECT * FROM store_memberships WHERE order_id = ?', orderId);
+}
+
+async function loadEvents(env: Env, orderId: string): Promise<StoreEventRow[]> {
+  return dbAll<StoreEventRow>(
+    env,
+    'SELECT * FROM store_order_events WHERE order_id = ? ORDER BY id ASC',
+    orderId
+  );
+}
+
+async function findEventByRequestId(env: Env, requestId: string): Promise<StoreEventRow | null> {
+  return dbFirst<StoreEventRow>(env, 'SELECT * FROM store_order_events WHERE request_id = ?', requestId);
+}
+
+function membershipIsActive(row: StoreOrderRow, membership: StoreMembershipRow | null, nowMs: number): boolean {
+  if (!membership) return false;
+  if (row.status !== 'PAID') return false;
+  if (Number(membership.active) !== 1) return false;
+  if (membership.revoked_at) return false;
+  const expiresMs = Date.parse(membership.expires_at);
+  return Number.isFinite(expiresMs) && nowMs < expiresMs;
+}
+
+function toMemberView(row: StoreOrderRow, membership: StoreMembershipRow | null, nowMs: number): StoreMemberView {
+  return {
+    active: membershipIsActive(row, membership, nowMs),
+    expiresAt: membership ? membership.expires_at : null,
+  };
+}
+
+function parseDetail(raw: string | null): unknown {
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+function toAdminEventView(row: StoreEventRow): StoreAdminEventView {
+  const view: StoreAdminEventView = {
+    action: row.action,
+    note: row.note || '',
+    actor: row.actor || 'system',
+    createdAt: row.created_at,
+  };
+  if (row.request_id) view.requestId = row.request_id;
+  if (row.from_status) view.fromStatus = row.from_status;
+  if (row.to_status) view.toStatus = row.to_status;
+  if (row.from_fulfillment) view.fromFulfillment = row.from_fulfillment;
+  if (row.to_fulfillment) view.toFulfillment = row.to_fulfillment;
+  const detail = parseDetail(row.detail_json);
+  if (detail !== undefined) view.detail = detail;
+  return view;
+}
+
+function toAdminOrderView(
+  row: StoreOrderRow,
+  events: StoreEventRow[],
+  membership: StoreMembershipRow | null
+): StoreAdminOrderView {
+  const view: StoreAdminOrderView = {
+    orderId: row.order_id,
+    skuId: row.sku_id,
+    skuName: row.sku_name,
+    quantity: Number(row.quantity),
+    unitPrice: centsToYuan(Number(row.unit_price_cents)),
+    amount: centsToYuan(Number(row.amount_cents)),
+    currency: row.currency || 'CNY',
+    kind: row.kind,
+    mode: row.mode,
+    status: row.status,
+    fulfillmentStatus: row.fulfillment_status,
+    fulfillmentKind: row.fulfillment_kind,
+    memberPriced: Number(row.member_priced) === 1,
+    contact: row.contact || '',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    events: events.map(toAdminEventView),
+  };
+  if (row.member_proof_order_id) view.memberProofOrderId = row.member_proof_order_id;
+  if (row.request_id) view.requestId = row.request_id;
+  if (row.expires_at) view.expiresAt = row.expires_at;
+  if (row.paid_at) view.paidAt = row.paid_at;
+  if (typeof row.paid_amount_cents === 'number') view.paidAmount = centsToYuan(row.paid_amount_cents);
+  if (row.trade_no) view.tradeNo = row.trade_no;
+  if (row.payment_confirmed_by) view.paymentConfirmedBy = row.payment_confirmed_by;
+  if (row.payment_confirmed_note) view.paymentConfirmedNote = row.payment_confirmed_note;
+  if (row.voucher_code) view.voucherCode = row.voucher_code;
+  if (row.delivery_code) view.deliveryCode = row.delivery_code;
+  if (row.delivered_at) view.deliveredAt = row.delivered_at;
+  if (row.fulfillment_note) view.fulfillmentNote = row.fulfillment_note;
+  if (row.after_sale_at) view.afterSaleAt = row.after_sale_at;
+  if (Number(row.refunded_amount_cents) > 0) view.refundedAmount = centsToYuan(Number(row.refunded_amount_cents));
+  if (row.refunded_at) view.refundedAt = row.refunded_at;
+  if (row.closed_at) view.closedAt = row.closed_at;
+  if (membership) {
+    view.member = {
+      active: membershipIsActive(row, membership, Date.now()),
+      startsAt: membership.starts_at,
+      expiresAt: membership.expires_at,
+    };
+    if (membership.revoked_at) view.member.revokedAt = membership.revoked_at;
+    if (membership.revoke_reason) view.member.revokeReason = membership.revoke_reason;
+  }
+  return view;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 审计事件                                                                    */
+/* -------------------------------------------------------------------------- */
+
+interface EventInput {
+  orderId: string;
+  action: string;
+  requestId?: string | null;
+  note?: string;
+  actor?: string;
+  fromStatus?: string | null;
+  toStatus?: string | null;
+  fromFulfillment?: string | null;
+  toFulfillment?: string | null;
+  detail?: unknown;
+  createdAt?: string;
+}
+
+function makeEventStmt(env: Env, input: EventInput): D1PreparedStatement {
+  return dbStmt(
+    env,
+    `INSERT INTO store_order_events
+      (order_id, action, request_id, note, actor, from_status, to_status, from_fulfillment, to_fulfillment, detail_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    input.orderId,
+    input.action,
+    input.requestId ?? null,
+    input.note ?? '',
+    input.actor ?? 'system',
+    input.fromStatus ?? null,
+    input.toStatus ?? null,
+    input.fromFulfillment ?? null,
+    input.toFulfillment ?? null,
+    input.detail === undefined ? null : JSON.stringify(input.detail),
+    input.createdAt ?? new Date().toISOString()
+  );
+}
+
+async function insertEvent(env: Env, input: EventInput): Promise<void> {
+  await makeEventStmt(env, input).run();
+}
+
+/* -------------------------------------------------------------------------- */
+/* 库存（D1 独立库存池 + KV 镜像）                                              */
+/* -------------------------------------------------------------------------- */
+
+async function insertStockCodesIntoDb(env: Env, skuId: string, codes: string[]): Promise<void> {
+  if (!codes.length) return;
+  const db = requireStoreDb(env);
+  const now = new Date().toISOString();
+  const statements: D1PreparedStatement[] = [];
+  for (const code of codes) {
+    statements.push(
+      db
+        .prepare(`INSERT OR IGNORE INTO store_stock_codes (sku_id, code, status, created_at) VALUES (?, ?, 'AVAILABLE', ?)`)
+        .bind(skuId, code, now)
+    );
+  }
+  for (let i = 0; i < statements.length; i += 200) {
+    await db.batch(statements.slice(i, i + 200));
+  }
+}
+
+/** 管理员导入卡密后同步写入 D1 库存池（重复卡密忽略） */
+export async function mirrorStockImportToStoreDb(env: Env, skuId: string, codes: string[]): Promise<void> {
+  if (!isStoreDbEnabled(env)) return;
+  await insertStockCodesIntoDb(env, skuId, codes);
+}
+
+/** 将 KV 中现有可用卡密镜像进 D1（兼容 D1 绑定前已导入的库存）；需在 stock:<skuId> 锁内调用 */
+async function ensureKvStockMirroredLocked(env: Env, skuId: string): Promise<void> {
+  const kvCodes = await readKvStock(env, skuId);
+  if (kvCodes.length > 0) {
+    await insertStockCodesIntoDb(env, skuId, kvCodes);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 旧在线订单 KV 视图同步                                                       */
+/* -------------------------------------------------------------------------- */
+
+function applyStoreRowToKvOrder(order: OrderRecord, row: StoreOrderRow): OrderRecord {
+  let status: OrderStatus = order.status;
+  if (row.status === 'REFUNDED') status = 'REFUNDED';
+  else if (row.status === 'CLOSED') status = 'CLOSED';
+  else if (row.status === 'PAID') {
+    status = row.fulfillment_status === 'WAIT_RESTOCK' ? 'PAID_WAIT_RESTOCK' : 'PAID';
+  } else if (row.status === 'PENDING') {
+    status = 'PENDING';
+  }
+
+  const updated: OrderRecord = {
+    ...order,
+    status,
+    paidAt: row.paid_at || order.paidAt,
+    tradeNo: row.trade_no || order.tradeNo,
+    paidAmountCents:
+      typeof row.paid_amount_cents === 'number' ? row.paid_amount_cents : order.paidAmountCents,
+    refundedAmountCents: Math.max(order.refundedAmountCents ?? 0, Number(row.refunded_amount_cents) || 0),
+    closedAt: row.closed_at || order.closedAt,
+  };
+  if (status === 'PAID') {
+    const code = row.voucher_code || row.delivery_code || order.activationCode || '';
+    updated.activationCode = code;
+  } else if (status === 'PAID_WAIT_RESTOCK' || status === 'CLOSED' || status === 'REFUNDED') {
+    delete updated.activationCode;
+  }
+  return updated;
+}
+
+/** 将 D1 商店订单的支付/发码/退款状态镜像回旧 KV 订单（仅在线订单） */
+export async function syncKvOrderFromStore(env: Env, orderId: string): Promise<void> {
+  if (!isStoreDbEnabled(env)) return;
+  let row: StoreOrderRow | null;
+  try {
+    row = await loadOrderRow(env, orderId);
+  } catch {
+    return;
+  }
+  if (!row || row.kind !== 'online') return;
+  let order: OrderRecord | null;
+  try {
+    order = await readKvOrder(env, orderId);
+  } catch {
+    return;
+  }
+  if (!order) return;
+  const updated = applyStoreRowToKvOrder(order, row);
+  const ttl =
+    updated.status === 'REFUNDED' ? REFUNDED_ORDER_RETENTION_SECONDS : ONLINE_ORDER_RETENTION_SECONDS;
+  try {
+    await saveKvOrder(env, updated, ttl);
+  } catch (error) {
+    console.error('同步 KV 订单镜像失败:', error instanceof Error ? error.message : error);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 会员凭证 memberProof                                                        */
+/* -------------------------------------------------------------------------- */
+
+interface ParsedMemberProof {
+  orderId: string;
+  token: string;
+}
+
+function parseMemberProof(proof: string): ParsedMemberProof | null {
+  const trimmed = proof.trim();
+  if (!trimmed || trimmed.length > 256) return null;
+  const dot = trimmed.indexOf('.');
+  const colon = trimmed.indexOf(':');
+  let idx = -1;
+  if (dot > 0 && colon > 0) idx = Math.min(dot, colon);
+  else if (dot > 0) idx = dot;
+  else if (colon > 0) idx = colon;
+  if (idx <= 0) return null;
+  const orderId = trimmed.slice(0, idx);
+  const token = trimmed.slice(idx + 1);
+  if (!VALID_ORDER_ID.test(orderId) || !token || token.length > 128) return null;
+  return { orderId, token };
+}
+
+/**
+ * memberProof 约定：`${年卡订单 orderId}.${queryToken}`（也接受冒号分隔）。
+ * 年卡订单支付确认后，会员凭证即由年卡订单凭据构成，无需额外下发秘密。
+ */
+export function buildMemberProof(orderId: string, queryToken: string): string {
+  return `${orderId}.${queryToken}`;
+}
+
+async function resolveMemberProof(
+  env: Env,
+  proof: string
+): Promise<{ row: StoreOrderRow; membership: StoreMembershipRow | null } | null> {
+  if (!isStoreDbEnabled(env)) return null;
+  const parsed = parseMemberProof(proof);
+  if (!parsed) return null;
+  const row = await loadOrderRow(env, parsed.orderId);
+  if (!row || row.sku_id !== 'store-pro') return null;
+  if (!safeEqual(parsed.token, row.query_token)) return null;
+  const membership = await loadMembershipRow(env, row.order_id);
+  return { row, membership };
+}
+
+/** 供在线/人工下单做服务端会员价校验 */
+export async function verifyMemberProofForPricing(
+  env: Env,
+  proof: string
+): Promise<{ valid: boolean; orderId?: string; expiresAt?: string | null }> {
+  const resolved = await resolveMemberProof(env, proof);
+  if (!resolved) return { valid: false };
+  const view = toMemberView(resolved.row, resolved.membership, Date.now());
+  return { valid: view.active, orderId: resolved.row.order_id, expiresAt: view.expiresAt };
+}
+
+/* -------------------------------------------------------------------------- */
+/* 人工接单                                                                    */
+/* -------------------------------------------------------------------------- */
+
+function getRequestIdField(raw: unknown): string {
+  if (typeof raw !== 'string') {
+    if (raw === undefined || raw === null || raw === '') {
+      throw new ApiError(400, 'MISSING_REQUEST_ID', '缺少 requestId');
+    }
+    throw new ApiError(400, 'INVALID_REQUEST_ID', 'requestId 格式不合法');
+  }
+  const value = sanitizeText(raw, 128);
+  if (!value) throw new ApiError(400, 'MISSING_REQUEST_ID', '缺少 requestId');
+  if (!VALID_REQUEST_ID.test(value)) {
+    throw new ApiError(400, 'INVALID_REQUEST_ID', 'requestId 格式不合法');
+  }
+  return value;
+}
+
+function manualViewFromRow(row: StoreOrderRow): ManualOrderView {
+  return {
+    orderId: row.order_id,
+    queryToken: row.query_token,
+    amount: centsToYuan(Number(row.amount_cents)),
+    status: row.status,
+  };
+}
+
+/** POST /api/store/manual：创建人工接单（PENDING，待人工核款；未核款绝不发货） */
+export async function createManualStoreOrder(
+  env: Env,
+  body: Record<string, unknown>
+): Promise<ManualOrderView> {
+  requireStoreDb(env);
+  const rawSkuId = typeof body.skuId === 'string' ? sanitizeText(body.skuId, 64) : '';
+  if (!rawSkuId) throw new ApiError(400, 'MISSING_SKU', '缺少 skuId');
+  if (!VALID_SKU_ID.test(rawSkuId)) throw new ApiError(400, 'INVALID_SKU', 'skuId 格式不合法');
+  const skuId = rawSkuId;
+
+  const rawQuantity = body.quantity === undefined || body.quantity === null ? 1 : body.quantity;
+  if (
+    typeof rawQuantity !== 'number' ||
+    !Number.isInteger(rawQuantity) ||
+    rawQuantity < 1 ||
+    rawQuantity > MAX_QUANTITY
+  ) {
+    throw new ApiError(400, 'INVALID_QUANTITY', `quantity 必须为 1–${MAX_QUANTITY} 的整数`);
+  }
+  const quantity = rawQuantity;
+  const requestId = getRequestIdField(body.requestId);
+
+  let contact = '';
+  if (typeof body.contact === 'string') contact = sanitizeText(body.contact, 128);
+  let memberProofRaw = '';
+  if (body.memberProof !== undefined && body.memberProof !== null && body.memberProof !== '') {
+    if (typeof body.memberProof !== 'string') {
+      throw new ApiError(400, 'INVALID_MEMBER_PROOF', 'memberProof 必须为字符串');
+    }
+    memberProofRaw = sanitizeText(body.memberProof, 256);
+  }
+
+  // 幂等：同一 requestId 直接返回原订单（同商品同数量），不同内容报冲突
+  const existing = await dbFirst<StoreOrderRow>(
+    env,
+    'SELECT * FROM store_orders WHERE request_id = ?',
+    requestId
+  );
+  if (existing) {
+    if (existing.kind !== 'manual' || existing.sku_id !== skuId || Number(existing.quantity) !== quantity) {
+      throw new ApiError(409, 'REQUEST_ID_CONFLICT', 'requestId 已被其他订单内容占用');
+    }
+    return manualViewFromRow(existing);
+  }
+
+  const catalog = await getEffectiveCatalog(getKv(env));
+  const sku = catalog.find((item) => item.skuId === skuId);
+  if (!sku) throw new ApiError(404, 'SKU_NOT_FOUND', '商品不存在或已下架');
+  if (!sku.active) throw new ApiError(409, 'SKU_INACTIVE', '商品已下架，暂不可购买');
+  if (sku.bizType !== 'store') {
+    throw new ApiError(400, 'STORE_SKU_REQUIRED', '人工接单仅支持商店商品');
+  }
+
+  let memberPriced = false;
+  let memberProofOrderId: string | null = null;
+  if (sku.skuId !== 'store-pro' && memberProofRaw) {
+    const verified = await verifyMemberProofForPricing(env, memberProofRaw);
+    if (!verified.valid || !verified.orderId) {
+      throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+    }
+    memberPriced = true;
+    memberProofOrderId = verified.orderId;
+  }
+
+  const unitPriceCents = resolveUnitPriceCents(sku, memberPriced);
+  if (unitPriceCents === null || unitPriceCents <= 0) {
+    throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
+  }
+  const amountCents = unitPriceCents * quantity;
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+    throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
+  }
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const orderId = generateStoreOrderId(now);
+  const queryToken = randomHex(24);
+  const fulfillmentKind = resolveFulfillmentKind(sku.skuId);
+
+  const insertOrder = dbStmt(
+    env,
+    `INSERT INTO store_orders
+      (order_id, query_token, sku_id, sku_name, quantity, unit_price_cents, amount_cents, currency,
+       kind, mode, status, fulfillment_status, fulfillment_kind, member_priced, member_proof_order_id,
+       contact, request_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'CNY', 'manual', 'manual', 'PENDING', 'UNFULFILLED', ?, ?, ?, ?, ?, ?, ?)`,
+    orderId,
+    queryToken,
+    sku.skuId,
+    sanitizeText(sku.name, 120) || sku.skuId,
+    quantity,
+    unitPriceCents,
+    amountCents,
+    fulfillmentKind,
+    memberPriced ? 1 : 0,
+    memberProofOrderId,
+    contact,
+    requestId,
+    nowIso,
+    nowIso
+  );
+  const insertEventStmt = makeEventStmt(env, {
+    orderId,
+    action: 'create_manual',
+    requestId: null,
+    note: '',
+    actor: 'customer',
+    toStatus: 'PENDING',
+    toFulfillment: 'UNFULFILLED',
+    detail: { requestId, skuId: sku.skuId, quantity, memberPriced },
+    createdAt: nowIso,
+  });
+
+  try {
+    await requireStoreDb(env).batch([insertOrder, insertEventStmt]);
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      const raced = await dbFirst<StoreOrderRow>(
+        env,
+        'SELECT * FROM store_orders WHERE request_id = ?',
+        requestId
+      );
+      if (raced) {
+        if (raced.kind !== 'manual' || raced.sku_id !== skuId || Number(raced.quantity) !== quantity) {
+          throw new ApiError(409, 'REQUEST_ID_CONFLICT', 'requestId 已被其他订单内容占用');
+        }
+        return manualViewFromRow(raced);
+      }
+    }
+    throw error;
+  }
+
+  return { orderId, queryToken, amount: centsToYuan(amountCents), status: 'PENDING' };
+}
+
+/* -------------------------------------------------------------------------- */
+/* 查询 / 会员                                                                 */
+/* -------------------------------------------------------------------------- */
+
+function parseOrderIdField(raw: unknown, missingCode = 'MISSING_ORDER_ID'): string {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new ApiError(400, missingCode, '缺少 orderId');
+  }
+  const orderId = sanitizeText(raw, 64);
+  if (!orderId || !VALID_ORDER_ID.test(orderId)) {
+    throw new ApiError(400, 'INVALID_ORDER_ID', 'orderId 格式不合法');
+  }
+  return orderId;
+}
+
+function parseTokenField(raw: unknown): string {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    throw new ApiError(400, 'MISSING_QUERY_TOKEN', '缺少 queryToken');
+  }
+  const token = raw.trim();
+  if (token.length > 128) throw new ApiError(400, 'INVALID_QUERY_TOKEN', 'queryToken 格式不合法');
+  return token;
+}
+
+function buildLookupView(
+  row: StoreOrderRow,
+  membership: StoreMembershipRow | null
+): StoreLookupView {
+  const view: StoreLookupView = {
+    orderId: row.order_id,
+    skuId: row.sku_id,
+    quantity: Number(row.quantity),
+    amount: centsToYuan(Number(row.amount_cents)),
+    status: row.status,
+    fulfillmentStatus: row.fulfillment_status,
+  };
+  let expiresAt: string | null = null;
+  if (row.sku_id === 'store-pro' && (row.status === 'PAID' || row.status === 'REFUNDED')) {
+    if (membership) expiresAt = membership.expires_at;
+  }
+  if (!expiresAt && row.kind === 'online' && row.status === 'PENDING' && row.expires_at) {
+    expiresAt = row.expires_at;
+  }
+  if (expiresAt) view.expiresAt = expiresAt;
+  return view;
+}
+
+/** POST /api/store/lookup */
+export async function lookupStoreOrder(env: Env, body: Record<string, unknown>): Promise<StoreLookupView> {
+  requireStoreDb(env);
+  const orderId = parseOrderIdField(body.orderId);
+  const queryToken = parseTokenField(body.queryToken);
+
+  let row = await loadOrderRow(env, orderId);
+  if (!row) throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+  if (!safeEqual(queryToken, row.query_token)) {
+    throw new ApiError(403, 'FORBIDDEN', '查询令牌不正确');
+  }
+  // 支付成功但尚未完成发码（例如上次发码中途异常）：查询时顺带对账补偿
+  if (row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
+    const reconciled = await reconcileStoreOrder(env, orderId);
+    if (reconciled) row = reconciled;
+  }
+  const membership = row.sku_id === 'store-pro' ? await loadMembershipRow(env, orderId) : null;
+  return buildLookupView(row, membership);
+}
+
+/** POST /api/store/member：支持 {orderId, queryToken} 或 {memberProof} */
+export async function getStoreMember(env: Env, body: Record<string, unknown>): Promise<StoreMemberView> {
+  requireStoreDb(env);
+  if (body.memberProof !== undefined && body.memberProof !== null && body.memberProof !== '') {
+    if (typeof body.memberProof !== 'string') {
+      throw new ApiError(400, 'INVALID_MEMBER_PROOF', 'memberProof 必须为字符串');
+    }
+    const resolved = await resolveMemberProof(env, body.memberProof);
+    if (!resolved) {
+      throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效');
+    }
+    return toMemberView(resolved.row, resolved.membership, Date.now());
+  }
+  const orderId = parseOrderIdField(body.orderId);
+  const queryToken = parseTokenField(body.queryToken);
+  const row = await loadOrderRow(env, orderId);
+  if (!row) throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+  if (!safeEqual(queryToken, row.query_token)) {
+    throw new ApiError(403, 'FORBIDDEN', '查询令牌不正确');
+  }
+  if (row.sku_id !== 'store-pro') {
+    throw new ApiError(400, 'NOT_MEMBERSHIP_ORDER', '该订单不是年卡会员订单');
+  }
+  const membership = await loadMembershipRow(env, orderId);
+  return toMemberView(row, membership, Date.now());
+}
+
+/* -------------------------------------------------------------------------- */
+/* 在线订单登记 / 支付确认 / 发码                                              */
+/* -------------------------------------------------------------------------- */
+
+export async function storeOrderExists(env: Env, orderId: string): Promise<boolean> {
+  if (!isStoreDbEnabled(env) || !VALID_ORDER_ID.test(orderId)) return false;
+  const row = await dbFirst<{ order_id: string }>(
+    env,
+    'SELECT order_id FROM store_orders WHERE order_id = ?',
+    orderId
+  );
+  return Boolean(row);
+}
+
+/** 在线下单后登记到 D1（kind=online，PENDING/UNFULFILLED） */
+export async function registerOnlineStoreOrder(
+  env: Env,
+  order: OrderRecord,
+  options: { memberProofOrderId?: string | null } = {}
+): Promise<void> {
+  const db = requireStoreDb(env);
+  const fulfillmentKind = resolveFulfillmentKind(order.skuId);
+  const insertOrder = dbStmt(
+    env,
+    `INSERT INTO store_orders
+      (order_id, query_token, sku_id, sku_name, quantity, unit_price_cents, amount_cents, currency,
+       kind, mode, status, fulfillment_status, fulfillment_kind, member_priced, member_proof_order_id,
+       contact, request_id, created_at, updated_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'CNY', 'online', ?, 'PENDING', 'UNFULFILLED', ?, ?, ?, ?, NULL, ?, ?, ?)`,
+    order.orderNo,
+    order.queryToken,
+    order.skuId,
+    order.skuName || order.skuTitle || order.skuId,
+    order.quantity,
+    order.unitPriceCents,
+    order.amountCents,
+    order.mode,
+    fulfillmentKind,
+    order.isStorePro === true ? 1 : 0,
+    options.memberProofOrderId ?? null,
+    order.contact || '',
+    order.createdAt,
+    order.createdAt,
+    order.expiresAt
+  );
+  const insertEventStmt = makeEventStmt(env, {
+    orderId: order.orderNo,
+    action: 'create_online',
+    note: `在线支付下单（${order.mode}）`,
+    actor: 'system',
+    toStatus: 'PENDING',
+    toFulfillment: 'UNFULFILLED',
+    detail: { mode: order.mode, amountCents: order.amountCents, memberPriced: order.isStorePro === true },
+    createdAt: order.createdAt,
+  });
+  await db.batch([insertOrder, insertEventStmt]);
+}
+
+interface PaidFulfillmentResult {
+  row: StoreOrderRow;
+}
+
+async function revokeMembershipLocked(
+  env: Env,
+  orderId: string,
+  reason: string,
+  nowIso: string
+): Promise<boolean> {
+  const existing = await loadMembershipRow(env, orderId);
+  if (!existing) return false;
+  if (existing.revoked_at) {
+    if (Number(existing.active) !== 0) {
+      await dbRun(
+        env,
+        'UPDATE store_memberships SET active = 0, updated_at = ? WHERE order_id = ?',
+        nowIso,
+        orderId
+      );
+    }
+    return false;
+  }
+  const result = await dbRun(
+    env,
+    `UPDATE store_memberships
+     SET active = 0, revoked_at = ?, revoke_reason = ?, updated_at = ?
+     WHERE order_id = ? AND revoked_at IS NULL`,
+    nowIso,
+    reason,
+    nowIso,
+    orderId
+  );
+  if (changesOf(result) === 1) {
+    await insertEvent(env, {
+      orderId,
+      action: 'revoke_membership',
+      note: reason,
+      actor: 'system',
+      detail: { revokedAt: nowIso },
+      createdAt: nowIso,
+    });
+    return true;
+  }
+  return false;
+}
+
+async function grantMembershipLocked(env: Env, row: StoreOrderRow, nowIso: string): Promise<StoreOrderRow> {
+  const startsAt = row.paid_at || nowIso;
+  const expiresAt = addDaysIso(startsAt, getMemberDurationDays(env));
+  const voucherCode = row.voucher_code || `SPRO-${row.order_id}`;
+
+  await dbRun(
+    env,
+    `INSERT OR IGNORE INTO store_memberships
+      (order_id, sku_id, active, starts_at, expires_at, created_at, updated_at)
+     VALUES (?, 'store-pro', 1, ?, ?, ?, ?)`,
+    row.order_id,
+    startsAt,
+    expiresAt,
+    nowIso,
+    nowIso
+  );
+  const result = await dbRun(
+    env,
+    `UPDATE store_orders
+     SET fulfillment_status = 'COMPLETED',
+         voucher_code = COALESCE(voucher_code, ?),
+         delivered_at = COALESCE(delivered_at, ?),
+         updated_at = ?
+     WHERE order_id = ? AND status = 'PAID'
+       AND fulfillment_status IN ('UNFULFILLED', 'WAIT_RESTOCK')`,
+    voucherCode,
+    nowIso,
+    nowIso,
+    row.order_id
+  );
+  if (changesOf(result) === 1) {
+    await insertEvent(env, {
+      orderId: row.order_id,
+      action: 'membership_granted',
+      note: `年卡权益已生效，到期时间 ${expiresAt}`,
+      actor: 'system',
+      fromFulfillment: row.fulfillment_status,
+      toFulfillment: 'COMPLETED',
+      detail: { startsAt, expiresAt },
+      createdAt: nowIso,
+    });
+  }
+  const fresh = await loadOrderRow(env, row.order_id);
+  return fresh ?? row;
+}
+
+async function releaseAllocationToken(env: Env, token: string, orderId: string): Promise<void> {
+  const order = await loadOrderRow(env, orderId);
+  if (!order) return;
+  if (order.voucher_code || order.delivery_code) return;
+  if (order.fulfillment_status !== 'UNFULFILLED' && order.fulfillment_status !== 'WAIT_RESTOCK') return;
+  await dbRun(
+    env,
+    `UPDATE store_stock_codes
+     SET status = 'AVAILABLE', order_id = NULL, allocation_id = NULL, purpose = NULL, allocated_at = NULL
+     WHERE allocation_id = ? AND order_id = ? AND status = 'ALLOCATED'`,
+    token,
+    orderId
+  );
+}
+
+async function markWaitRestockLocked(
+  env: Env,
+  row: StoreOrderRow,
+  actor: string,
+  nowIso: string,
+  available: number
+): Promise<StoreOrderRow> {
+  const result = await dbRun(
+    env,
+    `UPDATE store_orders
+     SET fulfillment_status = 'WAIT_RESTOCK', updated_at = ?
+     WHERE order_id = ? AND status = 'PAID'
+       AND fulfillment_status IN ('UNFULFILLED', 'WAIT_RESTOCK')`,
+    nowIso,
+    row.order_id
+  );
+  if (changesOf(result) === 1 && row.fulfillment_status !== 'WAIT_RESTOCK') {
+    await insertEvent(env, {
+      orderId: row.order_id,
+      action: 'wait_restock',
+      note: `库存不足：需要 ${row.quantity} 条，当前可用 ${available} 条，已转待补发`,
+      actor,
+      fromFulfillment: row.fulfillment_status,
+      toFulfillment: 'WAIT_RESTOCK',
+      detail: { required: row.quantity, available },
+      createdAt: nowIso,
+    });
+  }
+  const fresh = await loadOrderRow(env, row.order_id);
+  return fresh ?? row;
+}
+
+/**
+ * 为已支付商店订单扣减库存并完成发码/发凭证（调用方需持有 store-order:<orderId> 锁）。
+ * - 代充类（voucher_topup）：扣减后写入 voucher_code（代充凭证），
+ *   fulfillment_status=PENDING_FULFILLMENT，实际交付需管理员 start/complete；
+ * - 直发卡密类（instant_code）：扣减后写入 delivery_code 并 COMPLETED；
+ * - 库存不足：转 WAIT_RESTOCK，待补货后由管理员补发。
+ */
+async function allocateStockLocked(
+  env: Env,
+  initialRow: StoreOrderRow,
+  actor: string
+): Promise<StoreOrderRow> {
+  let row = initialRow;
+  if (row.status !== 'PAID') return row;
+  if (row.fulfillment_status !== 'UNFULFILLED' && row.fulfillment_status !== 'WAIT_RESTOCK') return row;
+  if (row.voucher_code || row.delivery_code) return row;
+
+  const skuId = row.sku_id;
+  return withKeyLock(`stock:${skuId}`, async () => {
+    row = (await loadOrderRow(env, row.order_id)) ?? row;
+    if (row.status !== 'PAID' || row.voucher_code || row.delivery_code) return row;
+    if (row.fulfillment_status !== 'UNFULFILLED' && row.fulfillment_status !== 'WAIT_RESTOCK') return row;
+
+    const nowIso = new Date().toISOString();
+    const quantity = Number(row.quantity);
+    const purpose = row.fulfillment_kind === 'instant_code' ? 'delivery' : 'voucher';
+
+    await ensureKvStockMirroredLocked(env, skuId);
+
+    // 崩溃恢复：若此前已为本单认领但尚未落订单的库存，整批复用；不足则先释放残片
+    const orphan = await dbAll<StoreStockRow>(
+      env,
+      `SELECT * FROM store_stock_codes
+       WHERE order_id = ? AND status = 'ALLOCATED' AND allocation_id IS NOT NULL
+       ORDER BY id ASC`,
+      row.order_id
+    );
+    let claimedRows: StoreStockRow[] = [];
+    let claimedToken = '';
+    if (orphan.length >= quantity) {
+      claimedRows = orphan.slice(0, quantity);
+      if (orphan.length > quantity) {
+        const excessIds = orphan.slice(quantity).map((item) => Number(item.id));
+        await dbRun(
+          env,
+          `UPDATE store_stock_codes
+           SET status = 'AVAILABLE', order_id = NULL, allocation_id = NULL, purpose = NULL, allocated_at = NULL
+           WHERE order_id = ? AND allocation_id IS NOT NULL AND id IN (${excessIds.map(() => '?').join(',')})`,
+          row.order_id,
+          ...excessIds
+        );
+      }
+    } else if (orphan.length > 0) {
+      await dbRun(
+        env,
+        `UPDATE store_stock_codes
+         SET status = 'AVAILABLE', order_id = NULL, allocation_id = NULL, purpose = NULL, allocated_at = NULL
+         WHERE order_id = ? AND allocation_id IS NOT NULL`,
+        row.order_id
+      );
+    }
+
+    if (claimedRows.length < quantity) {
+      claimedRows = [];
+      for (let attempt = 0; attempt < 2 && claimedRows.length === 0; attempt += 1) {
+        const token = randomHex(8);
+        const claimResult = await dbRun(
+          env,
+          `UPDATE store_stock_codes
+           SET status = 'ALLOCATED', order_id = ?, allocation_id = ?, purpose = ?, allocated_at = ?
+           WHERE id IN (
+             SELECT id FROM store_stock_codes
+             WHERE sku_id = ? AND status = 'AVAILABLE'
+             ORDER BY id ASC LIMIT ?
+           ) AND status = 'AVAILABLE'`,
+          row.order_id,
+          token,
+          purpose,
+          nowIso,
+          skuId,
+          quantity
+        );
+        const changed = changesOf(claimResult);
+        if (changed === quantity) {
+          claimedToken = token;
+          claimedRows = await dbAll<StoreStockRow>(
+            env,
+            'SELECT * FROM store_stock_codes WHERE allocation_id = ? AND order_id = ? ORDER BY id ASC',
+            token,
+            row.order_id
+          );
+          if (claimedRows.length === quantity) break;
+          claimedRows = [];
+          await releaseAllocationToken(env, token, row.order_id);
+        } else if (changed > 0) {
+          await releaseAllocationToken(env, token, row.order_id);
+        }
+      }
+    }
+
+    if (claimedRows.length < quantity) {
+      const availableRow = await dbFirst<{ total: number }>(
+        env,
+        `SELECT COUNT(*) AS total FROM store_stock_codes WHERE sku_id = ? AND status = 'AVAILABLE'`,
+        skuId
+      );
+      return markWaitRestockLocked(env, row, actor, nowIso, Number(availableRow?.total ?? 0));
+    }
+
+    const codes = claimedRows.map((item) => item.code);
+    const joined = codes.join('\n');
+    const isInstant = row.fulfillment_kind === 'instant_code';
+    const nextFulfillment: StoreFulfillmentStatus = isInstant ? 'COMPLETED' : 'PENDING_FULFILLMENT';
+
+    const updateResult = isInstant
+      ? await dbRun(
+          env,
+          `UPDATE store_orders
+           SET delivery_code = ?, fulfillment_status = 'COMPLETED', delivered_at = ?, updated_at = ?
+           WHERE order_id = ? AND status = 'PAID'
+             AND fulfillment_status IN ('UNFULFILLED', 'WAIT_RESTOCK')
+             AND voucher_code IS NULL AND delivery_code IS NULL`,
+          joined,
+          nowIso,
+          nowIso,
+          row.order_id
+        )
+      : await dbRun(
+          env,
+          `UPDATE store_orders
+           SET voucher_code = ?, fulfillment_status = 'PENDING_FULFILLMENT', updated_at = ?
+           WHERE order_id = ? AND status = 'PAID'
+             AND fulfillment_status IN ('UNFULFILLED', 'WAIT_RESTOCK')
+             AND voucher_code IS NULL AND delivery_code IS NULL`,
+          joined,
+          nowIso,
+          row.order_id
+        );
+
+    if (changesOf(updateResult) !== 1) {
+      const releasedToken = claimedToken || claimedRows[0]?.allocation_id || '';
+      if (releasedToken) await releaseAllocationToken(env, releasedToken, row.order_id);
+      const fresh = await loadOrderRow(env, row.order_id);
+      if (fresh) return fresh;
+      return row;
+    }
+
+    await insertEvent(env, {
+      orderId: row.order_id,
+      action: isInstant ? 'delivered' : 'voucher_issued',
+      note: isInstant
+        ? `已发放 ${quantity} 条卡密`
+        : `已发放 ${quantity} 条代充凭证（实际交付仍需人工履约完成）`,
+      actor,
+      fromFulfillment: row.fulfillment_status,
+      toFulfillment: nextFulfillment,
+      detail: { count: quantity, purpose },
+      createdAt: nowIso,
+    });
+
+    try {
+      await removeKvStockCodes(env, skuId, codes);
+    } catch (error) {
+      console.error('同步移除 KV 库存失败:', error instanceof Error ? error.message : error);
+    }
+    await syncKvOrderFromStore(env, row.order_id);
+
+    const fresh = await loadOrderRow(env, row.order_id);
+    return fresh ?? row;
+  });
+}
+
+/** 支付确认后首次履约（调用方需持有 store-order 锁；仅处理 UNFULFILLED） */
+async function fulfillAfterPaidLocked(
+  env: Env,
+  row: StoreOrderRow,
+  actor: string
+): Promise<StoreOrderRow> {
+  if (row.status !== 'PAID') return row;
+  if (row.fulfillment_status !== 'UNFULFILLED') return row;
+  if (row.fulfillment_kind === 'membership_annual') {
+    const updated = await grantMembershipLocked(env, row, new Date().toISOString());
+    await syncKvOrderFromStore(env, row.order_id);
+    return updated;
+  }
+  return allocateStockLocked(env, row, actor);
+}
+
+/**
+ * 在线支付确认（异步通知 / 主动查单 / 隔离模拟）落库并触发首次发码。
+ * 返回 null 表示该订单未登记在 D1（旧版/非商店订单，走原有 KV 流程）。
+ */
+export async function markStoreOrderPaid(
+  env: Env,
+  orderId: string,
+  payment: {
+    tradeNo?: string;
+    paidAmountCents?: number;
+    source?: string;
+    paidAt?: string;
+  }
+): Promise<StoreOrderRow | null> {
+  if (!isStoreDbEnabled(env) || !VALID_ORDER_ID.test(orderId)) return null;
+  return withKeyLock(`store-order:${orderId}`, async () => {
+    let row = await loadOrderRow(env, orderId);
+    if (!row) return null;
+    if (row.status === 'PAID') {
+      if (row.fulfillment_status === 'UNFULFILLED') {
+        row = await fulfillAfterPaidLocked(env, row, 'system');
+      }
+      return row;
+    }
+    if (row.status !== 'PENDING') return row;
+
+    const nowIso = payment.paidAt || new Date().toISOString();
+    const source = payment.source || 'payment';
+    const paidCents =
+      typeof payment.paidAmountCents === 'number' ? payment.paidAmountCents : Number(row.amount_cents);
+    const result = await dbRun(
+      env,
+      `UPDATE store_orders
+       SET status = 'PAID', paid_at = ?, paid_amount_cents = ?, trade_no = ?,
+           payment_confirmed_by = ?, updated_at = ?
+       WHERE order_id = ? AND status = 'PENDING'`,
+      nowIso,
+      paidCents,
+      payment.tradeNo ?? null,
+      source,
+      nowIso,
+      orderId
+    );
+    if (changesOf(result) !== 1) {
+      row = await loadOrderRow(env, orderId);
+      if (row && row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
+        row = await fulfillAfterPaidLocked(env, row, 'system');
+      }
+      return row;
+    }
+    await insertEvent(env, {
+      orderId,
+      action: 'payment_confirmed',
+      note: `支付已确认（来源 ${source}）`,
+      actor: 'system',
+      fromStatus: 'PENDING',
+      toStatus: 'PAID',
+      fromFulfillment: row.fulfillment_status,
+      toFulfillment: row.fulfillment_status,
+      detail: { source, tradeNo: payment.tradeNo ?? null, paidAmountCents: paidCents },
+      createdAt: nowIso,
+    });
+    row = await loadOrderRow(env, orderId);
+    if (row) {
+      row = await fulfillAfterPaidLocked(env, row, 'system');
+      await syncKvOrderFromStore(env, orderId);
+    }
+    return row;
+  });
+}
+
+/** 对账补偿：支付已确认但仍 UNFULFILLED 时补发（幂等） */
+export async function reconcileStoreOrder(env: Env, orderId: string): Promise<StoreOrderRow | null> {
+  if (!isStoreDbEnabled(env)) return null;
+  return withKeyLock(`store-order:${orderId}`, async () => {
+    const row = await loadOrderRow(env, orderId);
+    if (!row) return null;
+    if (row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
+      return fulfillAfterPaidLocked(env, row, 'system');
+    }
+    return row;
+  });
+}
+
+/** 旧版 /api/admin/orders/fulfill 对 D1 商店订单的补发入口（PAID_WAIT_RESTOCK） */
+export async function retryStoreFulfillmentForLegacy(env: Env, orderId: string): Promise<StoreOrderRow | null> {
+  if (!isStoreDbEnabled(env)) return null;
+  return withKeyLock(`store-order:${orderId}`, async () => {
+    let row = await loadOrderRow(env, orderId);
+    if (!row) return null;
+    if (row.status === 'PAID' && row.fulfillment_status === 'WAIT_RESTOCK') {
+      row = await allocateStockLocked(env, row, 'admin');
+      if (row.fulfillment_status === 'WAIT_RESTOCK') {
+        const availableRow = await dbFirst<{ total: number }>(
+          env,
+          `SELECT COUNT(*) AS total FROM store_stock_codes WHERE sku_id = ? AND status = 'AVAILABLE'`,
+          row.sku_id
+        );
+        throw new ApiError(
+          409,
+          'STILL_OUT_OF_STOCK',
+          `库存仍不足：需要 ${row.quantity} 条，当前仅剩 ${availableRow ? Number(availableRow.total) : 0} 条`
+        );
+      }
+    }
+    await syncKvOrderFromStore(env, orderId);
+    return row;
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* 管理端：订单查询 / 履约核账售后                                              */
+/* -------------------------------------------------------------------------- */
+
+function encodeCursor(row: StoreOrderRow): string {
+  const raw = JSON.stringify({ c: row.created_at, o: row.order_id });
+  return btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function decodeCursor(cursor: string): { createdAt: string; orderId: string } | null {
+  if (!cursor || cursor.length > 512) return null;
+  try {
+    const padded = cursor.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const raw = atob(padded + '='.repeat(padLen));
+    const parsed = JSON.parse(raw) as { c?: unknown; o?: unknown };
+    if (typeof parsed.c !== 'string' || typeof parsed.o !== 'string') return null;
+    if (!parsed.c || !VALID_ORDER_ID.test(parsed.o)) return null;
+    return { createdAt: parsed.c, orderId: parsed.o };
+  } catch {
+    return null;
+  }
+}
+
+function isKnownStatusFilter(status: string): boolean {
+  return (
+    (ORDER_STATUSES as string[]).includes(status) || (FULFILLMENT_STATUSES as string[]).includes(status)
+  );
+}
+
+async function buildAdminViewForRow(env: Env, row: StoreOrderRow): Promise<StoreAdminOrderView> {
+  const events = await loadEvents(env, row.order_id);
+  const membership = row.sku_id === 'store-pro' ? await loadMembershipRow(env, row.order_id) : null;
+  return toAdminOrderView(row, events, membership);
+}
+
+/** POST /api/admin/orders：{cursor?, status?, orderId?} -> {orders, nextCursor?} */
+export async function listAdminStoreOrders(
+  env: Env,
+  body: Record<string, unknown>
+): Promise<{ orders: StoreAdminOrderView[]; nextCursor?: string }> {
+  requireStoreDb(env);
+
+  let orderIdFilter = '';
+  if (body.orderId !== undefined && body.orderId !== null && body.orderId !== '') {
+    orderIdFilter = parseOrderIdField(body.orderId);
+  }
+  let statusFilter = '';
+  if (body.status !== undefined && body.status !== null && body.status !== '') {
+    if (typeof body.status !== 'string') {
+      throw new ApiError(400, 'INVALID_STATUS', 'status 必须为字符串');
+    }
+    statusFilter = body.status.trim().toUpperCase();
+    if (!isKnownStatusFilter(statusFilter)) {
+      throw new ApiError(400, 'INVALID_STATUS', '未知的 status 筛选值');
+    }
+  }
+  let cursorKey: { createdAt: string; orderId: string } | null = null;
+  if (body.cursor !== undefined && body.cursor !== null && body.cursor !== '') {
+    if (typeof body.cursor !== 'string') throw new ApiError(400, 'INVALID_CURSOR', 'cursor 格式不合法');
+    cursorKey = decodeCursor(body.cursor.trim());
+    if (!cursorKey) throw new ApiError(400, 'INVALID_CURSOR', 'cursor 格式不合法');
+  }
+
+  if (orderIdFilter) {
+    const row = await loadOrderRow(env, orderIdFilter);
+    if (!row) return { orders: [] };
+    if (statusFilter) {
+      const matched = row.status === statusFilter || row.fulfillment_status === statusFilter;
+      if (!matched) return { orders: [] };
+    }
+    return { orders: [await buildAdminViewForRow(env, row)] };
+  }
+
+  const where: string[] = ['1 = 1'];
+  const params: unknown[] = [];
+  if (statusFilter) {
+    if ((ORDER_STATUSES as string[]).includes(statusFilter)) {
+      where.push('status = ?');
+      params.push(statusFilter);
+    } else {
+      where.push('fulfillment_status = ?');
+      params.push(statusFilter);
+    }
+  }
+  if (cursorKey) {
+    where.push('(created_at < ? OR (created_at = ? AND order_id < ?))');
+    params.push(cursorKey.createdAt, cursorKey.createdAt, cursorKey.orderId);
+  }
+  const sql = `SELECT * FROM store_orders WHERE ${where.join(' AND ')}
+    ORDER BY created_at DESC, order_id DESC LIMIT ?`;
+  const rows = await dbAll<StoreOrderRow>(env, sql, ...params, ADMIN_LIST_LIMIT + 1);
+  const hasMore = rows.length > ADMIN_LIST_LIMIT;
+  const pageRows = hasMore ? rows.slice(0, ADMIN_LIST_LIMIT) : rows;
+
+  if (pageRows.length === 0) {
+    return { orders: [] };
+  }
+
+  const ids = pageRows.map((row) => row.order_id);
+  const placeholders = ids.map(() => '?').join(',');
+  const allEvents = await dbAll<StoreEventRow>(
+    env,
+    `SELECT * FROM store_order_events WHERE order_id IN (${placeholders}) ORDER BY id ASC`,
+    ...ids
+  );
+  const eventsByOrder = new Map<string, StoreEventRow[]>();
+  for (const event of allEvents) {
+    const list = eventsByOrder.get(event.order_id) ?? [];
+    list.push(event);
+    eventsByOrder.set(event.order_id, list);
+  }
+  const memberIds = pageRows.filter((row) => row.sku_id === 'store-pro').map((row) => row.order_id);
+  const membershipByOrder = new Map<string, StoreMembershipRow>();
+  if (memberIds.length > 0) {
+    const memberships = await dbAll<StoreMembershipRow>(
+      env,
+      `SELECT * FROM store_memberships WHERE order_id IN (${memberIds.map(() => '?').join(',')})`,
+      ...memberIds
+    );
+    for (const membership of memberships) membershipByOrder.set(membership.order_id, membership);
+  }
+
+  const orders = pageRows.map((row) =>
+    toAdminOrderView(row, eventsByOrder.get(row.order_id) ?? [], membershipByOrder.get(row.order_id) ?? null)
+  );
+  const result: { orders: StoreAdminOrderView[]; nextCursor?: string } = { orders };
+  if (hasMore && pageRows.length > 0) {
+    result.nextCursor = encodeCursor(pageRows[pageRows.length - 1]);
+  }
+  return result;
+}
+
+function adminViewWithAction(
+  row: StoreOrderRow,
+  events: StoreEventRow[],
+  membership: StoreMembershipRow | null,
+  action: AdminFulfillAction,
+  requestId: string,
+  idempotent: boolean
+): Record<string, unknown> {
+  return {
+    ...toAdminOrderView(row, events, membership),
+    action,
+    requestId,
+    idempotent,
+  };
+}
+
+async function idempotentFulfillResponse(
+  env: Env,
+  event: StoreEventRow,
+  orderId: string,
+  action: AdminFulfillAction
+): Promise<Record<string, unknown>> {
+  if (event.order_id !== orderId || event.action !== action) {
+    throw new ApiError(409, 'REQUEST_ID_CONFLICT', 'requestId 已用于其他订单或操作');
+  }
+  const row = await loadOrderRow(env, orderId);
+  if (!row) throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+  const events = await loadEvents(env, orderId);
+  const membership = row.sku_id === 'store-pro' ? await loadMembershipRow(env, orderId) : null;
+  return adminViewWithAction(row, events, membership, action, event.request_id || '', true);
+}
+
+async function reloadAdminView(
+  env: Env,
+  orderId: string,
+  action: AdminFulfillAction,
+  requestId: string,
+  idempotent = false
+): Promise<Record<string, unknown>> {
+  const row = await loadOrderRow(env, orderId);
+  if (!row) throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+  const events = await loadEvents(env, orderId);
+  const membership = row.sku_id === 'store-pro' ? await loadMembershipRow(env, orderId) : null;
+  return adminViewWithAction(row, events, membership, action, requestId, idempotent);
+}
+
+/**
+ * POST /api/admin/fulfill：{orderId, action, note, requestId}
+ * action: confirm_paid（仅人工订单 PENDING→PAID，未核款不发货）
+ *         start（代充履约开始）/ complete（完成实际交付；WAIT_RESTOCK 补发）/ after_sale（售后）
+ * 所有动作写入 store_order_events 审计，requestId 全局幂等。
+ */
+export async function adminFulfillStoreOrder(
+  env: Env,
+  body: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  requireStoreDb(env);
+  const orderId = parseOrderIdField(body.orderId);
+  const actionRaw = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';
+  if (!actionRaw || !(ADMIN_ACTIONS as string[]).includes(actionRaw)) {
+    throw new ApiError(400, 'INVALID_ACTION', 'action 仅支持 confirm_paid/start/complete/after_sale');
+  }
+  const action = actionRaw as AdminFulfillAction;
+  let note = '';
+  if (body.note !== undefined && body.note !== null) {
+    if (typeof body.note !== 'string') throw new ApiError(400, 'INVALID_NOTE', 'note 必须为字符串');
+    note = sanitizeText(body.note, 1000);
+  }
+  const requestId = getRequestIdField(body.requestId);
+
+  const preEvent = await findEventByRequestId(env, requestId);
+  if (preEvent) {
+    return idempotentFulfillResponse(env, preEvent, orderId, action);
+  }
+
+  return withKeyLock(`store-order:${orderId}`, async () => {
+    const existingEvent = await findEventByRequestId(env, requestId);
+    if (existingEvent) {
+      return idempotentFulfillResponse(env, existingEvent, orderId, action);
+    }
+    let row = await loadOrderRow(env, orderId);
+    if (!row) throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+    const nowIso = new Date().toISOString();
+
+    // 已支付但尚未发码：先做幂等补偿，再执行管理动作
+    if (row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
+      row = await fulfillAfterPaidLocked(env, row, 'system');
+    }
+
+    if (action === 'confirm_paid') {
+      if (row.kind !== 'manual') {
+        throw new ApiError(
+          409,
+          'ONLINE_ORDER_NEEDS_VERIFIED_PAYMENT',
+          '在线支付订单只能由支付宝回调/查单确认收款，不能人工确认'
+        );
+      }
+      if (row.status === 'PAID') {
+        throw new ApiError(409, 'ALREADY_PAID', '订单已确认收款');
+      }
+      if (row.status !== 'PENDING') {
+        throw new ApiError(409, 'INVALID_STATE', '当前订单状态不可确认收款');
+      }
+      const updateResult = await dbRun(
+        env,
+        `UPDATE store_orders
+         SET status = 'PAID', paid_at = ?, paid_amount_cents = amount_cents,
+             payment_confirmed_by = 'admin', payment_confirmed_note = ?, updated_at = ?
+         WHERE order_id = ? AND status = 'PENDING'`,
+        nowIso,
+        note,
+        nowIso,
+        orderId
+      );
+      if (changesOf(updateResult) !== 1) {
+        throw new ApiError(409, 'INVALID_STATE', '订单状态已变化，请刷新后重试');
+      }
+      try {
+        await insertEvent(env, {
+          orderId,
+          action: 'confirm_paid',
+          requestId,
+          note,
+          actor: 'admin',
+          fromStatus: 'PENDING',
+          toStatus: 'PAID',
+          fromFulfillment: row.fulfillment_status,
+          toFulfillment: row.fulfillment_status,
+          detail: { channel: 'manual_reconciliation' },
+          createdAt: nowIso,
+        });
+      } catch (error) {
+        if (isUniqueConstraintError(error)) {
+          const raced = await findEventByRequestId(env, requestId);
+          if (raced) return idempotentFulfillResponse(env, raced, orderId, action);
+        }
+        throw error;
+      }
+      row = (await loadOrderRow(env, orderId)) ?? row;
+      // 核款后按商品类型发会员/凭证/卡密；库存不足转 WAIT_RESTOCK
+      row = await fulfillAfterPaidLocked(env, row, 'admin');
+      await syncKvOrderFromStore(env, orderId);
+      const events = await loadEvents(env, orderId);
+      const membership = row.sku_id === 'store-pro' ? await loadMembershipRow(env, orderId) : null;
+      return adminViewWithAction(row, events, membership, action, requestId, false);
+    }
+
+    if (action === 'start') {
+      if (row.status !== 'PAID') {
+        throw new ApiError(409, 'ORDER_NOT_PAID', '订单尚未核款/支付，不能开始履约');
+      }
+      if (row.fulfillment_status === 'WAIT_RESTOCK') {
+        throw new ApiError(409, 'STOCK_NOT_READY', '库存不足待补发，尚不能开始履约');
+      }
+      if (row.fulfillment_status !== 'PENDING_FULFILLMENT') {
+        throw new ApiError(409, 'INVALID_STATE', '仅待履约订单可以开始履约');
+      }
+      const updateResult = await dbRun(
+        env,
+        `UPDATE store_orders
+         SET fulfillment_status = 'IN_PROGRESS', updated_at = ?
+         WHERE order_id = ? AND status = 'PAID' AND fulfillment_status = 'PENDING_FULFILLMENT'`,
+        nowIso,
+        orderId
+      );
+      if (changesOf(updateResult) !== 1) {
+        throw new ApiError(409, 'INVALID_STATE', '订单履约状态已变化，请刷新后重试');
+      }
+      try {
+        await insertEvent(env, {
+          orderId,
+          action: 'start',
+          requestId,
+          note,
+          actor: 'admin',
+          fromStatus: 'PAID',
+          toStatus: 'PAID',
+          fromFulfillment: 'PENDING_FULFILLMENT',
+          toFulfillment: 'IN_PROGRESS',
+          createdAt: nowIso,
+        });
+      } catch (error) {
+        if (isUniqueConstraintError(error)) {
+          const raced = await findEventByRequestId(env, requestId);
+          if (raced) return idempotentFulfillResponse(env, raced, orderId, action);
+        }
+        throw error;
+      }
+      return reloadAdminView(env, orderId, action, requestId);
+    }
+
+    if (action === 'complete') {
+      if (row.status !== 'PAID') {
+        throw new ApiError(409, 'ORDER_NOT_PAID', '订单尚未核款/支付，不能完成履约');
+      }
+      if (row.fulfillment_status === 'COMPLETED') {
+        throw new ApiError(409, 'ALREADY_COMPLETED', '订单履约已完成');
+      }
+      if (row.fulfillment_status === 'AFTER_SALE' || row.fulfillment_status === 'REVOKED') {
+        throw new ApiError(409, 'INVALID_STATE', '当前订单处于售后/撤销状态，不能完成履约');
+      }
+      if (row.fulfillment_status === 'UNFULFILLED') {
+        row = await fulfillAfterPaidLocked(env, row, 'admin');
+      }
+      let allocatedNow = false;
+      if (row.fulfillment_status === 'WAIT_RESTOCK') {
+        if (row.fulfillment_kind === 'membership_annual') {
+          row = await fulfillAfterPaidLocked(env, row, 'admin');
+        } else {
+          const before = row.fulfillment_status;
+          row = await allocateStockLocked(env, row, 'admin');
+          allocatedNow = before === 'WAIT_RESTOCK' && row.fulfillment_status !== 'WAIT_RESTOCK';
+        }
+        if (row.fulfillment_status === 'WAIT_RESTOCK') {
+          const availableRow = await dbFirst<{ total: number }>(
+            env,
+            `SELECT COUNT(*) AS total FROM store_stock_codes WHERE sku_id = ? AND status = 'AVAILABLE'`,
+            row.sku_id
+          );
+          throw new ApiError(
+            409,
+            'STILL_OUT_OF_STOCK',
+            `库存仍不足：需要 ${row.quantity} 条，当前仅剩 ${availableRow ? Number(availableRow.total) : 0} 条`
+          );
+        }
+      }
+      // instant_code 补发时 allocateStockLocked 已置 COMPLETED；其它情况在此完成交付
+      const settledByAllocation = row.fulfillment_status === 'COMPLETED';
+      if (!settledByAllocation && row.fulfillment_status !== 'PENDING_FULFILLMENT' && row.fulfillment_status !== 'IN_PROGRESS') {
+        throw new ApiError(409, 'INVALID_STATE', '当前履约状态不可完成');
+      }
+      if (!settledByAllocation) {
+        const updateResult = await dbRun(
+          env,
+          `UPDATE store_orders
+           SET fulfillment_status = 'COMPLETED', delivered_at = ?, fulfillment_note = ?, updated_at = ?
+           WHERE order_id = ? AND status = 'PAID'
+             AND fulfillment_status IN ('PENDING_FULFILLMENT', 'IN_PROGRESS')`,
+          nowIso,
+          note || null,
+          nowIso,
+          orderId
+        );
+        if (changesOf(updateResult) !== 1) {
+          throw new ApiError(409, 'INVALID_STATE', '订单履约状态已变化，请刷新后重试');
+        }
+      } else {
+        await dbRun(
+          env,
+          `UPDATE store_orders
+           SET fulfillment_note = COALESCE(?, fulfillment_note),
+               delivered_at = COALESCE(delivered_at, ?),
+               updated_at = ?
+           WHERE order_id = ? AND status = 'PAID'`,
+          note || null,
+          nowIso,
+          nowIso,
+          orderId
+        );
+      }
+      try {
+        await insertEvent(env, {
+          orderId,
+          action: 'complete',
+          requestId,
+          note,
+          actor: 'admin',
+          fromStatus: 'PAID',
+          toStatus: 'PAID',
+          fromFulfillment: allocatedNow ? 'WAIT_RESTOCK' : row.fulfillment_status,
+          toFulfillment: 'COMPLETED',
+          detail: { reissuedFromRestock: allocatedNow },
+          createdAt: nowIso,
+        });
+      } catch (error) {
+        if (isUniqueConstraintError(error)) {
+          const raced = await findEventByRequestId(env, requestId);
+          if (raced) return idempotentFulfillResponse(env, raced, orderId, action);
+        }
+        throw error;
+      }
+      await syncKvOrderFromStore(env, orderId);
+      return reloadAdminView(env, orderId, action, requestId);
+    }
+
+    // action === 'after_sale'
+    if (row.status !== 'PAID') {
+      throw new ApiError(409, 'ORDER_NOT_PAID', '仅已核款/已支付订单可登记售后');
+    }
+    if (row.fulfillment_status === 'AFTER_SALE') {
+      throw new ApiError(409, 'ALREADY_AFTER_SALE', '订单已处于售后状态');
+    }
+    if (row.fulfillment_status === 'REVOKED') {
+      throw new ApiError(409, 'INVALID_STATE', '订单已撤销，不能登记售后');
+    }
+    const fromFulfillment = row.fulfillment_status;
+    const updateResult = await dbRun(
+      env,
+      `UPDATE store_orders
+       SET fulfillment_status = 'AFTER_SALE', after_sale_at = ?, updated_at = ?
+       WHERE order_id = ? AND status = 'PAID'
+         AND fulfillment_status NOT IN ('AFTER_SALE', 'REVOKED')`,
+      nowIso,
+      nowIso,
+      orderId
+    );
+    if (changesOf(updateResult) !== 1) {
+      throw new ApiError(409, 'INVALID_STATE', '订单状态已变化，请刷新后重试');
+    }
+    try {
+      await insertEvent(env, {
+        orderId,
+        action: 'after_sale',
+        requestId,
+        note,
+        actor: 'admin',
+        fromStatus: 'PAID',
+        toStatus: 'PAID',
+        fromFulfillment,
+        toFulfillment: 'AFTER_SALE',
+        createdAt: nowIso,
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        const raced = await findEventByRequestId(env, requestId);
+        if (raced) return idempotentFulfillResponse(env, raced, orderId, action);
+      }
+      throw error;
+    }
+    return reloadAdminView(env, orderId, action, requestId);
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* 退款 / 撤权 / 关单镜像                                                       */
+/* -------------------------------------------------------------------------- */
+
+async function applyRefundToStoreRowLocked(
+  env: Env,
+  row: StoreOrderRow,
+  input: {
+    refundedAmountCents: number;
+    full: boolean;
+    outRequestNo: string;
+    reason: string;
+  }
+): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const eventRequestId = `refund:${input.outRequestNo}`;
+  const already = await findEventByRequestId(env, eventRequestId);
+  if (already && already.order_id !== row.order_id) {
+    throw new ApiError(409, 'REQUEST_ID_CONFLICT', '退款请求号已用于其他订单');
+  }
+  if (input.full) {
+    await dbRun(
+      env,
+      `UPDATE store_orders
+       SET status = 'REFUNDED',
+           refunded_amount_cents = CASE WHEN refunded_amount_cents < ? THEN ? ELSE refunded_amount_cents END,
+           refunded_at = COALESCE(refunded_at, ?),
+           updated_at = ?
+       WHERE order_id = ?`,
+      input.refundedAmountCents,
+      input.refundedAmountCents,
+      nowIso,
+      nowIso,
+      row.order_id
+    );
+    if (row.sku_id === 'store-pro') {
+      await revokeMembershipLocked(env, row.order_id, input.reason || '订单退款，会员权益已撤销', nowIso);
+    }
+  } else {
+    await dbRun(
+      env,
+      `UPDATE store_orders
+       SET refunded_amount_cents = CASE WHEN refunded_amount_cents < ? THEN ? ELSE refunded_amount_cents END,
+           updated_at = ?
+       WHERE order_id = ?`,
+      input.refundedAmountCents,
+      input.refundedAmountCents,
+      nowIso,
+      row.order_id
+    );
+  }
+  if (!already) {
+    try {
+      await insertEvent(env, {
+        orderId: row.order_id,
+        action: input.full ? 'refund' : 'refund_partial',
+        requestId: eventRequestId,
+        note: input.reason || '',
+        actor: 'system',
+        fromStatus: row.status,
+        toStatus: input.full ? 'REFUNDED' : row.status,
+        detail: {
+          outRequestNo: input.outRequestNo,
+          amountCents: input.refundedAmountCents,
+          full: input.full,
+        },
+        createdAt: nowIso,
+      });
+    } catch (error) {
+      if (!isUniqueConstraintError(error)) throw error;
+    }
+  }
+}
+
+/**
+ * 旧在线退款接口（/api/admin/orders/refund、refund-query）成功后同步 D1：
+ * 累计退款金额；全额退款置 REFUNDED 并撤销年卡权益。
+ */
+export async function onLegacyStoreOrderRefund(
+  env: Env,
+  input: {
+    orderId: string;
+    refundedAmountCents: number;
+    full: boolean;
+    outRequestNo: string;
+    reason: string;
+  }
+): Promise<void> {
+  if (!isStoreDbEnabled(env) || !VALID_ORDER_ID.test(input.orderId)) return;
+  await withKeyLock(`store-order:${input.orderId}`, async () => {
+    const row = await loadOrderRow(env, input.orderId);
+    if (!row || row.kind !== 'online') return;
+    if (input.full && row.status === 'REFUNDED') {
+      // 幂等：重复调用只补做撤权（若此前遗漏）
+      if (row.sku_id === 'store-pro') {
+        await revokeMembershipLocked(env, row.order_id, input.reason || '订单退款，会员权益已撤销', new Date().toISOString());
+      }
+      await syncKvOrderFromStore(env, input.orderId);
+      return;
+    }
+    await applyRefundToStoreRowLocked(env, row, input);
+    await syncKvOrderFromStore(env, input.orderId);
+  });
+}
+
+/** 旧在线关单成功后同步 D1（仅 PENDING 在线订单） */
+export async function onLegacyStoreOrderClosed(env: Env, orderId: string): Promise<void> {
+  if (!isStoreDbEnabled(env) || !VALID_ORDER_ID.test(orderId)) return;
+  await withKeyLock(`store-order:${orderId}`, async () => {
+    const row = await loadOrderRow(env, orderId);
+    if (!row || row.kind !== 'online' || row.status !== 'PENDING') return;
+    const nowIso = new Date().toISOString();
+    const result = await dbRun(
+      env,
+      `UPDATE store_orders
+       SET status = 'CLOSED', closed_at = ?, updated_at = ?
+       WHERE order_id = ? AND status = 'PENDING'`,
+      nowIso,
+      nowIso,
+      orderId
+    );
+    if (changesOf(result) === 1) {
+      await insertEvent(env, {
+        orderId,
+        action: 'closed',
+        note: '订单已关闭',
+        actor: 'system',
+        fromStatus: 'PENDING',
+        toStatus: 'CLOSED',
+        createdAt: nowIso,
+      });
+    }
+  });
+}
+
+/**
+ * 人工订单退款（旧 /api/admin/orders/refund 在 KV 无订单时回退到 D1 人工订单）。
+ * 人工订单无线上支付网关，退款为人工线下退回，仅在服务端登记并撤销年卡权益。
+ */
+export async function refundManualStoreOrder(
+  env: Env,
+  input: {
+    orderId: string;
+    rawAmount: unknown;
+    reason: string;
+    explicitOutRequestNo: string;
+  }
+): Promise<Record<string, unknown>> {
+  requireStoreDb(env);
+  return withKeyLock(`store-order:${input.orderId}`, async () => {
+    const row = await loadOrderRow(env, input.orderId);
+    if (!row || row.kind !== 'manual') {
+      throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+    }
+    if (row.status !== 'PAID') {
+      throw new ApiError(409, 'ORDER_NOT_REFUNDABLE', '仅已核款订单可申请退款');
+    }
+    const paidCents =
+      typeof row.paid_amount_cents === 'number' ? Number(row.paid_amount_cents) : Number(row.amount_cents);
+    const refundedCents = Number(row.refunded_amount_cents) || 0;
+    const remainingCents = paidCents - refundedCents;
+    if (remainingCents <= 0) {
+      throw new ApiError(409, 'ALREADY_REFUNDED', '订单已全额退款');
+    }
+    let amountCents: number;
+    if (input.rawAmount === undefined || input.rawAmount === null || input.rawAmount === '') {
+      amountCents = remainingCents;
+    } else {
+      const parsed = parseAmountToCents(input.rawAmount);
+      if (parsed === null || parsed <= 0) {
+        throw new ApiError(400, 'INVALID_REFUND_AMOUNT', '退款金额必须为大于 0 且最多两位小数的数值');
+      }
+      amountCents = parsed;
+    }
+    if (amountCents > remainingCents) {
+      throw new ApiError(
+        400,
+        'REFUND_AMOUNT_EXCEEDED',
+        `退款金额不能超过剩余可退金额 ${formatCents(remainingCents)}`
+      );
+    }
+    const refundAmount = formatCents(amountCents);
+    let outRequestNo = input.explicitOutRequestNo;
+    if (!outRequestNo) outRequestNo = `RF${input.orderId}${randomHex(3).toUpperCase()}`;
+    const eventRequestId = `refund:${outRequestNo}`;
+
+    const existingEvent = await findEventByRequestId(env, eventRequestId);
+    if (existingEvent) {
+      if (existingEvent.order_id !== row.order_id) {
+        throw new ApiError(409, 'REQUEST_ID_CONFLICT', '退款请求号已用于其他订单');
+      }
+      const detail = (parseDetail(existingEvent.detail_json) ?? {}) as { amount?: string };
+      return {
+        ok: true,
+        orderNo: row.order_id,
+        outRequestNo,
+        refundAmount: detail.amount || formatCents(amountCents),
+        refundedAmount: formatCents(Number(row.refunded_amount_cents) || 0),
+        remainingRefundable: formatCents(Math.max(0, paidCents - (Number(row.refunded_amount_cents) || 0))),
+        refundStatus: 'SUCCESS',
+        fundChange: 'Y',
+        status: row.status,
+        mode: row.mode,
+        idempotent: true,
+        refund: {
+          outRequestNo,
+          amount: detail.amount || formatCents(amountCents),
+          amountCents,
+          reason: input.reason,
+          status: 'SUCCESS',
+          fundChange: 'Y',
+          refundFee: detail.amount || formatCents(amountCents),
+          tradeNo: row.trade_no || '',
+          mode: row.mode,
+          createdAt: existingEvent.created_at,
+          updatedAt: existingEvent.created_at,
+        },
+      };
+    }
+
+    const newRefundedCents = refundedCents + amountCents;
+    const full = newRefundedCents >= paidCents;
+    const nowIso = new Date().toISOString();
+    await applyRefundToStoreRowLocked(env, row, {
+      refundedAmountCents: newRefundedCents,
+      full,
+      outRequestNo,
+      reason: input.reason,
+    });
+    const fresh = await loadOrderRow(env, row.order_id);
+    const finalRow = fresh ?? row;
+    const record = {
+      outRequestNo,
+      amount: refundAmount,
+      amountCents,
+      reason: input.reason,
+      status: 'SUCCESS',
+      fundChange: 'Y',
+      refundFee: refundAmount,
+      tradeNo: row.trade_no || '',
+      mode: row.mode,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    return {
+      ok: true,
+      orderNo: row.order_id,
+      outRequestNo,
+      refundAmount,
+      refundedAmount: formatCents(newRefundedCents),
+      remainingRefundable: formatCents(Math.max(0, paidCents - newRefundedCents)),
+      refundStatus: 'SUCCESS',
+      fundChange: 'Y',
+      status: full ? 'REFUNDED' : finalRow.status,
+      mode: row.mode,
+      refund: record,
+    };
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* 健康检查辅助                                                                */
+/* -------------------------------------------------------------------------- */
+
+export function getStoreHealthInfo(env: Env): Record<string, unknown> {
+  const dbEnabled = isStoreDbEnabled(env);
+  const confirmed = getConfirmedOnlineSkus(env);
+  return {
+    dbConfigured: dbEnabled,
+    online: {
+      publicFlag: isPublicStoreOnlineFlagOn(env),
+      allowlistEnforced: requiresOnlineSkuAllowlist(env),
+      confirmedSkus: confirmed,
+      enabled: dbEnabled && isPublicStoreOnlineFlagOn(env) && confirmed.length > 0,
+    },
+    simulationAllowed: !isProductionEnvironment(env),
+    productionLock: isProductionEnvironment(env),
+    memberDurationDays: getMemberDurationDays(env),
+  };
+}
+
+/** 供测试/集成方读取的订单行（不含 query_token 之外的操作接口）暂不额外导出 */
+export type { CatalogItem };

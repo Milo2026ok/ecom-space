@@ -26,6 +26,33 @@ export interface KVNamespace {
   list(options?: { prefix?: string; limit?: number; cursor?: string }): Promise<KVListResult>;
 }
 
+/** D1 最小类型声明（与 Cloudflare Workers 的 D1Database 结构兼容） */
+export interface D1Meta {
+  changes?: number;
+  last_row_id?: number;
+  [key: string]: unknown;
+}
+
+export interface D1Result<T = unknown> {
+  results?: T[];
+  success: boolean;
+  meta?: D1Meta;
+  error?: string;
+}
+
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run(): Promise<D1Result>;
+}
+
+export interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+  batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
+  exec?(query: string): Promise<unknown>;
+}
+
 /** 运行模式：demo 演示（不真实收款）/ sandbox 支付宝沙箱 / production 支付宝正式 */
 export type PaymentMode = 'demo' | 'sandbox' | 'production';
 
@@ -69,6 +96,23 @@ export interface Env {
   ORDER_TTL_SECONDS?: string;
   /** 管理台展示用的低库存阈值，默认 5 */
   RESTOCK_THRESHOLD?: string;
+  /**
+   * D1 数据库绑定（商店订单、人工核账/履约/售后审计、年卡权益、独立库存池）。
+   * 未绑定时：商店新接口返回 503 STORE_NOT_CONFIGURED，旧版在线支付流程保持兼容。
+   */
+  STORE_DB?: D1Database;
+  /**
+   * 运行环境："production" 时进入生产安全模式：
+   * - 禁止 demo 演示支付（绝不因缺密钥退化到 demo）
+   * - 商店在线支付必须显式配置 STORE_ONLINE_CONFIRMED_SKUS 白名单
+   */
+  ENVIRONMENT?: string;
+  /** 已确认可在线收款的门店单品 SKU，英文逗号分隔；生产环境未配置时默认全部拒绝 */
+  STORE_ONLINE_CONFIRMED_SKUS?: string;
+  /** 前端构建期开关（本 Worker 仅回显）：PUBLIC_STORE_ONLINE_ENABLED=true 才允许前端开启在线支付 */
+  PUBLIC_STORE_ONLINE_ENABLED?: string;
+  /** 年卡会员有效天数，默认 365 */
+  STORE_MEMBER_DURATION_DAYS?: string;
 }
 
 export interface CatalogItem {
