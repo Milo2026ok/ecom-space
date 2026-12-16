@@ -1694,7 +1694,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         <div class="store-hero-topbar">
           <a class="store-back" href={withBase('/')}>← 返回电商策库主站</a>
           <div class="store-topbar-actions">
-            <a class="store-pay-result-link" href={payResultHref}>{SITE_CONFIG.ordersLabel} →</a>
+            <a class="store-pay-result-link" href="#store-lookup">{SITE_CONFIG.ordersLabel} →</a>
             <button type="button" class="store-orders-trigger" id="store-jump-lookup">
               <span>查单 / 找回年卡</span>
             </button>
@@ -2490,6 +2490,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         let manualRequestId = '';
         let manualRequestSignature = '';
         let priceReconfirmRequired = false;
+        let priceReconfirmQuote: CheckoutQuote | null = null;
+        let priceReconfirmMessage = '';
+        let displayedQuote: CheckoutQuote | null = null;
         let lookupEpoch = 0;
         let lookupController: AbortController | null = null;
         let lookupButton: HTMLButtonElement | null = null;
@@ -2763,18 +2766,22 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
         function markPriceReconfirm(message?: string) {
           priceReconfirmRequired = true;
+          priceReconfirmMessage =
+            message ||
+            '页面报价已变化，已刷新为最新报价；请重新核对并确认后再提交（未重新确认不会创建新订单）。';
           resetManualRequestId();
           if (currentProduct && coModal && !coModal.hidden) {
             updateStep1Pricing();
           }
-          if (message) {
-            const step1Err = document.getElementById('co-step1-error');
-            if (step1Err) step1Err.textContent = message;
-          }
+          priceReconfirmQuote = displayedQuote;
+          const step1Err = document.getElementById('co-step1-error');
+          if (step1Err) step1Err.textContent = priceReconfirmMessage;
         }
 
         function clearPriceReconfirm() {
           priceReconfirmRequired = false;
+          priceReconfirmQuote = null;
+          priceReconfirmMessage = '';
         }
 
         function syncUnlockedUi(verifiedState: VerifiedStoreProState | null) {
@@ -2837,8 +2844,10 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
         function setUnlocked(value: boolean, verifiedState?: VerifiedStoreProState) {
           invalidatePendingStoreRequest();
-          clearPriceReconfirm();
-          const effectiveState = value && verifiedState ? verifiedState : null;
+          let effectiveState = value && verifiedState ? verifiedState : null;
+          if (effectiveState && !isValidVerifiedStoreProState(effectiveState)) {
+            effectiveState = null;
+          }
           try {
             if (effectiveState) {
               window.localStorage.setItem(memberStorageKey, JSON.stringify(effectiveState));
@@ -3247,7 +3256,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               isStorePro: order.isStorePro,
               contact: params.contact,
               payRedirectUrl: order.payRedirectUrl,
-              returnUrl: order.returnUrl,
+              returnUrl: order.returnUrl || returnUrl,
               expiresAt: order.expiresAt,
               createdAt: new Date().toISOString(),
             });
@@ -3431,6 +3440,8 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             if (priceReconfirmRequired && totalLabel) {
               totalLabel.textContent = `${totalLabel.textContent || ''} · 报价已刷新，请重新核对确认`;
             }
+            // 记录本次实际渲染到弹窗的完整报价快照，提交前与当前商品/数量/权益/价格逐项比对
+            displayedQuote = buildCheckoutQuote();
           };
 
           const payLabel = (total: number, action: 'normal' | 'pro' = 'normal') => {
@@ -3447,7 +3458,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             return `生成订单号与备注口令（¥${total}）→`;
           };
 
-          if (step1Err) step1Err.textContent = '';
+          if (step1Err) step1Err.textContent = priceReconfirmRequired ? priceReconfirmMessage : '';
           if (codePendingNote) codePendingNote.hidden = true;
           // 年卡及年卡组合的前端数量固定为 1，避免多张年卡数量与单张权益不一致
           if (qtyRow) qtyRow.hidden = fixedSingle;
@@ -3620,6 +3631,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           invalidatePendingStoreRequest();
           resetManualRequestId();
           clearPriceReconfirm();
+          displayedQuote = null;
           currentProduct = prod;
           currentQuantity = 1;
           currentOrderId = '';
@@ -3671,6 +3683,8 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         function closeCheckout() {
           if (!coModal) return;
           invalidatePendingStoreRequest();
+          clearPriceReconfirm();
+          displayedQuote = null;
           coModal.hidden = true;
           coModal.setAttribute('aria-hidden', 'true');
           document.body.style.overflow = '';
@@ -3761,6 +3775,202 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           return Number.isFinite(total) && total > 0 ? total : null;
         }
 
+        interface CheckoutQuote {
+          productId: string;
+          productName: string;
+          skuId: string;
+          quantity: number;
+          mode: string;
+          unlocked: boolean;
+          includedPro: boolean;
+          isProOrder: boolean;
+          amount: number;
+          itemText: string;
+          memberProof: string;
+          key: string;
+        }
+
+        /**
+         * 根据当前商品、数量、购买方式、本机会员权益与实时价格生成完整报价快照。
+         * 与 updateStep1Pricing 展示及人工/备选/在线下单目标保持同一口径。
+         */
+        function buildCheckoutQuote(): CheckoutQuote | null {
+          if (!currentProduct) return null;
+          const product = currentProduct;
+          const onlinePay = isStoreOnlinePayEnabled();
+          const storeApiOn = isStoreApiConfigured();
+          const memberActive = isUnlocked();
+          const checked = document.querySelector<HTMLInputElement>(
+            'input[name="co-access-mode"]:checked'
+          );
+          const accessMode = checked ? checked.value : 'regular';
+          const proName =
+            (productById['store-pro'] && productById['store-pro'].name) || '商店 Pro 年度会员';
+          let skuId: string;
+          let quantity: number;
+          let mode: string;
+          let unlocked: boolean;
+          let includedPro: boolean;
+          let isProOrder: boolean;
+          let amount: number;
+          let itemText: string;
+          let memberProof = '';
+
+          if (product.id === 'store-pro') {
+            skuId = 'store-pro';
+            quantity = 1;
+            mode = 'pro';
+            unlocked = false;
+            includedPro = true;
+            isProOrder = true;
+            amount = proPrice;
+            itemText = product.name;
+          } else if (memberActive) {
+            skuId = product.id;
+            quantity = currentQuantity;
+            mode = 'member';
+            unlocked = true;
+            includedPro = false;
+            isProOrder = true;
+            amount = Math.round(product.memberPriceAmount * quantity * 100) / 100;
+            itemText = `${product.name}${quantity > 1 ? ` × ${quantity}` : ''}`;
+            memberProof = getServerMemberProof();
+          } else if (accessMode === 'bundle') {
+            quantity = 1;
+            mode = 'bundle';
+            unlocked = false;
+            includedPro = true;
+            isProOrder = true;
+            itemText = `${proName}（开通后本商品享会员价 ¥${product.memberPriceAmount}/份）`;
+            if (onlinePay || storeApiOn) {
+              skuId = 'store-pro';
+              amount = proPrice;
+            } else {
+              skuId = product.id;
+              amount =
+                Math.round((product.memberPriceAmount * quantity + proPrice) * 100) / 100;
+            }
+          } else {
+            skuId = product.id;
+            quantity = currentQuantity;
+            mode = accessMode === 'code' ? 'code' : 'regular';
+            unlocked = false;
+            includedPro = false;
+            isProOrder = false;
+            amount = Math.round(product.nonMemberPriceAmount * quantity * 100) / 100;
+            itemText = `${product.name}${quantity > 1 ? ` × ${quantity}` : ''}`;
+          }
+          const normalizedAmount = Math.round(amount * 100) / 100;
+          const key = [
+            product.id,
+            skuId,
+            String(quantity),
+            mode,
+            unlocked ? '1' : '0',
+            includedPro ? '1' : '0',
+            isProOrder ? '1' : '0',
+            formatStoreAmount(normalizedAmount),
+            memberProof,
+            itemText,
+          ].join('|');
+          return {
+            productId: product.id,
+            productName: product.name,
+            skuId,
+            quantity,
+            mode,
+            unlocked,
+            includedPro,
+            isProOrder,
+            amount: normalizedAmount,
+            itemText,
+            memberProof,
+            key,
+          };
+        }
+
+        function quoteEntitlementLabel(quote: CheckoutQuote): string {
+          if (quote.isProOrder && quote.includedPro) return '含商店 Pro 年卡';
+          if (quote.isProOrder) return '商店 Pro 会员价';
+          return '常规价';
+        }
+
+        function describeCheckoutQuoteChange(previous: CheckoutQuote, next: CheckoutQuote): string {
+          const parts: string[] = [];
+          if (
+            previous.productId !== next.productId ||
+            previous.skuId !== next.skuId ||
+            previous.itemText !== next.itemText
+          ) {
+            parts.push(`商品/权益项：${previous.itemText} → ${next.itemText}`);
+          }
+          if (previous.quantity !== next.quantity) {
+            parts.push(`数量：${previous.quantity} → ${next.quantity}`);
+          }
+          if (quoteEntitlementLabel(previous) !== quoteEntitlementLabel(next)) {
+            parts.push(
+              `权益：${quoteEntitlementLabel(previous)} → ${quoteEntitlementLabel(next)}`
+            );
+          }
+          if (Math.round(previous.amount * 100) !== Math.round(next.amount * 100)) {
+            parts.push(
+              `价格：¥${formatStoreAmount(previous.amount)} → ¥${formatStoreAmount(next.amount)}`
+            );
+          }
+          if (previous.memberProof !== next.memberProof) {
+            parts.push('会员凭证已变化');
+          }
+          if (previous.mode !== next.mode) {
+            parts.push(`购买方式：${previous.mode} → ${next.mode}`);
+          }
+          return parts.length ? parts.join('；') : '报价内容已变化';
+        }
+
+        /**
+         * 所有创建订单入口（人工、人工备选、在线、静态本机）在发请求/落本机单前的统一门禁：
+         * 1) 已展示报价与当前商品/数量/权益/价格不一致：零建单、零本机落单，刷新展示并要求二次确认；
+         * 2) 已要求二次确认但期间异步刷新改变了报价：旧确认失效，首击仍零建单并重新要求确认；
+         * 3) 展示与当前一致且处于确认态：本次点击视为明确二次确认，放行。
+         */
+        function verifyCheckoutQuoteBeforeCreate(errorEl: HTMLElement | null): boolean {
+          if (!currentProduct || !coModal || coModal.hidden) return false;
+          const live = buildCheckoutQuote();
+          if (!live) return false;
+          if (!displayedQuote || displayedQuote.key !== live.key) {
+            const summary = displayedQuote
+              ? describeCheckoutQuoteChange(displayedQuote, live)
+              : '页面尚未展示可核对的报价';
+            invalidatePendingStoreRequest();
+            resetManualRequestId();
+            priceReconfirmRequired = true;
+            priceReconfirmMessage = `页面报价已变化（${summary}），已更新为最新报价；请重新核对并确认后再提交（未重新确认不会创建新订单）。`;
+            syncUnlockedUi(getEffectiveMemberState());
+            updateStep1Pricing();
+            priceReconfirmQuote = displayedQuote;
+            if (errorEl) errorEl.textContent = priceReconfirmMessage;
+            return false;
+          }
+          if (priceReconfirmRequired) {
+            if (!priceReconfirmQuote || priceReconfirmQuote.key !== live.key) {
+              invalidatePendingStoreRequest();
+              resetManualRequestId();
+              const summary = priceReconfirmQuote
+                ? describeCheckoutQuoteChange(priceReconfirmQuote, live)
+                : '确认状态已失效';
+              priceReconfirmMessage = `页面报价在确认期间再次更新（${summary}），已刷新为最新报价；请重新核对并确认后再提交（未重新确认不会创建新订单）。`;
+              syncUnlockedUi(getEffectiveMemberState());
+              updateStep1Pricing();
+              priceReconfirmQuote = displayedQuote;
+              if (errorEl) errorEl.textContent = priceReconfirmMessage;
+              return false;
+            }
+            clearPriceReconfirm();
+            if (errorEl) errorEl.textContent = '';
+            return true;
+          }
+          return true;
+        }
+
         function isMemberProofRejectedError(err: unknown): boolean {
           if (!isStoreApiError(err)) return false;
           return (
@@ -3780,6 +3990,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           if (!currentProduct) return false;
           const apiBase = resolveStoreApiBase(STORE_API_BASE);
           if (!apiBase) return false;
+          if (!verifyCheckoutQuoteBeforeCreate(params.errorEl)) {
+            return true;
+          }
           const product = currentProduct;
           const target = resolveManualTarget();
           if (!target) return false;
@@ -3790,7 +4003,6 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             return true;
           }
           if (params.errorEl) params.errorEl.textContent = '';
-          clearPriceReconfirm();
           const contactEl = document.getElementById('co-contact-input') as HTMLInputElement | null;
           // 联系备注只保存在本机与复制摘要，绝不随人工订单请求上传
           const contact = contactEl ? contactEl.value.trim() : '';
@@ -3846,11 +4058,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                 params.button.disabled = false;
                 params.button.textContent = params.restoreLabel;
               }
-              priceReconfirmRequired = true;
-              updateStep1Pricing();
-              if (params.errorEl) {
-                params.errorEl.textContent = `订单服务返回金额 ¥${formatStoreAmount(created.amount)} 与页面核对金额 ¥${formatStoreAmount(expectedAmount)} 不一致，本次未保存订单；请重新核对报价并确认后再提交。`;
-              }
+              markPriceReconfirm(
+                `订单服务返回金额 ¥${formatStoreAmount(created.amount)} 与页面核对金额 ¥${formatStoreAmount(expectedAmount)} 不一致，本次未保存订单；请重新核对报价并确认后再提交。`
+              );
               return true;
             }
             resetManualRequestId();
@@ -3960,12 +4170,10 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               // 结账期间年卡失效 / 凭证被服务端拒绝：立即清除失效会员、刷新页面报价，标注需重新确认，不自动创建新订单
               resetManualRequestId();
               setUnlocked(false);
-              priceReconfirmRequired = true;
-              updateStep1Pricing();
-              if (params.errorEl) {
-                const reason = err instanceof Error && err.message ? err.message : '会员凭证无效或已过期';
-                params.errorEl.textContent = `${reason}；会员价已失效，页面报价已刷新为常规价，请重新核对并确认后再提交（未重新确认不会创建新订单）。`;
-              }
+              const reason = err instanceof Error && err.message ? err.message : '会员凭证无效或已过期';
+              markPriceReconfirm(
+                `${reason}；会员价已失效，页面报价已刷新为常规价，请重新核对并确认后再提交（未重新确认不会创建新订单）。`
+              );
               return true;
             }
             if (!isStoreApiError(err) || err.code !== 'NETWORK_ERROR') {
@@ -4631,6 +4839,10 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               return;
             }
 
+            if (!verifyCheckoutQuoteBeforeCreate(step1Err)) {
+              return;
+            }
+
             if (apiBase) {
               const unlocked = isUnlocked();
               const productId = currentProduct.id;
@@ -4687,7 +4899,6 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             }
 
             // 未配置在线支付与商店订单服务时：生成订单号与备注口令，交由客服微信人工核验付款后履约
-            clearPriceReconfirm();
             currentOrderId = generateOrderId();
             currentNoteCode = `商店-${currentOrderId}`;
             currentQueryToken = '';

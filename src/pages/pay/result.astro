@@ -151,6 +151,9 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         <a id="act-store-activate-btn" href={storeHref} class="btn btn-primary" hidden>
           前往独立商店激活商店 Pro →
         </a>
+        <a id="act-store-lookup-btn" href={storeHref} class="btn btn-primary" hidden>
+          前往独立商店查单 →
+        </a>
         <a id="act-continue-pay-btn" href="#" class="btn btn-primary" hidden>
           继续前往支付宝付款 →
         </a>
@@ -780,6 +783,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
 
     const actUnlockBtn = document.getElementById('act-unlock-btn') as HTMLAnchorElement | null;
     const actStoreActivateBtn = document.getElementById('act-store-activate-btn') as HTMLAnchorElement | null;
+    const actStoreLookupBtn = document.getElementById('act-store-lookup-btn') as HTMLAnchorElement | null;
     const actContinuePayBtn = document.getElementById('act-continue-pay-btn') as HTMLAnchorElement | null;
     const actRefreshBtn = document.getElementById('act-refresh-btn') as HTMLButtonElement | null;
     const actCopyOrderBtn = document.getElementById('act-copy-order-btn') as HTMLButtonElement | null;
@@ -867,6 +871,10 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
       if (actStoreActivateBtn) {
         actStoreActivateBtn.hidden = true;
         actStoreActivateBtn.removeAttribute('href');
+      }
+      if (actStoreLookupBtn) {
+        actStoreLookupBtn.hidden = true;
+        actStoreLookupBtn.setAttribute('href', storeHref);
       }
       if (actContinuePayBtn) {
         actContinuePayBtn.hidden = true;
@@ -1264,6 +1272,11 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
 
     async function checkCurrentOrder(isManualTrigger: boolean) {
       if (!activeOrderNo || !activeToken) return;
+      const localStoreOrder = findPayOrder(activeOrderNo);
+      if (localStoreOrder && isLocalStoreOnlineOrder(localStoreOrder)) {
+        showStoreOrderGuide(localStoreOrder);
+        return;
+      }
 
       const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
       if (!apiBase) {
@@ -1350,6 +1363,42 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
       }
     }
 
+    /**
+     * 判断本机订单是否属于独立商店在线单：
+     * 主站不查询该单，也不得把商店订单号/查询凭证发往主站支付 API。
+     * 历史主站 API 返回的 store-pro 订单（无商店回跳地址）仍走原主站核验流程。
+     */
+    function isLocalStoreOnlineOrder(order: StoredPayOrder | null | undefined): boolean {
+      if (!order || order.bizType !== 'store') return false;
+      if (order.skuId === 'store-pro') {
+        const returnUrl = order.returnUrl || '';
+        return /\/store\/?(?:[?#]|$)/.test(returnUrl);
+      }
+      return true;
+    }
+
+    function showStoreOrderGuide(local: StoredPayOrder) {
+      activeOrderNo = local.orderNo;
+      activeToken = '';
+      if (manualOrderInput) manualOrderInput.value = local.orderNo;
+      if (manualTokenInput) manualTokenInput.value = '';
+      if (manualErr) {
+        manualErr.hidden = true;
+        manualErr.textContent = '';
+      }
+      renderNeutralState(
+        '该订单为独立商店订单，请前往独立商店查单',
+        `本机保存的这笔订单（${local.orderNo}）属于独立商店，主站不查询该订单。请前往独立商店查看支付状态、恢复商店 Pro 会员权益或申请售后。`,
+        local
+      );
+      if (actStoreLookupBtn) {
+        actStoreLookupBtn.href = `${storeHref}?orderNo=${encodeURIComponent(local.orderNo)}`;
+        actStoreLookupBtn.hidden = false;
+      }
+      if (actRefreshBtn) actRefreshBtn.hidden = true;
+      renderRecentOrders();
+    }
+
     function renderRecentOrders() {
       const orders = readPayOrders();
       if (clearHistoryBtn) clearHistoryBtn.hidden = orders.length === 0;
@@ -1379,12 +1428,20 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
           const statusLabel = manualClaim
             ? MANUAL_CLAIM_STATUS_LABEL
             : formatOrderStatusLabel(ord.status, ord.mode);
+          const storeOnlineOrder = isLocalStoreOnlineOrder(ord);
           const guideHtml = manualClaim
             ? `<div class="ro-guide">请复制订单号，联系微信 ${esc(wechatId)} 核对领取方式；返回的卡密可保存为凭证。</div>`
-            : '';
+            : storeOnlineOrder
+              ? '<div class="ro-guide">独立商店订单：请前往独立商店查单，主站不会向主站接口核验此单。</div>'
+              : '';
           const copyOrderHtml = manualClaim
             ? `<button type="button" class="btn btn-sm" data-copy-order="${esc(ord.orderNo)}">复制订单号</button>`
             : '';
+          const orderActionLabel = storeOnlineOrder
+            ? '去商店查单'
+            : resolvedApi
+              ? '查看核验'
+              : '查看记录';
           return (
             `<article class="recent-order-row${isCurrent ? ' is-current' : ''}">` +
             `  <div>` +
@@ -1398,7 +1455,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
             `  </div>` +
             `  <div class="ro-actions">` +
             copyOrderHtml +
-            `    <button type="button" class="btn btn-sm" data-select-order="${esc(ord.orderNo)}">${resolvedApi ? '查看核验' : '查看记录'}</button>` +
+            `    <button type="button" class="btn btn-sm" data-select-order="${esc(ord.orderNo)}">${esc(orderActionLabel)}</button>` +
             `  </div>` +
             `</article>`
           );
@@ -1407,6 +1464,11 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
     }
 
     function selectAndQueryOrder(orderNo: string, token: string) {
+      const localStoreOrder = findPayOrder(orderNo.trim());
+      if (localStoreOrder && isLocalStoreOnlineOrder(localStoreOrder)) {
+        showStoreOrderGuide(localStoreOrder);
+        return;
+      }
       activeOrderNo = orderNo.trim();
       activeToken = token.trim();
       if (manualOrderInput) manualOrderInput.value = activeOrderNo;
@@ -1489,7 +1551,10 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         const ordNo = btn.getAttribute('data-select-order') || '';
         const found = findPayOrder(ordNo);
         if (!found) return;
-        if (!resolvedApi) {
+        if (isLocalStoreOnlineOrder(found)) {
+          showStoreOrderGuide(found);
+          scrollToStatusCard();
+        } else if (!resolvedApi) {
           showSaved(found.orderNo);
           scrollToStatusCard();
         } else if (found.queryToken) {
@@ -1527,6 +1592,12 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
           }
           return;
         }
+        const localStoreOrder = findPayOrder(orderNo);
+        if (localStoreOrder && isLocalStoreOnlineOrder(localStoreOrder)) {
+          showStoreOrderGuide(localStoreOrder);
+          scrollToStatusCard();
+          return;
+        }
         if (!resolvedApi || /^ORD-/i.test(orderNo)) {
           showSaved(orderNo);
           scrollToStatusCard();
@@ -1556,6 +1627,11 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
     const resolvedApi = resolvePaymentApiBase(PAYMENT_API_BASE);
     const offlineGuide = `当前无法在线查单。请保留订单号，联系微信 ${wechatId} 核对。如已付款，请勿重复支付。`;
     function showSaved(orderNo: string) {
+      const localStoreOrder = findPayOrder(orderNo);
+      if (localStoreOrder && isLocalStoreOnlineOrder(localStoreOrder)) {
+        showStoreOrderGuide(localStoreOrder);
+        return;
+      }
       activeOrderNo = orderNo;
       activeToken = '';
       const local = findPayOrder(orderNo);
@@ -1607,7 +1683,9 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
     if (urlOrderNo) {
       const matched = findPayOrder(urlOrderNo);
       if (manualOrderInput) manualOrderInput.value = urlOrderNo;
-      if (!resolvedApi || /^ORD-/i.test(urlOrderNo)) {
+      if (matched && isLocalStoreOnlineOrder(matched)) {
+        showStoreOrderGuide(matched);
+      } else if (!resolvedApi || /^ORD-/i.test(urlOrderNo)) {
         showSaved(urlOrderNo);
       } else if (matched && matched.queryToken) {
         selectAndQueryOrder(urlOrderNo, matched.queryToken);
