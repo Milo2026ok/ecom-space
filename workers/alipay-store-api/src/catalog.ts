@@ -85,8 +85,8 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     spec: '个人自有官方账号 · 官方渠道续费',
     delivery: '15–30 分钟到账',
     instructions:
-      '1. 复制专属激活凭证码，保留本笔订单号以便售后核验。\n2. 打开官方订阅助手或添加店员微信发送凭证码与待充账号邮箱。\n3. 15–30 分钟内核对官方账单邮件到账，自动生效下单延长质保。',
-    badges: ['会员直供', '官方渠道', '下单延长质保'],
+      '1. 复制专属激活凭证码，保留本笔订单号以便售后核验。\n2. 打开官方订阅助手或添加店员微信发送凭证码与待充账号邮箱。\n3. 15–30 分钟内核对官方账单邮件到账。',
+    badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
     memberPrice: 138,
     referencePrice: 168,
     active: true,
@@ -100,7 +100,7 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     delivery: '15–30 分钟到账',
     instructions:
       '1. 复制专属激活凭证码，并在 Claude 账单页复制官方 Checkout 链接。\n2. 提交凭证码与官方支付链接完成代付核验，全程不接触账号密码。\n3. 收到官方 Pro 账单确认后即可在 Claude Code / 网页端正常使用。',
-    badges: ['会员直供', '官方渠道', '下单延长质保'],
+    badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
     memberPrice: 148,
     referencePrice: 180,
     active: true,
@@ -114,7 +114,7 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     delivery: '10–20 分钟到账',
     instructions:
       '1. 复制专属激活凭证码并登录你的 Cursor 账号后台 Billing 页面。\n2. 使用官方支付链接核验或联系客服凭码完成当月正规续费。\n3. 在 Cursor 客户端刷新账户状态，核对 Pro 额度与账单发票。',
-    badges: ['会员直供', '官方渠道', '下单延长质保'],
+    badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
     memberPrice: 118,
     referencePrice: 140,
     active: true,
@@ -156,7 +156,7 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     delivery: '30 分钟内响应',
     instructions:
       '1. 复制专属服务核销码，记录你要充值的平台（Anthropic / OpenAI / Cloudflare）。\n2. 凭核销码预约一对一协助，按官方实时汇率与小额试跑额度完成绑卡与限额设置。\n3. 核对官方 Console 余额与 Spending Limit 生效后确认收货。',
-    badges: ['会员专享价', '官方渠道', '下单延长质保'],
+    badges: ['会员专享价', '官方渠道', '商店 Pro 专享延长质保'],
     memberPrice: 99,
     referencePrice: 129,
     active: true,
@@ -399,4 +399,119 @@ export function resolveUnitPriceCents(sku: CatalogItem, isStorePro: boolean): nu
   const useMemberPrice = isFixedPriceSku(sku) || isStorePro;
   const raw = useMemberPrice ? sku.memberPrice : sku.referencePrice;
   return parseAmountToCents(raw);
+}
+
+/**
+ * 商店订单延保权益（下单时由服务端按 isStorePro 核验并随后续计价/订单记录保存）：
+ * - member：商店 Pro 会员单，享下单延长质保；
+ * - regular：常规单，不含商店 Pro 下单延长质保；
+ * - unknown：旧订单记录缺少合法布尔标记时的保守兜底，不承诺延保。
+ */
+export type ExtendedWarrantyEntitlement = 'member' | 'regular' | 'unknown';
+
+export const REGULAR_WARRANTY_CLAUSE = '常规单不含商店 Pro 下单延长质保';
+export const MEMBER_WARRANTY_CLAUSE = '自动生效下单延长质保';
+export const UNKNOWN_WARRANTY_CLAUSE = '本单商店 Pro 延保权益待核验暂不承诺';
+
+const WARRANTY_TOKEN = /延长质保|延保/;
+const CLAUSE_DELIMITER = /([，,；;。！？!?])/;
+
+export function resolveExtendedWarrantyEntitlement(isStorePro: unknown): ExtendedWarrantyEntitlement {
+  if (isStorePro === true) return 'member';
+  if (isStorePro === false) return 'regular';
+  return 'unknown';
+}
+
+function warrantyClauseFor(entitlement: ExtendedWarrantyEntitlement): string {
+  if (entitlement === 'member') return MEMBER_WARRANTY_CLAUSE;
+  if (entitlement === 'regular') return REGULAR_WARRANTY_CLAUSE;
+  return UNKNOWN_WARRANTY_CLAUSE;
+}
+
+/** 仅对独立商店中参与商店 Pro 延保权益的商品订单改写说明；store-pro 自身是开通会员，主站会员不涉及延保 */
+export function orderInstructionsNeedWarrantyGovernance(
+  sku: Pick<CatalogItem, 'skuId' | 'bizType'>
+): boolean {
+  return sku.bizType === 'store' && sku.skuId !== 'store-pro';
+}
+
+function replaceWarrantyClausesInLine(line: string, targetClause: string): string {
+  const parts = line.split(CLAUSE_DELIMITER);
+  for (let index = 0; index < parts.length; index += 2) {
+    const segment = parts[index];
+    if (!WARRANTY_TOKEN.test(segment)) continue;
+    if (segment.trim() === targetClause) continue;
+    const leading = /^\s*/.exec(segment)?.[0] ?? '';
+    const trailing = /\s*$/.exec(segment)?.[0] ?? '';
+    parts[index] = `${leading}${targetClause}${trailing}`;
+  }
+  return parts.join('');
+}
+
+function appendWarrantyClause(instructions: string, clause: string): string {
+  const lines = instructions.split('\n');
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index];
+    if (!line.trim()) continue;
+    const punctuationMatch = /([。.!！?？])(\s*)$/.exec(line);
+    if (punctuationMatch) {
+      const punctuationIndex = line.length - punctuationMatch[0].length;
+      const ending = punctuationMatch[1];
+      const trailingSpace = punctuationMatch[2];
+      lines[index] = `${line.slice(0, punctuationIndex)}，${clause}${ending}${trailingSpace}`;
+    } else {
+      lines[index] = `${line}，${clause}。`;
+    }
+    break;
+  }
+  return lines.join('\n');
+}
+
+/**
+ * 统一生成/回显订单交付说明：
+ * - 新单：创建时按本单核验的 isStorePro 写入正确说明；
+ * - 存量旧单：回显时把旧目录里“自动生效下单延长质保”等说明按订单已保存权益改写，
+ *   保留无关交付步骤与到账时效；旧记录缺少合法布尔资格标记时按 unknown 保守处理。
+ */
+export function resolveOrderInstructions(params: {
+  skuId: string;
+  bizType: BizType;
+  isStorePro?: unknown;
+  instructions?: string;
+}): string {
+  const raw = params.instructions ?? '';
+  if (!orderInstructionsNeedWarrantyGovernance({ skuId: params.skuId, bizType: params.bizType })) {
+    return raw;
+  }
+  const entitlement = resolveExtendedWarrantyEntitlement(params.isStorePro);
+  const targetClause = warrantyClauseFor(entitlement);
+  if (!raw.trim()) return `${targetClause}。`;
+
+  const hasWarrantyMention = WARRANTY_TOKEN.test(raw);
+  if (!hasWarrantyMention) {
+    return appendWarrantyClause(raw, targetClause);
+  }
+
+  const lines = raw.split('\n');
+  if (entitlement === 'member') {
+    // 会员旧说明保持原文；仅把可能存在的常规/待核验兜底句纠正为会员延保说明
+    const corrected = lines.map((line) => {
+      const parts = line.split(CLAUSE_DELIMITER);
+      for (let index = 0; index < parts.length; index += 2) {
+        const trimmed = parts[index].trim();
+        if (
+          trimmed === REGULAR_WARRANTY_CLAUSE ||
+          trimmed === UNKNOWN_WARRANTY_CLAUSE ||
+          trimmed === MEMBER_WARRANTY_CLAUSE
+        ) {
+          const leading = /^\s*/.exec(parts[index])?.[0] ?? '';
+          const trailing = /\s*$/.exec(parts[index])?.[0] ?? '';
+          parts[index] = `${leading}${MEMBER_WARRANTY_CLAUSE}${trailing}`;
+        }
+      }
+      return parts.join('');
+    });
+    return corrected.join('\n');
+  }
+  return lines.map((line) => replaceWarrantyClausesInLine(line, targetClause)).join('\n');
 }

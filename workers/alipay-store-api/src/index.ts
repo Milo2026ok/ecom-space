@@ -48,6 +48,7 @@ import {
   getEffectiveCatalog,
   mergeCatalogForStorage,
   parseAmountToCents,
+  resolveOrderInstructions,
   resolveUnitPriceCents,
   sanitizeText,
 } from './catalog.ts';
@@ -595,6 +596,14 @@ interface PublicOrderView {
 
 function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): PublicOrderView {
   const skuTitle = order.skuTitle || order.skuName;
+  const bizType: BizType = order.bizType || (order.skuId.startsWith('pro-') ? 'membership' : 'store');
+  // 存量旧单可能保存了旧版目录说明（例如普通单承诺自动生效延保），按订单已保存权益统一回显
+  const instructions = resolveOrderInstructions({
+    skuId: order.skuId,
+    bizType,
+    isStorePro: order.isStorePro,
+    instructions: order.instructions || '',
+  });
   const base: PublicOrderView = {
     ok: true,
     orderNo: order.orderNo,
@@ -602,7 +611,7 @@ function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): P
     skuId: order.skuId,
     skuName: order.skuName,
     skuTitle,
-    bizType: order.bizType || (order.skuId.startsWith('pro-') ? 'membership' : 'store'),
+    bizType,
     quantity: order.quantity,
     amount: order.amount,
     mode: order.mode,
@@ -619,7 +628,7 @@ function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): P
       ...base,
       status: 'PAID',
       activationCode: order.activationCode || '',
-      instructions: order.instructions || '',
+      instructions,
       paidAt: order.paidAt || '',
       ...(refundedAmount ? { refundedAmount } : {}),
     };
@@ -629,7 +638,7 @@ function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): P
       ...base,
       status: 'PAID_WAIT_RESTOCK',
       paidAt: order.paidAt || '',
-      instructions: order.instructions || '',
+      instructions,
       message: '支付已成功，当前卡密库存暂缺，客服正在补发，请稍后刷新查询。',
       ...(refundedAmount ? { refundedAmount } : {}),
     };
@@ -1022,7 +1031,12 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     payMethod: PAY_METHOD_PAGE_PAY,
     returnUrl,
     notifyUrl: notifyUrl || undefined,
-    instructions: sku.instructions || '',
+    instructions: resolveOrderInstructions({
+      skuId: sku.skuId,
+      bizType: sku.bizType,
+      isStorePro,
+      instructions: sku.instructions || '',
+    }),
   };
   await saveOrder(kv, order, ttlSeconds);
 
