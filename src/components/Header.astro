@@ -42,9 +42,9 @@ const isDirectoryActive =
     <p class="top-strip-text">
       <span class="promo-block" data-promo>
         <span class="top-strip-before" data-promo-before>
-          <span class="top-strip-lead">{EARLY_BIRD_PROMO.stripPending}</span>
+          <span class="top-strip-lead" data-promo-pending={EARLY_BIRD_PROMO.stripPending}>会员方案与当前价格</span>
         </span>
-        <span class="cd top-strip-dock" data-promo-live data-dock-top aria-label="早鸟限时倒计时" data-promo-aria-active="早鸟限时倒计时" hidden>
+        <span class="cd top-strip-dock" data-promo-live data-dock-top data-promo-aria-active="早鸟限时倒计时" hidden>
           <span class="cd-dot" aria-hidden="true"></span>
           <span class="cd-lead">早鸟限时</span>
           <span class="cd-seg"><span class="cd-num" data-promo-unit="h">23</span><span class="cd-unit">时</span></span>
@@ -57,14 +57,14 @@ const isDirectoryActive =
         <span class="cd-fallback" data-promo-fallback hidden></span>
       </span>
     </p>
-    <button
-      type="button"
+    <a
+      href={`${withBase('/')}#pricing`}
       class="top-strip-cta"
-      data-open-pro-modal="early-bird"
       data-expired-label={`永久买断 ¥${SITE_CONFIG.lifetimeOriginalPrice} →`}
+      data-promo-label-active={`立即锁 ¥${SITE_CONFIG.earlyBirdPrice} →`}
     >
-      立即锁 ¥{SITE_CONFIG.earlyBirdPrice} →
-    </button>
+      查看会员方案 →
+    </a>
   </div>
 </div>
 
@@ -118,8 +118,6 @@ const isDirectoryActive =
           data-dock-header
           data-open-pro-modal="early-bird"
           hidden
-          title="早鸟限时倒计时 · 查看当前会员价格"
-          aria-label="早鸟限时倒计时"
           data-promo-title-active="早鸟限时倒计时 · 查看当前会员价格"
           data-promo-aria-active="早鸟限时倒计时"
         >
@@ -308,6 +306,7 @@ const isDirectoryActive =
     font-weight: 500;
     letter-spacing: 0.02em;
     white-space: nowrap;
+    text-decoration: none;
     transition: background-color var(--t-fast), border-color var(--t-fast);
   }
 

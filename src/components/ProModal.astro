@@ -59,12 +59,12 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     <!-- 24 小时早鸟限时条：与全站共用同一个触发时间戳 -->
     <div id="pro-lock-bar" class="pro-lock-bar" hidden aria-label="买断价格提示">
       <span class="promo-block" data-promo>
-        <span class="pro-lock-before" data-promo-before>
-          早鸟永久买断 ¥{SITE_CONFIG.earlyBirdPrice}（直降 ¥{PROMO_MATH.earlyBirdSavings}）· 限时 24 小时
+        <span class="pro-lock-before" data-promo-before data-promo-pending={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（直降 ¥${PROMO_MATH.earlyBirdSavings}）· 限时 24 小时`}>
+          会员方案与当前价格
         </span>
         <span class="pro-lock-live" data-promo-live hidden>
           <span id="pro-lock-copy">早鸟价锁定中 · 距恢复原价 ¥{SITE_CONFIG.lifetimeOriginalPrice} 仅剩</span>
-          <span class="pro-lock-timer mono tabular-nums" aria-label="早鸟剩余时间" data-promo-aria-active="早鸟剩余时间">
+          <span class="pro-lock-timer mono tabular-nums" data-promo-aria-active="早鸟剩余时间">
             <span data-promo-unit="h">23</span>时<span data-promo-unit="m">59</span>分<span data-promo-unit="s">59</span>秒
           </span>
           <span id="pro-lock-tail">不限名额，过时不候</span>
@@ -143,12 +143,12 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
             role="radio"
           >
             <span class="pro-plan-top">
-              <span class="pro-plan-name" id="pro-eb-plan-name">早鸟永久买断</span>
-              <span class="pro-plan-badge" id="pro-eb-plan-badge">主推 · 限时早鸟</span>
+              <span class="pro-plan-name" id="pro-eb-plan-name">永久买断</span>
+              <span class="pro-plan-badge" id="pro-eb-plan-badge">主推方案</span>
             </span>
             <span class="pro-plan-price tabular-nums">
-              <strong class="mono" id="pro-eb-plan-price">¥{SITE_CONFIG.earlyBirdPrice}</strong>
-              <del class="mono" id="pro-eb-plan-origin">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
+              <strong class="mono" id="pro-eb-plan-price">¥{SITE_CONFIG.lifetimeOriginalPrice}</strong>
+              <del class="mono" id="pro-eb-plan-origin" hidden>原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
             </span>
             <span class="pro-plan-sub" id="pro-eb-plan-sub">一次付费永久有效，锁定全 5 岗后续更新</span>
           </button>
@@ -184,7 +184,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
             </div>
             <div class="pro-alipay-right tabular-nums">
               <span class="pro-alipay-selected-pill">已选</span>
-              <strong id="pro-pay-amount" class="pro-alipay-amount mono">¥{SITE_CONFIG.earlyBirdPrice}.00</strong>
+              <strong id="pro-pay-amount" class="pro-alipay-amount mono">¥{SITE_CONFIG.lifetimeOriginalPrice}.00</strong>
             </div>
           </div>
 
@@ -206,7 +206,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
                 id="pro-alipay-submit-btn"
                 class="btn btn-primary pro-alipay-cta"
               >
-                前往支付宝付款（¥{SITE_CONFIG.earlyBirdPrice}）→
+                前往支付宝付款（¥{SITE_CONFIG.lifetimeOriginalPrice}）→
               </button>
             </div>
           </div>

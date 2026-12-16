@@ -109,8 +109,19 @@ export function mountPromo(): void {
     }, delay);
   }
 
-  const priceLabels = Array.from(document.querySelectorAll<HTMLElement>('[data-expired-label]'),
-    el => ({ el, initial: el.textContent }));
+  const priceLabels = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-expired-label], [data-promo-label-active]'),
+    el => ({
+      el,
+      active: el.getAttribute('data-promo-label-active') ?? el.textContent ?? '',
+      expired:
+        el.getAttribute('data-expired-label') ??
+        el.getAttribute('data-promo-label-active') ??
+        el.textContent ??
+        '',
+    })
+  );
+  const topStripCta = document.querySelector<HTMLElement>('.top-strip-cta');
   const earlyOnly = document.querySelectorAll<HTMLElement>('[data-early-only]');
   const promoAriaTargets = Array.from(document.querySelectorAll<HTMLElement>('[data-promo-aria-active]'),
     el => ({
@@ -144,9 +155,10 @@ export function mountPromo(): void {
     root.classList.toggle('promo-active', active && !expired);
     if (lastExpired !== expired) {
       lastExpired = expired;
-      for (const { el, initial } of priceLabels) {
-        el.textContent = expired ? el.dataset.expiredLabel! : initial;
+      for (const { el, active: activeLabel, expired: expiredLabel } of priceLabels) {
+        el.textContent = expired ? expiredLabel : activeLabel;
       }
+      if (topStripCta) topStripCta.setAttribute('data-open-pro-modal', 'early-bird');
       earlyOnly.forEach(el => { el.hidden = expired; });
       syncPromoAuxAttrs(expired);
       if (expired && popupOpen) dismissPopupAndFly(false);
@@ -165,7 +177,14 @@ export function mountPromo(): void {
       const fallback = block.querySelector<HTMLElement>('[data-promo-fallback]');
 
       if (!active) {
-        if (before) before.hidden = false;
+        if (before) {
+          const pending = before.hasAttribute('data-promo-pending')
+            ? before
+            : before.querySelector<HTMLElement>('[data-promo-pending]');
+          const pendingText = pending?.getAttribute('data-promo-pending');
+          if (pending && pendingText) pending.textContent = pendingText;
+          before.hidden = false;
+        }
         if (live) live.hidden = true;
         if (fallback) fallback.hidden = true;
         return;

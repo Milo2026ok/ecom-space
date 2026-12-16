@@ -6,8 +6,10 @@ PUBLIC_PAYMENT_API_BASE set and pass --payment-only. All HTTP responses come
 from dist or fixtures, including redirects.
 """
 import argparse
+import base64
 import json
 import re
+import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -28,11 +30,59 @@ BUY = '[data-buy-product=chatgpt-plus]'
 GATE = '[data-open-pro-activate=activate]'
 PLAN = '[data-pro-plan=early-bird]'
 YEAR = '[data-pro-plan=yearly]'
+NEUTRAL_CTA = '查看会员方案 →'
+NEUTRAL_STRIP = '会员方案与当前价格'
+FIRST_PAINT_SAMPLER = r"""
+(() => {
+  window.__firstPaintLog = [];
+  window.__firstPaintFrames = 0;
+  const interesting = /早鸟|倒计时|剩余时间/;
+  const take = () => {
+    window.__firstPaintFrames += 1;
+    const ctaEl = document.querySelector('.top-strip-cta');
+    const stripEl = document.querySelector('.top-strip');
+    if (ctaEl && stripEl) {
+      const rect = ctaEl.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const attrs = [];
+        for (const el of document.querySelectorAll('[aria-label],[title]')) {
+          for (const name of ['aria-label', 'title']) {
+            const value = el.getAttribute(name);
+            if (value && interesting.test(value)) attrs.push(name + '=' + value);
+          }
+        }
+        attrs.sort();
+        const liveEl = stripEl.querySelector('[data-promo-live]');
+        const liveRect = liveEl ? liveEl.getBoundingClientRect() : null;
+        const live = !!(liveRect && liveRect.width > 0 && liveRect.height > 0);
+        const badgeEl = document.querySelector('[data-dock-header]');
+        const badgeRect = badgeEl ? badgeEl.getBoundingClientRect() : null;
+        const badge = !!(badgeRect && badgeRect.width > 0 && badgeRect.height > 0);
+        const state = {
+          ms: Math.round(performance.now()),
+          cta: ctaEl.innerText.trim(),
+          strip: stripEl.innerText.trim(),
+          attrs,
+          live,
+          badge,
+        };
+        const signature = JSON.stringify([state.cta, state.strip, state.attrs, state.live, state.badge]);
+        const log = window.__firstPaintLog;
+        if (!log.length || log[log.length - 1].signature !== signature) {
+          log.push({ ...state, signature });
+        }
+      }
+    }
+    if (performance.now() < 9000) requestAnimationFrame(take);
+  };
+  requestAnimationFrame(take);
+})();
+"""
 
 
 class Journey:
     def __init__(self, browser, device, args):
-        self.args, self.device = args, device
+        self.args, self.device, self.browser = args, device, browser
         self.payment_api = bool(args.online or getattr(args, 'payment_only', False))
         self.unlock_api = bool(args.online)
         self.base = '/' + args.base.strip('/') + '/' if args.base.strip('/') else '/'
@@ -40,6 +90,8 @@ class Journey:
         self.errors, self.records, self.requests = [], [], []
         self.responses = {}
         self.wrong_amount = False
+        self.held_base_routes = []
+        self.hold_base_layout = False
         mobile = device == 'mobile'
         w, h = DEVICES[device]
         self.ctx = browser.new_context(
@@ -88,10 +140,51 @@ class Journey:
         if path.is_dir():
             path = path / 'index.html'
         if path.is_file() and path.resolve().is_relative_to(self.args.dist.resolve()):
+            if (self.hold_base_layout
+                    and '/_astro/BaseLayout.' in u.path
+                    and u.path.endswith('.js')):
+                self.held_base_routes.append((route, str(path.resolve())))
+                return
             return route.fulfill(path=path)
         if req.resource_type in ('document', 'script', 'fetch', 'stylesheet'):
             self.errors.append('Unexpected request ' + u.path)
         return route.abort()
+
+    def serve_nojs(self, route):
+        u = urlsplit(route.request.url)
+        if u.netloc != '127.0.0.1':
+            return route.abort()
+        path = self.args.dist / u.path.removeprefix(self.base).lstrip('/')
+        if path.is_dir():
+            path = path / 'index.html'
+        if path.is_file() and path.resolve().is_relative_to(self.args.dist.resolve()):
+            return route.fulfill(path=path)
+        return route.abort()
+
+    def wait_held_base_layout(self):
+        deadline = time.monotonic() + 3
+        while not self.held_base_routes and time.monotonic() < deadline:
+            self.p.wait_for_timeout(30)
+        assert self.held_base_routes, 'BaseLayout script request was not intercepted'
+
+    def release_held_base_layout(self):
+        self.hold_base_layout = False
+        pending, self.held_base_routes = self.held_base_routes, []
+        assert pending, 'no held BaseLayout script to release'
+        for route, path in pending:
+            route.fulfill(path=path)
+
+    def cdp_screenshot(self, name):
+        assert self.args.output, 'screenshot requires --output'
+        session = self.ctx.new_cdp_session(self.p)
+        try:
+            image = session.send('Page.captureScreenshot', {'format': 'png'})
+        finally:
+            session.detach()
+        file = self.args.output / f'{self.device}-{name}.png'
+        file.write_bytes(base64.b64decode(image['data']))
+        print(self.device, name, flush=True)
+        return file.name
 
     def go(self, path='', fresh=False):
         if fresh and self.p.url != 'about:blank':
@@ -1276,6 +1369,361 @@ class Journey:
         self.assert_promo_expired_attrs()
         self.save('expired-refresh-modal', MODAL)
 
+    def first_paint_log(self):
+        data = self.p.evaluate("""() => ({
+          frames: window.__firstPaintFrames || 0,
+          log: window.__firstPaintLog || [],
+        })""")
+        assert data['frames'] >= 2, data
+        return [{key: value for key, value in entry.items() if key != 'signature'}
+                for entry in data['log']]
+
+    @staticmethod
+    def compact_frames(log):
+        return [dict(ms=frame['ms'], cta=frame['cta'], attrs=frame['attrs'],
+                     live=frame['live'], badge=frame['badge']) for frame in log]
+
+    @staticmethod
+    def frame_kind(frame):
+        cta = frame['cta']
+        if cta == NEUTRAL_CTA:
+            return 'neutral'
+        if '¥299' in cta:
+            return 'expired'
+        if '¥99' in cta:
+            return 'active' if frame['live'] and frame['badge'] else 'pending'
+        raise AssertionError(('unexpected first-paint CTA', frame))
+
+    def assert_first_paint_frame(self, frame):
+        kind = self.frame_kind(frame)
+        attrs = frame['attrs']
+        compact = re.sub(r'\s+', '', frame['strip'])
+        if kind == 'neutral':
+            assert NEUTRAL_STRIP in frame['strip'], frame
+            for forbidden in ('¥99', '早鸟', '立即锁', '倒计时', '剩余时间'):
+                assert forbidden not in frame['strip'], (forbidden, frame)
+            assert attrs == [], frame
+            assert not frame['live'] and not frame['badge'], frame
+        elif kind == 'pending':
+            assert '¥99' in frame['strip'] and '早鸟' in frame['strip'], frame
+            assert '¥299' not in frame['strip'], frame
+            assert not frame['live'] and not frame['badge'], frame
+            assert re.search(r'\d+时', compact) is None, frame
+            assert 'aria-label=早鸟限时倒计时' in attrs, frame
+            assert 'title=早鸟限时倒计时 · 查看当前会员价格' in attrs, frame
+        elif kind == 'active':
+            assert '¥99' in frame['strip'] and '¥299' not in frame['strip'], frame
+            assert frame['live'] and frame['badge'], frame
+            assert re.search(r'\d+时', compact) is not None, frame
+            assert 'aria-label=早鸟限时倒计时' in attrs, frame
+            assert 'title=早鸟限时倒计时 · 查看当前会员价格' in attrs, frame
+            assert 'aria-label=早鸟剩余时间' in attrs, frame
+            assert 'aria-label=早鸟限时剩余时间' in attrs, frame
+            assert 'title=查看 24 小时早鸟买断说明' in attrs, frame
+        elif kind == 'expired':
+            assert '¥99' not in frame['strip'] and '¥99' not in frame['cta'], frame
+            assert '¥299' in frame['strip'], frame
+            assert attrs == [], frame
+            assert not frame['live'] and not frame['badge'], frame
+        return kind
+
+    def assert_delayed_neutral(self, case):
+        assert self.held_base_routes, 'BaseLayout script should still be held'
+        cta = self.l('.top-strip-cta')
+        expect(cta).to_be_visible()
+        cta_text = cta.inner_text().strip()
+        strip_text = self.l('.top-strip').inner_text().strip()
+        body_text = self.l('body').inner_text()
+        assert cta_text == NEUTRAL_CTA, (case, cta_text)
+        assert NEUTRAL_STRIP in strip_text, (case, strip_text)
+        for forbidden in ('¥99', '早鸟', '立即锁', '倒计时', '剩余时间'):
+            assert forbidden not in strip_text, (case, forbidden, strip_text)
+        for forbidden in ('¥99', '早鸟', '立即锁'):
+            assert forbidden not in body_text, (case, forbidden, body_text[:500])
+        attrs = self.promo_aux_attrs()
+        assert attrs == [], (case, attrs)
+        assert cta.get_attribute('data-open-pro-modal') is None, case
+        assert cta.evaluate('el => el.tagName') == 'A', case
+        assert cta.get_attribute('href') == self.base + '#pricing', (case, cta.get_attribute('href'))
+        overflow = self.p.evaluate('document.documentElement.scrollWidth - innerWidth')
+        assert overflow <= 1, (case, overflow)
+        box = cta.bounding_box()
+        assert box and box['width'] > 0 and box['height'] > 0, (case, box)
+
+    def assert_delayed_nav(self, case):
+        if self.device == 'desktop':
+            links = self.l('.nav-desktop a[data-nav-key]')
+            expect(links).to_have_count(5)
+            for index in range(5):
+                link = links.nth(index)
+                expect(link).to_be_visible()
+                href = link.get_attribute('href')
+                assert href and href.startswith(self.base), (case, href)
+        else:
+            button = self.l('#mobile-menu-btn')
+            expect(button).to_be_visible()
+            expect(self.l('#mobile-nav')).to_be_hidden()
+            button.click()
+            expect(self.l('#mobile-nav')).to_be_visible()
+            links = self.l('#mobile-nav a[data-nav-key]')
+            expect(links).to_have_count(5)
+            for index in range(5):
+                link = links.nth(index)
+                expect(link).to_be_visible()
+                href = link.get_attribute('href')
+                assert href and href.startswith(self.base), (case, href)
+            button.click()
+            expect(self.l('#mobile-nav')).to_be_hidden()
+        brand = self.l('a.brand')
+        expect(brand).to_be_visible()
+        assert brand.get_attribute('href') == self.base, (case, brand.get_attribute('href'))
+
+    def delayed_prelude(self, case, storage, deadline=None):
+        if storage is None:
+            self.p.evaluate('key => localStorage.removeItem(key)', PROMO_KEY)
+        else:
+            self.p.evaluate('([key, value]) => localStorage.setItem(key, String(value))',
+                            [PROMO_KEY, storage])
+        self.hold_base_layout = True
+        self.held_base_routes.clear()
+        self.p.reload(wait_until='commit')
+        try:
+            expect(self.l('.top-strip-cta')).to_be_visible()
+            self.wait_held_base_layout()
+            if deadline is None:
+                self.p.wait_for_timeout(750)
+            else:
+                started = time.monotonic()
+                while True:
+                    now = self.p.evaluate('() => Date.now()')
+                    if (time.monotonic() - started) * 1000 >= 750 and now >= deadline:
+                        break
+                    self.p.wait_for_timeout(30)
+            held_at = self.p.evaluate('() => Date.now()')
+            assert self.held_base_routes, 'BaseLayout script released before delayed checks'
+            self.assert_delayed_neutral(case)
+            self.assert_delayed_nav(case)
+            shot = self.cdp_screenshot(f'firstpaint-{case}-750ms')
+            self.records.append(dict(
+                case=f'firstpaint-{case}-750ms', stage='delayed-750ms',
+                cta=self.l('.top-strip-cta').inner_text().strip(),
+                strip=self.l('.top-strip').inner_text().strip(),
+                auxAttrs=self.promo_aux_attrs(), heldAt=held_at, deadline=deadline,
+                screenshot=shot,
+            ))
+            return shot
+        except Exception:
+            if self.held_base_routes:
+                self.release_held_base_layout()
+            raise
+
+    def first_paint(self):
+        self.ctx.add_init_script(FIRST_PAINT_SAMPLER)
+        self.go('', fresh=True)
+
+        # 1) Blank first visit: normal refresh keeps neutral/valid pending without expired flash.
+        self.p.evaluate('key => localStorage.removeItem(key)', PROMO_KEY)
+        self.p.reload(wait_until='commit')
+        expect(self.l('.top-strip-cta')).to_contain_text('立即锁 ¥99')
+        self.p.wait_for_function(
+            "() => document.querySelector('.top-strip-cta')?.hasAttribute('data-open-pro-modal')"
+        )
+        self.p.wait_for_timeout(120)
+        log = self.first_paint_log()
+        kinds = [self.assert_first_paint_frame(frame) for frame in log]
+        assert 'pending' in kinds, log
+        assert 'expired' not in kinds and 'active' not in kinds, log
+        expect(self.l('[data-dock-top]')).to_be_hidden()
+        expect(self.l('[data-dock-header]')).to_be_hidden()
+        expect(self.l('#promo-fly-popup')).to_be_hidden()
+        assert self.l('.top-strip-cta').inner_text().strip() == '立即锁 ¥99 →'
+        self.assert_promo_active_attrs()
+        self.save('firstpaint-blank-refresh', '.top-strip', frameStates=self.compact_frames(log))
+
+        # 2) Valid active session: normal refresh shows active countdown and keeps ticking.
+        self.p.evaluate('key => localStorage.setItem(key, String(Date.now() - 5000))', PROMO_KEY)
+        self.p.reload(wait_until='commit')
+        expect(self.l('.top-strip-cta')).to_contain_text('立即锁 ¥99')
+        expect(self.l('[data-dock-top]')).to_be_visible()
+        expect(self.l('[data-dock-header]')).to_be_visible()
+        self.assert_promo_active_attrs()
+        before = self.dock_seconds()
+        assert 86380 <= before <= 86399, before
+        self.p.wait_for_timeout(1300)
+        after = self.dock_seconds()
+        assert 1 <= before - after <= 4, (before, after)
+        log = self.first_paint_log()
+        kinds = [self.assert_first_paint_frame(frame) for frame in log]
+        assert 'active' in kinds, log
+        assert 'expired' not in kinds and 'pending' not in kinds, log
+        self.save('firstpaint-active-refresh', '.top-strip', frameStates=self.compact_frames(log))
+
+        # 3) Expired session: normal refresh never exposes ¥99/early-bird on any sampled frame.
+        self.p.evaluate('key => localStorage.setItem(key, String(Date.now() - 86500000))', PROMO_KEY)
+        self.p.reload(wait_until='commit')
+        expect(self.l('.top-strip-cta')).to_contain_text('永久买断 ¥299')
+        self.assert_promo_expired_attrs()
+        self.p.wait_for_timeout(150)
+        log = self.first_paint_log()
+        kinds = [self.assert_first_paint_frame(frame) for frame in log]
+        assert 'expired' in kinds, log
+        assert all(kind in ('neutral', 'expired') for kind in kinds), log
+        assert '¥99' not in self.l('body').inner_text()
+        self.save('firstpaint-expired-refresh', '.top-strip', frameStates=self.compact_frames(log))
+
+        # 4) Live crossing: normal refresh starts active then switches to ¥299 without reversion.
+        deadline = self.p.evaluate("""key => {
+          const deadline = Date.now() + 3000;
+          localStorage.setItem(key, String(deadline - 86400000));
+          return deadline;
+        }""", PROMO_KEY)
+        self.p.reload(wait_until='commit')
+        expect(self.l('.top-strip-cta')).to_contain_text('立即锁 ¥99')
+        expect(self.l('[data-dock-top]')).to_be_visible()
+        self.assert_promo_active_attrs()
+        self.cdp_screenshot('firstpaint-cross-refresh-active')
+        expect(self.l('.top-strip-cta')).to_contain_text('永久买断 ¥299', timeout=6500)
+        self.p.wait_for_timeout(130)
+        observed = self.p.evaluate('() => Date.now()')
+        assert observed >= deadline, (observed, deadline)
+        log = self.first_paint_log()
+        kinds = [self.assert_first_paint_frame(frame) for frame in log]
+        assert 'active' in kinds and 'expired' in kinds, log
+        assert 'pending' not in kinds, log
+        first_expired = kinds.index('expired')
+        assert all(kind == 'expired' for kind in kinds[first_expired:]), kinds
+        assert all(kind in ('neutral', 'active') for kind in kinds[:first_expired]), kinds
+        self.assert_promo_expired_attrs()
+        assert '¥99' not in self.l('body').inner_text()
+        self.save('firstpaint-cross-refresh-expired', '.top-strip',
+                  frameStates=self.compact_frames(log), deadline=deadline, observed=observed)
+
+        # 5) BaseLayout module held 750ms: neutral actual screen/attrs for all four states.
+        self.delayed_prelude('delay-blank', None)
+        self.release_held_base_layout()
+        expect(self.l('.top-strip-cta')).to_contain_text('立即锁 ¥99')
+        expect(self.l('.top-strip-cta')).to_have_attribute('data-open-pro-modal', 'early-bird')
+        expect(self.l('[data-dock-top]')).to_be_hidden()
+        expect(self.l('[data-dock-header]')).to_be_hidden()
+        expect(self.l('#promo-fly-popup')).to_be_hidden()
+        self.assert_promo_active_attrs()
+        self.save('firstpaint-delay-blank-settled', '.top-strip')
+
+        self.delayed_prelude('delay-valid', int(time.time() * 1000) - 5000)
+        self.release_held_base_layout()
+        expect(self.l('.top-strip-cta')).to_contain_text('立即锁 ¥99')
+        expect(self.l('[data-dock-top]')).to_be_visible()
+        expect(self.l('[data-dock-header]')).to_be_visible()
+        expect(self.l('.top-strip')).to_contain_text('¥99')
+        expect(self.l('.top-strip')).not_to_contain_text('¥299', use_inner_text=True)
+        self.assert_promo_active_attrs()
+        self.save('firstpaint-delay-valid-settled', '.top-strip')
+
+        self.delayed_prelude('delay-expired', int(time.time() * 1000) - 86500000)
+        self.release_held_base_layout()
+        expect(self.l('.top-strip-cta')).to_contain_text('永久买断 ¥299')
+        expect(self.l('.top-strip')).not_to_contain_text('¥99', use_inner_text=True)
+        self.assert_promo_expired_attrs()
+        assert '¥99' not in self.l('body').inner_text()
+        self.save('firstpaint-delay-expired-settled', '.top-strip')
+
+        deadline = self.p.evaluate("""key => {
+          const deadline = Date.now() + 900;
+          localStorage.setItem(key, String(deadline - 86400000));
+          return deadline;
+        }""", PROMO_KEY)
+        self.delayed_prelude('delay-cross', deadline - 86400000, deadline=deadline)
+        held_at = self.records[-1]['heldAt']
+        assert held_at >= deadline, (held_at, deadline)
+        self.release_held_base_layout()
+        expect(self.l('.top-strip-cta')).to_contain_text('永久买断 ¥299')
+        expect(self.l('.top-strip')).not_to_contain_text('¥99', use_inner_text=True)
+        self.assert_promo_expired_attrs()
+        assert '¥99' not in self.l('body').inner_text()
+        log = self.first_paint_log()
+        kinds = [self.assert_first_paint_frame(frame) for frame in log]
+        assert 'expired' in kinds, log
+        assert all(kind in ('neutral', 'expired') for kind in kinds), log
+        assert 'active' not in kinds and 'pending' not in kinds, log
+        self.save('firstpaint-delay-cross-settled', '.top-strip',
+                  frameStates=self.compact_frames(log), deadline=deadline, heldAt=held_at)
+        self.p.evaluate('key => localStorage.removeItem(key)', PROMO_KEY)
+
+        # 6) Scripts fully disabled: neutral first paint, usable top-strip/header
+        # navigation and contained layout without relying on any script.
+        mobile = self.device == 'mobile'
+        width, height = DEVICES[self.device]
+        nojs = self.browser.new_context(
+            viewport=dict(width=width, height=height), has_touch=mobile, is_mobile=mobile,
+            device_scale_factor=2 if mobile else 1, service_workers='block',
+            java_script_enabled=False, locale='zh-CN')
+        nojs.route('**/*', self.serve_nojs)
+        page = nojs.new_page()
+        page.set_default_timeout(4500)
+        try:
+            page.goto(self.root)
+            cta = page.locator('.top-strip-cta')
+            expect(cta).to_be_visible()
+            assert cta.inner_text().strip() == NEUTRAL_CTA
+            assert cta.get_attribute('href') == self.base + '#pricing'
+            body_text = page.locator('body').inner_text()
+            for forbidden in ('¥99', '早鸟', '立即锁'):
+                assert forbidden not in body_text, (forbidden, body_text[:500])
+            stale_attrs = page.locator(
+                '[aria-label*="早鸟"], [aria-label*="倒计时"], [aria-label*="剩余时间"], '
+                '[title*="早鸟"], [title*="倒计时"], [title*="剩余时间"]')
+            assert stale_attrs.count() == 0, stale_attrs.count()
+            strip_box = page.locator('.top-strip').bounding_box()
+            cta_box = cta.bounding_box()
+            assert strip_box and cta_box, (strip_box, cta_box)
+            assert strip_box['x'] >= -1 and strip_box['x'] + strip_box['width'] <= width + 1, strip_box
+            assert cta_box['x'] >= -1 and cta_box['x'] + cta_box['width'] <= width + 1, cta_box
+            if self.device == 'desktop':
+                links = page.locator('.nav-desktop a[data-nav-key]')
+                expect(links).to_have_count(5)
+                for index in range(5):
+                    expect(links.nth(index)).to_be_visible()
+            else:
+                expect(page.locator('#mobile-menu-btn')).to_be_visible()
+            expect(page.locator('a.brand')).to_be_visible()
+            nojs_shot = None
+            if self.args.output:
+                file = self.args.output / f'{self.device}-firstpaint-nojs-neutral.png'
+                page.screenshot(path=file)
+                nojs_shot = file.name
+            cta.click()
+            page.wait_for_url(self.root + '#pricing')
+            pricing_box = None
+            previous_y = None
+            stable = 0
+            deadline = time.monotonic() + 4
+            while time.monotonic() < deadline:
+                pricing_box = page.locator('#pricing').bounding_box()
+                if (pricing_box and pricing_box['y'] < height
+                        and pricing_box['y'] + pricing_box['height'] > 0):
+                    if previous_y is not None and abs(pricing_box['y'] - previous_y) < 1:
+                        stable += 1
+                        if stable >= 2:
+                            break
+                    else:
+                        stable = 0
+                    previous_y = pricing_box['y']
+                else:
+                    previous_y = None
+                    stable = 0
+                time.sleep(0.06)
+            assert pricing_box and 0 <= pricing_box['y'] < height and pricing_box['y'] + pricing_box['height'] > 0, pricing_box
+            print(self.device, 'firstpaint-nojs', flush=True)
+            item = dict(case='firstpaint-nojs', cta=NEUTRAL_CTA, href=self.base + '#pricing',
+                        pricedInViewport=True, nojsScreenshot=nojs_shot)
+            if self.args.output:
+                file = self.args.output / f'{self.device}-firstpaint-nojs-pricing.png'
+                page.screenshot(path=file)
+                item['screenshot'] = file.name
+            self.records.append(item)
+        finally:
+            nojs.close()
+
     def run(self):
         for test in self.args.sections:
             getattr(self, test)()
@@ -1297,7 +1745,7 @@ if __name__ == '__main__':
     parser.add_argument('--online', action='store_true', help='payment + unlock API fixture build')
     parser.add_argument('--payment-only', action='store_true', help='payment API configured, unlock API absent')
     parser.add_argument('--output', type=Path)
-    parser.add_argument('--sections', nargs='+', default=['prices','delivery','payments','store','content','regressions','code_verify','copy_fix'])
+    parser.add_argument('--sections', nargs='+', default=['prices','delivery','payments','store','content','regressions','code_verify','copy_fix','first_paint'])
     args = parser.parse_args()
     if args.output:
         args.output.mkdir(parents=True, exist_ok=True)

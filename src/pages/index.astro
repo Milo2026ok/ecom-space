@@ -755,12 +755,12 @@ const CAREER_CHAIN = [
       <div class="promo-status-bar">
         <div class="promo-status-left promo-block" data-promo>
           <span class="promo-status-dot" aria-hidden="true"></span>
-          <span class="promo-status-before" data-promo-before>
-            {PROMO_CONFIG.pendingBanner}
+          <span class="promo-status-before" data-promo-before data-promo-pending={PROMO_CONFIG.pendingBanner}>
+            会员方案与当前价格
           </span>
           <span class="promo-status-live" data-promo-live hidden>
             <span class="promo-status-label">{PROMO_CONFIG.activeBanner}</span>
-            <span class="promo-status-timer mono tabular-nums" aria-label="早鸟剩余时间" data-promo-aria-active="早鸟剩余时间">
+            <span class="promo-status-timer mono tabular-nums" data-promo-aria-active="早鸟剩余时间">
               <span class="promo-status-num" data-promo-unit="h">23</span>时
               <span class="promo-status-num" data-promo-unit="m">59</span>分
               <span class="promo-status-num" data-promo-unit="s">59</span>秒
@@ -776,7 +776,7 @@ const CAREER_CHAIN = [
           type="button"
           class="promo-replay-btn"
           data-promo-replay data-early-only
-          title="查看 24 小时早鸟买断说明"
+          hidden
           data-promo-title-active="查看 24 小时早鸟买断说明"
         >
           查看早鸟说明
@@ -832,7 +832,7 @@ const CAREER_CHAIN = [
           <div class="price-top">
             <span class="price-clay-kicker">LIFETIME</span>
             <span class="price-clay-dock" data-promo data-dock-pricing>
-              <span data-promo-before>主推 · 限时 24 小时</span>
+              <span data-promo-before data-promo-pending="主推 · 限时 24 小时">主推方案</span>
               <span class="price-clay-dock-live mono tabular-nums" data-promo-live hidden>
                 <span class="price-clay-dock-dot" aria-hidden="true"></span>
                 <span>限时</span>
@@ -841,13 +841,13 @@ const CAREER_CHAIN = [
               <span data-promo-fallback hidden>早鸟已结束</span>
             </span>
           </div>
-          <h3 class="price-name" data-expired-label="永久买断">早鸟永久买断</h3>
+          <h3 class="price-name" data-promo-label-active="早鸟永久买断" data-expired-label="永久买断">永久买断</h3>
           <div class="price-num-row tabular-nums">
-            <span class="price-amount mono" data-expired-label={`¥${SITE_CONFIG.lifetimeOriginalPrice}`}>¥{SITE_CONFIG.earlyBirdPrice}</span>
-            <del data-early-only class="price-origin mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
+            <span class="price-amount mono" data-promo-label-active={`¥${SITE_CONFIG.earlyBirdPrice}`} data-expired-label={`¥${SITE_CONFIG.lifetimeOriginalPrice}`}>¥{SITE_CONFIG.lifetimeOriginalPrice}</span>
+            <del data-early-only class="price-origin mono" hidden>原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
           </div>
 
-          <p data-early-only class="promo-ribbon tabular-nums">
+          <p data-early-only class="promo-ribbon tabular-nums" hidden>
             直降 ¥{PROMO_MATH.earlyBirdSavings} · {PROMO_MATH.discountLabel} 折 · 比年卡省 ¥{PROMO_MATH.yearlySavings}
           </p>
 
@@ -875,11 +875,12 @@ const CAREER_CHAIN = [
               type="button"
               class="btn btn-primary price-cta price-cta-clay"
               data-open-pro-modal="early-bird"
+              data-promo-label-active={`${EARLY_BIRD_PROMO.ctaLabel} →`}
               data-expired-label={`选择永久买断 ¥${SITE_CONFIG.lifetimeOriginalPrice} →`}
             >
-              {EARLY_BIRD_PROMO.ctaLabel} →
+              查看会员方案 →
             </button>
-            <p class="eb-cta-note" data-expired-label="一次买断永久有效 · 后续更新不加价">{EARLY_BIRD_PROMO.ctaNote}</p>
+            <p class="eb-cta-note" data-promo-label-active={EARLY_BIRD_PROMO.ctaNote} data-expired-label="一次买断永久有效 · 后续更新不加价">一次买断永久有效</p>
           </div>
         </article>
       </div>
@@ -939,8 +940,8 @@ const CAREER_CHAIN = [
               </summary>
               <div class="faq-answer">
                 <p>{item.showLifetimePrice && (
-                  <span data-expired-label={`永久买断 ¥${SITE_CONFIG.lifetimeOriginalPrice}，一次付费永久有效。`}>
-                    早鸟永久买断 ¥{SITE_CONFIG.earlyBirdPrice}，优惠结束后恢复 ¥{SITE_CONFIG.lifetimeOriginalPrice}。
+                  <span data-promo-label-active={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}，优惠结束后恢复 ¥${SITE_CONFIG.lifetimeOriginalPrice}。`} data-expired-label={`永久买断 ¥${SITE_CONFIG.lifetimeOriginalPrice}，一次付费永久有效。`}>
+                    永久买断 ¥{SITE_CONFIG.lifetimeOriginalPrice}，一次付费永久有效。
                   </span>
                 )}{item.answer}</p>
               </div>
