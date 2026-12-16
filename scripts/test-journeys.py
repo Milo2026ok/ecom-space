@@ -1,9 +1,12 @@
 """Local regression suite. Requires Python 3.10+, Playwright and Edge (or --channel chromium).
-After npm run build, run npm run test:journeys. For the online fixture build, set
-both PUBLIC_PAYMENT_API_BASE and PUBLIC_UNLOCK_API_BASE to http://127.0.0.1
-and pass --online. For the payment-only deploy shape, build with only
-PUBLIC_PAYMENT_API_BASE set and pass --payment-only. All HTTP responses come
-from dist or fixtures, including redirects.
+After npm run build, run npm run test:journeys. Build shapes:
+- static: no PUBLIC_* API env; run with no flags, or --payment-only/--online when main payment/unlock is configured.
+- manual store: PUBLIC_STORE_API_BASE configured, PUBLIC_STORE_ONLINE_ENABLED=false/absent; pass --store-api.
+- online store: PUBLIC_STORE_API_BASE + PUBLIC_STORE_ONLINE_ENABLED=true; pass --store-online
+  (add --no-main-payment when the build has no PUBLIC_PAYMENT_API_BASE).
+When PUBLIC_STORE_API_BASE / PUBLIC_PAYMENT_API_BASE are distinct (different origins or path prefixes),
+pass --store-api-prefix / --payment-api-prefix to assert store and main calls hit their own base.
+All HTTP responses come from dist or fixtures, including redirects.
 """
 import argparse
 import base64
@@ -88,8 +91,19 @@ class Journey:
         self.args, self.device, self.browser = args, device, browser
         self.store_api = bool(getattr(args, 'store_api', False) or getattr(args, 'store_online', False))
         self.store_online = bool(getattr(args, 'store_online', False))
-        self.payment_api = bool(args.online or getattr(args, 'payment_only', False) or self.store_online)
+        self.payment_api = bool(
+            args.online
+            or getattr(args, 'payment_only', False)
+            or (self.store_online and not getattr(args, 'no_main_payment', False))
+        )
         self.unlock_api = bool(args.online)
+        def norm_prefix(value):
+            value = (value or '').strip().rstrip('/')
+            if value and not value.startswith('/'):
+                value = '/' + value
+            return value
+        self.store_api_prefix = norm_prefix(getattr(args, 'store_api_prefix', ''))
+        self.payment_api_prefix = norm_prefix(getattr(args, 'payment_api_prefix', ''))
         self.base = '/' + args.base.strip('/') + '/' if args.base.strip('/') else '/'
         self.root = HOST + self.base
         self.errors, self.records, self.requests = [], [], []
@@ -99,6 +113,7 @@ class Journey:
         self.store_request_ids = {}
         self.store_seq = 0
         self.store_manual_error = False
+        self.store_manual_mismatch_amount = None
         self.store_lookup_error = False
         self.store_member_error = False
         self.held_base_routes = []
@@ -122,18 +137,25 @@ class Journey:
     def serve(self, route):
         req = route.request
         u = urlsplit(req.url)
-        if u.netloc != '127.0.0.1':
+        if u.netloc.split(':')[0] not in ('127.0.0.1', 'localhost'):
             return route.abort()
-        if u.path == '/api/store/manual':
+        # 商店 API 与主站支付 API 可以使用不同的路径前缀（PUBLIC_STORE_API_BASE / PUBLIC_PAYMENT_API_BASE），
+        # 夹具按 /api/... 后缀分发，同时在 requests 中记录真实请求路径供隔离断言。
+        api_match = re.match(r'^(/[^/]+)?(/api/.+)$', u.path)
+        api_path = api_match.group(2) if api_match else u.path
+        api_prefix = api_match.group(1) if api_match and api_match.group(1) else ''
+        if api_path == '/api/store/manual':
+            assert u.path == self.store_api_prefix + '/api/store/manual', u.path
             body = req.post_data_json
-            allowed = {'skuId', 'quantity', 'requestId', 'memberProof'}
-            assert isinstance(body, dict) and {'skuId', 'quantity', 'requestId'} <= set(body.keys()) <= allowed, body
+            allowed = {'skuId', 'quantity', 'requestId', 'expectedAmount', 'memberProof'}
+            assert isinstance(body, dict) and {'skuId', 'quantity', 'requestId', 'expectedAmount'} <= set(body.keys()) <= allowed, body
             assert isinstance(body['skuId'], str) and body['skuId'], body
             assert type(body['quantity']) is int and 1 <= body['quantity'] <= 20, body
             assert isinstance(body['requestId'], str) and body['requestId'], body
+            assert type(body['expectedAmount']) in (int, float) and body['expectedAmount'] > 0, body
             if 'memberProof' in body:
                 assert isinstance(body['memberProof'], str) and body['memberProof'], body
-            self.requests.append(dict(store_manual=body))
+            self.requests.append(dict(store_manual=body, path=u.path))
             if self.store_manual_error:
                 return route.fulfill(status=500, json=dict(error='订单服务暂时繁忙，请稍后重试', code='INTERNAL_ERROR'))
             if body['requestId'] in self.store_request_ids:
@@ -142,6 +164,7 @@ class Journey:
                     existing['skuId'] != body['skuId']
                     or existing['quantity'] != body['quantity']
                     or existing.get('memberProofInput') != body.get('memberProof')
+                    or abs(existing['expectedAmount'] - body['expectedAmount']) > 0.005
                 ):
                     return route.fulfill(status=409, json=dict(error='requestId 已被其他订单内容占用', code='REQUEST_ID_CONFLICT'))
                 return route.fulfill(json=existing['created'])
@@ -154,24 +177,32 @@ class Journey:
                 if not proof_order or not self.store_member_active(proof_order):
                     return route.fulfill(status=403, json=dict(error='会员凭证无效或已过期', code='INVALID_MEMBER_PROOF'))
                 member_priced = True
+            prices = STORE_MEMBER_AMOUNTS if member_priced else STORE_AMOUNTS
+            computed_amount = prices.get(sku_id, 168) * qty
+            assert abs(body['expectedAmount'] - computed_amount) <= 0.005, (body, computed_amount)
+            if self.store_manual_mismatch_amount is not None:
+                # 模拟服务端未按页面核对金额计价：前端必须拒绝保存/进入下一步并要求重新核对
+                self.store_seq += 1
+                mismatch_oid = f'SO-MISMATCH-{self.store_seq:04d}'
+                return route.fulfill(json=dict(orderId=mismatch_oid, queryToken=TOKEN, amount=self.store_manual_mismatch_amount, status='PENDING'))
             self.store_seq += 1
             oid = f'SO-20261217-{self.store_seq:04d}'
             token = f'QTOKEN-{self.store_seq:04d}-{TOKEN[:8]}'
-            prices = STORE_MEMBER_AMOUNTS if member_priced else STORE_AMOUNTS
-            amount = prices.get(sku_id, 168) * qty
+            amount = computed_amount
             created = dict(orderId=oid, queryToken=token, amount=amount, status='PENDING')
             self.store_orders[oid] = dict(
                 orderId=oid, skuId=sku_id, quantity=qty, amount=amount,
                 status='PENDING', fulfillmentStatus='UNFULFILLED', queryToken=token,
                 memberActive=False, memberPriced=member_priced,
-                memberProofInput=member_proof, created=created)
+                memberProofInput=member_proof, expectedAmount=body['expectedAmount'], created=created)
             self.store_request_ids[body['requestId']] = oid
             return route.fulfill(json=created)
-        if u.path == '/api/store/lookup':
+        if api_path == '/api/store/lookup':
+            assert u.path == self.store_api_prefix + '/api/store/lookup', u.path
             body = req.post_data_json
             assert isinstance(body, dict) and set(body.keys()) == {'orderId', 'queryToken'}, body
             assert all(isinstance(body[k], str) and body[k] for k in ('orderId', 'queryToken')), body
-            self.requests.append(dict(store_lookup=body))
+            self.requests.append(dict(store_lookup=body, path=u.path))
             if self.store_lookup_error:
                 return route.fulfill(status=503, json=dict(error='查询服务暂时不可用，请稍后重试', code='SERVICE_UNAVAILABLE'))
             order = self.store_orders.get(body['orderId'])
@@ -189,12 +220,13 @@ class Journey:
             ):
                 data['expiresAt'] = order['expiresAt']
             return route.fulfill(json=data)
-        if u.path == '/api/store/member':
+        if api_path == '/api/store/member':
+            assert u.path == self.store_api_prefix + '/api/store/member', u.path
             body = req.post_data_json
             assert isinstance(body, dict), body
             keys = set(body.keys())
             assert keys == {'orderId', 'queryToken'} or keys == {'memberProof'}, body
-            self.requests.append(dict(store_member=body))
+            self.requests.append(dict(store_member=body, path=u.path))
             if self.store_member_error:
                 return route.fulfill(status=500, json=dict(error='年卡核对服务暂时不可用', code='INTERNAL_ERROR'))
             if keys == {'memberProof'}:
@@ -213,27 +245,61 @@ class Journey:
                     return route.fulfill(status=400, json=dict(error='该订单不是年卡会员订单', code='NOT_MEMBERSHIP_ORDER'))
             data = dict(active=self.store_member_active(order), expiresAt=order.get('expiresAt'))
             return route.fulfill(json=data)
-        if u.path == '/api/orders/status':
+        if api_path == '/api/orders/status':
             oid = parse_qs(u.query)['orderNo'][0]
-            status, data = self.responses[oid]
-            self.requests.append(dict(lookup=oid, http=status, response=data))
+            status, data = self.responses.get(oid, (404, dict(ok=False, error='订单不存在', code='ORDER_NOT_FOUND')))
+            self.requests.append(dict(lookup=oid, http=status, response=data, path=u.path))
             return route.fulfill(status=status, json=data)
-        if u.path == '/api/redeem':
+        if api_path == '/api/redeem':
             assert req.post_data_json == {'code': 'TEST-CLAIM'}
             self.requests.append(dict(redeem='TEST-CLAIM'))
             return route.fulfill(json=dict(ok=True, maskedCode='TEST-****', planLabel='本地验证样例',
                                            downloads=[dict(title='测试文件', downloadUrl=HOST + '/sample.zip')]))
-        if u.path == '/api/orders/create':
+        if api_path == '/api/orders/create':
             body = req.post_data_json
             sku = body['skuId']
-            self.requests.append(dict(create=body))
+            self.requests.append(dict(create=body, path=u.path))
             assert 'amount' not in body and 'price' not in body
-            assert body['returnUrl'].startswith(self.root + 'pay/result/'), body
+            store_return = self.root + 'store/'
+            pay_return = self.root + 'pay/result/'
+            assert body['returnUrl'] in (store_return, pay_return), body
+            if body['returnUrl'] == store_return:
+                # 商店在线下单必须使用商店专用 API 地址
+                assert u.path == self.store_api_prefix + '/api/orders/create', u.path
+                assert body.get('bizType') == 'store', body
+            else:
+                # 主站下单必须走主站 PUBLIC_PAYMENT_API_BASE
+                assert u.path == self.payment_api_prefix + '/api/orders/create', u.path
+            if body.get('memberProof'):
+                proof_order = self.store_proof_order(body['memberProof'])
+                if not proof_order or not self.store_member_active(proof_order):
+                    return route.fulfill(status=403, json=dict(error='会员凭证无效或已过期', code='INVALID_MEMBER_PROOF'))
+            if body.get('isStorePro') and sku != 'store-pro' and not body.get('memberProof'):
+                return route.fulfill(status=403, json=dict(error='缺少会员凭证', code='MEMBER_PROOF_REQUIRED'))
             qty = body.get('quantity', 1) or 1
-            amount = (PRICES[sku] if sku in PRICES else (138 if body['isStorePro'] else 168)) * qty
-            return route.fulfill(json=dict(**body, ok=True, amount=str(1 if self.wrong_amount else amount),
-                                           skuTitle='本地样例', queryToken=TOKEN, orderNo='LOCAL-' + sku,
-                                           mode='sandbox', status='PENDING', payRedirectUrl=HOST + '/fixture/' + sku))
+            unit = PRICES.get(sku)
+            if unit is None:
+                if body.get('isStorePro') and sku in STORE_MEMBER_AMOUNTS:
+                    unit = STORE_MEMBER_AMOUNTS[sku]
+                else:
+                    unit = STORE_AMOUNTS.get(sku, 168)
+            amount = unit * qty
+            order_no = 'LOCAL-' + sku
+            resp_amount = 1 if self.wrong_amount else amount
+            resp = dict(**body, ok=True, amount=str(resp_amount),
+                        skuTitle='本地样例', skuName='本地样例', queryToken=TOKEN, orderNo=order_no,
+                        mode='sandbox', status='PENDING', payRedirectUrl=HOST + '/fixture/' + sku)
+            self.responses[order_no] = (200, dict(
+                ok=True, mode='sandbox', orderNo=order_no, status='PENDING', quantity=qty,
+                amount=str(amount), skuTitle='本地样例', bizType=body.get('bizType') or ('store' if sku == 'store-pro' or body['returnUrl'] == store_return else 'membership'),
+                skuId=sku, isStorePro=bool(body.get('isStorePro'))))
+            if body['returnUrl'] == store_return:
+                self.store_orders[order_no] = dict(
+                    orderId=order_no, skuId=sku, quantity=qty, amount=amount,
+                    status='PENDING', fulfillmentStatus='UNFULFILLED', queryToken=TOKEN,
+                    memberActive=False, memberPriced=bool(body.get('isStorePro')),
+                    memberProofInput=body.get('memberProof'), created=resp)
+            return route.fulfill(json=resp)
         if u.path.startswith('/fixture/'):
             return route.fulfill(content_type='text/plain', body='Local redirect stub')
         path = self.args.dist / u.path.removeprefix(self.base).lstrip('/')
@@ -472,6 +538,20 @@ class Journey:
     def last_store_order(self):
         return list(self.store_orders.values())[-1]
 
+    def manual_requests(self):
+        return [item for item in self.requests if 'store_manual' in item]
+
+    def create_requests(self):
+        return [item for item in self.requests if 'create' in item]
+
+    def seed_store_annual(self, order_id, active=True, status='PAID',
+                          fulfillment='UNFULFILLED', expires='2027-12-17T00:00:00.000Z', token=TOKEN):
+        self.store_orders[order_id] = dict(
+            orderId=order_id, skuId='store-pro', quantity=1, amount=29,
+            status=status, fulfillmentStatus=fulfillment, queryToken=token,
+            memberActive=active, memberPriced=False, expiresAt=expires,
+            created=dict(orderId=order_id, queryToken=token, amount=29, status=status))
+
     def store_member_calls(self):
         return [item['store_member'] for item in self.requests if 'store_member' in item]
 
@@ -485,6 +565,9 @@ class Journey:
             self.click('#co-manual-submit-btn')
         else:
             self.click('#co-go-pay-btn')
+
+    def pay_query(self):
+        return '?payApi=' + HOST + self.payment_api_prefix
 
     @staticmethod
     def store_member_active(order):
@@ -578,6 +661,17 @@ class Journey:
         if http != 200:
             data = dict(ok=False, error='INTERNAL TEST')
         self.responses[oid] = (http, data)
+        if sku == 'store-pro' and mode == 'production' and http == 200:
+            existing = self.store_orders.get(oid)
+            if status == 'PAID':
+                self.store_orders[oid] = dict(
+                    orderId=oid, skuId='store-pro', quantity=1, amount=29, status='PAID',
+                    fulfillmentStatus='UNFULFILLED', queryToken=TOKEN, memberActive=True,
+                    memberPriced=False, expiresAt='2027-12-17T00:00:00.000Z',
+                    created=dict(orderId=oid, queryToken=TOKEN, amount=29, status='PAID'))
+            elif status in ('REFUNDED', 'CLOSED') and existing:
+                existing['status'] = status
+                existing['memberActive'] = False
         self.p.fill('#manual-order-no', oid)
         self.p.fill('#manual-query-token', TOKEN)
         self.click('#manual-submit-btn')
@@ -607,7 +701,7 @@ class Journey:
             self.save('manual-order', CARD)
             self.click('[href$="#my-store-orders"]')
             expect(self.l('#my-store-orders')).to_be_visible()
-            self.go('pay/result/?payApi=' + HOST)
+            self.go('pay/result/' + self.pay_query())
         self.click('#manual-submit-btn')
         expect(self.l('#manual-form-error')).to_contain_text('订单编号')
         self.p.fill('#manual-order-no', 'LOCAL-ONLY')
@@ -703,6 +797,9 @@ class Journey:
     def store(self):
         creates_before = self.create_count()
         self.go('store/', fresh=True)
+        assert self.p.get_attribute('body', 'data-store-online-enabled') == (
+            'true' if self.store_online else 'false'
+        )
         self.p.evaluate("""() => {
           localStorage.setItem('ecom_space_store_pro','true');
           for (const key of ['ecom_space_store_orders_v1','ecom_space_store_orders'])
@@ -746,6 +843,11 @@ class Journey:
         expect(self.l('#co-total-val')).to_have_text('¥29' if (self.store_online or self.store_api) else '¥167')
         expect(self.l('#co-prod-price')).to_contain_text('常规价 ¥168')
         expect(self.l('#co-bundle-title')).to_contain_text('常规价 ¥168')
+        expect(self.l('#co-qty-row')).to_be_hidden()
+        expect(self.l('#co-qty-val')).to_have_text('1')
+        self.p.evaluate("document.querySelector('#co-qty-inc').click()")
+        expect(self.l('#co-qty-val')).to_have_text('1')
+        expect(self.l('#co-total-val')).to_have_text('¥29' if (self.store_online or self.store_api) else '¥167')
         self.save('bundle', CHECKOUT)
         if self.store_online:
             self.create('store-pro', '#co-go-pay-btn')
@@ -786,7 +888,7 @@ class Journey:
             self.p.reload()
             expect(self.l('#orders-list')).to_contain_text('商店-ORD-')
             expect(self.l('#store-active-bar')).to_be_hidden()
-        self.go('pay/result/?payApi=' + HOST)
+        self.go('pay/result/' + self.pay_query())
         self.lookup('EC-SAMPLE-PRO', 'sandbox', sku='store-pro')
         expect(self.l('#act-store-activate-btn')).to_be_hidden()
         self.go('store/')
@@ -847,6 +949,66 @@ class Journey:
             assert self.create_count() == creates_before, 'store must not call main payment create when store online is off'
         if self.store_api:
             self.store_api_checks()
+        else:
+            self.store_static_checks()
+
+    def store_static_checks(self):
+        sentinel = '本机备注-静态勿上传-7Q2Z'
+        self.go('store/', fresh=True)
+        assert self.p.get_attribute('body', 'data-store-online-enabled') == 'false'
+        expect(self.l('#store-active-bar')).to_be_hidden()
+        self.click(BUY)
+        expect(self.l('#co-total-val')).to_have_text('¥168')
+        note = self.l('#co-contact-note').inner_text()
+        assert '仅保存在本机' in note and '不会随订单上传' in note and '请勿填写' in note, note
+        placeholder = self.p.get_attribute('#co-contact-input', 'placeholder') or ''
+        assert '请勿填写' in placeholder and '不会上传' in placeholder, placeholder
+        self.p.fill('#co-contact-input', sentinel)
+        self.click('#co-go-pay-btn')
+        expect(self.l('#checkout-step-2')).to_be_visible()
+        expect(self.l('#pay-order-item')).to_contain_text('ChatGPT Plus 官方月度代充')
+        banner = self.l('#pay-manual-banner').inner_text()
+        assert '仅保存在本机' in banner and '不会随订单上传' in banner, banner
+        self.click('#co-copy-order-summary-btn')
+        summary = self.p.evaluate('copied')
+        assert sentinel in summary and '本机备注（仅本机保存，未上传）' in summary, summary
+        saved = self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE)
+        assert saved[0]['contact'] == sentinel and saved[0]['productName'] == 'ChatGPT Plus 官方月度代充'
+        self.save('static-local-remark', CHECKOUT, clipboard=summary)
+        self.p.keyboard.press('Escape')
+        self.p.reload()
+        expect(self.l('#orders-list')).to_contain_text('本机备注（未上传）：' + sentinel)
+        expect(self.l('#orders-list')).to_contain_text('ChatGPT Plus 官方月度代充')
+
+        # 年卡组合：数量固定为 1；展示年卡名优先；备注仅本机
+        self.click(BUY)
+        self.click('input[value=bundle]')
+        expect(self.l('#co-qty-row')).to_be_hidden()
+        expect(self.l('#co-qty-val')).to_have_text('1')
+        expect(self.l('#co-total-val')).to_have_text('¥167')
+        self.p.evaluate("document.querySelector('#co-qty-inc').click()")
+        expect(self.l('#co-qty-val')).to_have_text('1')
+        expect(self.l('#co-total-val')).to_have_text('¥167')
+        self.p.fill('#co-contact-input', sentinel)
+        self.click('#co-go-pay-btn')
+        expect(self.l('#checkout-step-2')).to_be_visible()
+        item_text = self.l('#pay-order-item').inner_text()
+        assert item_text.startswith('商店 Pro 年度会员（开通后本商品享会员价 ¥138/份）'), item_text
+        banner = self.l('#pay-manual-banner').inner_text()
+        assert '仅保存在本机' in banner and '不会随订单上传' in banner, banner
+        self.click('#co-copy-order-summary-btn')
+        summary = self.p.evaluate('copied')
+        assert sentinel in summary and '本机备注（仅本机保存，未上传）' in summary, summary
+        assert '商店 Pro 年度会员' in summary
+        saved = self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE)
+        assert saved[0]['productName'].startswith('商店 Pro 年度会员'), saved[0]
+        assert saved[0]['includedPro'] is True and saved[0]['amount'] == 167
+        self.save('static-bundle-annual-first', CHECKOUT, clipboard=summary)
+        self.p.keyboard.press('Escape')
+        self.p.reload()
+        expect(self.l('#orders-list')).to_contain_text('商店 Pro 年度会员')
+        expect(self.l('#orders-list')).to_contain_text('本机备注（未上传）：' + sentinel)
+        self.save('static-orders-list', '#my-store-orders')
 
     def store_api_checks(self):
         # 1) Original local orders stay intact alongside server-backed records
@@ -968,7 +1130,10 @@ class Journey:
         self.save('api-lookup-completed', '.store-lookup-card')
         order['fulfillmentStatus'] = 'AFTER_SALE'
         self.store_lookup_post(order['orderId'], order['queryToken'])
-        expect(self.l('.store-lookup-card')).to_contain_text('已收款 · 售后处理中（已撤权）')
+        expect(self.l('.store-lookup-card')).to_contain_text('已收款 · 售后登记中（未撤权，以实际权益与退款为准）')
+        expect(self.l('.store-lookup-card')).to_contain_text('售后登记中（不代表撤权，以实际权益与退款为准）')
+        expect(self.l('.store-lookup-card')).to_contain_text('已收款（订单售后登记中）')
+        expect(self.l('.store-lookup-card')).not_to_contain_text('已撤权')
         expect(self.l('.store-lookup-card')).not_to_contain_text('实际完成')
         self.save('api-lookup-after-sale', '.store-lookup-card')
         order['fulfillmentStatus'] = 'REVOKED'
@@ -1171,6 +1336,398 @@ class Journey:
         assert self.store_member_calls()[-1] == {'memberProof': bad_proof}
         self.save('api-member-invalid-proof', '#store-lookup')
 
+        self.store_guard_checks()
+
+    def store_guard_checks(self):
+        sentinel = '本机备注-人工勿上传-8K3M'
+        # 1) 年卡 / 年卡组合：人工下单数量为 1、先展示年卡名、备注仅本机不上传
+        self.go('store/', fresh=True)
+        assert self.p.get_attribute('body', 'data-store-online-enabled') == (
+            'true' if self.store_online else 'false'
+        )
+        expect(self.l('#store-active-bar')).to_be_hidden()
+        self.click(BUY)
+        self.click('input[value=bundle]')
+        expect(self.l('#co-qty-row')).to_be_hidden()
+        expect(self.l('#co-qty-val')).to_have_text('1')
+        expect(self.l('#co-total-val')).to_have_text('¥29')
+        self.p.evaluate("document.querySelector('#co-qty-inc').click()")
+        expect(self.l('#co-qty-val')).to_have_text('1')
+        expect(self.l('#co-total-val')).to_have_text('¥29')
+        note = self.l('#co-contact-note').inner_text()
+        assert '仅保存在本机' in note and '不会随订单上传' in note and '请勿填写' in note, note
+        placeholder = self.p.get_attribute('#co-contact-input', 'placeholder') or ''
+        assert '请勿填写' in placeholder and '不会上传' in placeholder, placeholder
+        self.p.fill('#co-contact-input', sentinel)
+        manual_before = len(self.manual_requests())
+        self.submit_manual_checkout()
+        expect(self.l('#checkout-step-2')).to_be_visible()
+        calls = self.manual_requests()
+        assert len(calls) == manual_before + 1
+        req, req_path = calls[-1]['store_manual'], calls[-1]['path']
+        assert req_path == self.store_api_prefix + '/api/store/manual', req_path
+        assert req['skuId'] == 'store-pro' and req['quantity'] == 1, req
+        assert type(req['expectedAmount']) in (int, float) and req['expectedAmount'] == 29, req
+        assert set(req.keys()) == {'skuId', 'quantity', 'requestId', 'expectedAmount'}, req
+        assert sentinel not in json.dumps(req, ensure_ascii=False)
+        order = self.last_store_order()
+        assert order['skuId'] == 'store-pro' and order['quantity'] == 1 and order['amount'] == 29
+        assert order['expectedAmount'] == 29 and order['memberPriced'] is False
+        expect(self.l('#checkout-step-2')).to_contain_text(order['orderId'])
+        item_text = self.l('#pay-order-item').inner_text()
+        assert item_text.startswith('商店 Pro 年度会员（开通后本商品享会员价 ¥138/份）'), item_text
+        banner = self.l('#pay-manual-banner').inner_text()
+        assert '仅保存在本机' in banner and '不会随订单上传' in banner, banner
+        self.click('#co-copy-order-summary-btn')
+        summary = self.p.evaluate('copied')
+        assert sentinel in summary and '本机备注（仅本机保存，未上传）' in summary, summary
+        saved = self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE)
+        rec = next(o for o in saved if o['orderId'] == order['orderId'])
+        assert rec['productName'].startswith('商店 Pro 年度会员'), rec
+        assert rec['productId'] == 'store-pro' and rec['contact'] == sentinel, rec
+        self.save('guard-bundle-remark', CHECKOUT, clipboard=summary)
+        self.p.keyboard.press('Escape')
+        self.p.reload()
+        expect(self.l('#orders-list')).to_contain_text('商店 Pro 年度会员')
+        expect(self.l('#orders-list')).to_contain_text('本机备注（未上传）：' + sentinel)
+
+        # 2) 旧版 backend_verified 缺 memberProof：先从订单服务恢复真实权益，再按会员价下单
+        restore_oid = 'EC-OLD-BACKEND-ACTIVE'
+        self.seed_store_annual(restore_oid, active=True)
+        self.go('store/', fresh=True)
+        self.p.evaluate("""({payKey, memberKey, oid, token, code}) => {
+          localStorage.setItem(payKey, JSON.stringify([{
+            orderNo: oid, queryToken: token, skuId: 'store-pro', skuTitle: '商店 Pro 年度会员',
+            bizType: 'store', quantity: 1, amount: '29.00', status: 'PAID', mode: 'production',
+            isStorePro: true, activationCode: code, createdAt: '2026-01-01T00:00:00.000Z'
+          }]));
+          localStorage.setItem(memberKey, JSON.stringify({
+            verified: true, source: 'backend_verified', mode: 'production',
+            orderNo: oid, code, activatedAt: '2026-01-01T00:00:00.000Z'
+          }));
+        }""", {'payKey': PAY_ORDERS_KEY, 'memberKey': 'ecom_space_store_pro_v2',
+                 'oid': restore_oid, 'token': TOKEN, 'code': 'OLD-PROOF-CODE'})
+        member_before = len(self.store_member_calls())
+        self.p.reload()
+        self.wait_member_calls(member_before + 1)
+        expect(self.l('#store-active-bar')).to_be_visible()
+        calls = self.store_member_calls()
+        assert calls[-1] == {'orderId': restore_oid, 'queryToken': TOKEN}, calls[-1]
+        member_req = [r for r in self.requests if 'store_member' in r][-1]
+        assert member_req['path'] == self.store_api_prefix + '/api/store/member', member_req['path']
+        state = json.loads(self.p.evaluate("localStorage.getItem('ecom_space_store_pro_v2')"))
+        assert state['source'] == 'store_api_member' and state['orderNo'] == restore_oid
+        assert state['memberProof'] == f'{restore_oid}.{TOKEN}' and state['queryToken'] == TOKEN
+        self.click(BUY)
+        expect(self.l('#co-total-val')).to_have_text('¥138')
+        manual_before = len(self.manual_requests())
+        self.submit_manual_checkout()
+        expect(self.l('#checkout-step-2')).to_be_visible()
+        calls = self.manual_requests()
+        assert len(calls) == manual_before + 1
+        req = calls[-1]['store_manual']
+        assert req['skuId'] == 'chatgpt-plus' and req['quantity'] == 1, req
+        assert type(req['expectedAmount']) in (int, float) and req['expectedAmount'] == 138, req
+        assert req.get('memberProof') == f'{restore_oid}.{TOKEN}', req
+        assert 'contact' not in req
+        order = self.last_store_order()
+        assert order['amount'] == 138 and order['memberPriced'] is True and order['expectedAmount'] == 138
+        expect(self.l('#checkout-step-2')).to_contain_text('¥138')
+        self.save('guard-old-proof-restored', CHECKOUT)
+        self.p.keyboard.press('Escape')
+
+        # 3) 旧版 backend_verified 缺查询凭证 / 服务端已失效：不得显示 138，按常规价 168 展示并下单
+        nocred_oid = 'EC-OLD-BACKEND-NOCRED'
+        self.go('store/', fresh=True)
+        self.p.evaluate("""({memberKey, oid}) => {
+          localStorage.setItem(memberKey, JSON.stringify({
+            verified: true, source: 'backend_verified', mode: 'production',
+            orderNo: oid, code: 'OLD-NOCRED-CODE', activatedAt: '2026-01-01T00:00:00.000Z'
+          }));
+        }""", {'memberKey': 'ecom_space_store_pro_v2', 'oid': nocred_oid})
+        member_before = len(self.store_member_calls())
+        self.p.reload()
+        self.p.wait_for_function("key => localStorage.getItem(key) === null", arg='ecom_space_store_pro_v2')
+        expect(self.l('#store-toast')).to_contain_text('旧版会员记录缺少服务端凭证')
+        expect(self.l('#store-active-bar')).to_be_hidden()
+        assert self.p.evaluate("localStorage.getItem('ecom_space_store_pro_v2')") is None
+        assert len(self.store_member_calls()) == member_before
+        self.click(BUY)
+        expect(self.l('#co-total-val')).to_have_text('¥168')
+        expect(self.l('#co-prod-price')).to_have_text('¥168')
+        manual_before = len(self.manual_requests())
+        self.submit_manual_checkout()
+        expect(self.l('#checkout-step-2')).to_be_visible()
+        calls = self.manual_requests()
+        assert len(calls) == manual_before + 1
+        req = calls[-1]['store_manual']
+        assert type(req['expectedAmount']) in (int, float) and req['expectedAmount'] == 168, req
+        assert 'memberProof' not in req and 'contact' not in req, req
+        order = self.last_store_order()
+        assert order['amount'] == 168 and order['memberPriced'] is False and order['expectedAmount'] == 168
+        expect(self.l('#checkout-step-2')).to_contain_text('¥168')
+        saved = self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE)
+        rec = next(o for o in saved if o['orderId'] == order['orderId'])
+        assert rec['amount'] == 168 and not rec.get('memberProof'), rec
+        self.save('guard-old-no-proof-regular', CHECKOUT)
+        self.p.keyboard.press('Escape')
+
+        inactive_oid = 'EC-OLD-BACKEND-INACTIVE'
+        self.seed_store_annual(inactive_oid, active=False)
+        self.go('store/', fresh=True)
+        self.p.evaluate("""({payKey, memberKey, oid, token, code}) => {
+          localStorage.setItem(payKey, JSON.stringify([{
+            orderNo: oid, queryToken: token, skuId: 'store-pro', skuTitle: '商店 Pro 年度会员',
+            bizType: 'store', quantity: 1, amount: '29.00', status: 'PAID', mode: 'production',
+            isStorePro: true, activationCode: code, createdAt: '2026-01-01T00:00:00.000Z'
+          }]));
+          localStorage.setItem(memberKey, JSON.stringify({
+            verified: true, source: 'backend_verified', mode: 'production',
+            orderNo: oid, code, activatedAt: '2026-01-01T00:00:00.000Z'
+          }));
+        }""", {'payKey': PAY_ORDERS_KEY, 'memberKey': 'ecom_space_store_pro_v2',
+                 'oid': inactive_oid, 'token': TOKEN, 'code': 'OLD-INACTIVE-CODE'})
+        member_before = len(self.store_member_calls())
+        self.p.reload()
+        self.wait_member_calls(member_before + 1)
+        self.p.wait_for_function("key => localStorage.getItem(key) === null", arg='ecom_space_store_pro_v2')
+        expect(self.l('#store-active-bar')).to_be_hidden()
+        assert self.store_member_calls()[-1] == {'orderId': inactive_oid, 'queryToken': TOKEN}
+        self.click(BUY)
+        expect(self.l('#co-total-val')).to_have_text('¥168')
+        self.p.keyboard.press('Escape')
+
+        # 4) 结账期间年卡失效：提交 403 后立即刷新页面内报价、标注重新确认，不自动发新单
+        guard_oid = 'EC-GUARD-403'
+        self.seed_store_annual(guard_oid, active=True)
+        self.go('store/', fresh=True)
+        self.store_lookup_post(guard_oid, TOKEN)
+        expect(self.l('#store-active-bar')).to_be_visible()
+        expect(self.l('.store-lookup-member')).to_contain_text('已恢复')
+        self.click(BUY)
+        expect(self.l('#co-total-val')).to_have_text('¥138')
+        self.p.fill('#co-contact-input', sentinel)
+        self.store_orders[guard_oid]['memberActive'] = False
+        stored_before = len(self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE))
+        manual_before = len(self.manual_requests())
+        create_before = len(self.create_requests())
+        self.submit_manual_checkout()
+        expect(self.l('#co-step1-error')).to_contain_text('会员价已失效')
+        expect(self.l('#co-step1-error')).to_contain_text('重新核对并确认')
+        expect(self.l('#co-step1-error')).to_contain_text('未重新确认不会创建新订单')
+        expect(self.l('#co-total-val')).to_have_text('¥168')
+        expect(self.l('#co-prod-price')).to_have_text('¥168')
+        expect(self.l('#co-total-label')).to_contain_text('报价已刷新，请重新核对确认')
+        expect(self.l('#store-active-bar')).to_be_hidden()
+        expect(self.l('#checkout-step-2')).to_be_hidden()
+        assert self.p.evaluate("localStorage.getItem('ecom_space_store_pro_v2')") is None
+        assert len(self.manual_requests()) == manual_before + 1
+        assert len(self.create_requests()) == create_before
+        assert len(self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE)) == stored_before
+        self.save('guard-403-manual-refresh', CHECKOUT)
+        self.p.wait_for_timeout(350)
+        assert len(self.manual_requests()) == manual_before + 1, 'must not auto-create a new order'
+        assert len(self.create_requests()) == create_before
+        assert len(self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE)) == stored_before
+        # 用户重新核对并显式点击后才发送常规价 168 订单
+        self.click('#co-manual-submit-btn' if self.store_online else '#co-go-pay-btn')
+        expect(self.l('#checkout-step-2')).to_be_visible()
+        calls = self.manual_requests()
+        assert len(calls) == manual_before + 2
+        req = calls[-1]['store_manual']
+        assert type(req['expectedAmount']) in (int, float) and req['expectedAmount'] == 168, req
+        assert 'memberProof' not in req and 'contact' not in req, req
+        assert req['requestId'] != calls[-2]['store_manual']['requestId']
+        order = self.last_store_order()
+        assert order['amount'] == 168 and order['memberPriced'] is False
+        expect(self.l('#checkout-step-2')).to_contain_text('¥168')
+        expect(self.l('#checkout-step-2')).to_contain_text(order['orderId'])
+        self.save('guard-403-manual-reconfirmed', CHECKOUT)
+        self.p.keyboard.press('Escape')
+
+        if self.store_online:
+            # 在线创建订单遇到 403 同样立即刷新报价并要求重新确认，不跳转、不保存失败单
+            self.store_orders[guard_oid]['memberActive'] = True
+            self.store_lookup_post(guard_oid, TOKEN)
+            expect(self.l('#store-active-bar')).to_be_visible()
+            self.click(BUY)
+            expect(self.l('#co-total-val')).to_have_text('¥138')
+            self.store_orders[guard_oid]['memberActive'] = False
+            create_before = len(self.create_requests())
+            pay_before = len(self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', PAY_ORDERS_KEY))
+            self.click('#co-go-pay-btn')
+            expect(self.l('#co-step1-error')).to_contain_text('会员价已失效')
+            expect(self.l('#co-step1-error')).to_contain_text('重新核对并确认')
+            expect(self.l('#co-step1-error')).to_contain_text('未重新确认不会创建新订单')
+            expect(self.l('#co-total-val')).to_have_text('¥168')
+            expect(self.l('#co-prod-price')).to_have_text('¥168')
+            expect(self.l('#co-total-label')).to_contain_text('报价已刷新，请重新核对确认')
+            expect(self.l('#store-active-bar')).to_be_hidden()
+            expect(self.l('#checkout-step-2')).to_be_hidden()
+            assert self.p.evaluate("localStorage.getItem('ecom_space_store_pro_v2')") is None
+            creates = self.create_requests()
+            assert len(creates) == create_before + 1
+            assert creates[-1]['path'] == self.store_api_prefix + '/api/orders/create', creates[-1]['path']
+            assert creates[-1]['create'].get('isStorePro') is True
+            assert creates[-1]['create'].get('memberProof') == f'{guard_oid}.{TOKEN}'
+            assert creates[-1]['create']['returnUrl'] == self.root + 'store/'
+            assert len(self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', PAY_ORDERS_KEY)) == pay_before
+            assert '/fixture/' not in self.p.url
+            self.save('guard-403-online-refresh', CHECKOUT)
+            self.p.wait_for_timeout(350)
+            assert len(self.create_requests()) == create_before + 1, 'must not auto-retry create'
+            assert '/fixture/' not in self.p.url
+            self.click('#co-go-pay-btn')
+            self.p.wait_for_url('**/fixture/chatgpt-plus')
+            creates = self.create_requests()
+            assert len(creates) == create_before + 2
+            body = creates[-1]['create']
+            assert creates[-1]['path'] == self.store_api_prefix + '/api/orders/create'
+            assert body['returnUrl'] == self.root + 'store/' and body.get('bizType') == 'store'
+            assert not body.get('memberProof') and not body.get('isStorePro'), body
+            assert body['skuId'] == 'chatgpt-plus' and body.get('quantity', 1) == 1
+            assert self.responses['LOCAL-chatgpt-plus'][1]['amount'] == '168'
+            self.go('store/')
+
+        # 5) 服务端返回金额与页面核对金额不一致：不静默保存/进入下一步，刷新报价标注重新确认
+        mismatch_oid = 'EC-GUARD-MISMATCH'
+        self.seed_store_annual(mismatch_oid, active=True)
+        self.go('store/', fresh=True)
+        self.store_lookup_post(mismatch_oid, TOKEN)
+        expect(self.l('#store-active-bar')).to_be_visible()
+        self.click(BUY)
+        expect(self.l('#co-total-val')).to_have_text('¥138')
+        stored_before = len(self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE))
+        manual_before = len(self.manual_requests())
+        self.store_manual_mismatch_amount = 168
+        self.submit_manual_checkout()
+        expect(self.l('#co-step1-error')).to_contain_text('不一致')
+        expect(self.l('#co-step1-error')).to_contain_text('本次未保存订单')
+        expect(self.l('#co-step1-error')).to_contain_text('重新核对')
+        expect(self.l('#co-total-label')).to_contain_text('报价已刷新，请重新核对确认')
+        expect(self.l('#checkout-step-2')).to_be_hidden()
+        expect(self.l('#co-total-val')).to_have_text('¥138')
+        calls = self.manual_requests()
+        assert len(calls) == manual_before + 1
+        assert calls[-1]['store_manual']['expectedAmount'] == 138
+        assert len(self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE)) == stored_before
+        assert 'SO-MISMATCH-' not in json.dumps(self.p.evaluate('() => Object.values(localStorage)'), ensure_ascii=False)
+        self.save('guard-amount-mismatch-reconfirm', CHECKOUT)
+        self.p.wait_for_timeout(350)
+        assert len(self.manual_requests()) == manual_before + 1, 'must not auto-retry after amount mismatch'
+        self.store_manual_mismatch_amount = None
+        self.submit_manual_checkout()
+        expect(self.l('#checkout-step-2')).to_be_visible()
+        calls = self.manual_requests()
+        assert len(calls) == manual_before + 2
+        req = calls[-1]['store_manual']
+        assert type(req['expectedAmount']) in (int, float) and req['expectedAmount'] == 138, req
+        assert req.get('memberProof') == f'{mismatch_oid}.{TOKEN}', req
+        assert req['requestId'] != calls[-2]['store_manual']['requestId']
+        order = self.last_store_order()
+        assert order['amount'] == 138 and order['memberPriced'] is True
+        expect(self.l('#checkout-step-2')).to_contain_text('¥138')
+        expect(self.l('#checkout-step-2')).to_contain_text(order['orderId'])
+        saved = self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE)
+        assert any(o['orderId'] == order['orderId'] and o['amount'] == 138 for o in saved)
+        assert 'SO-MISMATCH-' not in json.dumps(saved, ensure_ascii=False)
+        self.save('guard-amount-mismatch-reconfirmed', CHECKOUT)
+        self.p.keyboard.press('Escape')
+
+        # 6) 售后登记本身不撤权：年卡订单登记售后且服务端仍 active 时，权益与会员价保持
+        after_oid = 'EC-GUARD-AFTERSALE'
+        self.seed_store_annual(after_oid, active=True, status='PAID', fulfillment='AFTER_SALE')
+        self.go('store/', fresh=True)
+        member_before = len(self.store_member_calls())
+        self.store_lookup_post(after_oid, TOKEN)
+        expect(self.l('.store-lookup-card')).to_contain_text('已收款 · 售后登记中（未撤权，以实际权益与退款为准）')
+        expect(self.l('.store-lookup-card')).to_contain_text('售后登记中（不代表撤权，以实际权益与退款为准）')
+        expect(self.l('.store-lookup-card')).to_contain_text('已收款（订单售后登记中）')
+        expect(self.l('.store-lookup-card')).not_to_contain_text('已撤权')
+        expect(self.l('#store-active-bar')).to_be_visible()
+        assert len(self.store_member_calls()) == member_before + 1
+        state = json.loads(self.p.evaluate("localStorage.getItem('ecom_space_store_pro_v2')"))
+        assert state['source'] == 'store_api_member' and state['memberProof'] == f'{after_oid}.{TOKEN}'
+        self.click(BUY)
+        expect(self.l('#co-total-val')).to_have_text('¥138')
+        manual_before = len(self.manual_requests())
+        self.submit_manual_checkout()
+        expect(self.l('#checkout-step-2')).to_be_visible()
+        calls = self.manual_requests()
+        assert len(calls) == manual_before + 1
+        req = calls[-1]['store_manual']
+        assert req['expectedAmount'] == 138 and req.get('memberProof') == f'{after_oid}.{TOKEN}', req
+        order = self.last_store_order()
+        assert order['amount'] == 138 and order['memberPriced'] is True
+        expect(self.l('#checkout-step-2')).to_contain_text('¥138')
+        self.save('guard-after-sale-keeps-member', CHECKOUT)
+        self.p.keyboard.press('Escape')
+        self.store_orders[after_oid]['fulfillmentStatus'] = 'UNFULFILLED'
+
+        if self.store_online:
+            # 7) 商店在线支付回跳：订单状态、查单与会员恢复全部走商店 API 地址，忽略 payApi 覆盖
+            self.go('store/', fresh=True)
+            expect(self.l('#store-active-bar')).to_be_hidden()
+            self.click(BUY)
+            self.click('#co-go-pay-btn')
+            self.p.wait_for_url('**/fixture/chatgpt-plus')
+            pay_orders = self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', PAY_ORDERS_KEY)
+            assert any(o['orderNo'] == 'LOCAL-chatgpt-plus' and o.get('bizType') == 'store'
+                       and o.get('queryToken') == TOKEN for o in pay_orders), pay_orders
+            req_start = len(self.requests)
+            self.go('store/?orderNo=LOCAL-chatgpt-plus&payApi=' + HOST + self.payment_api_prefix)
+            expect(self.l('#store-lookup-result')).to_be_visible()
+            expect(self.l('.store-lookup-card')).to_contain_text('LOCAL-chatgpt-plus')
+            expect(self.l('.store-lookup-card')).to_contain_text('待人工核对')
+            status_reqs = [r for r in self.requests[req_start:] if 'lookup' in r and r['lookup'] == 'LOCAL-chatgpt-plus']
+            assert status_reqs, self.requests[req_start:]
+            assert status_reqs[-1]['path'] == self.store_api_prefix + '/api/orders/status', status_reqs[-1]
+            lookup_reqs = [r for r in self.requests[req_start:] if 'store_lookup' in r]
+            assert lookup_reqs and lookup_reqs[-1]['store_lookup'] == {
+                'orderId': 'LOCAL-chatgpt-plus', 'queryToken': TOKEN}
+            assert lookup_reqs[-1]['path'] == self.store_api_prefix + '/api/store/lookup', lookup_reqs[-1]
+            assert not any('create' in r for r in self.requests[req_start:])
+            self.save('online-return-pending', '#store-lookup')
+
+            self.go('store/', fresh=True)
+            self.click(GATE)
+            expect(self.l('#store-pro-alipay-btn')).to_be_visible()
+            self.click('#store-pro-alipay-btn')
+            self.p.wait_for_url('**/fixture/store-pro')
+            pay_orders = self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', PAY_ORDERS_KEY)
+            assert any(o['orderNo'] == 'LOCAL-store-pro' and o.get('bizType') == 'store'
+                       and o.get('queryToken') == TOKEN for o in pay_orders), pay_orders
+            annual_online = self.store_orders['LOCAL-store-pro']
+            assert annual_online['queryToken'] == TOKEN
+            self.responses['LOCAL-store-pro'] = (200, dict(
+                ok=True, mode='sandbox', orderNo='LOCAL-store-pro', status='PAID',
+                skuId='store-pro', bizType='store', amount='29.00', activationCode='STORE-PRO-TEST'))
+            annual_online.update(status='PAID', fulfillmentStatus='UNFULFILLED',
+                                 memberActive=True, expiresAt='2027-12-17T00:00:00.000Z')
+            req_start = len(self.requests)
+            member_before = len(self.store_member_calls())
+            self.go('store/?orderNo=LOCAL-store-pro&payApi=off')
+            expect(self.l('#store-active-bar')).to_be_visible()
+            self.wait_member_calls(member_before + 1)
+            expect(self.l('.store-lookup-member')).to_contain_text('已恢复')
+            status_reqs = [r for r in self.requests[req_start:] if 'lookup' in r and r['lookup'] == 'LOCAL-store-pro']
+            assert status_reqs, self.requests[req_start:]
+            assert status_reqs[-1]['path'] == self.store_api_prefix + '/api/orders/status', status_reqs[-1]
+            lookup_reqs = [r for r in self.requests[req_start:] if 'store_lookup' in r]
+            assert lookup_reqs and lookup_reqs[-1]['store_lookup'] == {
+                'orderId': 'LOCAL-store-pro', 'queryToken': TOKEN}
+            assert lookup_reqs[-1]['path'] == self.store_api_prefix + '/api/store/lookup', lookup_reqs[-1]
+            member_req = [r for r in self.requests[req_start:] if 'store_member' in r][-1]
+            assert member_req['path'] == self.store_api_prefix + '/api/store/member', member_req
+            assert member_req['store_member'] == {'orderId': 'LOCAL-store-pro', 'queryToken': TOKEN}
+            state = json.loads(self.p.evaluate("localStorage.getItem('ecom_space_store_pro_v2')"))
+            assert state['source'] == 'store_api_member' and state['orderNo'] == 'LOCAL-store-pro'
+            assert state['memberProof'] == f'LOCAL-store-pro.{TOKEN}'
+            self.click(BUY)
+            expect(self.l('#co-total-val')).to_have_text('¥138')
+            self.p.keyboard.press('Escape')
+            self.save('online-return-member-restored', '#store-lookup')
+
     def content(self):
         self.go('', fresh=True)
         expect(self.l('button[data-tier=free]')).to_contain_text('免费使用或阅读（8）')
@@ -1264,91 +1821,94 @@ class Journey:
         self.assert_promo_expired_attrs()
         self.save('regression-countdown-expired', '.top-strip')
 
-        # 2) Store checkout: delayed ¥168 response after switching to ¥29 bundle must not redirect.
-        self.go('store/?payApi=' + HOST, fresh=True)
-        self.click(BUY)
-        expect(self.l('#co-prod-price')).to_have_text('¥168')
-        expect(self.l('#co-total-val')).to_have_text('¥168')
-        count = self.create_count()
-        self.hold_create(ignore_abort=True)
-        self.click('#co-go-pay-btn')
-        expect(self.l('#co-go-pay-btn')).to_be_disabled()
-        self.p.wait_for_function('() => window.__heldCreates.length === 1')
-        self.p.wait_for_timeout(120)
-        assert self.create_count() == count + 1, self.requests
-        count += 1
-        self.click('input[value=bundle]')
-        expect(self.l('#co-total-val')).to_have_text('¥29')
-        expect(self.l('#co-prod-price')).to_contain_text('常规价 ¥168')
-        expect(self.l('#co-bundle-title')).to_contain_text('常规价 ¥168')
-        expect(self.l('#co-go-pay-btn')).to_be_enabled()
-        expect(self.l('#co-go-pay-btn')).to_contain_text('¥29')
-        self.p.evaluate('() => window.__heldCreates[0].release()')
-        self.p.wait_for_timeout(300)
-        assert '/fixture/' not in self.p.url, self.p.url
-        assert self.create_count() == count, self.requests
-        assert not any('LOCAL-chatgpt-plus' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
-        expect(self.l('#co-go-pay-btn')).to_be_enabled()
-        self.save('regression-stale-bundle', CHECKOUT)
-        self.unhold_create()
-        self.create('store-pro', '#co-go-pay-btn')
-        assert self.requests[-1]['create']['skuId'] == 'store-pro'
+        # 2-4) Store online checkout races only exist when store online payment is enabled.
+        if self.store_online:
+            # 2) Store checkout: delayed ¥168 response after switching to ¥29 bundle must not redirect.
+            self.go('store/?payApi=' + HOST, fresh=True)
+            self.click(BUY)
+            expect(self.l('#co-prod-price')).to_have_text('¥168')
+            expect(self.l('#co-total-val')).to_have_text('¥168')
+            count = self.create_count()
+            self.hold_create(ignore_abort=True)
+            self.click('#co-go-pay-btn')
+            expect(self.l('#co-go-pay-btn')).to_be_disabled()
+            self.p.wait_for_function('() => window.__heldCreates.length === 1')
+            self.p.wait_for_timeout(120)
+            assert self.create_count() == count + 1, self.requests
+            count += 1
+            self.click('input[value=bundle]')
+            expect(self.l('#co-total-val')).to_have_text('¥29')
+            expect(self.l('#co-prod-price')).to_contain_text('常规价 ¥168')
+            expect(self.l('#co-bundle-title')).to_contain_text('常规价 ¥168')
+            expect(self.l('#co-go-pay-btn')).to_be_enabled()
+            expect(self.l('#co-go-pay-btn')).to_contain_text('¥29')
+            self.p.evaluate('() => window.__heldCreates[0].release()')
+            self.p.wait_for_timeout(300)
+            assert '/fixture/' not in self.p.url, self.p.url
+            assert self.create_count() == count, self.requests
+            assert not any('LOCAL-chatgpt-plus' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
+            expect(self.l('#co-go-pay-btn')).to_be_enabled()
+            self.save('regression-stale-bundle', CHECKOUT)
+            self.unhold_create()
+            self.create('store-pro', '#co-go-pay-btn')
+            assert self.requests[-1]['create']['skuId'] == 'store-pro'
 
-        # 3) Store checkout: delayed response after changing quantity must not redirect.
-        self.go('store/?payApi=' + HOST, fresh=True)
-        self.click(BUY)
-        count = self.create_count()
-        self.hold_create(ignore_abort=True)
-        self.click('#co-go-pay-btn')
-        self.p.wait_for_function('() => window.__heldCreates.length === 1')
-        self.p.wait_for_timeout(120)
-        assert self.create_count() == count + 1, self.requests
-        count += 1
-        self.click('#co-qty-inc')
-        expect(self.l('#co-qty-val')).to_have_text('2')
-        expect(self.l('#co-total-val')).to_have_text('¥336')
-        expect(self.l('#co-prod-price')).to_have_text('¥168')
-        expect(self.l('#co-go-pay-btn')).to_contain_text('¥336')
-        expect(self.l('#co-go-pay-btn')).to_be_enabled()
-        self.p.evaluate('() => window.__heldCreates[0].release()')
-        self.p.wait_for_timeout(300)
-        assert '/fixture/' not in self.p.url, self.p.url
-        assert self.create_count() == count, self.requests
-        assert not any('LOCAL-chatgpt-plus' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
-        expect(self.l('#co-go-pay-btn')).to_be_enabled()
-        self.save('regression-stale-qty', CHECKOUT)
-        self.unhold_create()
-        self.create('chatgpt-plus', '#co-go-pay-btn', quantity=2)
-        last = self.requests[-1]['create']
-        assert last['skuId'] == 'chatgpt-plus' and last['quantity'] == 2 and not last['isStorePro']
+            # 3) Store checkout: delayed response after changing quantity must not redirect.
+            self.go('store/?payApi=' + HOST, fresh=True)
+            self.click(BUY)
+            count = self.create_count()
+            self.hold_create(ignore_abort=True)
+            self.click('#co-go-pay-btn')
+            self.p.wait_for_function('() => window.__heldCreates.length === 1')
+            self.p.wait_for_timeout(120)
+            assert self.create_count() == count + 1, self.requests
+            count += 1
+            self.click('#co-qty-inc')
+            expect(self.l('#co-qty-val')).to_have_text('2')
+            expect(self.l('#co-total-val')).to_have_text('¥336')
+            expect(self.l('#co-prod-price')).to_have_text('¥168')
+            expect(self.l('#co-go-pay-btn')).to_contain_text('¥336')
+            expect(self.l('#co-go-pay-btn')).to_be_enabled()
+            self.p.evaluate('() => window.__heldCreates[0].release()')
+            self.p.wait_for_timeout(300)
+            assert '/fixture/' not in self.p.url, self.p.url
+            assert self.create_count() == count, self.requests
+            assert not any('LOCAL-chatgpt-plus' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
+            expect(self.l('#co-go-pay-btn')).to_be_enabled()
+            self.save('regression-stale-qty', CHECKOUT)
+            self.unhold_create()
+            self.create('chatgpt-plus', '#co-go-pay-btn', quantity=2)
+            last = self.requests[-1]['create']
+            assert last['skuId'] == 'chatgpt-plus' and last['quantity'] == 2 and not last['isStorePro']
 
-        # 4) Store checkout: closing and reopening must not reuse or duplicate the old request.
-        self.go('store/?payApi=' + HOST, fresh=True)
-        self.click(BUY)
-        count = self.create_count()
-        self.hold_create(ignore_abort=True)
-        self.click('#co-go-pay-btn')
-        self.p.wait_for_function('() => window.__heldCreates.length === 1')
-        self.p.wait_for_timeout(120)
-        assert self.create_count() == count + 1, self.requests
-        count += 1
-        self.p.keyboard.press('Escape')
-        expect(self.l(CHECKOUT)).to_be_hidden()
-        self.p.evaluate('() => window.__heldCreates[0].release()')
-        self.p.wait_for_timeout(300)
-        assert '/fixture/' not in self.p.url, self.p.url
-        assert self.create_count() == count, self.requests
-        assert not any('LOCAL-chatgpt-plus' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
-        self.unhold_create()
-        self.click(BUY)
-        expect(self.l(CHECKOUT)).to_be_visible()
-        expect(self.l('#co-total-val')).to_have_text('¥168')
-        expect(self.l('#co-go-pay-btn')).to_be_enabled()
-        self.save('regression-reopen', CHECKOUT)
-        self.create('chatgpt-plus', '#co-go-pay-btn')
+            # 4) Store checkout: closing and reopening must not reuse or duplicate the old request.
+            self.go('store/?payApi=' + HOST, fresh=True)
+            self.click(BUY)
+            count = self.create_count()
+            self.hold_create(ignore_abort=True)
+            self.click('#co-go-pay-btn')
+            self.p.wait_for_function('() => window.__heldCreates.length === 1')
+            self.p.wait_for_timeout(120)
+            assert self.create_count() == count + 1, self.requests
+            count += 1
+            self.p.keyboard.press('Escape')
+            expect(self.l(CHECKOUT)).to_be_hidden()
+            self.p.evaluate('() => window.__heldCreates[0].release()')
+            self.p.wait_for_timeout(300)
+            assert '/fixture/' not in self.p.url, self.p.url
+            assert self.create_count() == count, self.requests
+            assert not any('LOCAL-chatgpt-plus' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
+            self.unhold_create()
+            self.click(BUY)
+            expect(self.l(CHECKOUT)).to_be_visible()
+            expect(self.l('#co-total-val')).to_have_text('¥168')
+            expect(self.l('#co-go-pay-btn')).to_be_enabled()
+            self.save('regression-reopen', CHECKOUT)
+            self.create('chatgpt-plus', '#co-go-pay-btn')
+
 
         # 5) ProModal: delayed response after switching plan must not redirect.
-        self.go('?payApi=' + HOST, fresh=True)
+        self.go(self.pay_query(), fresh=True)
         self.click('.top-strip-cta')
         expect(self.l(MODAL)).to_be_visible()
         expect(self.l('#pro-modal-context')).to_contain_text('¥99')
@@ -1374,7 +1934,7 @@ class Journey:
         self.create('pro-annual')
 
         # 6) ProModal: closing and reopening while pending must not redirect later.
-        self.go('?payApi=' + HOST, fresh=True)
+        self.go(self.pay_query(), fresh=True)
         self.click('.top-strip-cta')
         expect(self.l(MODAL)).to_be_visible()
         count = self.create_count()
@@ -1397,7 +1957,7 @@ class Journey:
         self.save('regression-pro-reopen', MODAL)
 
         # 7) Full refund of a store-pro order clears same-order copy, membership, code and links.
-        self.go('pay/result/?payApi=' + HOST, fresh=True)
+        self.go('pay/result/' + self.pay_query(), fresh=True)
         self.lookup('EC-REG-PRO', 'production', 'PAID', sku='store-pro')
         expect(self.l('#code-delivery-box')).to_be_visible()
         expect(self.l('#copy-code-btn')).to_be_visible()
@@ -1410,7 +1970,7 @@ class Journey:
         expect(self.l('#store-active-bar')).to_be_visible()
         expect(self.l('#orders-list')).to_contain_text('EC-REG-PRO')
         self.save('regression-member-before-refund', '#store-active-bar')
-        self.go('pay/result/?payApi=' + HOST)
+        self.go('pay/result/' + self.pay_query())
         self.lookup('EC-REG-PRO', 'production', 'REFUNDED', sku='store-pro')
         expect(self.l('#status-title')).to_contain_text('已完成退款')
         expect(self.l('#fact-status')).to_have_text('已退款')
@@ -1451,13 +2011,13 @@ class Journey:
         self.p.keyboard.press('Escape')
 
         # 8) Refunding another store-pro order must preserve a different valid membership and history clear must not revoke it.
-        self.go('pay/result/?payApi=' + HOST, fresh=True)
+        self.go('pay/result/' + self.pay_query(), fresh=True)
         self.lookup('EC-KEEP-PRO', 'production', 'PAID', sku='store-pro')
         self.click('#act-store-activate-btn')
         expect(self.l('#store-code-input')).to_have_value('TEST-MEMBER')
         self.click('#store-activate-form button[type=submit]')
         expect(self.l('#store-active-bar')).to_be_visible()
-        self.go('pay/result/?payApi=' + HOST)
+        self.go('pay/result/' + self.pay_query())
         self.lookup('EC-REFUND-PRO', 'production', 'PAID', sku='store-pro')
         self.lookup('EC-REFUND-PRO', 'production', 'REFUNDED', sku='store-pro')
         expect(self.l('#status-title')).to_contain_text('已完成退款')
@@ -1485,7 +2045,7 @@ class Journey:
 
     def code_verify(self):
         # Unverified local member-code mode must never show the green check or payable ¥138.
-        self.go('pay/result/?payApi=' + HOST, fresh=True)
+        self.go('pay/result/' + self.pay_query(), fresh=True)
         self.lookup('EC-CV-PAID', 'production', 'PAID', sku='store-pro')
         self.lookup('EC-CV-REFUND', 'production', 'PAID', sku='store-pro', activation='TEST-REFUND')
         self.lookup('EC-CV-REFUND', 'production', 'REFUNDED', sku='store-pro', activation='TEST-REFUND')
@@ -1563,10 +2123,11 @@ class Journey:
         self.p.fill('#co-inline-code-input', 'TEST-MEMBER')
         self.click('#co-inline-code-btn')
         expect(self.l('#co-inline-code-err')).to_be_empty()
-        expect(self.l('#store-toast')).to_contain_text('验证成功')
+        expect(self.l('#store-toast')).to_contain_text('会员权益已向订单服务恢复' if self.store_api else '验证成功')
         expect(self.l('#co-prod-price')).to_have_text('¥138')
         expect(self.l('#co-total-val')).to_have_text('¥138')
-        expect(self.l('#co-total-label')).to_contain_text('会员专享应付金额')
+        expect(self.l('#co-total-label')).to_contain_text('会员专享')
+        expect(self.l('#co-total-label')).to_contain_text('应付金额')
         expect(self.l('#co-warranty-line')).to_contain_text('✓ 商店 Pro 权益')
         assert 'is-regular' not in (self.l('#co-warranty-line').get_attribute('class') or '')
         expect(self.l('#co-pro-unlocked-note')).to_be_visible()
@@ -1578,11 +2139,26 @@ class Journey:
         member = self.p.evaluate("() => JSON.parse(localStorage.getItem('ecom_space_store_pro_v2') || 'null')")
         assert member and member.get('orderNo') == 'EC-CV-PAID' and member.get('verified') is True, member
         capture('code-verify-success-member', 'verified-member')
-        if self.payment_api:
+        if self.store_online:
             self.create('chatgpt-plus', '#co-go-pay-btn')
             payload = self.requests[-1]['create']
             assert payload['skuId'] == 'chatgpt-plus' and payload['quantity'] == 1, payload
             assert payload['isStorePro'] is True, payload
+        elif self.store_api:
+            # 商店在线支付未开启（独立于主站支付配置）：走人工下单，仍向商店服务提交会员价凭证
+            manual_before = len(self.manual_requests())
+            self.click('#co-go-pay-btn')
+            expect(self.l('#checkout-step-2')).to_be_visible()
+            calls = self.manual_requests()
+            assert len(calls) == manual_before + 1
+            req = calls[-1]['store_manual']
+            assert req['skuId'] == 'chatgpt-plus' and req['quantity'] == 1, req
+            assert req['expectedAmount'] == 138 and req.get('memberProof'), req
+            order = self.last_store_order()
+            assert order['amount'] == 138 and order['memberPriced'] is True, order
+            expect(self.l('#pay-order-amount')).to_have_text('¥138')
+            expect(self.l('#pay-order-warranty')).to_contain_text('商店 Pro 会员权益')
+            self.save('code-verify-success-order', CHECKOUT, state='verified-member-order')
         else:
             self.click('#co-go-pay-btn')
             expect(self.l('#checkout-step-2')).to_be_visible()
@@ -2265,6 +2841,9 @@ if __name__ == '__main__':
     parser.add_argument('--payment-only', action='store_true', help='payment API configured, unlock API absent')
     parser.add_argument('--store-api', action='store_true', help='store API fixture build (manual/lookup/member)')
     parser.add_argument('--store-online', action='store_true', help='store online enabled fixture build (store API + payment API + online flag)')
+    parser.add_argument('--no-main-payment', action='store_true', help='online store build without main PUBLIC_PAYMENT_API_BASE')
+    parser.add_argument('--store-api-prefix', default='', help='path prefix of PUBLIC_STORE_API_BASE for isolation assertions')
+    parser.add_argument('--payment-api-prefix', default='', help='path prefix of PUBLIC_PAYMENT_API_BASE for isolation assertions')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--sections', nargs='+', default=['prices','delivery','payments','store','content','regressions','code_verify','copy_fix','first_paint'])
     args = parser.parse_args()

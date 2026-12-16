@@ -2,7 +2,8 @@
  * 商店专用订单服务客户端与订单状态文案映射。
  * 与主站支付 API 隔离：新接口统一 POST JSON，无外层包装；非 2xx 读取 error 字段。
  */
-import { SITE_CONFIG, STORE_API_BASE } from '../data/site-config';
+import { SITE_CONFIG } from '../data/site-config';
+import { STORE_API_BASE } from '../data/store-env';
 
 export const STORE_API_OVERRIDE_STORAGE_KEY = 'ecom_space_store_api_base';
 
@@ -16,6 +17,8 @@ export interface StoreManualOrderRequest {
   skuId: string;
   quantity: number;
   requestId: string;
+  /** 页面展示并由用户核对的应付总额（数字元，例如 168 或 138），用于服务端与前端双重核对，禁止低价展示高价落单。 */
+  expectedAmount: number;
   memberProof?: string;
 }
 
@@ -235,11 +238,18 @@ export async function createStoreManualOrder(
   const skuId = trimmedString(payload.skuId);
   const quantity = Number.isInteger(payload.quantity) ? payload.quantity : 0;
   const requestId = trimmedString(payload.requestId);
-  if (!skuId || quantity < 1 || !requestId) {
+  const expectedAmount =
+    typeof payload.expectedAmount === 'number' && Number.isFinite(payload.expectedAmount)
+      ? payload.expectedAmount
+      : NaN;
+  if (!skuId || quantity < 1 || !requestId || !Number.isFinite(expectedAmount) || expectedAmount <= 0) {
     throw new StoreApiError('订单信息不完整，请刷新页面后重试。', 'INVALID_REQUEST', 0);
   }
   const memberProof = trimmedString(payload.memberProof);
-  const body: Record<string, unknown> = { skuId, quantity, requestId };
+  if (memberProof && skuId === 'store-pro') {
+    throw new StoreApiError('年卡订单无需会员凭证，请刷新页面后重试。', 'INVALID_REQUEST', 0);
+  }
+  const body: Record<string, unknown> = { skuId, quantity, requestId, expectedAmount };
   if (memberProof) body.memberProof = memberProof;
   const data = await postStoreJson(apiBase, '/api/store/manual', body, options);
   const orderId = trimmedString(data.orderId);
@@ -385,7 +395,7 @@ export function formatStoreAmount(value: number | string): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
 }
 
-export type StorePaymentStage = 'submitted' | 'paid' | 'refunded' | 'closed' | 'after_sale';
+export type StorePaymentStage = 'submitted' | 'paid' | 'refunded' | 'closed' | 'after_sale' | 'revoked';
 export type StoreFulfillmentStage =
   | 'unknown'
   | 'not_started'
@@ -438,21 +448,22 @@ export function describeStoreOrder(
   const fulfillment = normalizeStatusToken(fulfillmentRaw);
 
   let paymentStage: StorePaymentStage = 'submitted';
-  if (REVOKED_RE.test(status) || AFTER_SALE_RE.test(status)) paymentStage = 'after_sale';
+  if (REVOKED_RE.test(status)) paymentStage = 'revoked';
+  else if (AFTER_SALE_RE.test(status)) paymentStage = 'after_sale';
   else if (REFUND_RE.test(status)) paymentStage = 'refunded';
   else if (CLOSED_RE.test(status)) paymentStage = 'closed';
   else if (PAID_RE.test(status)) paymentStage = 'paid';
 
+  // 售后登记（AFTER_SALE）是一种处理中标记，不等同于撤权或退款；是否撤权以退款/关闭/撤权状态为准，
+  // 会员权益是否仍有效由订单服务 /api/store/member 的真实返回决定。
   let fulfillmentStage: StoreFulfillmentStage = 'unknown';
   if (fulfillment) {
     if (REVOKED_RE.test(fulfillment)) {
       fulfillmentStage = 'revoked';
-    } else if (
-      AFTER_SALE_RE.test(fulfillment) ||
-      REFUND_RE.test(fulfillment) ||
-      CLOSED_RE.test(fulfillment)
-    ) {
+    } else if (AFTER_SALE_RE.test(fulfillment)) {
       fulfillmentStage = 'after_sale';
+    } else if (REFUND_RE.test(fulfillment) || CLOSED_RE.test(fulfillment)) {
+      fulfillmentStage = 'revoked';
     } else if (RESTOCK_RE.test(fulfillment)) {
       fulfillmentStage = 'wait_restock';
     } else if (COMPLETED_RE.test(fulfillment)) {
@@ -464,29 +475,27 @@ export function describeStoreOrder(
     }
   }
 
-  const fulfillmentRevoked = fulfillmentStage === 'after_sale' || fulfillmentStage === 'revoked';
+  const afterSaleRegistered = paymentStage === 'after_sale' || fulfillmentStage === 'after_sale';
   const revoked =
     paymentStage === 'refunded' ||
     paymentStage === 'closed' ||
-    paymentStage === 'after_sale' ||
-    fulfillmentRevoked;
+    paymentStage === 'revoked' ||
+    fulfillmentStage === 'revoked';
   const paid = paymentStage === 'paid';
-  const effectivePaymentStage: StorePaymentStage = revoked
-    ? fulfillmentRevoked && paid
-      ? 'paid'
-      : paymentStage
-    : paymentStage;
-  const delivered = paid && fulfillmentStage === 'completed' && !revoked;
-  const needsManualReview = !paid && !revoked;
+  const effectivePaymentStage: StorePaymentStage = paymentStage;
+  // 售后登记中无法确认原履约是否完成，不宣称“实际完成”；退款/关闭/撤权则明确已撤权不交付。
+  const delivered = paid && fulfillmentStage === 'completed' && !revoked && !afterSaleRegistered;
+  const needsManualReview = !paid && !revoked && !afterSaleRegistered;
 
   let paymentLabel: string;
   if (paymentStage === 'refunded') paymentLabel = '已退款 · 已撤权';
   else if (paymentStage === 'closed') paymentLabel = '订单已关闭 · 不交付';
-  else if (paymentStage === 'after_sale') paymentLabel = '售后处理中 · 已撤权';
+  else if (paymentStage === 'revoked') paymentLabel = '已撤权 · 不交付';
+  else if (paymentStage === 'after_sale') paymentLabel = '售后登记中（未撤权，以实际权益与退款为准）';
   else if (paid) {
     paymentLabel =
       fulfillmentStage === 'after_sale'
-        ? '已收款（订单售后处理中）'
+        ? '已收款（订单售后登记中）'
         : fulfillmentStage === 'revoked'
           ? '已收款（订单已撤权）'
           : '已收款';
@@ -494,11 +503,14 @@ export function describeStoreOrder(
 
   let fulfillmentLabel: string;
   if (revoked) {
-    if (fulfillmentStage === 'revoked') fulfillmentLabel = '已撤权 · 不发货';
-    else if (fulfillmentStage === 'after_sale') fulfillmentLabel = '售后处理中 · 已撤权';
+    if (fulfillmentStage === 'revoked' || paymentStage === 'revoked') fulfillmentLabel = '已撤权 · 不发货';
     else if (paymentStage === 'refunded') fulfillmentLabel = '已退款撤权 · 不发货';
     else if (paymentStage === 'closed') fulfillmentLabel = '订单关闭 · 不发货';
     else fulfillmentLabel = '已撤权 · 不发货';
+  } else if (fulfillmentStage === 'after_sale' || paymentStage === 'after_sale') {
+    fulfillmentLabel = paid || paymentStage === 'after_sale'
+      ? '售后登记中（不代表撤权，以实际权益与退款为准）'
+      : '售后登记中（以实际权益与退款为准）';
   } else if (!paid) {
     fulfillmentLabel = '未开始（未核款不发货）';
   } else if (fulfillmentStage === 'completed') fulfillmentLabel = '实际完成';
@@ -510,8 +522,11 @@ export function describeStoreOrder(
   let summaryLabel: string;
   if (paymentStage === 'refunded') summaryLabel = '已退款 · 已撤权';
   else if (paymentStage === 'closed') summaryLabel = '已关闭 · 不交付';
-  else if (paymentStage === 'after_sale' || fulfillmentStage === 'after_sale') {
-    summaryLabel = paid ? '已收款 · 售后处理中（已撤权）' : '售后处理中 · 已撤权';
+  else if (paymentStage === 'revoked') summaryLabel = '已撤权 · 不交付';
+  else if (afterSaleRegistered) {
+    summaryLabel = paid
+      ? '已收款 · 售后登记中（未撤权，以实际权益与退款为准）'
+      : '售后登记中（未撤权，以实际权益与退款为准）';
   } else if (fulfillmentStage === 'revoked') {
     summaryLabel = paid ? '已收款 · 已撤权（不交付）' : '已撤权 · 不交付';
   } else if (paid) {
