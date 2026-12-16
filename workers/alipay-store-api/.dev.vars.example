@@ -41,9 +41,11 @@ STORE_ONLINE_CONFIRMED_SKUS=""
 STORE_MEMBER_DURATION_DAYS="365"
 
 # ---------- 可选覆盖 ----------
+# 生产模板 wrangler.toml 的 PUBLIC_SITE_URL / ALLOWED_ORIGINS / ALLOWED_RETURN_ORIGINS 均只指向 https://quceku.app；
+# 本文件仅是本地开发示例，只为联调本机前端额外加入 localhost/127.0.0.1，严禁把额外来源写入生产模板。
 # 自定义支付宝网关（默认按 PAYMENT_MODE 自动选择 sandbox / production 网关）
 # ALIPAY_GATEWAY_URL="https://openapi-sandbox.dl.alipaydev.com/gateway.do"
-# 前端站点地址（用于拼默认回跳地址 `${PUBLIC_SITE_URL}/pay/result/`）
+# 前端站点地址（用于拼默认回跳地址 `${PUBLIC_SITE_URL}/pay/result/`；本地联调可改为 http://localhost:4321）
 PUBLIC_SITE_URL="https://quceku.app"
 # Worker 公网地址（用于拼 notify_url = `${WORKER_PUBLIC_URL}/api/alipay/notify`；本地 wrangler dev 通常留空，由主动查单兜底）
 # WORKER_PUBLIC_URL="https://ecom-space-alipay-store-api.<你的子域>.workers.dev"
@@ -52,9 +54,9 @@ PUBLIC_SITE_URL="https://quceku.app"
 # 可选的支付宝商户 PID 校验
 # ALIPAY_SELLER_ID="2088xxxxxxxxxxxx"
 
-# CORS 白名单（英文逗号分隔）
-ALLOWED_ORIGINS="https://quceku.app,https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
-# returnUrl 回跳白名单（英文逗号分隔；留空使用内置默认：github.io 站点 + localhost:4321 + 127.0.0.1:4321）
-# ALLOWED_RETURN_ORIGINS="https://quceku.app,https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321"
+# CORS 白名单（英文逗号分隔；仅本地开发示例）
+ALLOWED_ORIGINS="https://quceku.app,http://localhost:4321,http://127.0.0.1:4321"
+# returnUrl 回跳白名单（英文逗号分隔；仅本地开发示例，生产模板显式仅保留 https://quceku.app）
+ALLOWED_RETURN_ORIGINS="https://quceku.app,http://localhost:4321,http://127.0.0.1:4321"
 ORDER_TTL_SECONDS="900"
 RESTOCK_THRESHOLD="5"

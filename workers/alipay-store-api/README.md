@@ -19,7 +19,7 @@
   忽略请求里的 `price / amount / total_amount / unitPrice` 等字段。
 - **主站会员与商店定价隔离**：`membership` 的 3 个 SKU 与 `store-pro` 永远按固定价 `memberPrice` 结算，即使传 `isStorePro=true` 也不打折；
   商店商品按 `isStorePro ? memberPrice : referencePrice` 计价。
-- **`returnUrl` 白名单防开放重定向**：默认使用 `${PUBLIC_SITE_URL}/pay/result/?orderNo=...`；显式传入时必须为合法 `https`（仅 `localhost / 127.0.0.1 / ::1` 允许 `http`）、无 userinfo、长度 ≤512、Origin 命中 `ALLOWED_RETURN_ORIGINS`（默认 github.io 站点 + 本地 4321），否则 `400 INVALID_RETURN_URL`。**同步回跳仅用于把用户带回结果页，绝不作为已支付依据。**
+- **`returnUrl` 白名单防开放重定向**：默认使用 `${PUBLIC_SITE_URL}/pay/result/?orderNo=...`；显式传入时必须为合法 `https`（仅 `localhost / 127.0.0.1 / ::1` 允许 `http`）、无 userinfo、长度 ≤512、Origin 命中 `ALLOWED_RETURN_ORIGINS`，否则 `400 INVALID_RETURN_URL`。生产模板 `wrangler.toml` 已显式设置 `PUBLIC_SITE_URL`、`ALLOWED_ORIGINS`、`ALLOWED_RETURN_ORIGINS` 均为 `https://quceku.app`（该来源下 `/store/` 与 `/pay/result/` 回跳均认可，不放宽其他来源）；仅当环境变量未设置时 Worker 才回退内置默认（github.io 站点 + 本地 4321）。**同步回跳仅用于把用户带回结果页，绝不作为已支付依据。**
 - **异步通知严格验签**：`/api/alipay/notify` 使用**支付宝公钥**做 RSA2 验签，并逐项核对：
   `sign_type=RSA2`、`app_id`、可选 `seller_id`、`out_trade_no`、`total_amount`（精确到分）、`trade_status`（仅接受 `TRADE_SUCCESS` / `TRADE_FINISHED`）；
   校验失败或异常统一返回 **HTTP 400 + 纯文本 `failure`**；成功（含重复通知）返回 **HTTP 200 + `success`**。
@@ -34,7 +34,7 @@
 - **查询令牌隔离**：`queryToken` 为 24 字节随机数（48 位十六进制），仅创建订单时返回一次；查询状态 / 支付页必须同时提供 `orderNo + token`，错误令牌返回 403。
 - **管理接口强鉴权**：所有 `/api/admin/*` 必须携带 `Authorization: Bearer <ADMIN_TOKEN>`；未配置 `ADMIN_TOKEN` 时 fail closed（503 `ADMIN_NOT_CONFIGURED`）。
 - **目录脱敏**：`/api/admin/catalog/sync` 只按白名单字段保存目录，即使推送内容夹带 `cost / margin / profit / supplier` 等字段也会被丢弃，绝不写入 KV。
-- **CORS 白名单**：默认仅允许 `https://milo2026ok.github.io`、`http://localhost:4321`、`http://127.0.0.1:4321`，只回显白名单中的 `Origin`，非白名单预检返回 403 `CORS_FORBIDDEN`。
+- **CORS 白名单**：生产模板 `ALLOWED_ORIGINS` 显式仅允许 `https://quceku.app`；仅当环境变量未设置时回退内置默认 `github.io` 站点 + `http://localhost:4321` + `http://127.0.0.1:4321`。只回显白名单中的 `Origin`，非白名单预检返回 403 `CORS_FORBIDDEN`。
 - **零密钥硬编码**：所有敏感配置通过 `.dev.vars`（本地）或 `wrangler secret put`（线上）注入；`/api/health` 不返回任何密钥。
 
 ---
@@ -126,14 +126,14 @@ npx wrangler kv namespace create STORE_KV
 
 | 变量 | 说明 | 默认/示例 |
 | --- | --- | --- |
-| `PAYMENT_MODE` | 运行模式：`demo` / `sandbox` / `production` | 仓库默认 `sandbox`；上线改为 `production` |
+| `PAYMENT_MODE` | 运行模式：`demo` / `sandbox` / `production` | 仓库生产模板默认 `production`；本地沙箱用 `.dev.vars` 覆盖 |
 | `ALIPAY_ENV` | 支付宝环境：`sandbox` / `production`（与 `PAYMENT_MODE` 配套） | 同上 |
-| `PUBLIC_SITE_URL` | 前端站点地址，用于拼默认回跳 `${PUBLIC_SITE_URL}/pay/result/`（支持子路径 `/ecom-space`） | `https://milo2026ok.github.io/ecom-space` |
+| `PUBLIC_SITE_URL` | 前端站点地址，用于拼默认回跳 `${PUBLIC_SITE_URL}/pay/result/`（本地可覆盖为 `http://localhost:4321`） | 生产模板 `https://quceku.app` |
 | `WORKER_PUBLIC_URL` | Worker 公网地址，用于拼 `notify_url=${WORKER_PUBLIC_URL}/api/alipay/notify`（本地可不填） | `https://ecom-space-alipay-store-api.<子域>.workers.dev` |
 | `ALIPAY_NOTIFY_URL` | 显式异步通知地址（优先级高于 `WORKER_PUBLIC_URL`） | 可选 |
 | `ALIPAY_GATEWAY_URL` | 自定义支付宝网关（缺省按模式自动选择） | 可选 |
-| `ALLOWED_ORIGINS` | CORS 前端来源白名单，英文逗号分隔 | `https://milo2026ok.github.io,http://localhost:4321,http://127.0.0.1:4321` |
-| `ALLOWED_RETURN_ORIGINS` | `returnUrl` 允许回跳的 Origin 白名单（留空使用内置默认同上） | 可选 |
+| `ALLOWED_ORIGINS` | CORS 前端来源白名单，英文逗号分隔 | 生产模板 `https://quceku.app`（不放宽其他来源；本地联调仅在 `.dev.vars` 临时追加 localhost） |
+| `ALLOWED_RETURN_ORIGINS` | `returnUrl` 允许回跳的 Origin 白名单，英文逗号分隔 | 生产模板显式 `https://quceku.app`（不放宽其他来源；仅未设置环境变量时回退内置默认） |
 | `ALIPAY_SELLER_ID` | 可选，开启异步通知 `seller_id` 校验 | 可选 |
 | `ORDER_TTL_SECONDS` | 待支付订单有效期，默认 `900`（15 分钟） | `900` |
 | `RESTOCK_THRESHOLD` | 库存预警阈值（仅用于管理台汇总 `lowStock` 标记） | `5` |
@@ -190,7 +190,7 @@ openssl rand -hex 32
    - `ALIPAY_PRIVATE_KEY` = 沙箱应用私钥（PKCS#8 PEM）；
    - `ALIPAY_PUBLIC_KEY` = 沙箱支付宝公钥（注意不是应用公钥）；
    - `ADMIN_TOKEN` = 本地测试令牌；
-   - `PUBLIC_SITE_URL="http://localhost:4321"`（或默认线上前端）；`WORKER_PUBLIC_URL` 可留空（本地异步通知回调不可达时，靠 `GET /api/orders/status` 主动查单发卡）。
+   - `PUBLIC_SITE_URL="http://localhost:4321"`（生产模板默认 `https://quceku.app`，本地联调可在 `.dev.vars` 覆盖）；本地联调 localhost 前端可在 `.dev.vars` 临时追加 `ALLOWED_ORIGINS` / `ALLOWED_RETURN_ORIGINS` 的 `http://localhost:4321`、`http://127.0.0.1:4321`，但严禁修改生产 `wrangler.toml` 放宽其他来源；`WORKER_PUBLIC_URL` 可留空（本地异步通知回调不可达时，靠 `GET /api/orders/status` 主动查单发卡）。
 2. 启动：
 
 ```bash
@@ -226,7 +226,7 @@ curl -X POST http://127.0.0.1:8787/api/orders/create \
 
 ### 6.2 部署到 Cloudflare Workers（线上）
 
-1. 确认 `wrangler.toml` 已填写 KV `id`、`ALLOWED_ORIGINS`、`PUBLIC_SITE_URL`，并填入 `WORKER_PUBLIC_URL` 或 `ALIPAY_NOTIFY_URL`（指向 Worker 的公网 HTTPS 地址 `/api/alipay/notify`）。
+1. 确认 `wrangler.toml` 已填写 KV `id`，显式设置 `PUBLIC_SITE_URL`、`ALLOWED_ORIGINS`、`ALLOWED_RETURN_ORIGINS` 为 `https://quceku.app`（不放宽其他来源），并填入 `WORKER_PUBLIC_URL` 或 `ALIPAY_NOTIFY_URL`（指向 Worker 的公网 HTTPS 地址 `/api/alipay/notify`）。
 2. 执行第 5.3 节 4 条 `wrangler secret put`（先用沙箱凭证则保持 `PAYMENT_MODE="sandbox"`）。
 3. 部署：
 
@@ -261,7 +261,9 @@ npx wrangler secret put ALIPAY_SELLER_ID   # 或在 wrangler.toml [vars] 配置
 ```toml
 PAYMENT_MODE = "production"
 ALIPAY_ENV = "production"
-PUBLIC_SITE_URL = "https://milo2026ok.github.io/ecom-space"
+PUBLIC_SITE_URL = "https://quceku.app"
+ALLOWED_ORIGINS = "https://quceku.app"
+ALLOWED_RETURN_ORIGINS = "https://quceku.app"
 WORKER_PUBLIC_URL = "https://ecom-space-alipay-store-api.<你的子域>.workers.dev"
 ```
 
@@ -313,18 +315,18 @@ Base URL：`https://<你的 Worker 域名>`（本地演练 `http://127.0.0.1:878
   "ok": true,
   "service": "alipay-store-api",
   "version": "2.0.0",
-  "mode": "sandbox",
-  "gateway": "https://openapi-sandbox.dl.alipaydev.com/gateway.do",
+  "mode": "production",
+  "gateway": "https://openapi.alipay.com/gateway.do",
   "payMethod": "alipay_page_pay",
   "skuCount": 10,
   "activeSkuCount": 10,
   "notifyUrlConfigured": true,
   "cors": {
     "configured": true,
-    "allowedOrigins": ["https://milo2026ok.github.io", "http://localhost:4321", "http://127.0.0.1:4321"],
-    "returnUrlOrigins": ["https://milo2026ok.github.io", "http://localhost:4321", "http://127.0.0.1:4321"],
-    "returnUrlOriginsConfigured": false,
-    "publicSiteUrl": "https://milo2026ok.github.io/ecom-space"
+    "allowedOrigins": ["https://quceku.app"],
+    "returnUrlOrigins": ["https://quceku.app"],
+    "returnUrlOriginsConfigured": true,
+    "publicSiteUrl": "https://quceku.app"
   },
   "time": "..."
 }
@@ -345,7 +347,7 @@ Base URL：`https://<你的 Worker 域名>`（本地演练 `http://127.0.0.1:878
   "contact": "buyer@example.com",
   "isStorePro": true,
   "bizType": "store",
-  "returnUrl": "https://milo2026ok.github.io/ecom-space/pay/result/"
+  "returnUrl": "https://quceku.app/pay/result/"
 }
 ```
 
@@ -356,7 +358,7 @@ Base URL：`https://<你的 Worker 域名>`（本地演练 `http://127.0.0.1:878
 | `contact` | 否 | 联系方式（≤128 字符），仅用于售后与管理员补发 |
 | `isStorePro` | 否 | `true` 时商店商品按会员价 `memberPrice`，否则按参考价 `referencePrice`；对 `membership` 与 `store-pro` 无效（固定价） |
 | `bizType` | 否 | `membership` / `store`，可选强校验：与 SKU 归属不符返回 `400 BIZ_TYPE_MISMATCH`，非法值 `400 INVALID_BIZ_TYPE` |
-| `returnUrl` | 否 | 支付完成后的回跳地址，必须命中白名单；缺省 `${PUBLIC_SITE_URL}/pay/result/`（本仓库默认 `https://milo2026ok.github.io/ecom-space/pay/result/`）。服务端会自动附加 `orderNo` 查询参数，非法返回 `400 INVALID_RETURN_URL` |
+| `returnUrl` | 否 | 支付完成后的回跳地址，必须命中白名单；缺省 `${PUBLIC_SITE_URL}/pay/result/`（生产模板默认 `https://quceku.app/pay/result/`，同时认可 `https://quceku.app/store/` 等同源路径）。服务端会自动附加 `orderNo` 查询参数，非法返回 `400 INVALID_RETURN_URL` |
 
 响应 `200`：
 
@@ -373,11 +375,11 @@ Base URL：`https://<你的 Worker 域名>`（本地演练 `http://127.0.0.1:878
   "unitPrice": "138.00",
   "amount": "138.00",
   "status": "PENDING",
-  "mode": "sandbox",
+  "mode": "production",
   "payMethod": "alipay_page_pay",
   "payRedirectUrl": "https://<worker>/api/orders/pay?orderNo=EC...&token=...",
   "payFormHtml": "<form id=\"alipaysubmit\" ...>...</form><script>...</script>",
-  "returnUrl": "https://milo2026ok.github.io/ecom-space/pay/result/?orderNo=EC...",
+  "returnUrl": "https://quceku.app/pay/result/?orderNo=EC...",
   "expiresAt": "2026-12-15T10:15:00.000Z",
   "isStorePro": true
 }
@@ -473,7 +475,7 @@ Base URL：`https://<你的 Worker 域名>`（本地演练 `http://127.0.0.1:878
 
 ### 7.6 支付结果页 `/pay/result/` 约定（Stage 2 必读）
 
-- 回跳地址统一为 `${PUBLIC_SITE_URL}/pay/result/`（本仓库默认 `https://milo2026ok.github.io/ecom-space/pay/result/`，Astro 配置子路径时注意 `base` 为 `/ecom-space`）。
+- 回跳地址统一为 `${PUBLIC_SITE_URL}/pay/result/`（生产模板默认 `https://quceku.app/pay/result/`；显式 `returnUrl` 须命中 `ALLOWED_RETURN_ORIGINS`）。
 - 支付宝回跳时带 `?orderNo=EC...`，**不携带 `queryToken`**；前端从 `sessionStorage` 取出下单时保存的 `queryToken`（同一浏览器会话）。
 - 结果页逻辑：
   1. 解析 `orderNo`；找不到本地 `queryToken` 时提示「请回到订单页查询」，不要展示任何「支付成功」文案；
@@ -498,7 +500,7 @@ Base URL：`https://<你的 Worker 域名>`（本地演练 `http://127.0.0.1:878
 | 方法与路径 | 请求 | 响应要点 |
 | --- | --- | --- |
 | `POST /api/admin/orders/refund` | JSON `{ orderNo, amount?, reason?, outRequestNo? }`；`amount` 缺省为剩余可退金额，最多两位小数 | 调用 `alipay.trade.refund`；`{ ok:true, orderNo, outRequestNo, refundAmount, refundedAmount, remainingRefundable, refundStatus, fundChange, status, mode, refund }`；相同 `outRequestNo` 重放幂等返回（`idempotent:true`）；全额退款后订单 `REFUNDED`，部分退款保持 `PAID` 并累计 `refundedAmount`；demo 订单本地模拟；错误：`409 ORDER_NOT_REFUNDABLE / ORDER_NOT_FOUND`、`400 INVALID_REFUND_AMOUNT / REFUND_AMOUNT_EXCEEDED`、`502 ALIPAY_REFUND_FAILED / ALIPAY_RESPONSE_SIGN_INVALID / ALIPAY_GATEWAY_ERROR`、`503 PAYMENT_NOT_CONFIGURED` |
-| `GET /api/admin/orders/refund-query?orderNo=&outRequestNo=` | Query 参数 | 调用 `alipay.trade.fastpay.refund.query`；`{ ok:true, orderNo, outRequestNo, found, refundStatus, refundAmount, refundFee, totalAmount, tradeNo, orderStatus, mode }`；支付宝 `ACQ.TRADE_NOT_EXIST` 返回 `found:false / refundStatus:"NOT_FOUND"`；查到 `REFUND_SUCCESS` 会同步订单退款累计并置 `REFUNDED`；demo 订单本地模拟；错误：`400 MISSING_ORDER_NO / MISSING_OUT_REQUEST_NO / INVALID_OUT_REQUEST_NO`、`404 ORDER_NOT_FOUND`、`502 ALIPAY_REFUND_QUERY_FAILED / ALIPAY_RESPONSE_SIGN_INVALID` |
+| `GET /api/admin/orders/refund-query?orderNo=&outRequestNo=` | Query 参数 | 旧只读退款查询接口：调用 `alipay.trade.fastpay.refund.query`；`{ ok:true, orderNo, outRequestNo, found, refundStatus, refundAmount, refundFee, totalAmount, tradeNo, orderStatus, mode }`；支付宝 `ACQ.TRADE_NOT_EXIST` 返回 `found:false / refundStatus:"NOT_FOUND"`；查到 `REFUND_SUCCESS` 会同步订单退款累计并置 `REFUNDED`；demo 订单本地模拟；错误：`400 MISSING_ORDER_NO / MISSING_OUT_REQUEST_NO / INVALID_OUT_REQUEST_NO`、`404 ORDER_NOT_FOUND`、`502 ALIPAY_REFUND_QUERY_FAILED / ALIPAY_RESPONSE_SIGN_INVALID`。该接口不能发起或撤销退款；仅落 D1 的人工单未镜像到旧 KV 时可能返回 `404 ORDER_NOT_FOUND`，不能据此认定未退款 |
 | `POST /api/admin/orders/close` | JSON `{ orderNo }` | 调用 `alipay.trade.close` 关闭未支付订单；`{ ok:true, orderNo, status:"CLOSED", closedAt, alreadyClosed, mode }`；已关闭订单幂等返回 `alreadyClosed:true`；支付宝 `ACQ.TRADE_NOT_EXIST` 视为已关单；已支付订单 `409 ORDER_PAID`；demo 订单本地模拟；错误：`502 ALIPAY_CLOSE_FAILED / ALIPAY_RESPONSE_SIGN_INVALID` |
 | `POST /api/admin/orders/fulfill` | JSON `{ orderNo }` | 对 `PAID_WAIT_RESTOCK` 订单补发：成功返回 `PAID` 视图；库存仍不足 `409 STILL_OUT_OF_STOCK`；未支付 `409 ORDER_NOT_PAID`；已关闭/已退款 `409 ORDER_CLOSED`；已支付幂等返回原结果 |
 | `POST /api/admin/stock/import` | JSON `{ skuId, codes: string[] \| string }` 或 `{ items: [{ skuId, codes }] }` | `{ ok:true, skuId, added, duplicates, total }`（批量含 `results` 与汇总）；自动去重 |
@@ -507,7 +509,7 @@ Base URL：`https://<你的 Worker 域名>`（本地演练 `http://127.0.0.1:878
 
 ### 7.9 CORS 与常见错误码
 
-- 允许来源：`ALLOWED_ORIGINS`（默认 github.io 站点 + `http://localhost:4321` + `http://127.0.0.1:4321`），响应只回显命中的 `Origin` 并带 `Vary: Origin`；
+- 允许来源：生产模板 `ALLOWED_ORIGINS` 显式仅为 `https://quceku.app`，响应只回显命中的 `Origin` 并带 `Vary: Origin`；环境变量未设置时内置回退默认仍为 github.io 站点 + `http://localhost:4321` + `http://127.0.0.1:4321`（仅兼容旧部署，生产模板不得依赖）；
 - 预检 `OPTIONS`：允许来源 `204`（`Access-Control-Allow-Methods: GET, POST, OPTIONS`、`Access-Control-Allow-Headers: Content-Type, Authorization`）；非白名单 `403 CORS_FORBIDDEN`；
 - 其他通用错误：`404 NOT_FOUND`、`405 METHOD_NOT_ALLOWED`、`400 INVALID_JSON / INVALID_BODY`、`413 PAYLOAD_TOO_LARGE`、`500 INTERNAL_ERROR`。
 
@@ -614,8 +616,8 @@ npx tsc -p workers/alipay-store-api/tsconfig.json --noEmit
 
 - [ ] `ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY` / `ADMIN_TOKEN` 全部用 `wrangler secret put` 注入，仓库中无真实密钥；
 - [ ] 正式环境 `PAYMENT_MODE="production"`、`ALIPAY_ENV="production"`，`MOCK_MODE` / `ALIPAY_SANDBOX` 未开启；
-- [ ] `ALLOWED_ORIGINS`、`ALLOWED_RETURN_ORIGINS` 仅包含实际前端域名与必要的本地开发地址；
-- [ ] `PUBLIC_SITE_URL` 含子路径 `/ecom-space`，`WORKER_PUBLIC_URL` 或 `ALIPAY_NOTIFY_URL` 指向公网 HTTPS Worker 地址；
+- [ ] 生产 `wrangler.toml` 的 `PUBLIC_SITE_URL`、`ALLOWED_ORIGINS`、`ALLOWED_RETURN_ORIGINS` 均显式且仅设为 `https://quceku.app`（不放宽到其他来源/通配符/路径；本地开发只在 `.dev.vars` 临时覆盖）；
+- [ ] `WORKER_PUBLIC_URL` 或 `ALIPAY_NOTIFY_URL` 指向公网 HTTPS Worker 地址；
 - [ ] 私钥使用 PKCS#8 PEM；`ALIPAY_PUBLIC_KEY` 填的是支付宝公钥而非应用公钥；
 - [ ] 上线后先沙箱联调（`wrangler dev` + 沙箱买家账号登录 / 安卓沙箱版支付宝扫码），再切正式凭证做最小金额真实支付，验证下单、收银台、通知、主动查单、退款、关单与通知重放幂等；
 - [ ] 定期备份卡密池；`ADMIN_TOKEN` 泄露时立即 `wrangler secret put ADMIN_TOKEN` 轮换；
@@ -713,13 +715,13 @@ npx wrangler d1 migrations apply STORE_DB --remote
   - `note` 必填非空（`400 MISSING_PAYMENT_NOTE`）；`receivedAmount` 必填且与订单应收金额精确相等（缺失 `400 MISSING_RECEIVED_AMOUNT`、非法 `400 INVALID_RECEIVED_AMOUNT`、不符 `409 RECEIVED_AMOUNT_MISMATCH`）；`channel` 必填（`400 MISSING_PAYMENT_CHANNEL`）；`reference` 必填（`400 MISSING_PAYMENT_REFERENCE`），均做去空白校验；非字符串值拒绝。
   - `reference`（存入 `trade_no`）在人工单间全局唯一：其它订单已用同一流水返回 `409 PAYMENT_REFERENCE_DUPLICATE`（查询 + `0002` 部分唯一索引双保险）。同单同 `requestId` 重放优先于凭据校验并幂等返回。
   - 落库 `paid_amount_cents`、`trade_no`、`payment_confirmed_by='admin'`、`payment_confirmed_note`，并写 `confirm_paid` 事件明细 `{source:"manual_reconciliation", channel, reference, tradeNo, receivedAmountCents, expectedAmountCents}`；管理端订单视图返回 `paidAmount / tradeNo / paymentConfirmedBy / paymentConfirmedNote / paymentChannel / paymentReference`。
-  - 仅纯 `note` 文本（无结构化金额/渠道/凭证）的旧调用不再视为有效核款凭据。
+  - 仅纯 `note` 文本（无结构化金额/渠道/凭证）的调用不再视为有效核款凭据；服务端仅为旧 CLI 兼容保留对旧格式 `note` 前缀（含 `receivedAmount`、`channel`、`reference`）的兜底解析，显式结构化字段优先且校验规则一致。新调用必须显式传 `receivedAmount`、`channel`、`reference` 及非空 `note`；当前 `tools/merchant-ops` CLI 已发送结构化字段。
 - `action=start`：`PAID + PENDING_FULFILLMENT → IN_PROGRESS`（或直发/年卡核款后直接 `COMPLETED`）；缺货 `WAIT_RESTOCK` 补货后重试 `start` 会重新分配库存并发货（成功写 `reallocatedFromRestock:true` 事件；仍缺货 `409 STOCK_NOT_READY`，订单保持 `WAIT_RESTOCK`）；重复 `start` 返回 `409 INVALID_STATE`，不重复扣库存。
 - `action=complete`：必须已完成 `start`（`IN_PROGRESS`）或直发/年卡核款即 `COMPLETED` 的订单；未 `start` 直接完工返回 `409 INVALID_STATE`（缺货 `WAIT_RESTOCK` 亦然，不可跳过分派直接完工），重复 `complete` 返回 `409 ALREADY_COMPLETED`，均不重复扣库存或发码。
-- `action=after_sale`：登记售后 → `AFTER_SALE`（保留原凭证与交付记录）；**售后登记不撤权**，年卡会员保持有效，以服务端为准。
+- `action=after_sale`：登记售后 → `AFTER_SALE`（保留原凭证与交付记录）；**售后登记不撤权**，年卡会员保持有效，以服务端为准。旧 CLI `order after-sale --type refund` 仅调用本动作登记售后工单，不会发起退款或撤销权益；实际退款须调用 `POST /api/admin/orders/refund`。
 - 代充类（如 `chatgpt-plus`、`cursor-pro`）**代充凭证 `voucherCode` 与实际交付分离**：核款发凭证并进入 `PENDING_FULFILLMENT`，`start/complete` 记录操作与交付，不覆盖凭证；直发卡密类核款即 `COMPLETED` 并写 `deliveryCode`；库存不足进入 `WAIT_RESTOCK`，补货后 `start` 重新分配并进入履约。
 - `requestId` 全局幂等：同单同动作重放返回当前视图且 `idempotent:true`，不重复发码/扣库存；跨单或跨动作复用返回 `409 REQUEST_ID_CONFLICT`。
-- 退款：`POST /api/admin/orders/refund` 对人工单同样支持 `outRequestNo` 重放幂等（先按 `outRequestNo` 查重，返回 `idempotent:true` 与已存退款金额/当前状态）；跨订单复用已用 `outRequestNo` 返回 `409 REQUEST_ID_CONFLICT`；不可退状态 `409 ORDER_NOT_REFUNDABLE` / `409 ALREADY_REFUNDED`。部分退款累计已退金额并写 `refund_partial`，**不撤年卡权**；累计全额退款写 `refund` 并撤权（`revoke_membership`，会员 `active:false`），重放不重复退款/不重复撤权。
+- 退款：`POST /api/admin/orders/refund` 对人工单同样支持 `outRequestNo` 重放幂等（先按 `outRequestNo` 查重，返回 `idempotent:true` 与已存退款金额/当前状态）；跨订单复用已用 `outRequestNo` 返回 `409 REQUEST_ID_CONFLICT`；不可退状态 `409 ORDER_NOT_REFUNDABLE` / `409 ALREADY_REFUNDED`。部分退款累计已退金额并写 `refund_partial`，**不撤年卡权**；累计全额退款写 `refund` 并撤权（`revoke_membership`，会员 `active:false`），重放不重复退款/不重复撤权。旧 CLI 的 `order after-sale --type refund` 不是此退款接口（仅登记售后）；`refund verify/check` 走旧只读 `refund-query`，且仅落 D1 的人工单可能查不到。
 
 ### 11.3 在线支付（默认关闭，沿用旧接口）
 
@@ -740,4 +742,4 @@ WRANGLER_BIN=<wrangler 可执行文件或 bin/wrangler.js> \
 # 或在 workers/alipay-store-api 下：WRANGLER_BIN=<...> npm run test:integration
 ```
 
-联调测试（16 项）会在临时沙箱复制本 Worker、替换占位绑定 ID 并生成随机本地 `ADMIN_TOKEN`，只执行 `wrangler d1 migrations apply STORE_DB --local`（应用 `0001` + `0002`）、`wrangler dev --local --persist-to <临时目录>` 与本地 KV 夹具写入；覆盖生产默认配置、人工模式禁用在线/演示/旧模拟接口、旧 KV 未支付单不误到账、真实 HTTP + 商家 CLI 的人工下单→查单→核款→分派→完工→售后、重放幂等与冲突、年卡恢复/会员价、`expectedAmount` 校验、`confirm_paid` 凭据强校验与重复流水拒绝、缺货核款转待补发后补货 `start` 重新分配、不可跳过 `start` 直接完工、重复操作不多扣、年卡多份/询价礼卡拒绝、售后登记不撤权、部分/全额退款幂等与撤权一次、重启持久化，以及强制注入 demo 变量仍受生产锁约束、生产白名单逐项精确匹配（通配符无效、仅通配符等于空清单）。未找到 wrangler 时脚本会打印跳过说明并退出 0；`STORE_IT_KEEP=1` 可保留沙箱日志。
+联调测试（17 项）会在临时沙箱复制本 Worker、替换占位绑定 ID 并生成随机本地 `ADMIN_TOKEN`，只执行 `wrangler d1 migrations apply STORE_DB --local`（应用 `0001` + `0002`）、`wrangler dev --local --persist-to <临时目录>` 与本地 KV 夹具写入；覆盖生产默认配置、生产模板回跳配置（`PUBLIC_SITE_URL`/`ALLOWED_ORIGINS`/`ALLOWED_RETURN_ORIGINS` 仅 `https://quceku.app`，实际 Worker 认可 `/store/` 与 `/pay/result/` 并拒绝其他来源）、人工模式禁用在线/演示/旧模拟接口、旧 KV 未支付单不误到账、真实 HTTP + 商家 CLI 的人工下单→查单→核款→分派→完工→售后、重放幂等与冲突、年卡恢复/会员价、`expectedAmount` 校验、`confirm_paid` 凭据强校验与重复流水拒绝、缺货核款转待补发后补货 `start` 重新分配、不可跳过 `start` 直接完工、重复操作不多扣、年卡多份/询价礼卡拒绝、售后登记不撤权、部分/全额退款幂等与撤权一次、重启持久化，以及强制注入 demo 变量仍受生产锁约束、生产白名单逐项精确匹配（通配符无效、仅通配符等于空清单）。未找到 wrangler 时脚本会打印跳过说明并退出 0；`STORE_IT_KEEP=1` 可保留沙箱日志。

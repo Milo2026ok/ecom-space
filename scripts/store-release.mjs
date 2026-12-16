@@ -330,6 +330,14 @@ function runPreflight(options, flags) {
         : '无'
     }`
   );
+  const returnConfig = backendResult.stats.returnConfig;
+  console.log(
+    `  - 生产回跳配置: ${backendResult.stats.returnConfigOk ? '通过' : '未通过'}（PUBLIC_SITE_URL=${
+      returnConfig.publicSiteUrl || '未设置'
+    }；ALLOWED_ORIGINS=${returnConfig.allowedOrigins || '未设置'}；ALLOWED_RETURN_ORIGINS=${
+      returnConfig.allowedReturnOrigins || '未设置'
+    }）`
+  );
   for (const error of backendResult.errors) console.error(`  [error] ${error}`);
 
   const distDir = options.dist || (fs.existsSync('dist') ? 'dist' : '');
@@ -405,7 +413,7 @@ function printHelp() {
   node scripts/store-release.mjs verify --dist dist
       在 check 基础上校验构建产物：主站页面不得混入商店 API 地址，在线收款开关与产物一致
   node scripts/store-release.mjs preflight [--dist dist] [--no-remote] [--repo owner/repo]
-      部署前只读预检：环境变量 + 后端迁移/安全默认静态核对 + git 状态 + 构建产物 + GitHub Variables/Pages/环境只读核对
+      部署前只读预检：环境变量 + 后端迁移/安全默认/生产回跳配置静态核对 + git 状态 + 构建产物 + GitHub Variables/Pages/环境只读核对
   node scripts/store-release.mjs rollback --to <40位提交SHA> [--repo owner/repo] [--execute]
       生成回滚计划（默认只打印；--execute 才会调用 gh 关闭在线收款并重新部署已知良好提交）
 

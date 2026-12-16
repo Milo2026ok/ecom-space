@@ -418,6 +418,12 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
     hasTradeNoUniqueIndex: false,
     hasCoreTablesMigration: false,
     safeDefaults: false,
+    returnConfigOk: false,
+    returnConfig: {
+      publicSiteUrl: '',
+      allowedOrigins: '',
+      allowedReturnOrigins: '',
+    },
     secretKeysInVars: [],
   };
   const workerDir = path.join(repoRoot, 'workers', 'alipay-store-api');
@@ -491,6 +497,32 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
         defaultsOk = false;
       }
     }
+    const expectedOrigin = 'https://quceku.app';
+    const expectedReturnVars = {
+      PUBLIC_SITE_URL: expectedOrigin,
+      ALLOWED_ORIGINS: expectedOrigin,
+      ALLOWED_RETURN_ORIGINS: expectedOrigin,
+    };
+    stats.returnConfig = {
+      publicSiteUrl: vars.get('PUBLIC_SITE_URL') ?? '',
+      allowedOrigins: vars.get('ALLOWED_ORIGINS') ?? '',
+      allowedReturnOrigins: vars.get('ALLOWED_RETURN_ORIGINS') ?? '',
+    };
+    let returnConfigOk = true;
+    for (const [key, expected] of Object.entries(expectedReturnVars)) {
+      if (!vars.has(key)) {
+        errors.push(
+          `生产模板 wrangler.toml 缺少生产回跳配置 ${key}="${expected}"（须显式设置，不得依赖内置默认或被注释）`
+        );
+        returnConfigOk = false;
+      } else if (vars.get(key) !== expected) {
+        errors.push(
+          `生产模板 wrangler.toml 的 ${key} 必须为 "${expected}"（当前 "${vars.get(key)}"）；不得放宽到其它来源、通配符或非 https://quceku.app 地址`
+        );
+        returnConfigOk = false;
+      }
+    }
+    stats.returnConfigOk = returnConfigOk;
     stats.secretKeysInVars = [...vars.keys()].filter((key) =>
       /^(ADMIN_TOKEN|CLOUDFLARE_|ALIPAY_(APP_ID|PRIVATE_KEY|PUBLIC_KEY|SELLER_ID))/i.test(key)
     );

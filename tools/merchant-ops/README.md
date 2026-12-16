@@ -42,7 +42,7 @@ node tools/merchant-ops/cli.mjs --help
 | `POST /api/admin/orders` | `{cursor?,status?,orderId?}` | `{orders,nextCursor?}` |
 | `POST /api/admin/fulfill` | `{orderId,action,note,requestId,receivedAmount?,channel?,reference?}`，action=`confirm_paid/start/complete/after_sale`；`confirm_paid` 服务端要求非空 `note`、`receivedAmount`（等于应收）、`channel`、`reference`，流水跨单唯一 | 管理接口响应（含 `paidAmount/tradeNo/paymentConfirmedBy/paymentConfirmedNote/paymentChannel/paymentReference` 与 `events`） |
 
-管理接口沿用 `Authorization: Bearer <管理员令牌>`。既有接口复用：`GET /api/admin/stock/summary`、`POST /api/admin/stock/import`、`GET /api/admin/orders/refund-query`。
+管理接口沿用 `Authorization: Bearer <管理员令牌>`。既有接口复用：`GET /api/admin/stock/summary`、`POST /api/admin/stock/import`、`GET /api/admin/orders/refund-query`（旧只读退款查询；实际退款见 `POST /api/admin/orders/refund`，本工具 CLI 未直接封装该写接口）。
 
 > 注意：上表接口已由本仓库 worker（`workers/alipay-store-api`）实现，本工具亦保留本地模拟服务端用于离线端到端验证。生产环境在线支付需服务端按确认单品显式放行（`STORE_ONLINE_CONFIRMED_SKUS` 精确列表，`*` 无效；前端开启另需 `PUBLIC_STORE_ONLINE_ENABLED=true`，本工具不涉及前端）。
 
@@ -80,19 +80,25 @@ node tools/merchant-ops/cli.mjs order complete <orderId> --receipt REC-2026-001 
 ### 2. 售后与退款查验
 
 ```bash
-# 售后记录（type: refund|resend|repair|other；可选 --amount、--refund-request-no）
+# 仅登记售后工单（type: refund|resend|repair|other；可选 --amount、--refund-request-no）
+# 注意：只调用 /api/admin/fulfill action=after_sale，不会发起退款或撤销年卡权益
 node tools/merchant-ops/cli.mjs order after-sale <orderId> --type refund --reason "用户申请退款" \
   --amount 278 --refund-request-no RF-001 --confirm
 # 网络异常时重试未确认结果的售后登记（复用 requestId）
 node tools/merchant-ops/cli.mjs order retry <orderId> <ticketId> --confirm
 
-# 退款查验（只读，GET /api/admin/orders/refund-query）
+# 退款查验（只读，GET /api/admin/orders/refund-query，旧只读接口）
 node tools/merchant-ops/cli.mjs refund verify <orderId> --out-request-no RF-001 --amount 278
 # 查验并记录到本地（需 --confirm），可自动关联同退款单号的售后工单
 node tools/merchant-ops/cli.mjs refund verify <orderId> --out-request-no RF-001 --amount 278 --record --confirm
 ```
 
 `refund verify` 输出 `found`、`refundStatus`、`refundAmount`、`amountMatches` 与检查项（`PASS/WARN/FAIL`）；金额不符或未找到会明确标出。
+
+> **旧 CLI 兼容限制（勿把售后登记当退款）**
+> - `order after-sale --type refund --amount --refund-request-no` 只调用 `/api/admin/fulfill` 的 `action=after_sale` 登记工单；服务端售后登记**不撤权**，本命令也**不会调用** `POST /api/admin/orders/refund`、不会退回款项或撤销年卡。人工单实际退款须由管理员直接调用 `POST /api/admin/orders/refund`（`{orderNo, refundAmount?, reason, outRequestNo?}`）：部分退款只累计不撤权，累计全额退款才撤权。
+> - `refund verify` 仅查询旧只读接口 `GET /api/admin/orders/refund-query`，不会发起退款；仅存于 D1 的人工单不在旧 KV 时可能返回 `404 ORDER_NOT_FOUND`，不能据此判断未退款，人工单退款结果应以 `POST /api/admin/orders/refund` 响应及服务端订单/会员查询为准。
+> - 当前 `order confirm-paid` 会发送结构化 `receivedAmount/channel/reference`；服务端仍兼容旧版格式化 `note` 前缀（`核对到账 ¥X；渠道 M；凭证 REF`），但任意纯文本 `note` 不再视为有效核款凭据，金额相等与流水唯一校验不放宽。
 
 ### 3. 供应报价与补货
 
@@ -162,6 +168,6 @@ node tools/merchant-ops/self-test.mjs
 ## 已知缺口
 
 - 真实 Wrangler 联调由 `workers/alipay-store-api/tests/wrangler-integration-test.mjs` 覆盖；本工具的 `self-test` 仍使用本地模拟服务端，不连接真实环境。
-- 人工采购与回执为本地登记，不对接上游下单 API 或物流系统；“退款”只记录与查验，不自动调用支付退款。
+- 人工采购与回执为本地登记，不对接上游下单 API 或物流系统；`order after-sale --type refund` 仅登记售后工单、不发起退款也不撤权，`refund verify` 仅调用旧只读查询；人工单实际退款与撤权须直接调用管理员 `POST /api/admin/orders/refund`。
 - 卡密原始值保存在本地状态文件以便导入服务端，请妥善保管状态文件并勿提交到版本库（`tools/merchant-ops/.gitignore` 已忽略 `runtime/`）。
 - 服务端库存导入的 `added/duplicates` 归属无法逐条回传，本地按整批标记已导入并保留汇总审计。

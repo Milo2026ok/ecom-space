@@ -520,17 +520,32 @@ function withTempRepo(files, fn) {
   }
 }
 
-const SAFE_WRANGLER_TOML = `[vars]
-ENVIRONMENT = "production"
-PAYMENT_MODE = "production"
-PUBLIC_STORE_ONLINE_ENABLED = "false"
-STORE_ONLINE_CONFIRMED_SKUS = ""
-`;
+const SAFE_RETURN_VARS = {
+  PUBLIC_SITE_URL: 'https://quceku.app',
+  ALLOWED_ORIGINS: 'https://quceku.app',
+  ALLOWED_RETURN_ORIGINS: 'https://quceku.app',
+};
+const makeSafeWranglerToml = (overrides = {}) => {
+  const merged = { ...SAFE_RETURN_VARS, ...overrides };
+  const lines = [
+    '[vars]',
+    'ENVIRONMENT = "production"',
+    'PAYMENT_MODE = "production"',
+    'PUBLIC_STORE_ONLINE_ENABLED = "false"',
+    'STORE_ONLINE_CONFIRMED_SKUS = ""',
+  ];
+  for (const [key, value] of Object.entries(merged)) {
+    if (value === null) continue;
+    lines.push(`${key} = "${value}"`);
+  }
+  return `${lines.join('\n')}\n`;
+};
+const SAFE_WRANGLER_TOML = makeSafeWranglerToml();
 const CORE_SQL = 'CREATE TABLE IF NOT EXISTS store_orders (order_id TEXT PRIMARY KEY);';
 const TRADE_UNIQUE_SQL =
   "CREATE UNIQUE INDEX IF NOT EXISTS idx_store_orders_manual_trade_no ON store_orders(trade_no) WHERE kind = 'manual' AND trade_no IS NOT NULL AND trade_no <> '';";
 
-check('后端契约：仓库内迁移 0001+0002 与仅人工安全默认通过', () => {
+check('后端契约：仓库内迁移 0001+0002、仅人工安全默认与生产回跳配置通过', () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const result = verifyStoreBackendContract({ repoRoot });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
@@ -540,6 +555,12 @@ check('后端契约：仓库内迁移 0001+0002 与仅人工安全默认通过',
   ]);
   assert.equal(result.stats.hasTradeNoUniqueIndex, true);
   assert.equal(result.stats.safeDefaults, true);
+  assert.equal(result.stats.returnConfigOk, true);
+  assert.deepEqual(result.stats.returnConfig, {
+    publicSiteUrl: 'https://quceku.app',
+    allowedOrigins: 'https://quceku.app',
+    allowedReturnOrigins: 'https://quceku.app',
+  });
   assert.equal(result.stats.secretKeysInVars.length, 0);
 });
 
@@ -598,15 +619,80 @@ ENVIRONMENT = "development"
 PAYMENT_MODE = "demo"
 PUBLIC_STORE_ONLINE_ENABLED = "true"
 STORE_ONLINE_CONFIRMED_SKUS = "*"
+PUBLIC_SITE_URL = "https://quceku.app"
+ALLOWED_ORIGINS = "https://quceku.app"
+ALLOWED_RETURN_ORIGINS = "https://quceku.app"
 `,
     },
     (repoRoot) => {
       const result = verifyStoreBackendContract({ repoRoot });
       assert.equal(result.ok, false);
       assert.equal(result.stats.safeDefaults, false);
+      assert.equal(result.stats.returnConfigOk, true);
       assert.equal(result.errors.length, 4);
     }
   );
+});
+
+check('后端契约：缺少生产回跳配置或配置被注释失败', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/wrangler.toml': `[vars]
+ENVIRONMENT = "production"
+PAYMENT_MODE = "production"
+PUBLIC_STORE_ONLINE_ENABLED = "false"
+STORE_ONLINE_CONFIRMED_SKUS = ""
+# PUBLIC_SITE_URL = "https://quceku.app"
+# ALLOWED_ORIGINS = "https://quceku.app"
+# ALLOWED_RETURN_ORIGINS = "https://quceku.app"
+`,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, false);
+      assert.equal(result.stats.returnConfigOk, false);
+      for (const key of Object.keys(SAFE_RETURN_VARS)) {
+        assert.ok(
+          result.errors.some((e) => e.includes(key) && e.includes('缺少生产回跳配置')),
+          `应报告缺少 ${key}：${JSON.stringify(result.errors)}`
+        );
+      }
+    }
+  );
+});
+
+check('后端契约：错误生产回跳配置、额外来源、通配符或非 https 源失败', () => {
+  const badCases = [
+    ['PUBLIC_SITE_URL', 'https://example.github.io/ecom-space'],
+    ['PUBLIC_SITE_URL', 'https://quceku.app/'],
+    ['ALLOWED_ORIGINS', 'https://quceku.app,http://localhost:4321'],
+    ['ALLOWED_ORIGINS', 'https://quceku.app,https://evil.example.com'],
+    ['ALLOWED_ORIGINS', '*'],
+    ['ALLOWED_RETURN_ORIGINS', '*'],
+    ['ALLOWED_RETURN_ORIGINS', 'https://quceku.app,https://evil.example.com'],
+    ['ALLOWED_RETURN_ORIGINS', 'https://quceku.app/pay/result/'],
+    ['ALLOWED_RETURN_ORIGINS', 'http://quceku.app'],
+  ];
+  for (const [key, value] of badCases) {
+    withTempRepo(
+      {
+        'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+        'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+        'workers/alipay-store-api/wrangler.toml': makeSafeWranglerToml({ [key]: value }),
+      },
+      (repoRoot) => {
+        const result = verifyStoreBackendContract({ repoRoot });
+        assert.equal(result.ok, false, `${key}=${value} 应失败`);
+        assert.equal(result.stats.returnConfigOk, false, `${key}=${value}`);
+        assert.ok(
+          result.errors.some((e) => e.includes(key) && e.includes('必须为')),
+          `应报告 ${key} 配置错误：${JSON.stringify(result.errors)}`
+        );
+      }
+    );
+  }
 });
 
 check('后端契约：wrangler.toml [vars] 写入管理员令牌或支付宝密钥失败', () => {

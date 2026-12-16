@@ -1610,6 +1610,47 @@ try {
     assert.equal(confirmedAnnualReachesPayment.json.code, 'PAYMENT_NOT_CONFIGURED');
   });
 
+  await test('生产模板回跳配置：仅 https://quceku.app，认可 /store/ 与 /pay/result/ 并拒绝其他来源', async () => {
+    const health = await httpRequest(ctx, 'GET', '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.cors.configured, true);
+    assert.deepEqual(health.json.cors.allowedOrigins, ['https://quceku.app']);
+    assert.deepEqual(health.json.cors.returnUrlOrigins, ['https://quceku.app']);
+    assert.equal(health.json.cors.returnUrlOriginsConfigured, true);
+    assert.equal(health.json.cors.publicSiteUrl, 'https://quceku.app');
+
+    // 生产模板已显式配置回跳白名单；通过 returnUrl 校验后因无支付宝凭证进入 PAYMENT_NOT_CONFIGURED
+    for (const returnUrl of ['https://quceku.app/store/', 'https://quceku.app/pay/result/']) {
+      const accepted = await httpRequest(ctx, 'POST', '/api/orders/create', {
+        body: { skuId: 'chatgpt-plus', quantity: 1, returnUrl },
+      });
+      assert.equal(accepted.status, 500, `${returnUrl}: ${JSON.stringify(accepted.json)}`);
+      assert.equal(accepted.json.code, 'PAYMENT_NOT_CONFIGURED');
+    }
+
+    const defaultReturn = await httpRequest(ctx, 'POST', '/api/orders/create', {
+      body: { skuId: 'chatgpt-plus', quantity: 1 },
+    });
+    assert.equal(defaultReturn.status, 500, JSON.stringify(defaultReturn.json));
+    assert.equal(defaultReturn.json.code, 'PAYMENT_NOT_CONFIGURED');
+
+    const rejected = [
+      'https://evil.example.com/pay/result/',
+      'https://example.github.io/ecom-space/pay/result/',
+      'http://localhost:4321/pay/result/',
+      'http://quceku.app/store/',
+      'https://quceku.app.evil.example.com/store/',
+      'https://quceku.app@evil.example.com/store/',
+    ];
+    for (const returnUrl of rejected) {
+      const res = await httpRequest(ctx, 'POST', '/api/orders/create', {
+        body: { skuId: 'chatgpt-plus', quantity: 1, returnUrl },
+      });
+      assert.equal(res.status, 400, `${returnUrl}: ${JSON.stringify(res.json)}`);
+      assert.equal(res.json.code, 'INVALID_RETURN_URL', returnUrl);
+    }
+  });
+
   await test('生产白名单仅配置通配符时等于空清单，全部在线 SKU 被拒', async () => {
     await stopServer(ctx);
     await startServer(ctx, wrangler, ['--var', 'STORE_ONLINE_CONFIRMED_SKUS:*']);
