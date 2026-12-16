@@ -387,6 +387,11 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         opacity: 0.92;
       }
 
+      .store-btn-primary:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
       .store-btn-green {
         display: inline-flex;
         align-items: center;
@@ -958,6 +963,14 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
       .cs-warranty.is-regular {
         color: var(--store-ink-2);
         font-weight: 500;
+      }
+
+      .pay-demo-banner.code-unverified-note {
+        background: #f7f7f5;
+        border-color: var(--store-line);
+        color: var(--store-ink-2);
+        font-size: 11.5px;
+        line-height: 1.55;
       }
 
       /* Non-Pro Option Picker inside Step 1 */
@@ -1813,6 +1826,8 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                 </div>
               </label>
             </div>
+
+            <div id="co-code-unverified-note" class="pay-demo-banner code-unverified-note" hidden></div>
 
             <div id="co-pro-unlocked-note" class="pay-demo-banner" hidden>
               ✓ 商店 Pro 会员已生效：本单享受会员专享价，实付核验到账后自动生效下单延长质保。
@@ -2690,10 +2705,13 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           const alipayBox = document.getElementById('co-alipay-box');
           const alipaySub = document.getElementById('co-alipay-sub');
           const warrantyLine = document.getElementById('co-warranty-line');
+          const codePendingNote = document.getElementById('co-code-unverified-note');
+          const inlineCodeErr = document.getElementById('co-inline-code-err');
           const goPayBtn = document.getElementById('co-go-pay-btn') as HTMLButtonElement | null;
           const step1Err = document.getElementById('co-step1-error');
 
           if (step1Err) step1Err.textContent = '';
+          if (codePendingNote) codePendingNote.hidden = true;
           if (qtyRow) qtyRow.hidden = isProSku;
           if (isProSku) currentQuantity = 1;
           if (qtyValEl) qtyValEl.textContent = String(currentQuantity);
@@ -2757,6 +2775,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           const mode = checked ? checked.value : 'regular';
           const codeWrap = document.getElementById('co-inline-code-wrap');
           if (codeWrap) codeWrap.hidden = mode !== 'code';
+          if (inlineCodeErr && mode !== 'code') inlineCodeErr.textContent = '';
 
           document.querySelectorAll('.gate-opt').forEach((el) => {
             el.classList.toggle('is-selected', el.getAttribute('data-gate-opt') === mode);
@@ -2785,7 +2804,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           }
           if (priceEl) {
             priceEl.textContent =
-              mode === 'bundle'
+              mode === 'bundle' || mode === 'code'
                 ? `常规价 ¥${currentProduct.nonMemberPriceAmount}`
                 : `¥${currentProduct.nonMemberPriceAmount}`;
           }
@@ -2822,13 +2841,22 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             }
           } else {
             currentIncludePro = false;
-            currentOrderTotal = memberTotal;
-            setWarrantyNotice(true);
-            if (totalLabel) totalLabel.textContent = '请先验证上方商店 Pro 会员码';
+            currentOrderTotal = regularTotal;
+            setWarrantyNotice(false);
+            if (warrantyLine && currentProduct) {
+              warrantyLine.textContent = `官方正规渠道履约 · 预计 ${currentProduct.delivery}（验证通过后可享商店 Pro 下单延长质保，当前未验证不含）`;
+            }
+            if (codePendingNote) {
+              codePendingNote.hidden = false;
+              codePendingNote.textContent = `当前按常规价 ¥${currentProduct.nonMemberPriceAmount} 展示；验证通过后可享会员价 ¥${currentProduct.memberPriceAmount} 与商店 Pro 下单延长质保，未验证不可提交订单。`;
+            }
+            if (totalLabel) {
+              totalLabel.textContent = `当前按常规价展示（验证通过后可享会员价 ¥${currentProduct.memberPriceAmount}）`;
+            }
             if (totalVal) totalVal.textContent = `¥${currentOrderTotal}`;
             if (goPayBtn) {
               goPayBtn.disabled = true;
-              goPayBtn.textContent = '请先验证会员码';
+              goPayBtn.textContent = '验证通过后才可提交订单';
             }
           }
         }
@@ -2924,10 +2952,16 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             const input = document.getElementById('co-inline-code-input') as HTMLInputElement | null;
             const err = document.getElementById('co-inline-code-err');
             const val = input ? input.value.trim() : '';
+            if (!val) {
+              if (err) err.textContent = '请先输入商店 Pro 会员码。';
+              updateStep1Pricing();
+              return;
+            }
             if (!activateWithStoreProCode(val)) {
               if (err) {
                 err.textContent = `本机未找到匹配的在线购买记录。请核对会员码，或联系微信 ${wechatId} 核对。`;
               }
+              updateStep1Pricing();
               return;
             }
             if (err) err.textContent = '';
@@ -2946,6 +2980,21 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             const contactEl = document.getElementById('co-contact-input') as HTMLInputElement | null;
             const contact = contactEl ? contactEl.value.trim() : '';
             const step1Err = document.getElementById('co-step1-error');
+            const checkedBeforePay = document.querySelector<HTMLInputElement>(
+              'input[name="co-access-mode"]:checked'
+            );
+            const activeModeBeforePay = checkedBeforePay ? checkedBeforePay.value : 'regular';
+            if (
+              currentProduct.id !== 'store-pro' &&
+              activeModeBeforePay === 'code' &&
+              !isUnlocked()
+            ) {
+              updateStep1Pricing();
+              if (step1Err) {
+                step1Err.textContent = '请先完成商店 Pro 会员码验证，再提交订单。';
+              }
+              return;
+            }
 
             if (apiBase) {
               const unlocked = isUnlocked();

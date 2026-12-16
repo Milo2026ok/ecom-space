@@ -278,17 +278,18 @@ class Journey:
             self.click('#modal-redeem-submit')
             expect(self.l('#modal-redeem-feedback')).to_contain_text('演示清单')
 
-    def lookup(self, oid, mode='sandbox', status='PAID', http=200, sku='pro-lifetime'):
+    def lookup(self, oid, mode='sandbox', status='PAID', http=200, sku='pro-lifetime', activation=None):
+        code = activation or ('TEST-MEMBER' if sku == 'store-pro' else 'TEST-CLAIM')
         data = dict(ok=True, mode=mode, orderNo=oid, status=status, quantity=1, amount='99.00',
                     skuTitle='本地样例', bizType='store' if sku == 'store-pro' else 'membership',
-                    skuId=sku, activationCode='TEST-CLAIM', paidAt='2026-01-01T10:00:00Z',
+                    skuId=sku, activationCode=code, paidAt='2026-01-01T10:00:00Z',
                     instructions='测试数据中的发卡说明', message='测试数据中的交易话术')
         if status == 'REFUNDED':
             data['refundedAmount'] = '85.00'
         if status not in ('PAID', 'PAID_WAIT_RESTOCK', 'REFUNDED'):
             data.pop('paidAt')
         if sku == 'store-pro':
-            data.update(amount='29.00', activationCode='TEST-MEMBER')
+            data.update(amount='29.00', activationCode=code)
         elif sku.endswith('apple-gift'):
             data.update(bizType='store', skuTitle='礼品卡历史样例')
         if http != 200:
@@ -838,6 +839,113 @@ class Journey:
         self.save('regression-keep-member-store', CHECKOUT)
         self.p.keyboard.press('Escape')
 
+    def code_verify(self):
+        # Unverified local member-code mode must never show the green check or payable ¥138.
+        self.go('pay/result/?payApi=' + HOST, fresh=True)
+        self.lookup('EC-CV-PAID', 'production', 'PAID', sku='store-pro')
+        self.lookup('EC-CV-REFUND', 'production', 'PAID', sku='store-pro', activation='TEST-REFUND')
+        self.lookup('EC-CV-REFUND', 'production', 'REFUNDED', sku='store-pro', activation='TEST-REFUND')
+        expect(self.l('#status-title')).to_contain_text('已完成退款')
+        self.go('store/?payApi=off')
+        expect(self.l('#store-active-bar')).to_be_hidden()
+        self.click(BUY)
+        expect(self.l('#co-prod-price')).to_have_text('¥168')
+        expect(self.l('#co-total-val')).to_have_text('¥168')
+        self.click('input[value=code]')
+        expect(self.l('#co-inline-code-wrap')).to_be_visible()
+
+        def unverified():
+            expect(self.l('#co-prod-price')).to_have_text('常规价 ¥168')
+            expect(self.l('#co-total-val')).to_have_text('¥168')
+            expect(self.l('#co-total-label')).to_contain_text('验证通过后可享会员价 ¥138')
+            expect(self.l('#co-warranty-line')).to_contain_text('验证通过后可享商店 Pro 下单延长质保')
+            expect(self.l('#co-warranty-line')).to_contain_text('当前未验证不含')
+            assert '✓' not in self.l('#co-warranty-line').inner_text()
+            assert 'is-regular' in (self.l('#co-warranty-line').get_attribute('class') or '')
+            expect(self.l('#co-code-unverified-note')).to_be_visible()
+            expect(self.l('#co-code-unverified-note')).to_contain_text('当前按常规价 ¥168 展示')
+            expect(self.l('#co-code-unverified-note')).to_contain_text('验证通过后可享会员价 ¥138 与商店 Pro 下单延长质保')
+            expect(self.l('#co-code-unverified-note')).to_contain_text('未验证不可提交订单')
+            expect(self.l('#co-pro-unlocked-note')).to_be_hidden()
+            expect(self.l('#co-go-pay-btn')).to_be_disabled()
+            expect(self.l('#co-go-pay-btn')).to_have_text('验证通过后才可提交订单')
+            assert self.p.evaluate("() => localStorage.getItem('ecom_space_store_pro_v2')") is None
+
+        def capture(name, state):
+            self.save(name, CHECKOUT, state=state, total=self.l('#co-total-val').inner_text())
+            card = self.l('#checkout-modal .store-modal-card')
+            card.evaluate('el => { el.scrollTop = el.scrollHeight; }')
+            self.p.wait_for_timeout(120)
+            self.save(name + '-bottom', CHECKOUT, state=state + '-bottom',
+                      total=self.l('#co-total-val').inner_text())
+            card.evaluate('el => { el.scrollTop = 0; }')
+            self.p.wait_for_timeout(80)
+
+        # 1) Empty input rejected.
+        self.click('#co-inline-code-btn')
+        expect(self.l('#co-inline-code-err')).to_contain_text('请先输入商店 Pro 会员码')
+        unverified()
+        capture('code-verify-empty-rejected', 'unverified-empty')
+
+        # The click handler must also refuse submission if the disabled attribute is bypassed.
+        count = self.create_count()
+        stored_before = self.p.evaluate('key => localStorage.getItem(key)', STORE)
+        self.p.evaluate("""() => {
+          const btn = document.getElementById('co-go-pay-btn');
+          btn.disabled = false;
+          btn.click();
+        }""")
+        expect(self.l('#checkout-step-2')).to_be_hidden()
+        expect(self.l('#co-step1-error')).to_contain_text('请先完成商店 Pro 会员码验证')
+        assert self.create_count() == count, self.requests
+        assert self.p.evaluate('key => localStorage.getItem(key)', STORE) == stored_before
+        expect(self.l('#co-go-pay-btn')).to_be_disabled()
+
+        # 2) Invalid code rejected.
+        self.p.fill('#co-inline-code-input', 'INVALID-MEMBER-CODE')
+        self.click('#co-inline-code-btn')
+        expect(self.l('#co-inline-code-err')).to_contain_text('本机未找到匹配的在线购买记录')
+        unverified()
+        capture('code-verify-invalid-rejected', 'unverified-invalid')
+
+        # 3) Refunded order's code rejected.
+        self.p.fill('#co-inline-code-input', 'TEST-REFUND')
+        self.click('#co-inline-code-btn')
+        expect(self.l('#co-inline-code-err')).to_contain_text('本机未找到匹配的在线购买记录')
+        unverified()
+        capture('code-verify-refunded-rejected', 'unverified-refunded')
+
+        # 4) Success control restores member price, extended warranty and submission.
+        self.p.fill('#co-inline-code-input', 'TEST-MEMBER')
+        self.click('#co-inline-code-btn')
+        expect(self.l('#co-inline-code-err')).to_be_empty()
+        expect(self.l('#store-toast')).to_contain_text('验证成功')
+        expect(self.l('#co-prod-price')).to_have_text('¥138')
+        expect(self.l('#co-total-val')).to_have_text('¥138')
+        expect(self.l('#co-total-label')).to_contain_text('会员专享应付金额')
+        expect(self.l('#co-warranty-line')).to_contain_text('✓ 商店 Pro 权益')
+        assert 'is-regular' not in (self.l('#co-warranty-line').get_attribute('class') or '')
+        expect(self.l('#co-pro-unlocked-note')).to_be_visible()
+        expect(self.l('#co-pro-unlocked-note')).to_contain_text('商店 Pro 会员已生效')
+        expect(self.l('#co-code-unverified-note')).to_be_hidden()
+        expect(self.l('#co-pro-gate')).to_be_hidden()
+        expect(self.l('#co-go-pay-btn')).to_be_enabled()
+        expect(self.l('#co-go-pay-btn')).to_contain_text('¥138')
+        member = self.p.evaluate("() => JSON.parse(localStorage.getItem('ecom_space_store_pro_v2') || 'null')")
+        assert member and member.get('orderNo') == 'EC-CV-PAID' and member.get('verified') is True, member
+        capture('code-verify-success-member', 'verified-member')
+        if self.args.online:
+            self.create('chatgpt-plus', '#co-go-pay-btn')
+            payload = self.requests[-1]['create']
+            assert payload['skuId'] == 'chatgpt-plus' and payload['quantity'] == 1, payload
+            assert payload['isStorePro'] is True, payload
+        else:
+            self.click('#co-go-pay-btn')
+            expect(self.l('#checkout-step-2')).to_be_visible()
+            expect(self.l('#pay-order-amount')).to_have_text('¥138')
+            expect(self.l('#pay-order-warranty')).to_contain_text('商店 Pro 会员权益')
+            self.save('code-verify-success-order', CHECKOUT, state='verified-member-order')
+
     def run(self):
         for test in self.args.sections:
             getattr(self, test)()
@@ -857,7 +965,7 @@ if __name__ == '__main__':
     parser.add_argument('--base', default='/')
     parser.add_argument('--online', action='store_true')
     parser.add_argument('--output', type=Path)
-    parser.add_argument('--sections', nargs='+', default=['prices','delivery','payments','store','content','regressions'])
+    parser.add_argument('--sections', nargs='+', default=['prices','delivery','payments','store','content','regressions','code_verify'])
     args = parser.parse_args()
     if args.output:
         args.output.mkdir(parents=True, exist_ok=True)
