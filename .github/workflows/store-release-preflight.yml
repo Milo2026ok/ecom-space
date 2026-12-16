@@ -1,0 +1,74 @@
+name: Store Release Preflight
+
+# 只读部署预检：不部署、不上传 Pages artifact、不写任何远端资源。
+# 手动触发，用与生产 Pages 发布一致的构建变量离线构建并校验商店配置与隔离性。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pages: read
+
+concurrency:
+  group: store-release-preflight
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run store release config self-tests
+        run: node scripts/store-release.test.mjs
+
+      - name: Run visitor-copy gate self-tests
+        run: npm run test:copy
+
+      - name: Run Astro typecheck
+        run: npm run check
+
+      - name: Validate store release configuration
+        env:
+          SITE_URL: https://quceku.app
+          PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
+          PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
+        run: node scripts/store-release.mjs check
+
+      - name: Build Astro static site (preview, no deploy)
+        env:
+          SITE_URL: https://quceku.app
+          ASTRO_BASE: /
+          PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
+          PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
+        run: npm run build
+
+      - name: Verify store build isolation
+        env:
+          SITE_URL: https://quceku.app
+          PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
+          PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
+        run: node scripts/store-release.mjs verify --dist dist
+
+      - name: Run deployment preflight (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE_URL: https://quceku.app
+          PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
+          PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
+        run: node scripts/store-release.mjs preflight --dist dist --repo "${{ github.repository }}"

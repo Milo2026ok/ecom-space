@@ -5,6 +5,12 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      rollback_ref:
+        description: 'Optional full 40-char commit SHA to redeploy for rollback. Leave empty to deploy current main.'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -19,8 +25,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate rollback_ref input
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.rollback_ref != '' }}
+        env:
+          ROLLBACK_REF: ${{ github.event.inputs.rollback_ref }}
+        run: |
+          if ! printf '%s' "$ROLLBACK_REF" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::rollback_ref must be a full 40-character lowercase commit SHA"
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.rollback_ref || github.sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -34,15 +52,54 @@ jobs:
       - name: Run visitor-copy gate self-tests
         run: npm run test:copy
 
+      - name: Run store release config self-tests
+        run: |
+          if [ -f scripts/store-release.test.mjs ]; then
+            node scripts/store-release.test.mjs
+          else
+            echo "Skipped: rollback ref predates scripts/store-release.test.mjs"
+          fi
+
       - name: Run Astro typecheck
         run: npm run check
+
+      # Store release variables are kept separate from the main-site
+      # PUBLIC_PAYMENT_API_BASE. Online store payment stays closed unless the
+      # repository variable PUBLIC_STORE_ONLINE_ENABLED is explicitly "true".
+      - name: Validate store release configuration
+        env:
+          SITE_URL: https://quceku.app
+          PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
+          PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
+        run: |
+          if [ -f scripts/store-release.mjs ]; then
+            node scripts/store-release.mjs check
+          else
+            echo "Skipped: rollback ref predates scripts/store-release.mjs"
+          fi
 
       - name: Build Astro static site
         env:
           SITE_URL: https://quceku.app
           ASTRO_BASE: /
           PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
+          PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
         run: npm run build
+
+      - name: Verify store build isolation
+        env:
+          SITE_URL: https://quceku.app
+          PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
+          PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
+        run: |
+          if [ -f scripts/store-release.mjs ]; then
+            node scripts/store-release.mjs verify --dist dist
+          else
+            echo "Skipped: rollback ref predates scripts/store-release.mjs"
+          fi
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
