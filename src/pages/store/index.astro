@@ -1,5 +1,13 @@
 ---
-import { PAYMENT_API_BASE, SITE_CONFIG, STORE_CONFIG, STORE_PRO_MEMBERSHIP, isQuoteOnly } from '../../data/site-config';
+import {
+  PAYMENT_API_BASE,
+  SITE_CONFIG,
+  STORE_API_BASE,
+  STORE_CONFIG,
+  STORE_ONLINE_ENABLED,
+  STORE_PRO_MEMBERSHIP,
+  isQuoteOnly,
+} from '../../data/site-config';
 import { withBase } from '../../lib/site';
 
 const productThumb = (category: string) => {
@@ -10,6 +18,8 @@ const productThumb = (category: string) => {
 
 const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
 const hasPaymentApi = Boolean(PAYMENT_API_BASE);
+const hasStoreApi = Boolean(STORE_API_BASE);
+const hasStoreOnlinePay = STORE_ONLINE_ENABLED && hasPaymentApi;
 const hasQrImage = Boolean(qrSrc);
 const payResultHref = withBase('/pay/result/');
 const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQuoteOnly(p.id))).replace(/</g, '\\u003c');
@@ -1152,6 +1162,14 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         background: var(--store-line);
       }
 
+      button.order-detail-link {
+        background: none;
+        border: none;
+        padding: 0;
+        cursor: pointer;
+        font-family: inherit;
+      }
+
       .order-detail-link {
         display: inline-block;
         margin-top: 4px;
@@ -1416,6 +1434,201 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         transform: translate(-50%, 0);
       }
 
+      /* ---------- Cross-device Lookup & Membership Recovery ---------- */
+      .store-lookup-intro {
+        margin: 0;
+        padding: 14px 18px 0;
+        font-size: 12.5px;
+        line-height: 1.7;
+        color: var(--store-ink-2);
+      }
+
+      .store-lookup-form {
+        padding: 12px 18px 0;
+      }
+
+      .store-lookup-fields {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .store-lookup-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .store-lookup-label {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--store-ink-2);
+      }
+
+      .store-lookup-form .store-modal-actions {
+        margin-top: 0;
+      }
+
+      .store-lookup-result {
+        padding: 2px 18px 14px;
+      }
+
+      .store-lookup-card {
+        padding: 12px 14px;
+        border: 1px solid var(--store-line);
+        border-radius: 8px;
+        background: #faf9f7;
+      }
+
+      .store-lookup-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .store-status-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 800;
+        line-height: 1.5;
+        border: 1px solid transparent;
+        white-space: normal;
+      }
+
+      .store-status-pill.is-review {
+        background: #fff7e6;
+        color: #8a5a00;
+        border-color: #f0d79a;
+      }
+
+      .store-status-pill.is-paid {
+        background: #eef5ff;
+        color: #1d4f91;
+        border-color: #c6dbf5;
+      }
+
+      .store-status-pill.is-done {
+        background: #edf8f0;
+        color: #1d6b37;
+        border-color: #bfe3cb;
+      }
+
+      .store-status-pill.is-revoked {
+        background: #fdf0ef;
+        color: #a7251d;
+        border-color: #f0c2be;
+      }
+
+      .store-status-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 14px;
+        margin-top: 10px;
+      }
+
+      .store-status-item {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .store-status-k {
+        font-size: 11px;
+        color: var(--store-ink-3);
+      }
+
+      .store-status-v {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--store-ink);
+        line-height: 1.55;
+        word-break: break-word;
+      }
+
+      .store-lookup-guidance {
+        margin: 10px 0 0;
+        font-size: 12px;
+        line-height: 1.65;
+        color: var(--store-ink-2);
+      }
+
+      .store-lookup-member {
+        margin-top: 10px;
+        padding: 8px 10px;
+        border-radius: 6px;
+        font-size: 12px;
+        line-height: 1.65;
+      }
+
+      .store-lookup-member.is-ok {
+        background: #edf8f0;
+        color: #1d6b37;
+        border: 1px solid #bfe3cb;
+      }
+
+      .store-lookup-member.is-warn {
+        background: #fff7e6;
+        color: #7a4a00;
+        border: 1px solid #dcc58e;
+      }
+
+      .store-lookup-member.is-revoked {
+        background: #fdf0ef;
+        color: #a7251d;
+        border: 1px solid #f0c2be;
+      }
+
+      .store-lookup-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .store-lookup-help {
+        margin: 0;
+        padding: 0 18px 16px;
+        font-size: 12px;
+        line-height: 1.65;
+        color: var(--store-ink-3);
+      }
+
+      .store-lookup-offline {
+        padding: 0 18px 16px;
+        font-size: 13px;
+        line-height: 1.7;
+        color: var(--store-ink-2);
+      }
+
+      .store-lookup-offline p {
+        margin: 0 0 8px;
+      }
+
+      .order-code-box.is-status {
+        background: #fff8ee;
+        border-color: #ecd7ac;
+      }
+
+      .order-code-box.is-status .order-code-val {
+        color: #7a4a00;
+        font-weight: 700;
+        letter-spacing: 0;
+      }
+
+      .order-cred-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+
       @media (max-width: 900px) {
         .store-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1459,6 +1672,22 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           grid-template-columns: 1fr;
         }
       }
+
+      @media (max-width: 560px) {
+        .store-lookup-fields,
+        .store-status-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .order-cred-actions {
+          justify-content: flex-start;
+        }
+
+        #co-manual-submit-btn,
+        #store-pro-manual-btn {
+          width: 100%;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1468,6 +1697,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           <a class="store-back" href={withBase('/')}>← 返回电商策库主站</a>
           <div class="store-topbar-actions">
             <a class="store-pay-result-link" href={payResultHref}>{SITE_CONFIG.ordersLabel} →</a>
+            <button type="button" class="store-orders-trigger" id="store-jump-lookup">
+              <span>查单 / 找回年卡</span>
+            </button>
             <button type="button" class="store-orders-trigger" id="store-jump-orders">
               <span>我的商店订单与卡密</span>
               <span class="store-orders-count mono tabular-nums" id="store-orders-badge">0</span>
@@ -1544,14 +1776,18 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
       <!-- Products Shelf -->
       <div class="store-section-head">
         <h2 class="store-section-title">
-          {hasPaymentApi
+          {hasStoreOnlinePay
             ? '会员直供货架（代充可在线下单，礼品卡请先询价）'
-            : '会员直供货架（代充请联系客服核验，礼品卡请先询价）'}
+            : hasStoreApi
+              ? '会员直供货架（代充可提交订单人工核对，礼品卡请先询价）'
+              : '会员直供货架（代充请联系客服核验，礼品卡请先询价）'}
         </h2>
         <span class="store-section-note">
-          {hasPaymentApi
+          {hasStoreOnlinePay
             ? '官方渠道履约 · 商店 Pro 会员享下单延长质保 · 核验到账后查看凭证或补发进度'
-            : '官方渠道履约 · 商店 Pro 会员享下单延长质保 · 付款核验后发放激活凭证 / 完成代充'}
+            : hasStoreApi
+              ? '官方渠道履约 · 商店 Pro 会员享下单延长质保 · 未核款不发货 · 人工核对后按进度履约'
+              : '官方渠道履约 · 商店 Pro 会员享下单延长质保 · 付款核验后发放激活凭证 / 完成代充'}
         </span>
       </div>
 
@@ -1598,7 +1834,11 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                     class="store-buy"
                     data-buy-product={product.id}
                   >
-                    {hasPaymentApi ? '立即下单 · 支付宝付款 →' : '立即下单 · 核验付款 →'}
+                    {hasStoreOnlinePay
+                      ? '立即下单 · 支付宝付款 →'
+                      : hasStoreApi
+                        ? '立即下单 · 人工核对付款 →'
+                        : '立即下单 · 核验付款 →'}
                   </button>
                 </>
               )}
@@ -1622,11 +1862,87 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         </div>
 
         <div id="orders-empty" class="orders-empty">
-          {hasPaymentApi
+          {hasStoreOnlinePay
             ? '本机暂无商店订单。在线订单核验到账后，可查看凭证或补发进度。'
-            : '本机暂无商店订单。生成订单后请将订单号和备注口令发送给客服微信 zhangfacai_ecom 核对。'}
+            : hasStoreApi
+              ? '本机暂无商店订单。提交订单后会保存订单号与查询凭证；未核款不发货，请将订单号与查询凭证发送给客服微信人工核对。'
+              : '本机暂无商店订单。生成订单后请将订单号和备注口令发送给客服微信 zhangfacai_ecom 核对。'}
         </div>
         <div id="orders-list" class="orders-list" hidden></div>
+      </section>
+
+
+      <!-- Cross-device Order Lookup & Store Pro Recovery -->
+      <section id="store-lookup" class="orders-panel store-lookup-panel" aria-labelledby="store-lookup-title">
+        <div class="orders-head">
+          <div>
+            <h2 class="orders-title" id="store-lookup-title">
+              查单 / 找回年卡
+              {!hasStoreApi && <span class="orders-sub">请通过客服人工核对</span>}
+            </h2>
+          </div>
+        </div>
+        {hasStoreApi ? (
+          <>
+            <p class="store-lookup-intro">
+              换设备或清理浏览器后，可凭订单号与查询凭证核对付款进度、履约状态；商店 Pro 年卡订单会自动恢复或撤销本机会员权益。未核款不发货，一切以人工核对结果为准。
+            </p>
+            <form id="store-lookup-form" class="store-lookup-form" novalidate>
+              <div class="store-lookup-fields">
+                <label class="store-lookup-field" for="store-lookup-order-id">
+                  <span class="store-lookup-label">订单号</span>
+                  <input
+                    id="store-lookup-order-id"
+                    class="store-modal-input mono"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="例如：ORD-20261217-XXXX"
+                  />
+                </label>
+                <label class="store-lookup-field" for="store-lookup-token">
+                  <span class="store-lookup-label">查询凭证</span>
+                  <input
+                    id="store-lookup-token"
+                    class="store-modal-input mono"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="下单成功时保存的查询凭证"
+                  />
+                </label>
+              </div>
+              <p id="store-lookup-error" class="store-modal-error" role="alert"></p>
+              <div class="store-modal-actions" style="margin-top:4px;">
+                <button type="submit" id="store-lookup-submit" class="store-btn-primary">
+                  查询订单 / 恢复年卡
+                </button>
+                <button type="button" id="store-lookup-fill-saved" class="store-btn-ghost">
+                  填入本机最近保存的凭证
+                </button>
+              </div>
+            </form>
+            <div id="store-lookup-result" class="store-lookup-result" hidden></div>
+            <p class="store-lookup-help">
+              查询凭证是取回订单与年卡权益的唯一凭据，请勿转发给他人。无法查询或对状态有疑问，请添加客服微信
+              <strong class="mono">{SITE_CONFIG.wechatId}</strong>
+              人工核对。
+            </p>
+          </>
+        ) : (
+          <div class="store-lookup-offline">
+            <p>
+              当前商店暂未开放在线查单，本机订单会继续保存在「我的商店订单与卡密」。如需查单、换设备恢复年卡或核对付款，请添加客服微信
+              <strong class="mono">{SITE_CONFIG.wechatId}</strong>
+              并提供订单号与下单信息人工核对。
+            </p>
+            <div class="store-modal-actions" style="margin-top:4px;">
+              <button type="button" class="store-btn-ghost" id="store-lookup-copy-wx">
+                复制客服微信
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       <p class="store-foot-note">
@@ -1642,9 +1958,11 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           <div>
             <h2 class="store-modal-title" id="store-pro-modal-title">开通商店 Pro · ¥{STORE_CONFIG.proPrice}/年</h2>
             <p class="store-modal-sub" id="store-pro-modal-sub">
-              {hasPaymentApi
+              {hasStoreOnlinePay
                 ? '在线订单核验到账后，请查看会员码或补发进度。'
-                : `确认订单后，请将订单号和备注口令发送至微信 ${SITE_CONFIG.wechatId}。到账核验后由客服说明开通方式。`}
+                : hasStoreApi
+                  ? `确认提交后请保存订单号与查询凭证，并发送至微信 ${SITE_CONFIG.wechatId}。人工核对收款后由客服说明开通方式，未核款不发货。`
+                  : `确认订单后，请将订单号和备注口令发送至微信 ${SITE_CONFIG.wechatId}。到账核验后由客服说明开通方式。`}
             </p>
           </div>
           <button type="button" class="store-modal-close" aria-label="关闭" data-close-pro-modal>×</button>
@@ -1655,8 +1973,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             <div style="font-weight:700;">
               ✓ 当前本机已开通商店 Pro 年度会员（核验单号：<span id="store-pro-manage-order" class="mono">—</span>）
             </div>
+            <div id="store-pro-manage-meta" class="mono" style="margin-top:4px;font-size:12px;" hidden></div>
             <div style="margin-top:4px;">
-              清空本机商店订单不会退出会员。请先保存订单号和会员码，退出后如需恢复，请按下方说明核对。
+              清空本机商店订单不会退出会员。请先保存订单号与查询凭证，退出后可在商店页「查单 / 找回年卡」按订单号与查询凭证核对恢复。
             </div>
             <div style="margin-top:10px;">
               <button type="button" id="store-clear-member-btn" class="store-btn-ghost">
@@ -1671,7 +1990,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               <span>正价 ¥{STORE_CONFIG.proOriginalPrice}/年 · {STORE_PRO_MEMBERSHIP.anchor}</span>
             </div>
 
-            <div id="store-pro-alipay-box" class="store-alipay-box" hidden={!hasPaymentApi} aria-label="支付宝付款方式">
+            <div id="store-pro-alipay-box" class="store-alipay-box" hidden={!hasStoreOnlinePay} aria-label="支付宝付款方式">
               <div class="store-alipay-left">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <rect x="2" y="2" width="20" height="20" rx="5" fill="#1677FF"></rect>
@@ -1706,9 +2025,17 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
             <div class="store-modal-actions" style="margin-top:8px;">
               <button type="button" id="store-pro-alipay-btn" class="store-btn-primary">
-                {hasPaymentApi
+                {hasStoreOnlinePay
                   ? `前往支付宝付款开通 ¥${STORE_CONFIG.proPrice}/年 →`
-                  : `生成开通订单与备注口令（¥${STORE_CONFIG.proPrice}/年）→`}
+                  : hasStoreApi
+                    ? `提交商店 Pro 订单 · 人工核对（¥${STORE_CONFIG.proPrice}/年）→`
+                    : `生成开通订单与备注口令（¥${STORE_CONFIG.proPrice}/年）→`}
+              </button>
+            </div>
+
+            <div class="store-modal-actions" id="store-pro-manual-wrap" style="margin-top:8px;" hidden={!(hasStoreOnlinePay && hasStoreApi)}>
+              <button type="button" id="store-pro-manual-btn" class="store-btn-ghost">
+                改走人工核对下单 · 保存订单号与查询凭证
               </button>
             </div>
 
@@ -1746,7 +2073,11 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         <div class="store-modal-head">
           <div>
             <h2 class="store-modal-title" id="checkout-modal-title">
-              {hasPaymentApi ? '商品下单与支付核验' : '商品下单与客服核验'}
+              {hasStoreOnlinePay
+                ? '商品下单与支付核验'
+                : hasStoreApi
+                  ? '商品下单与人工核对'
+                  : '商品下单与客服核验'}
             </h2>
             <p class="store-modal-sub" id="checkout-modal-sub">
               官方渠道履约 · 商店 Pro 会员享下单延长质保 · 渠道异常优先补发或按约售后
@@ -1758,7 +2089,11 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         <div class="checkout-steps" aria-label="购买步骤">
           <div class="checkout-step is-active" data-step-ind="1">01 核对商品与金额</div>
           <div class="checkout-step" data-step-ind="2" id="co-step2-ind">
-            {hasPaymentApi ? '02 付款与发码' : '02 联系客服核验付款'}
+            {hasStoreOnlinePay
+              ? '02 付款与发码'
+              : hasStoreApi
+                ? '02 提交订单 · 人工核对'
+                : '02 联系客服核验付款'}
           </div>
         </div>
 
@@ -1843,7 +2178,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               </div>
             </div>
 
-            <div id="co-alipay-box" class="store-alipay-box" hidden={!hasPaymentApi} aria-label="付款方式：支付宝官方收银台">
+            <div id="co-alipay-box" class="store-alipay-box" hidden={!hasStoreOnlinePay} aria-label="付款方式：支付宝官方收银台">
               <div class="store-alipay-left">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <rect x="2" y="2" width="20" height="20" rx="5" fill="#1677FF"></rect>
@@ -1885,7 +2220,19 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
             <div class="store-modal-actions">
               <button type="button" id="co-go-pay-btn" class="store-btn-primary">
-                {hasPaymentApi ? '确认订单，前往支付宝付款 →' : '确认订单并生成备注口令 →'}
+                {hasStoreOnlinePay
+                  ? '确认订单，前往支付宝付款 →'
+                  : hasStoreApi
+                    ? '提交订单 · 人工核对付款 →'
+                    : '确认订单并生成备注口令 →'}
+              </button>
+              <button
+                type="button"
+                id="co-manual-submit-btn"
+                class="store-btn-ghost"
+                hidden={!(hasStoreOnlinePay && hasStoreApi)}
+              >
+                改走人工核对下单 · 保存订单号与查询凭证
               </button>
               <button type="button" class="store-btn-ghost" data-close-checkout>取消</button>
             </div>
@@ -1906,12 +2253,23 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                 <span class="pay-meta-k">订单明细</span>
                 <span class="pay-meta-v" id="pay-order-item">—</span>
               </div>
-              <div style="grid-column:1/-1;">
+              <div id="pay-note-code-row" style="grid-column:1/-1;">
                 <span class="pay-meta-k">备注口令</span>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;">
                   <span class="pay-meta-v mono" id="pay-order-note-code">—</span>
                   <button type="button" class="order-copy-btn" id="pay-copy-note-code">复制口令</button>
                 </div>
+              </div>
+              <div id="pay-query-token-row" style="grid-column:1/-1;" hidden>
+                <span class="pay-meta-k">查询凭证</span>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;flex-wrap:wrap;">
+                  <span class="pay-meta-v mono" id="pay-order-query-token">—</span>
+                  <button type="button" class="order-copy-btn" id="pay-copy-query-token">复制查询凭证</button>
+                </div>
+              </div>
+              <div id="pay-order-status-row" style="grid-column:1/-1;" hidden>
+                <span class="pay-meta-k">订单与履约状态</span>
+                <span class="pay-meta-v" id="pay-order-status">—</span>
               </div>
               <div style="grid-column:1/-1;">
                 <span class="pay-meta-k">质保与履约边界</span>
@@ -1947,7 +2305,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               </a>
             </div>
 
-            <div class="pay-demo-banner">
+            <div class="pay-demo-banner" id="pay-manual-banner">
               <strong>人工核验履约说明：</strong>请复制客服微信号 <strong class="mono">{SITE_CONFIG.wechatId}</strong> 并发送上方订单号与备注口令完成付款核验，到账核验后由客服说明会员开通或商品交付方式。本笔订单已保存在本机「我的商店订单」方便随时回看。
             </div>
 
@@ -1975,7 +2333,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
       import {
         PAYMENT_API_BASE,
         SITE_CONFIG,
+        STORE_API_BASE,
         STORE_CONFIG,
+        STORE_ONLINE_ENABLED,
         isQuoteOnly,
         type PaymentSkuId,
         type StoreProduct,
@@ -1984,6 +2344,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         buildPayResultReturnUrl,
         clearStorePayOrders,
         createPaymentOrder,
+        formatDateTimeCN,
         formatOrderStatusLabel,
         isPaymentAbortError,
         isProductionPayMode,
@@ -1993,6 +2354,21 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         upsertPayOrder,
         type StoredPayOrder,
       } from '../../lib/payment';
+      import {
+        createStoreManualOrder,
+        createStoreRequestId,
+        describeStoreOrder,
+        formatStoreAmount,
+        isStoreApiAbortError,
+        isStoreApiError,
+        isStoreMemberActive,
+        lookupStoreOrder,
+        queryStoreMember,
+        resolveStoreApiBase,
+        type StoreMemberCredentials,
+        type StoreOrderLookupResponse,
+        type StoreOrderStatusView,
+      } from '../../lib/store';
 
       interface ManualStoreOrder {
         orderId: string;
@@ -2004,18 +2380,30 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         noteCode?: string;
         code?: string;
         contact?: string;
-        source: 'manual_pending' | 'backend_verified' | 'legacy_unverified';
+        source: 'manual_pending' | 'backend_verified' | 'legacy_unverified' | 'store_api';
         mode?: string;
         createdAt: number;
+        updatedAt?: number;
+        quantity?: number;
+        queryToken?: string;
+        status?: string;
+        fulfillmentStatus?: string;
+        expiresAt?: string;
+        memberProof?: string;
+        memberActive?: boolean;
       }
 
       interface VerifiedStoreProState {
         verified: true;
-        source: 'backend_verified';
-        mode: 'production';
+        source: 'backend_verified' | 'store_api_member';
+        mode?: 'production';
         orderNo: string;
-        code: string;
+        code?: string;
         activatedAt: string;
+        expiresAt?: string;
+        queryToken?: string;
+        memberProof?: string;
+        skuId?: string;
       }
 
       const STORE_PRO_VIRTUAL_PRODUCT: StoreProduct = {
@@ -2061,6 +2449,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         const proModal = document.getElementById('store-pro-modal');
         const proManageBox = document.getElementById('store-pro-manage-box');
         const proManageOrderEl = document.getElementById('store-pro-manage-order');
+        const proManageMeta = document.getElementById('store-pro-manage-meta');
         const clearMemberBtn = document.getElementById('store-clear-member-btn');
         const manageMemberBtn = document.getElementById('store-manage-member-btn');
         const proForm = document.getElementById('store-activate-form');
@@ -2072,6 +2461,8 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         const proAlipayBox = document.getElementById('store-pro-alipay-box');
         const proModalSub = document.getElementById('store-pro-modal-sub');
         const proAlipayBtn = document.getElementById('store-pro-alipay-btn') as HTMLButtonElement | null;
+        const proManualWrap = document.getElementById('store-pro-manual-wrap');
+        const proManualBtn = document.getElementById('store-pro-manual-btn') as HTMLButtonElement | null;
         const activeBar = document.getElementById('store-active-bar');
 
         const coModal = document.getElementById('checkout-modal');
@@ -2084,6 +2475,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         let currentQuantity = 1;
         let currentOrderId = '';
         let currentNoteCode = '';
+        let currentQueryToken = '';
         let currentOrderTotal = 0;
         let currentIncludePro = false;
         let currentOrderSummaryText = '';
@@ -2091,6 +2483,54 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         let storeRequestController: AbortController | null = null;
         let storeRequestButton: HTMLButtonElement | null = null;
         let storeRequestLabel = '';
+        let manualRequestId = '';
+        let manualRequestSignature = '';
+        let lookupEpoch = 0;
+        let lookupController: AbortController | null = null;
+        let lookupButton: HTMLButtonElement | null = null;
+        let lookupButtonLabel = '';
+
+        function isStoreOnlinePayEnabled(): boolean {
+          return STORE_ONLINE_ENABLED && Boolean(resolvePaymentApiBase(PAYMENT_API_BASE));
+        }
+
+        function isStoreApiConfigured(): boolean {
+          return Boolean(resolveStoreApiBase(STORE_API_BASE));
+        }
+
+        function resetManualRequestId() {
+          manualRequestId = '';
+          manualRequestSignature = '';
+        }
+
+        function ensureManualRequestId(signature: string): string {
+          if (!manualRequestId || manualRequestSignature !== signature) {
+            manualRequestId = createStoreRequestId();
+            manualRequestSignature = signature;
+          }
+          return manualRequestId;
+        }
+
+        function invalidateLookupRequest(): number {
+          lookupEpoch += 1;
+          if (lookupController) {
+            try {
+              lookupController.abort();
+            } catch {
+              // ignore
+            }
+            lookupController = null;
+          }
+          const btn = lookupButton;
+          const label = lookupButtonLabel;
+          lookupButton = null;
+          lookupButtonLabel = '';
+          if (btn) {
+            btn.disabled = false;
+            if (label) btn.textContent = label;
+          }
+          return lookupEpoch;
+        }
 
         function invalidatePendingStoreRequest(): number {
           storeRequestEpoch += 1;
@@ -2219,22 +2659,48 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           );
         }
 
+        function isValidVerifiedStoreProState(
+          parsed: Partial<VerifiedStoreProState> | null
+        ): parsed is VerifiedStoreProState {
+          if (
+            !parsed ||
+            parsed.verified !== true ||
+            typeof parsed.orderNo !== 'string' ||
+            parsed.orderNo.length === 0
+          ) {
+            return false;
+          }
+          if (parsed.source === 'backend_verified') {
+            return (
+              isProductionPayMode(parsed.mode) &&
+              typeof parsed.code === 'string' &&
+              parsed.code.length > 0
+            );
+          }
+          if (parsed.source === 'store_api_member') {
+            if (typeof parsed.activatedAt !== 'string' || parsed.activatedAt.length === 0) {
+              return false;
+            }
+            const hasCredential =
+              (typeof parsed.queryToken === 'string' && parsed.queryToken.length > 0) ||
+              (typeof parsed.memberProof === 'string' && parsed.memberProof.length > 0);
+            if (!hasCredential) return false;
+            if (parsed.expiresAt) {
+              const expiry = Date.parse(parsed.expiresAt);
+              if (Number.isFinite(expiry) && expiry <= Date.now()) return false;
+            }
+            return true;
+          }
+          return false;
+        }
+
         function readVerifiedStoreProState(): VerifiedStoreProState | null {
           try {
             const raw = window.localStorage.getItem(memberStorageKey);
             if (!raw) return null;
             const parsed = JSON.parse(raw) as Partial<VerifiedStoreProState>;
-            if (
-              parsed &&
-              parsed.verified === true &&
-              parsed.source === 'backend_verified' &&
-              isProductionPayMode(parsed.mode) &&
-              typeof parsed.orderNo === 'string' &&
-              parsed.orderNo.length > 0 &&
-              typeof parsed.code === 'string' &&
-              parsed.code.length > 0
-            ) {
-              return parsed as VerifiedStoreProState;
+            if (isValidVerifiedStoreProState(parsed)) {
+              return parsed;
             }
             window.localStorage.removeItem(memberStorageKey);
             return null;
@@ -2259,17 +2725,36 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           if (secondary) secondary.textContent = effective ? '管理本机商店 Pro' : '在线订单 · 本机验码';
           if (proManageBox) proManageBox.hidden = !effective;
           if (proManageOrderEl) proManageOrderEl.textContent = verifiedState?.orderNo || '—';
+          if (proManageMeta) {
+            if (verifiedState && verifiedState.source === 'store_api_member') {
+              proManageMeta.hidden = false;
+              proManageMeta.textContent = verifiedState.expiresAt
+                ? `年卡到期时间：${formatDateTimeCN(verifiedState.expiresAt)}（以订单服务核对结果为准）`
+                : '年卡状态以订单服务核对结果为准';
+            } else {
+              proManageMeta.hidden = true;
+              proManageMeta.textContent = '';
+            }
+          }
 
-          const hasApi = Boolean(resolvePaymentApiBase(PAYMENT_API_BASE));
+          const onlinePay = isStoreOnlinePayEnabled();
+          const storeApiOn = isStoreApiConfigured();
+          if (proManualWrap) {
+            proManualWrap.hidden = !(onlinePay && storeApiOn && !effective);
+          }
           document.querySelectorAll<HTMLElement>('[data-buy-product]').forEach((btn) => {
             btn.classList.toggle('is-unlocked', effective);
             btn.textContent = effective
-              ? hasApi
+              ? onlinePay
                 ? '会员价下单 · 支付宝付款 →'
-                : '会员价下单 · 核验付款 →'
-              : hasApi
+                : storeApiOn
+                  ? '会员价下单 · 人工核对付款 →'
+                  : '会员价下单 · 核验付款 →'
+              : onlinePay
                 ? '立即下单 · 支付宝付款 →'
-                : '立即下单 · 核验付款 →';
+                : storeApiOn
+                  ? '立即下单 · 人工核对付款 →'
+                  : '立即下单 · 核验付款 →';
           });
 
           const primary = document.querySelector<HTMLElement>('[data-open-pro-activate="activate"]');
@@ -2329,6 +2814,14 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             return parsed
               .filter((item): item is ManualStoreOrder => Boolean(item) && typeof item === 'object' && typeof item.orderId === 'string')
               .map((item) => {
+                if (item.source === 'store_api') {
+                  return {
+                    ...item,
+                    code: '',
+                    noteCode: '',
+                    queryToken: typeof item.queryToken === 'string' ? item.queryToken : '',
+                  };
+                }
                 if (item.source === 'manual_pending') {
                   return { ...item, code: '' };
                 }
@@ -2379,10 +2872,14 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             amount: string;
             code: string;
             noteCode: string;
+            queryToken: string;
             contact: string;
             createdAt: number | string;
             statusLabel: string;
+            statusDetail: string;
             isRealBackend: boolean;
+            isStoreApi: boolean;
+            revoked: boolean;
             detailHref: string;
           }> = [];
 
@@ -2395,10 +2892,14 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               amount: ord.amount,
               code: isProdPaid ? ord.activationCode || '' : '',
               noteCode: '',
+              queryToken: ord.queryToken || '',
               contact: ord.contact || '',
               createdAt: ord.paidAt || ord.createdAt,
               statusLabel: formatOrderStatusLabel(ord.status, ord.mode),
+              statusDetail: '',
               isRealBackend: true,
+              isStoreApi: false,
+              revoked: false,
               detailHref: `${payResultHref}?orderNo=${encodeURIComponent(ord.orderNo)}`,
             });
           }
@@ -2406,6 +2907,27 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           for (const ord of manualOrders) {
             if (seenIds.has(ord.orderId)) continue;
             seenIds.add(ord.orderId);
+            if (ord.source === 'store_api') {
+              const view = describeStoreOrder(ord.status, ord.fulfillmentStatus);
+              const quantity = ord.quantity && ord.quantity > 0 ? ord.quantity : 1;
+              combined.push({
+                orderId: ord.orderId,
+                title: `${ord.productName}${quantity > 1 ? ` × ${quantity}` : ''}`,
+                amount: formatStoreAmount(ord.amount),
+                code: '',
+                noteCode: '',
+                queryToken: ord.queryToken || '',
+                contact: ord.contact || '',
+                createdAt: ord.createdAt,
+                statusLabel: view.summaryLabel,
+                statusDetail: `付款：${view.paymentLabel} · 履约：${view.fulfillmentLabel}`,
+                isRealBackend: false,
+                isStoreApi: true,
+                revoked: view.revoked,
+                detailHref: '',
+              });
+              continue;
+            }
             const isVerifiedProd =
               ord.source === 'backend_verified' &&
               isProductionPayMode(ord.mode) &&
@@ -2417,6 +2939,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               amount: String(ord.amount),
               code: isVerifiedProd ? ord.code || '' : '',
               noteCode: isLegacy || isQuoteOnly(ord.productId) ? '' : ord.noteCode || `商店-${ord.orderId}`,
+              queryToken: '',
               contact: ord.contact || '',
               createdAt: ord.createdAt,
               statusLabel: isVerifiedProd
@@ -2425,7 +2948,10 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                 : isLegacy
                   ? '历史本地记录（未核验）'
                   : '待联系客服核验付款',
+              statusDetail: '',
               isRealBackend: false,
+              isStoreApi: false,
+              revoked: false,
               detailHref: '',
             });
           }
@@ -2454,22 +2980,38 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                          <span class="order-code-val mono" style="color:var(--store-ink-2);font-weight:600;">${esc(ord.statusLabel)}</span>
                          <a class="order-copy-btn" href="${esc(ord.detailHref)}">查看详情</a>
                        </div>`
-                    : ord.noteCode
-                      ? `<div class="order-code-box">
-                           <span class="order-code-val mono" style="color:var(--store-ink-2);font-weight:600;">口令 ${esc(ord.noteCode)}</span>
-                           <button type="button" class="order-copy-btn" data-copy-order-note="${esc(ord.noteCode)}">复制口令</button>
+                    : ord.isStoreApi
+                      ? `<div class="order-code-box${ord.revoked ? '' : ' is-status'}">
+                           <span class="order-code-val mono">${
+                             ord.queryToken
+                               ? `查询凭证 ${esc(ord.queryToken)}`
+                               : esc(ord.statusLabel)
+                           }</span>
+                           ${
+                             ord.queryToken
+                               ? `<button type="button" class="order-copy-btn" data-copy-order-token="${esc(ord.queryToken)}">复制凭证</button>`
+                               : ''
+                           }
                          </div>`
-                      : `<div class="order-code-box">
-                           <span class="order-code-val mono" style="color:var(--store-ink-3);font-weight:500;">未核验历史记录</span>
-                         </div>`;
+                      : ord.noteCode
+                        ? `<div class="order-code-box">
+                             <span class="order-code-val mono" style="color:var(--store-ink-2);font-weight:600;">口令 ${esc(ord.noteCode)}</span>
+                             <button type="button" class="order-copy-btn" data-copy-order-note="${esc(ord.noteCode)}">复制口令</button>
+                           </div>`
+                        : `<div class="order-code-box">
+                             <span class="order-code-val mono" style="color:var(--store-ink-3);font-weight:500;">未核验历史记录</span>
+                           </div>`;
                 const detailLinkHtml = ord.isRealBackend
                   ? `<a class="order-detail-link" href="${esc(ord.detailHref)}">查询订单详情 →</a>`
-                  : '';
+                  : ord.isStoreApi && ord.queryToken
+                    ? `<button type="button" class="order-detail-link" data-lookup-saved="${esc(ord.orderId)}" data-lookup-saved-token="${esc(ord.queryToken)}">查单 / 恢复年卡 →</button>`
+                    : '';
                 return (
                   `<article class="order-row">` +
                   `  <div>` +
                   `    <div class="order-name">${esc(ord.title)}</div>` +
                   `    <div class="order-meta mono">单号 ${esc(ord.orderId)} · ${esc(formatOrderTime(ord.createdAt))}${ord.contact ? ` · 备注：${esc(ord.contact)}` : ''}</div>` +
+                  (ord.statusDetail ? `    <div class="order-meta mono">${esc(ord.statusDetail)}</div>` : '') +
                   `    ${detailLinkHtml}` +
                   `  </div>` +
                   `  ${codeHtml}` +
@@ -2609,25 +3151,31 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             return;
           }
           syncUnlockedUi(verifiedState);
-          const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+          const onlinePay = isStoreOnlinePayEnabled();
+          const storeApiOn = isStoreApiConfigured();
           const title = document.getElementById('store-pro-modal-title');
           const purchase = document.getElementById('store-pro-purchase');
           if (title) title.textContent = verifiedState ? '管理本机商店 Pro' : `开通商店 Pro · ¥${proPrice}/年`;
           if (purchase) purchase.hidden = Boolean(verifiedState);
-          if (proAlipayBox) proAlipayBox.hidden = !apiBase;
+          if (proAlipayBox) proAlipayBox.hidden = !onlinePay;
+          if (proManualWrap) proManualWrap.hidden = !(onlinePay && storeApiOn) || Boolean(verifiedState);
           if (proModalSub) {
-            proModalSub.textContent = verifiedState ? '会员已生效，无需重复购买。' : apiBase
+            proModalSub.textContent = verifiedState ? '会员已生效，无需重复购买。' : onlinePay
               ? '在线订单核验到账后，请查看会员码或补发进度。'
-              : `确认订单后，请将订单号和备注口令发送至微信 ${wechatId}。到账核验后由客服说明开通方式。`;
+              : storeApiOn
+                ? `确认提交后请保存订单号与查询凭证，并发送至微信 ${wechatId}。人工核对收款后由客服说明开通方式，未核款不发货。`
+                : `确认订单后，请将订单号和备注口令发送至微信 ${wechatId}。到账核验后由客服说明开通方式。`;
           }
           if (proPaySub) {
             proPaySub.textContent = '核验到账后查看商店 Pro 会员码或补发进度';
           }
           if (proAlipayBtn) {
             proAlipayBtn.disabled = false;
-            proAlipayBtn.textContent = apiBase
+            proAlipayBtn.textContent = onlinePay
               ? `前往支付宝付款开通 ¥${proPrice}/年 →`
-              : `生成开通订单与备注口令（¥${proPrice}/年）→`;
+              : storeApiOn
+                ? `提交商店 Pro 订单 · 人工核对（¥${proPrice}/年）→`
+                : `生成开通订单与备注口令（¥${proPrice}/年）→`;
           }
           if (proPayErr) proPayErr.textContent = '';
           if (proErr) proErr.textContent = '';
@@ -2654,9 +3202,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
         if (proAlipayBtn) {
           proAlipayBtn.addEventListener('click', async () => {
-            const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
             const contact = proContactInput ? proContactInput.value.trim() : '';
-            if (apiBase) {
+            if (isStoreOnlinePayEnabled()) {
+              const restoreLabel = proAlipayBtn.textContent || `前往支付宝付款开通 ¥${proPrice}/年 →`;
               await launchBackendOrder({
                 skuId: 'store-pro',
                 quantity: 1,
@@ -2664,11 +3212,19 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                 contact,
                 button: proAlipayBtn,
                 errorEl: proPayErr,
-                restoreLabel: `前往支付宝付款开通 ¥${proPrice}/年 →`,
+                restoreLabel,
                 isCurrent: () => Boolean(proModal && !proModal.hidden && !isUnlocked()),
               });
               return;
             }
+            closeProModal();
+            openCheckout('store-pro', contact);
+          });
+        }
+
+        if (proManualBtn) {
+          proManualBtn.addEventListener('click', () => {
+            const contact = proContactInput ? proContactInput.value.trim() : '';
             closeProModal();
             openCheckout('store-pro', contact);
           });
@@ -2689,7 +3245,8 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
         function updateStep1Pricing() {
           if (!currentProduct) return;
-          const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+          const onlinePay = isStoreOnlinePayEnabled();
+          const storeApiOn = isStoreApiConfigured();
           const isProSku = currentProduct.id === 'store-pro';
           const unlocked = isUnlocked();
           const priceEl = document.getElementById('co-prod-price');
@@ -2709,14 +3266,39 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           const codePendingNote = document.getElementById('co-code-unverified-note');
           const inlineCodeErr = document.getElementById('co-inline-code-err');
           const goPayBtn = document.getElementById('co-go-pay-btn') as HTMLButtonElement | null;
+          const manualFallbackBtn = document.getElementById('co-manual-submit-btn') as HTMLButtonElement | null;
           const step1Err = document.getElementById('co-step1-error');
+
+          const finishStep1 = () => {
+            if (manualFallbackBtn) {
+              manualFallbackBtn.hidden = !(onlinePay && storeApiOn);
+              manualFallbackBtn.disabled = Boolean(goPayBtn?.disabled);
+              if (!manualFallbackBtn.disabled) {
+                manualFallbackBtn.textContent = '改走人工核对下单 · 保存订单号与查询凭证';
+              }
+            }
+          };
+
+          const payLabel = (total: number, action: 'normal' | 'pro' = 'normal') => {
+            if (onlinePay) {
+              return action === 'pro'
+                ? `前往支付宝开通商店 Pro（¥${total}）→`
+                : `前往支付宝付款（¥${total}）→`;
+            }
+            if (storeApiOn) {
+              return action === 'pro'
+                ? `提交商店 Pro 订单 · 人工核对（¥${total}）→`
+                : `提交订单 · 人工核对付款（¥${total}）→`;
+            }
+            return `生成订单号与备注口令（¥${total}）→`;
+          };
 
           if (step1Err) step1Err.textContent = '';
           if (codePendingNote) codePendingNote.hidden = true;
           if (qtyRow) qtyRow.hidden = isProSku;
           if (isProSku) currentQuantity = 1;
           if (qtyValEl) qtyValEl.textContent = String(currentQuantity);
-          if (alipayBox) alipayBox.hidden = !apiBase;
+          if (alipayBox) alipayBox.hidden = !onlinePay;
           if (alipaySub) {
             alipaySub.textContent = '核验到账后查看凭证或补发进度';
           }
@@ -2735,17 +3317,22 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             if (priceEl) priceEl.textContent = currentProduct.memberPriceLabel;
             currentIncludePro = true;
             currentOrderTotal = proPrice;
-            if (warrantyLine) warrantyLine.textContent = apiBase
+            if (warrantyLine) warrantyLine.textContent = onlinePay
               ? '核验到账后查看商店会员码或补发进度。'
-              : '确认订单后，请将订单号和备注口令发给客服。到账核验后由客服说明开通方式。';
-            if (totalLabel) totalLabel.textContent = '商店 Pro 年度会员应付';
+              : storeApiOn
+                ? '提交后保存订单号与查询凭证，请发送至微信人工核对付款；未核款不发货，到账核验后由客服说明开通方式。'
+                : '确认订单后，请将订单号和备注口令发给客服。到账核验后由客服说明开通方式。';
+            if (totalLabel) {
+              totalLabel.textContent = storeApiOn && !onlinePay
+                ? '商店 Pro 年度会员预计应付（提交后以订单金额为准）'
+                : '商店 Pro 年度会员应付';
+            }
             if (totalVal) totalVal.textContent = `¥${proPrice}`;
             if (goPayBtn) {
               goPayBtn.disabled = false;
-              goPayBtn.textContent = apiBase
-                ? `前往支付宝付款（¥${proPrice}）→`
-                : `生成订单号与备注口令（¥${proPrice}）→`;
+              goPayBtn.textContent = payLabel(proPrice);
             }
+            finishStep1();
             return;
           }
 
@@ -2758,15 +3345,16 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             currentOrderTotal = currentProduct.memberPriceAmount * currentQuantity;
             setWarrantyNotice(true);
             if (totalLabel) {
-              totalLabel.textContent = `会员专享应付金额${currentQuantity > 1 ? `（× ${currentQuantity}）` : ''}`;
+              totalLabel.textContent = storeApiOn && !onlinePay
+                ? `会员专享预计应付金额${currentQuantity > 1 ? `（× ${currentQuantity}）` : ''}（提交后以订单金额为准）`
+                : `会员专享应付金额${currentQuantity > 1 ? `（× ${currentQuantity}）` : ''}`;
             }
             if (totalVal) totalVal.textContent = `¥${currentOrderTotal}`;
             if (goPayBtn) {
               goPayBtn.disabled = false;
-              goPayBtn.textContent = apiBase
-                ? `前往支付宝付款（¥${currentOrderTotal}）→`
-                : `生成订单号与备注口令（¥${currentOrderTotal}）→`;
+              goPayBtn.textContent = payLabel(currentOrderTotal);
             }
+            finishStep1();
             return;
           }
 
@@ -2789,19 +3377,25 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             regularTitle.textContent = `按常规价直接购买本商品（¥${currentProduct.nonMemberPriceAmount}/份）`;
           }
           if (regularDesc) {
-            regularDesc.textContent = apiBase
+            regularDesc.textContent = onlinePay
               ? `当前合计 ¥${regularTotal}，直接通过支付宝官方收银台下单（常规单不含商店 Pro 下单延长质保）。`
-              : `当前合计 ¥${regularTotal}，生成订单号与备注口令后联系客服核验付款，确认到账后履约（常规单不含商店 Pro 下单延长质保）。`;
+              : storeApiOn
+                ? `当前预估合计 ¥${regularTotal}，提交订单后保存订单号与查询凭证并联系客服人工核对付款；未核款不发货，到账核验后履约（常规单不含商店 Pro 下单延长质保）。`
+                : `当前合计 ¥${regularTotal}，生成订单号与备注口令后联系客服核验付款，确认到账后履约（常规单不含商店 Pro 下单延长质保）。`;
           }
           if (bundleTitle) {
-            bundleTitle.textContent = apiBase
+            bundleTitle.textContent = onlinePay
               ? `先用支付宝开通 ¥${proPrice}/年商店 Pro（本商品常规价 ¥${currentProduct.nonMemberPriceAmount}，开通后享会员价 ¥${currentProduct.memberPriceAmount}）`
-              : `开通 ¥${proPrice}/年商店 Pro 并按会员专享价购买（本商品常规价 ¥${currentProduct.nonMemberPriceAmount}，组合开通）`;
+              : storeApiOn
+                ? `先用人工核对开通 ¥${proPrice}/年商店 Pro（本商品常规价 ¥${currentProduct.nonMemberPriceAmount}，会员恢复后享会员价 ¥${currentProduct.memberPriceAmount}）`
+                : `开通 ¥${proPrice}/年商店 Pro 并按会员专享价购买（本商品常规价 ¥${currentProduct.nonMemberPriceAmount}，组合开通）`;
           }
           if (bundleDesc) {
-            bundleDesc.textContent = apiBase
+            bundleDesc.textContent = onlinePay
               ? `本单先单独下单 ¥${proPrice} 商店 Pro，付款拿到会员码激活后，本商品立省 ¥${currentProduct.nonMemberPriceAmount - currentProduct.memberPriceAmount}/份。`
-              : `商品会员价 ¥${memberTotal} + 商店 Pro 年卡 ¥${proPrice} = 合计 ¥${memberTotal + proPrice}，到账核验后由客服说明开通方式。商店 Pro 会员享下单延长质保。`;
+              : storeApiOn
+                ? `本单仅提交 ¥${proPrice} 商店 Pro 年卡订单（保存订单号与查询凭证）；人工核对收款并在「查单 / 找回年卡」恢复会员后，再按会员价 ¥${currentProduct.memberPriceAmount}/份下单本商品。商店 Pro 会员享下单延长质保。`
+                : `商品会员价 ¥${memberTotal} + 商店 Pro 年卡 ¥${proPrice} = 合计 ¥${memberTotal + proPrice}，到账核验后由客服说明开通方式。商店 Pro 会员享下单延长质保。`;
           }
           if (priceEl) {
             priceEl.textContent =
@@ -2815,30 +3409,34 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             currentOrderTotal = regularTotal;
             setWarrantyNotice(false);
             if (totalLabel) {
-              totalLabel.textContent = `非会员常规价应付${currentQuantity > 1 ? `（× ${currentQuantity}）` : ''}`;
+              totalLabel.textContent = storeApiOn && !onlinePay
+                ? `非会员常规价预计应付${currentQuantity > 1 ? `（× ${currentQuantity}）` : ''}（提交后以订单金额为准）`
+                : `非会员常规价应付${currentQuantity > 1 ? `（× ${currentQuantity}）` : ''}`;
             }
             if (totalVal) totalVal.textContent = `¥${currentOrderTotal}`;
             if (goPayBtn) {
               goPayBtn.disabled = false;
-              goPayBtn.textContent = apiBase
-                ? `前往支付宝付款（¥${currentOrderTotal}）→`
-                : `生成订单号与备注口令（¥${currentOrderTotal}）→`;
+              goPayBtn.textContent = payLabel(currentOrderTotal);
             }
           } else if (mode === 'bundle') {
             currentIncludePro = true;
-            currentOrderTotal = apiBase ? proPrice : memberTotal + proPrice;
+            currentOrderTotal = onlinePay ? proPrice : storeApiOn ? proPrice : memberTotal + proPrice;
             setWarrantyNotice(true);
             if (totalLabel) {
-              totalLabel.textContent = apiBase
+              totalLabel.textContent = onlinePay
                 ? '先开通商店 Pro 年度会员'
-                : `组合开通合计（含 ¥${proPrice} 商店 Pro 年卡）`;
+                : storeApiOn
+                  ? `先开通商店 Pro 年度会员（¥${proPrice}，人工核对）`
+                  : `组合开通合计（含 ¥${proPrice} 商店 Pro 年卡）`;
             }
             if (totalVal) totalVal.textContent = `¥${currentOrderTotal}`;
             if (goPayBtn) {
               goPayBtn.disabled = false;
-              goPayBtn.textContent = apiBase
+              goPayBtn.textContent = onlinePay
                 ? `前往支付宝开通商店 Pro（¥${proPrice}）→`
-                : `生成订单号与备注口令（¥${currentOrderTotal}）→`;
+                : storeApiOn
+                  ? `提交商店 Pro 订单 · 人工核对（¥${proPrice}）→`
+                  : `生成订单号与备注口令（¥${currentOrderTotal}）→`;
             }
           } else {
             currentIncludePro = false;
@@ -2860,6 +3458,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               goPayBtn.textContent = '验证通过后才可提交订单';
             }
           }
+          finishStep1();
         }
 
         function openCheckout(productId: string | null, presetContact = '') {
@@ -2867,11 +3466,23 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           const prod = productById[productId];
           if (!prod || !coModal) return;
           invalidatePendingStoreRequest();
+          resetManualRequestId();
           currentProduct = prod;
           currentQuantity = 1;
           currentOrderId = '';
           currentNoteCode = '';
+          currentQueryToken = '';
+          currentOrderTotal = 0;
+          currentIncludePro = prod.id === 'store-pro';
           currentOrderSummaryText = '';
+
+          const summaryBtnReset = document.getElementById('co-copy-order-summary-btn');
+          if (summaryBtnReset) {
+            summaryBtnReset.textContent =
+              isStoreApiConfigured() && !isStoreOnlinePayEnabled()
+                ? '一键复制订单号与查询凭证'
+                : '一键复制订单号与备注口令';
+          }
 
           const nameEl = document.getElementById('co-prod-name');
           const specEl = document.getElementById('co-prod-spec');
@@ -2915,6 +3526,220 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         const primaryProBtn = document.querySelector<HTMLElement>('[data-open-pro-activate="activate"]');
         if (primaryProBtn) {
           primaryProBtn.setAttribute('data-locked-label', (primaryProBtn.textContent || '').trim());
+        }
+
+        interface ManualSubmitTarget {
+          skuId: string;
+          quantity: number;
+          isProOrder: boolean;
+          includedPro: boolean;
+          itemText: string;
+          warrantyText: string;
+          mode: string;
+          unlocked: boolean;
+        }
+
+        function resolveManualTarget(): ManualSubmitTarget | null {
+          if (!currentProduct) return null;
+          const product = currentProduct;
+          const unlocked = isUnlocked();
+          const checked = document.querySelector<HTMLInputElement>(
+            'input[name="co-access-mode"]:checked'
+          );
+          const mode = checked ? checked.value : 'regular';
+          if (product.id === 'store-pro') {
+            return {
+              skuId: 'store-pro',
+              quantity: 1,
+              isProOrder: true,
+              includedPro: true,
+              itemText: product.name,
+              warrantyText: '商店 Pro 年度会员（人工核对收款与年卡恢复结果为准，未核款不发货）',
+              mode,
+              unlocked,
+            };
+          }
+          if (unlocked) {
+            const qty = currentQuantity;
+            return {
+              skuId: product.id,
+              quantity: qty,
+              isProOrder: true,
+              includedPro: false,
+              itemText: `${product.name}${qty > 1 ? ` × ${qty}` : ''}`,
+              warrantyText: '商店 Pro 会员权益：以下单时本机已核验状态为准，年卡订单以人工核对收款及恢复结果为准',
+              mode,
+              unlocked,
+            };
+          }
+          if (mode === 'bundle') {
+            const proProduct = productById['store-pro'];
+            return {
+              skuId: 'store-pro',
+              quantity: 1,
+              isProOrder: true,
+              includedPro: true,
+              itemText: `${proProduct ? proProduct.name : '商店 Pro 年度会员'}（开通后本商品享会员价 ¥${product.memberPriceAmount}/份）`,
+              warrantyText: '商店 Pro 年度会员（人工核对收款与年卡恢复结果为准，未核款不发货）',
+              mode,
+              unlocked,
+            };
+          }
+          const qty = currentQuantity;
+          return {
+            skuId: product.id,
+            quantity: qty,
+            isProOrder: false,
+            includedPro: false,
+            itemText: `${product.name}${qty > 1 ? ` × ${qty}` : ''}`,
+            warrantyText: '常规单（官方正规渠道履约，不含商店 Pro 下单延长质保）',
+            mode,
+            unlocked,
+          };
+        }
+
+        async function submitManualStoreOrder(params: {
+          button: HTMLButtonElement | null;
+          restoreLabel: string;
+          errorEl: HTMLElement | null;
+        }): Promise<boolean> {
+          if (!currentProduct) return false;
+          const apiBase = resolveStoreApiBase(STORE_API_BASE);
+          if (!apiBase) return false;
+          const product = currentProduct;
+          const target = resolveManualTarget();
+          if (!target) return false;
+          if (isQuoteOnly(target.skuId)) {
+            if (params.errorEl) {
+              params.errorEl.textContent = '礼品卡仅供询价，请先联系客服确认面额与报价，勿直接支付。';
+            }
+            return true;
+          }
+          if (params.errorEl) params.errorEl.textContent = '';
+          const contactEl = document.getElementById('co-contact-input') as HTMLInputElement | null;
+          const contact = contactEl ? contactEl.value.trim() : '';
+          const signature = `${target.skuId}|${target.quantity}|${target.mode}|${target.unlocked ? '1' : '0'}|${product.id}`;
+          const requestId = ensureManualRequestId(signature);
+          const epoch = invalidatePendingStoreRequest();
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          storeRequestController = controller;
+          storeRequestButton = params.button;
+          storeRequestLabel = params.restoreLabel;
+          if (params.button) {
+            params.button.disabled = true;
+            params.button.textContent = '正在提交订单…';
+          }
+          try {
+            const created = await createStoreManualOrder(
+              apiBase,
+              { skuId: target.skuId, quantity: target.quantity, requestId },
+              controller ? { signal: controller.signal } : undefined
+            );
+            if (epoch !== storeRequestEpoch) return false;
+            resetManualRequestId();
+            storeRequestController = null;
+            storeRequestButton = null;
+            storeRequestLabel = '';
+            if (params.button) {
+              params.button.disabled = false;
+              params.button.textContent = params.restoreLabel;
+            }
+            currentOrderId = created.orderId;
+            currentQueryToken = created.queryToken;
+            currentNoteCode = '';
+            currentOrderTotal = created.amount;
+            currentIncludePro = target.includedPro;
+            const statusView = describeStoreOrder(created.status, '');
+            const record: ManualStoreOrder = {
+              orderId: created.orderId,
+              productId: target.skuId,
+              productName: product.name,
+              amount: created.amount,
+              quantity: target.quantity,
+              includedPro: target.includedPro,
+              isProOrder: target.isProOrder,
+              noteCode: '',
+              code: '',
+              contact,
+              source: 'store_api',
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              queryToken: created.queryToken,
+              status: created.status,
+              fulfillmentStatus: '',
+              memberProof: created.memberProof,
+            };
+            const list = readManualOrders().filter((o) => o.orderId !== created.orderId);
+            list.unshift(record);
+            writeManualOrders(list);
+            renderOrders();
+
+            currentOrderSummaryText = `【独立商店订单】订单号：${created.orderId}｜查询凭证：${created.queryToken}｜商品：${target.itemText}｜订单金额：¥${formatStoreAmount(created.amount)}｜当前状态：${statusView.paymentLabel}；履约：${statusView.fulfillmentLabel}${contact ? `｜联系备注：${contact}` : ''}`;
+
+            const orderIdEl = document.getElementById('pay-order-id');
+            const amountEl = document.getElementById('pay-order-amount');
+            const qrAmtEl = document.getElementById('pay-qr-amt');
+            const itemEl = document.getElementById('pay-order-item');
+            const noteRow = document.getElementById('pay-note-code-row');
+            const tokenRow = document.getElementById('pay-query-token-row');
+            const tokenEl = document.getElementById('pay-order-query-token');
+            const statusRow = document.getElementById('pay-order-status-row');
+            const statusEl = document.getElementById('pay-order-status');
+            const warrantyEl = document.getElementById('pay-order-warranty');
+            const bannerEl = document.getElementById('pay-manual-banner');
+            const summaryBtn = document.getElementById('co-copy-order-summary-btn');
+            const extLink = document.getElementById('pay-external-link');
+            const amountText = `¥${formatStoreAmount(created.amount)}`;
+            if (orderIdEl) orderIdEl.textContent = created.orderId;
+            if (amountEl) amountEl.textContent = amountText;
+            if (qrAmtEl) qrAmtEl.textContent = amountText;
+            if (itemEl) itemEl.textContent = target.itemText;
+            if (noteRow) noteRow.hidden = true;
+            if (tokenRow) tokenRow.hidden = false;
+            if (tokenEl) tokenEl.textContent = created.queryToken;
+            if (statusRow) statusRow.hidden = false;
+            if (statusEl) {
+              statusEl.textContent = `付款：${statusView.paymentLabel} ｜ 履约：${statusView.fulfillmentLabel}`;
+            }
+            if (warrantyEl) warrantyEl.textContent = target.warrantyText;
+            if (bannerEl) {
+              bannerEl.innerHTML =
+                '<strong>订单已提交，等待人工核对付款：</strong>未核款不发货。请复制客服微信号 ' +
+                `<strong class="mono">${esc(wechatId)}</strong>` +
+                ' 并发送上方订单号与查询凭证完成人工核对，到账核验后由客服说明会员开通或商品交付方式；履约进度可在本页「查单 / 找回年卡」随时核对。订单号与查询凭证已保存在本机「我的商店订单与卡密」。';
+            }
+            if (summaryBtn) summaryBtn.textContent = '一键复制订单号与查询凭证';
+            const payUrl = product.ctaUrl || defaultCardShopUrl || '';
+            if (extLink) {
+              if (payUrl) {
+                extLink.setAttribute('href', payUrl);
+                extLink.hidden = false;
+              } else {
+                extLink.hidden = true;
+              }
+            }
+            setCheckoutStep(2);
+            showToast('订单已提交，请保存订单号与查询凭证并联系客服核对');
+            return true;
+          } catch (err) {
+            if (epoch !== storeRequestEpoch) return false;
+            storeRequestController = null;
+            storeRequestButton = null;
+            storeRequestLabel = '';
+            if (params.button) {
+              params.button.disabled = false;
+              params.button.textContent = params.restoreLabel;
+            }
+            if (isStoreApiAbortError(err) || controller?.signal.aborted) {
+              return false;
+            }
+            if (!isStoreApiError(err) || err.code !== 'NETWORK_ERROR') {
+              resetManualRequestId();
+            }
+            const msg = err instanceof Error ? err.message : '提交订单失败，请稍后重试。';
+            if (params.errorEl) params.errorEl.textContent = msg;
+            return true;
+          }
         }
 
         /* ---------- Event Listeners ---------- */
@@ -2973,11 +3798,434 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           });
         }
 
+        interface LookupMemberOutcome {
+          tone: 'ok' | 'warn' | 'revoked';
+          title: string;
+          detail: string;
+        }
+
+        function updateStoredOrderMember(
+          orderId: string,
+          patch: Partial<ManualStoreOrder>
+        ): ManualStoreOrder | null {
+          const list = readManualOrders();
+          let matched: ManualStoreOrder | null = null;
+          let changed = false;
+          const next = list.map((ord) => {
+            if (ord.orderId !== orderId) return ord;
+            changed = true;
+            matched = { ...ord, ...patch, updatedAt: Date.now() };
+            return matched;
+          });
+          if (changed) {
+            writeManualOrders(next);
+            renderOrders();
+          }
+          return matched;
+        }
+
+        function revokeMemberForOrder(orderId: string): boolean {
+          const state = readVerifiedStoreProState();
+          if (state && state.orderNo === orderId) {
+            setUnlocked(false);
+            return true;
+          }
+          return false;
+        }
+
+        function buildMemberCredentialsForLookup(
+          response: StoreOrderLookupResponse,
+          queryToken: string,
+          stored: ManualStoreOrder | null
+        ): StoreMemberCredentials | null {
+          if (response.skuId === 'store-pro') {
+            if (!response.orderId || !queryToken) return null;
+            return { orderId: response.orderId, queryToken };
+          }
+          const proof = response.memberProof || (stored && stored.memberProof) || '';
+          if (proof) return { memberProof: proof };
+          return null;
+        }
+
+        function lookupStatusClass(view: StoreOrderStatusView): string {
+          if (view.revoked) return 'is-revoked';
+          if (view.delivered) return 'is-done';
+          if (view.paymentStage === 'paid') return 'is-paid';
+          return 'is-review';
+        }
+
+        function renderLookupResult(
+          response: StoreOrderLookupResponse,
+          queryToken: string,
+          view: StoreOrderStatusView,
+          memberOutcome: LookupMemberOutcome | null
+        ): void {
+          const resultEl = document.getElementById('store-lookup-result');
+          if (!resultEl) return;
+          const productName =
+            (productById[response.skuId] && productById[response.skuId].name) || response.skuId;
+          const qtyText = response.quantity > 1 ? ` × ${response.quantity}` : '';
+          const qtyRow =
+            response.quantity > 1
+              ? `<div class="lookup-kv"><span>数量</span><span class="mono">${esc(String(response.quantity))}</span></div>`
+              : '';
+          const expiresRow = response.expiresAt
+            ? `<div class="lookup-kv"><span>年卡到期时间</span><span class="mono">${esc(formatDateTimeCN(response.expiresAt))}</span></div>`
+            : '';
+          const memberHtml = memberOutcome
+            ? `<div class="store-lookup-member is-${memberOutcome.tone}">
+                 <strong>${esc(memberOutcome.title)}</strong>
+                 <p>${esc(memberOutcome.detail)}</p>
+               </div>`
+            : '';
+          const honestyNote =
+            view.paymentStage === 'submitted'
+              ? '<p class="store-lookup-guidance">「已提交」仅表示订单已记录，尚未完成人工核对与收款，未核款不发货；请将订单号与查询凭证发送给客服微信完成核对。</p>'
+              : view.paymentStage === 'paid' && !view.delivered
+                ? '<p class="store-lookup-guidance">已核验收款，但履约尚未标记为实际完成；请以履约状态与客服说明为准。</p>'
+                : view.delivered
+                  ? '<p class="store-lookup-guidance">订单已核验收款且履约已标记为实际完成，请按客服说明使用权益。</p>'
+                  : '<p class="store-lookup-guidance">该订单当前不支持继续履约；如有疑问请添加客服微信核对。</p>';
+
+          resultEl.innerHTML =
+            `<div class="store-lookup-card">` +
+            `  <div class="store-lookup-card-head">` +
+            `    <div>` +
+            `      <div class="order-name">${esc(productName)}${esc(qtyText)}</div>` +
+            `      <div class="order-meta mono">单号 ${esc(response.orderId)}</div>` +
+            `    </div>` +
+            `    <span class="lookup-status-pill ${lookupStatusClass(view)}">${esc(view.summaryLabel)}</span>` +
+            `  </div>` +
+            `  <div class="lookup-status-grid">` +
+            `    <div class="lookup-status-cell">` +
+            `      <span class="lookup-status-k">付款状态</span>` +
+            `      <strong>${esc(view.paymentLabel)}</strong>` +
+            `    </div>` +
+            `    <div class="lookup-status-cell">` +
+            `      <span class="lookup-status-k">履约状态</span>` +
+            `      <strong>${esc(view.fulfillmentLabel)}</strong>` +
+            `    </div>` +
+            `  </div>` +
+            `  <div class="lookup-kv-list">` +
+            `    <div class="lookup-kv"><span>订单金额</span><span class="mono">¥${esc(formatStoreAmount(response.amount))}</span></div>` +
+            qtyRow +
+            expiresRow +
+            `  </div>` +
+            memberHtml +
+            honestyNote +
+            `  <div class="store-lookup-actions">` +
+            `    <button type="button" class="order-copy-btn" data-copy-lookup-order="${esc(response.orderId)}">复制订单号</button>` +
+            `    <button type="button" class="order-copy-btn" data-copy-lookup-token="${esc(queryToken)}">复制查询凭证</button>` +
+            `    <button type="button" class="order-copy-btn" data-copy-lookup-wx="1">复制客服微信</button>` +
+            `  </div>` +
+            `</div>`;
+          resultEl.hidden = false;
+        }
+
+        async function performStoreLookup(params: {
+          orderId: string;
+          queryToken: string;
+          button: HTMLButtonElement | null;
+        }): Promise<void> {
+          const apiBase = resolveStoreApiBase(STORE_API_BASE);
+          const errEl = document.getElementById('store-lookup-error');
+          const resultEl = document.getElementById('store-lookup-result');
+          const orderId = params.orderId.trim();
+          const queryToken = params.queryToken.trim();
+          if (errEl) errEl.textContent = '';
+          if (!apiBase) {
+            if (errEl) {
+              errEl.textContent = `在线查单暂不可用，请添加客服微信 ${wechatId} 并提供订单号人工核对。`;
+            }
+            return;
+          }
+          if (!orderId || !queryToken) {
+            if (errEl) errEl.textContent = '请输入订单号与查询凭证。';
+            return;
+          }
+          if (resultEl) {
+            resultEl.hidden = true;
+            resultEl.innerHTML = '';
+          }
+          const epoch = invalidateLookupRequest();
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          lookupController = controller;
+          lookupButton = params.button;
+          lookupButtonLabel = params.button ? params.button.textContent || '查询订单 / 恢复年卡' : '';
+          if (params.button) {
+            params.button.disabled = true;
+            params.button.textContent = '正在查询订单…';
+          }
+          const restoreButton = () => {
+            if (params.button) {
+              params.button.disabled = false;
+              params.button.textContent = lookupButtonLabel || '查询订单 / 恢复年卡';
+            }
+            lookupButton = null;
+            lookupButtonLabel = '';
+          };
+
+          try {
+            const response = await lookupStoreOrder(
+              apiBase,
+              { orderId, queryToken },
+              controller ? { signal: controller.signal } : undefined
+            );
+            if (epoch !== lookupEpoch) return;
+            lookupController = null;
+            restoreButton();
+
+            const view = describeStoreOrder(response.status, response.fulfillmentStatus);
+            const existingList = readManualOrders();
+            const existing = existingList.find((o) => o.orderId === response.orderId) || null;
+            const product = productById[response.skuId];
+            const productName = product ? product.name : existing ? existing.productName : response.skuId;
+            const storedRecord: ManualStoreOrder = {
+              ...(existing || {
+                orderId: response.orderId,
+                productId: response.skuId,
+                productName,
+                amount: response.amount,
+                includedPro: false,
+                isProOrder: response.skuId === 'store-pro',
+                noteCode: '',
+                code: '',
+                contact: '',
+                source: 'store_api' as const,
+                createdAt: Date.now(),
+              }),
+              productName,
+              productId: response.skuId,
+              amount: response.amount,
+              quantity: response.quantity,
+              queryToken,
+              status: response.status,
+              fulfillmentStatus: response.fulfillmentStatus,
+              expiresAt: response.expiresAt || (existing && existing.expiresAt) || '',
+              memberProof: response.memberProof || (existing && existing.memberProof) || '',
+              updatedAt: Date.now(),
+            };
+            const mergedList = [
+              storedRecord,
+              ...existingList.filter((o) => o.orderId !== response.orderId),
+            ];
+            writeManualOrders(mergedList);
+            renderOrders();
+
+            let memberOutcome: LookupMemberOutcome | null = null;
+            const memberCapable =
+              response.skuId === 'store-pro' ||
+              Boolean(response.memberProof) ||
+              Boolean(existing && existing.memberProof) ||
+              Boolean(existing && existing.isProOrder && existing.source === 'store_api');
+
+            if (view.revoked) {
+              const revoked = revokeMemberForOrder(response.orderId);
+              updateStoredOrderMember(response.orderId, { memberActive: false });
+              if (memberCapable) {
+                memberOutcome = {
+                  tone: 'revoked',
+                  title: '订单已退款 / 关闭 · 对应会员权益已撤销',
+                  detail: revoked
+                    ? '本机已撤销该订单对应的商店 Pro 会员权益；如对退款或售后状态有疑问，请添加客服微信核对。'
+                    : '该订单对应的商店 Pro 会员权益已按退款 / 关闭状态撤销或未生效；请勿继续使用相关权益。',
+                };
+              }
+            } else if (memberCapable) {
+              const credentials = buildMemberCredentialsForLookup(response, queryToken, storedRecord);
+              if (credentials) {
+                try {
+                  const memberResp = await queryStoreMember(
+                    apiBase,
+                    credentials,
+                    controller ? { signal: controller.signal } : undefined
+                  );
+                  if (epoch !== lookupEpoch) return;
+                  const active = isStoreMemberActive(memberResp);
+                  if (active) {
+                    const expiry = memberResp.expiresAt || response.expiresAt || '';
+                    const proof = credentials.memberProof || memberResp.memberProof || response.memberProof || '';
+                    const existingState = readVerifiedStoreProState();
+                    setUnlocked(true, {
+                      verified: true,
+                      source: 'store_api_member',
+                      orderNo: response.orderId,
+                      expiresAt: expiry,
+                      queryToken: response.skuId === 'store-pro' ? queryToken : undefined,
+                      memberProof: proof || undefined,
+                      skuId: response.skuId,
+                      activatedAt:
+                        existingState && existingState.orderNo === response.orderId
+                          ? existingState.activatedAt
+                          : new Date().toISOString(),
+                    });
+                    updateStoredOrderMember(response.orderId, {
+                      memberActive: true,
+                      memberProof: proof || undefined,
+                      expiresAt: expiry || undefined,
+                    });
+                    memberOutcome = {
+                      tone: 'ok',
+                      title: '商店 Pro 年卡已恢复，本机会员权益已生效',
+                      detail: expiry
+                        ? `年卡到期时间：${formatDateTimeCN(expiry)}（以订单服务核对结果为准）。`
+                        : '订单服务确认年卡有效，已恢复本机商店 Pro 会员权益。',
+                    };
+                  } else {
+                    const revoked = revokeMemberForOrder(response.orderId);
+                    updateStoredOrderMember(response.orderId, {
+                      memberActive: false,
+                      expiresAt: memberResp.expiresAt || response.expiresAt || undefined,
+                    });
+                    memberOutcome = {
+                      tone: 'warn',
+                      title:
+                        view.paymentStage === 'submitted'
+                          ? '年卡尚未生效：订单已提交，待人工核对收款'
+                          : '年卡当前未生效或已失效',
+                      detail:
+                        view.paymentStage === 'submitted'
+                          ? '已提交不代表已收款，未核款不发货；人工核对到账并开通后，可再次查询恢复本机会员权益。'
+                          : revoked
+                            ? '本机原先缓存的该订单会员权益已撤销；如有疑问请添加客服微信核对。'
+                            : '订单服务返回年卡未激活；如已完成付款请联系客服微信核对。',
+                    };
+                  }
+                } catch (memberErr) {
+                  if (epoch !== lookupEpoch) return;
+                  if (isStoreApiAbortError(memberErr)) return;
+                  const msg =
+                    memberErr instanceof Error
+                      ? memberErr.message
+                      : '暂时无法核对年卡状态，请稍后重试。';
+                  memberOutcome = {
+                    tone: 'warn',
+                    title: '订单状态已查询，但年卡权益暂时无法核对',
+                    detail: `${msg} 本机现有会员状态暂保持不变，请稍后重试或联系客服微信 ${wechatId} 核对。`,
+                  };
+                }
+              } else {
+                memberOutcome = {
+                  tone: 'warn',
+                  title: '缺少年卡核对凭证',
+                  detail: `请确认该订单是否为商店 Pro 年卡订单；如需恢复会员权益，请添加客服微信 ${wechatId} 核对。`,
+                };
+              }
+            }
+
+            renderLookupResult(response, queryToken, view, memberOutcome);
+            showToast(view.revoked ? '已查询到订单：该订单已退款或关闭' : '已查询到订单状态');
+          } catch (err) {
+            if (epoch !== lookupEpoch) return;
+            lookupController = null;
+            restoreButton();
+            if (isStoreApiAbortError(err) || (controller && controller.signal.aborted)) return;
+            const msg = err instanceof Error ? err.message : '查询订单失败，请稍后重试。';
+            if (errEl) errEl.textContent = msg;
+          }
+        }
+
+        async function revalidateStoreMembership(): Promise<void> {
+          const apiBase = resolveStoreApiBase(STORE_API_BASE);
+          if (!apiBase) return;
+          const state = readVerifiedStoreProState();
+          if (!state || state.source !== 'store_api_member') return;
+          const credentials: StoreMemberCredentials | null = state.memberProof
+            ? { memberProof: state.memberProof }
+            : state.queryToken
+              ? { orderId: state.orderNo, queryToken: state.queryToken }
+              : null;
+          if (!credentials) return;
+          try {
+            const memberResp = await queryStoreMember(apiBase, credentials);
+            const active = isStoreMemberActive(memberResp);
+            if (active) {
+              const expiry = memberResp.expiresAt || state.expiresAt;
+              const proof = credentials.memberProof || memberResp.memberProof || state.memberProof;
+              setUnlocked(true, {
+                ...state,
+                expiresAt: expiry,
+                memberProof: proof || undefined,
+              });
+              updateStoredOrderMember(state.orderNo, {
+                memberActive: true,
+                memberProof: proof || undefined,
+                expiresAt: expiry || undefined,
+              });
+            } else {
+              setUnlocked(false);
+              updateStoredOrderMember(state.orderNo, { memberActive: false });
+            }
+          } catch {
+            // 网络或服务异常时保留本机已缓存状态，等待用户手动查单核对
+          }
+        }
+
+        const lookupForm = document.getElementById('store-lookup-form') as HTMLFormElement | null;
+        const lookupOrderInput = document.getElementById('store-lookup-order-id') as HTMLInputElement | null;
+        const lookupTokenInput = document.getElementById('store-lookup-token') as HTMLInputElement | null;
+        const lookupErrorEl = document.getElementById('store-lookup-error');
+        const lookupSubmitBtn = document.getElementById('store-lookup-submit') as HTMLButtonElement | null;
+        if (lookupForm) {
+          lookupForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            void performStoreLookup({
+              orderId: lookupOrderInput ? lookupOrderInput.value : '',
+              queryToken: lookupTokenInput ? lookupTokenInput.value : '',
+              button: lookupSubmitBtn,
+            });
+          });
+        }
+
+        const lookupFillSavedBtn = document.getElementById('store-lookup-fill-saved');
+        if (lookupFillSavedBtn) {
+          lookupFillSavedBtn.addEventListener('click', () => {
+            const saved = readManualOrders().find(
+              (o) => o.source === 'store_api' && Boolean(o.queryToken)
+            );
+            if (!saved || !saved.queryToken) {
+              if (lookupErrorEl) {
+                lookupErrorEl.textContent = '本机暂未保存可用的订单号与查询凭证，请手动填写或联系客服微信核对。';
+              }
+              return;
+            }
+            if (lookupOrderInput) lookupOrderInput.value = saved.orderId;
+            if (lookupTokenInput) lookupTokenInput.value = saved.queryToken;
+            if (lookupErrorEl) lookupErrorEl.textContent = '';
+            showToast('已填入本机最近保存的订单号与查询凭证');
+          });
+        }
+
+        const lookupCopyWxBtn = document.getElementById('store-lookup-copy-wx');
+        if (lookupCopyWxBtn) {
+          lookupCopyWxBtn.addEventListener('click', () => {
+            void copyText(wechatId, `已复制客服微信：${wechatId}`);
+          });
+        }
+
+        const jumpLookupBtn = document.getElementById('store-jump-lookup');
+        if (jumpLookupBtn) {
+          jumpLookupBtn.addEventListener('click', () => {
+            const sec = document.getElementById('store-lookup');
+            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (lookupOrderInput) lookupOrderInput.focus({ preventScroll: true });
+          });
+        }
+
+        const payCopyQueryTokenBtn = document.getElementById('pay-copy-query-token');
+        if (payCopyQueryTokenBtn) {
+          payCopyQueryTokenBtn.addEventListener('click', () => {
+            void copyText(currentQueryToken, '已复制查询凭证，请妥善保存并发送给客服微信核对');
+          });
+        }
+
         const goPayBtn = document.getElementById('co-go-pay-btn') as HTMLButtonElement | null;
         if (goPayBtn) {
           goPayBtn.addEventListener('click', async () => {
             if (!currentProduct) return;
-            const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+            const apiBase = isStoreOnlinePayEnabled()
+              ? resolvePaymentApiBase(PAYMENT_API_BASE)
+              : '';
             const contactEl = document.getElementById('co-contact-input') as HTMLInputElement | null;
             const contact = contactEl ? contactEl.value.trim() : '';
             const step1Err = document.getElementById('co-step1-error');
@@ -3043,9 +4291,19 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               return;
             }
 
-            // 未配置 PAYMENT_API_BASE 时：生成订单号与备注口令，交由客服微信人工核验付款后履约
+            if (isStoreApiConfigured()) {
+              await submitManualStoreOrder({
+                button: goPayBtn,
+                restoreLabel: goPayBtn.textContent || '提交订单 · 人工核对付款 →',
+                errorEl: step1Err,
+              });
+              return;
+            }
+
+            // 未配置在线支付与商店订单服务时：生成订单号与备注口令，交由客服微信人工核验付款后履约
             currentOrderId = generateOrderId();
             currentNoteCode = `商店-${currentOrderId}`;
+            currentQueryToken = '';
             const hasProRight =
               currentProduct.id === 'store-pro' || isUnlocked() || currentIncludePro;
             const itemText =
@@ -3083,6 +4341,12 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             const noteCodeEl = document.getElementById('pay-order-note-code');
             const warrantyEl = document.getElementById('pay-order-warranty');
             const extLink = document.getElementById('pay-external-link');
+            const noteRow = document.getElementById('pay-note-code-row');
+            const tokenRow = document.getElementById('pay-query-token-row');
+            const statusRow = document.getElementById('pay-order-status-row');
+            const statusEl = document.getElementById('pay-order-status');
+            const bannerEl = document.getElementById('pay-manual-banner');
+            const summaryBtn = document.getElementById('co-copy-order-summary-btn');
 
             if (orderIdEl) orderIdEl.textContent = currentOrderId;
             if (amountEl) amountEl.textContent = `¥${currentOrderTotal}`;
@@ -3090,6 +4354,19 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             if (itemEl) itemEl.textContent = itemText;
             if (noteCodeEl) noteCodeEl.textContent = currentNoteCode;
             if (warrantyEl) warrantyEl.textContent = warrantyText;
+            if (noteRow) noteRow.hidden = false;
+            if (tokenRow) tokenRow.hidden = true;
+            if (statusRow) statusRow.hidden = false;
+            if (statusEl) {
+              statusEl.textContent = '付款：已提交 · 待人工核对（未核款不发货） ｜ 履约：未开始（未核款不发货）';
+            }
+            if (bannerEl) {
+              bannerEl.innerHTML =
+                '<strong>人工核验履约说明：</strong>请复制客服微信号 ' +
+                `<strong class="mono">${esc(wechatId)}</strong>` +
+                ' 并发送上方订单号与备注口令完成付款核验，到账核验后由客服说明会员开通或商品交付方式。本笔订单已保存在本机「我的商店订单」方便随时回看。';
+            }
+            if (summaryBtn) summaryBtn.textContent = '一键复制订单号与备注口令';
 
             const payUrl = currentProduct.ctaUrl || defaultCardShopUrl || '';
             if (extLink) {
@@ -3103,6 +4380,31 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
             setCheckoutStep(2);
             showToast('已生成订单号与备注口令，请联系客服微信核验付款');
+          });
+        }
+
+        const manualSubmitBtn = document.getElementById('co-manual-submit-btn') as HTMLButtonElement | null;
+        if (manualSubmitBtn) {
+          manualSubmitBtn.addEventListener('click', async () => {
+            if (!currentProduct) return;
+            const step1Err = document.getElementById('co-step1-error');
+            const checked = document.querySelector<HTMLInputElement>(
+              'input[name="co-access-mode"]:checked'
+            );
+            const mode = checked ? checked.value : 'regular';
+            if (currentProduct.id !== 'store-pro' && mode === 'code' && !isUnlocked()) {
+              updateStep1Pricing();
+              if (step1Err) {
+                step1Err.textContent = '请先完成商店 Pro 会员码验证，再提交订单。';
+              }
+              return;
+            }
+            if (!isStoreApiConfigured()) return;
+            await submitManualStoreOrder({
+              button: manualSubmitBtn,
+              restoreLabel: manualSubmitBtn.textContent || '改走人工核对下单 · 保存订单号与查询凭证',
+              errorEl: step1Err,
+            });
           });
         }
 
@@ -3123,7 +4425,12 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         const copyOrderSummaryBtn = document.getElementById('co-copy-order-summary-btn');
         if (copyOrderSummaryBtn) {
           copyOrderSummaryBtn.addEventListener('click', () => {
-            copyText(currentOrderSummaryText, `已复制订单号与口令，请发送至客服微信 ${wechatId}`);
+            copyText(
+              currentOrderSummaryText,
+              currentQueryToken
+                ? `已复制订单号与查询凭证，请发送至客服微信 ${wechatId}`
+                : `已复制订单号与口令，请发送至客服微信 ${wechatId}`
+            );
           });
         }
 
@@ -3154,7 +4461,15 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         const clearOrdersBtn = document.getElementById('orders-clear-btn');
         if (clearOrdersBtn) {
           clearOrdersBtn.addEventListener('click', () => {
-            if (!window.confirm('请先保存订单号、口令与会员码。清空本机商店订单后，退出会员将无法凭码在本机恢复。此操作不会退出会员或撤单。确定清空？')) return;
+            if (!window.confirm('请先保存订单号、查询凭证、口令与会员码。清空本机商店订单后，退出会员将无法凭码在本机恢复。此操作不会退出会员或撤单。确定清空？')) return;
+            invalidateLookupRequest();
+            const lookupResultEl = document.getElementById('store-lookup-result');
+            if (lookupResultEl) {
+              lookupResultEl.hidden = true;
+              lookupResultEl.innerHTML = '';
+            }
+            const lookupErrEl = document.getElementById('store-lookup-error');
+            if (lookupErrEl) lookupErrEl.textContent = '';
             writeManualOrders([]);
             for (const legacyKey of legacyOrdersStorageKeys) {
               try {
@@ -3220,6 +4535,52 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           if (copyOrderNoteBtn) {
             const note = copyOrderNoteBtn.getAttribute('data-copy-order-note') || '';
             copyText(note, `已复制备注口令：${note}`);
+            return;
+          }
+
+          const copyOrderTokenBtn = target.closest('[data-copy-order-token]');
+          if (copyOrderTokenBtn) {
+            const token = copyOrderTokenBtn.getAttribute('data-copy-order-token') || '';
+            void copyText(token, '已复制查询凭证，请妥善保存');
+            return;
+          }
+
+          const lookupSavedBtn = target.closest('[data-lookup-saved]');
+          if (lookupSavedBtn) {
+            const savedOrderId = lookupSavedBtn.getAttribute('data-lookup-saved') || '';
+            const savedToken = lookupSavedBtn.getAttribute('data-lookup-saved-token') || '';
+            if (lookupOrderInput) lookupOrderInput.value = savedOrderId;
+            if (lookupTokenInput) lookupTokenInput.value = savedToken;
+            const sec = document.getElementById('store-lookup');
+            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (lookupErrorEl) lookupErrorEl.textContent = '';
+            if (savedOrderId && savedToken) {
+              void performStoreLookup({
+                orderId: savedOrderId,
+                queryToken: savedToken,
+                button: lookupSubmitBtn,
+              });
+            }
+            return;
+          }
+
+          const copyLookupOrderBtn = target.closest('[data-copy-lookup-order]');
+          if (copyLookupOrderBtn) {
+            const val = copyLookupOrderBtn.getAttribute('data-copy-lookup-order') || '';
+            void copyText(val, `已复制订单号：${val}`);
+            return;
+          }
+
+          const copyLookupTokenBtn = target.closest('[data-copy-lookup-token]');
+          if (copyLookupTokenBtn) {
+            const val = copyLookupTokenBtn.getAttribute('data-copy-lookup-token') || '';
+            void copyText(val, '已复制查询凭证，请妥善保存');
+            return;
+          }
+
+          if (target.closest('[data-copy-lookup-wx]')) {
+            void copyText(wechatId, `已复制客服微信：${wechatId}`);
+            return;
           }
         });
 
@@ -3287,6 +4648,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         reconcileStoreOrdersFromPayOrders();
         syncUnlockedUi(readVerifiedStoreProState());
         renderOrders();
+        void revalidateStoreMembership();
       })();
     </script>
   </body>

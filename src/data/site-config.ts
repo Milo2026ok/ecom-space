@@ -47,6 +47,23 @@ export const PAYMENT_ORDERS_STORAGE_KEY = 'ecom_space_pay_orders_v1';
 export const PAYMENT_API_OVERRIDE_STORAGE_KEY = 'ecom_space_payment_api_base';
 
 /**
+ * 商店专用订单服务地址（不含末尾斜杠）：通过环境变量 PUBLIC_STORE_API_BASE 配置。
+ * 与主站 PAYMENT_API_BASE 完全隔离；留空时商店保持本机人工下单与人工联系流程。
+ */
+export const STORE_API_BASE: string = (
+  (import.meta.env.PUBLIC_STORE_API_BASE as string | undefined) || ''
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+/**
+ * 商店线上支付开关：仅当 PUBLIC_STORE_ONLINE_ENABLED 显式为 true 时，才允许商店页沿用原在线支付 API。
+ * 默认关闭，即使主站 PAYMENT_API_BASE 已配置也不会在商店页发起线上支付。
+ */
+export const STORE_ONLINE_ENABLED: boolean =
+  String(import.meta.env.PUBLIC_STORE_ONLINE_ENABLED || '').trim().toLowerCase() === 'true';
+
+/**
  * 与统一收款服务严格对齐的 10 个商品 SKU 标识（前端仅传 skuId，结算金额以服务端为准）
  */
 export const PAYMENT_SKUS: Record<PaymentSkuId, PaymentSkuMeta> = {
