@@ -1482,6 +1482,101 @@ import { withBase } from '../../lib/site';
       text-align: center;
       white-space: normal;
     }
+
+    .roi-history-table-wrap {
+      overflow-x: visible;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+
+    :global(.roi-history-table) {
+      display: block;
+      width: 100%;
+      border-collapse: separate;
+    }
+
+    :global(.roi-history-table thead) {
+      display: none;
+    }
+
+    :global(.roi-history-table tbody) {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    :global(.roi-history-table tr) {
+      display: block;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-md);
+      background: var(--bg);
+    }
+
+    :global(.roi-history-table td) {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      width: auto;
+      padding: 5px 0;
+      border: 0;
+      text-align: right;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    :global(.roi-history-table td::before) {
+      content: attr(data-label);
+      flex: 0 0 auto;
+      font-size: 11px;
+      color: var(--ink-3);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    :global(.roi-history-table td:first-child) {
+      display: block;
+      padding-top: 0;
+      text-align: left;
+    }
+
+    :global(.roi-history-table td:first-child::before) {
+      content: none;
+    }
+
+    :global(.roi-history-table td:last-child) {
+      display: block;
+      margin-top: 4px;
+      padding-top: 8px;
+      padding-bottom: 0;
+      border-top: 1px solid var(--line);
+      text-align: left;
+    }
+
+    :global(.roi-history-table td:last-child::before) {
+      content: none;
+    }
+
+    :global(.roi-history-table .hist-params) {
+      min-width: 0;
+      flex: 0 1 auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-align: right;
+    }
+
+    :global(.roi-history-table .hist-actions) {
+      display: flex;
+      width: 100%;
+    }
+
+    :global(.roi-history-table .hist-btn) {
+      flex: 1 1 0;
+      min-width: 0;
+      height: 34px;
+    }
   }
 </style>
 
@@ -2120,12 +2215,12 @@ import { withBase } from '../../lib/site';
           return (
             '<tr>' +
             '  <td><span class="hist-sku">' + esc(entry.name || '未命名测算') + '</span><span class="hist-time">' + esc(formatTimestamp(entry.savedAt)) + '</span></td>' +
-            '  <td><span class="hist-params">售 ¥' + esc(inp.price) + ' · 本 ¥' + esc(inp.cost) + ' · 退 ' + esc(inp.refund) + '% · ROI ' + esc(inp.roi) + '×</span></td>' +
-            '  <td class="' + pCls + '">' + fmtMoney(Number(o.profit) || 0) + '</td>' +
-            '  <td class="mono">' + fmtPct(Number(o.margin) || 0) + '</td>' +
-            '  <td class="mono">' + beLabel + '</td>' +
-            '  <td class="' + bCls + '">' + fmtSigned(Number(o.budgetProfit) || 0) + '</td>' +
-            '  <td>' +
+            '  <td data-label="核心参数"><span class="hist-params">售 ¥' + esc(inp.price) + ' · 本 ¥' + esc(inp.cost) + ' · 退 ' + esc(inp.refund) + '% · ROI ' + esc(inp.roi) + '×</span></td>' +
+            '  <td data-label="单笔净利" class="' + pCls + '">' + fmtMoney(Number(o.profit) || 0) + '</td>' +
+            '  <td data-label="有效净利率" class="mono">' + fmtPct(Number(o.margin) || 0) + '</td>' +
+            '  <td data-label="真实保本 ROI" class="mono">' + beLabel + '</td>' +
+            '  <td data-label="加投 ¥10,000 净利" class="' + bCls + '">' + fmtSigned(Number(o.budgetProfit) || 0) + '</td>' +
+            '  <td data-label="操作">' +
             '    <div class="hist-actions">' +
             '      <button type="button" class="hist-btn is-apply" data-history-apply="' + esc(entry.id) + '">回填参数</button>' +
             '      <button type="button" class="hist-btn is-del" data-history-del="' + esc(entry.id) + '">删除</button>' +

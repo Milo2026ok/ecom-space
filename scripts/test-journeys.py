@@ -71,8 +71,9 @@ class Journey:
             sku = body['skuId']
             self.requests.append(dict(create=body))
             assert 'amount' not in body and 'price' not in body
-            assert body['returnUrl'].startswith(self.root + 'pay/result/')
-            amount = PRICES[sku] if sku in PRICES else (138 if body['isStorePro'] else 168)
+            assert body['returnUrl'].startswith(self.root + 'pay/result/'), body
+            qty = body.get('quantity', 1) or 1
+            amount = (PRICES[sku] if sku in PRICES else (138 if body['isStorePro'] else 168)) * qty
             return route.fulfill(json=dict(**body, ok=True, amount=str(1 if self.wrong_amount else amount),
                                            skuTitle='本地样例', queryToken=TOKEN, orderNo='LOCAL-' + sku,
                                            mode='sandbox', status='PENDING', payRedirectUrl=HOST + '/fixture/' + sku))
@@ -198,12 +199,53 @@ class Journey:
         assert not self.p.evaluate('window.copied') and len(self.requests) == count
         self.save('boundary-click-blocked', MODAL, False)
 
-    def create(self, sku, selector='#pro-alipay-submit-btn'):
+    def create(self, sku, selector='#pro-alipay-submit-btn', quantity=1):
         self.click(selector)
         self.p.wait_for_url(HOST + '/fixture/' + sku)
         body = self.requests[-1]['create']
-        assert body['skuId'] == sku and body['quantity'] == 1
+        assert body['skuId'] == sku and body['quantity'] == quantity
         self.save('local-redirect-' + sku, 'body', False, payload=body)
+
+    def hold_create(self, ignore_abort=False):
+        self.p.evaluate("""(ignoreAbort) => {
+          if (!window.__realFetch) window.__realFetch = window.fetch.bind(window);
+          window.__heldCreates = [];
+          window.fetch = (input, init) => {
+            const url = typeof input === 'string' ? input : input.url;
+            if (url.includes('/api/orders/create')) {
+              const opts = init ? { ...init } : {};
+              const signal = opts.signal;
+              delete opts.signal;
+              const real = window.__realFetch(input, opts);
+              real.catch(() => {});
+              let resolveHeld, rejectHeld;
+              const gate = new Promise((res, rej) => { resolveHeld = res; rejectHeld = rej; });
+              const entry = { released: false, aborted: false };
+              entry.release = () => {
+                entry.released = true;
+                if (entry.aborted && !ignoreAbort) return Promise.resolve();
+                return real.then((res) => { resolveHeld(res); return res; });
+              };
+              if (signal) {
+                const onAbort = () => {
+                  entry.aborted = true;
+                  if (!ignoreAbort) rejectHeld(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }));
+                };
+                if (signal.aborted) onAbort();
+                else signal.addEventListener('abort', onAbort, { once: true });
+              }
+              window.__heldCreates.push(entry);
+              return gate;
+            }
+            return window.__realFetch(input, init);
+          };
+        }""", ignore_abort)
+
+    def unhold_create(self):
+        self.p.evaluate('() => { if (window.__realFetch) window.fetch = window.__realFetch; }')
+
+    def create_count(self):
+        return sum(1 for item in self.requests if 'create' in item)
 
     def delivery(self):
         self.go('unlock/', fresh=True)
@@ -402,10 +444,13 @@ class Journey:
             self.go('store/')
         self.click(BUY)
         expect(self.l('#co-total-val')).to_have_text('¥168')
+        expect(self.l('#co-prod-price')).to_have_text('¥168')
         expect(self.l('#co-warranty-line')).to_contain_text('常规单不含')
         self.save('regular', CHECKOUT)
         self.click('input[value=bundle]')
         expect(self.l('#co-total-val')).to_have_text('¥29' if self.args.online else '¥167')
+        expect(self.l('#co-prod-price')).to_contain_text('常规价 ¥168')
+        expect(self.l('#co-bundle-title')).to_contain_text('常规价 ¥168')
         self.save('bundle', CHECKOUT)
         if self.args.online:
             self.create('store-pro', '#co-go-pay-btn')
@@ -526,6 +571,11 @@ class Journey:
             expect(self.l('main')).to_contain_text(phrase)
         self.go('skills/personal-memory/')
         assert 'DeepSeek' in self.l('meta[name=description]').get_attribute('content')
+        self.go('playbooks/career-job-hunt-loop/')
+        expect(self.l('main')).to_contain_text('记忆默认在本机保存')
+        expect(self.l('main')).to_contain_text('DeepSeek')
+        assert '也不上传隐私数据' not in self.l('main').inner_text()
+        self.save('privacy-qualified', 'main')
         self.go('tools/roi-calculator/')
         expect(self.l('#roi-profit')).to_have_text('¥8.96')
         self.click('[data-preset=womenswear]')
@@ -535,6 +585,258 @@ class Journey:
         self.click('[data-history-apply]')
         expect(self.l('#roi-profit')).to_contain_text('0.46')
         self.save('roi-history', '#roi-profit')
+        self.l('#roi-history-table-wrap').scroll_into_view_if_needed()
+        self.save('roi-history-table', '#roi-history-table-wrap')
+        if self.device == 'mobile':
+            table = self.p.evaluate("""() => {
+              const wrap = document.getElementById('roi-history-table-wrap');
+              const buttons = [...document.querySelectorAll('#roi-history-body .hist-btn')];
+              return {
+                overflow: wrap.scrollWidth - wrap.clientWidth,
+                buttons: buttons.map(b => { const r = b.getBoundingClientRect(); return {left: r.left, right: r.right, width: r.width}; })
+              };
+            }""")
+            assert table['overflow'] <= 1, table
+            assert len(table['buttons']) == 2, table
+            for btn in table['buttons']:
+                assert btn['left'] >= 0 and btn['right'] <= 390.5 and btn['width'] >= 40, btn
+            self.save('roi-history-mobile-actions', '#roi-history-table-wrap')
+
+    def regressions(self):
+        # 1) Real deadline crossing without reload/event must switch prices promptly.
+        self.go('', fresh=True)
+        deadline = self.p.evaluate("""key => {
+          const deadline = Date.now() + 3000;
+          localStorage.setItem(key, String(deadline - 86400000));
+          return deadline;
+        }""", PROMO_KEY)
+        self.p.wait_for_function("() => document.querySelector('.top-strip')?.innerText.includes('¥99')", timeout=2000)
+        self.p.wait_for_function(
+            "() => document.querySelector('#pro-eb-plan-price')?.textContent.trim() === '¥299'",
+            timeout=7000)
+        observed = self.p.evaluate('() => Date.now()')
+        assert -100 <= observed - deadline < 500, observed - deadline
+        expect(self.l('.top-strip')).not_to_contain_text('¥99', use_inner_text=True)
+        self.save('regression-countdown-expired', '.top-strip')
+
+        # 2) Store checkout: delayed ¥168 response after switching to ¥29 bundle must not redirect.
+        self.go('store/?payApi=' + HOST, fresh=True)
+        self.click(BUY)
+        expect(self.l('#co-prod-price')).to_have_text('¥168')
+        expect(self.l('#co-total-val')).to_have_text('¥168')
+        count = self.create_count()
+        self.hold_create(ignore_abort=True)
+        self.click('#co-go-pay-btn')
+        expect(self.l('#co-go-pay-btn')).to_be_disabled()
+        self.p.wait_for_function('() => window.__heldCreates.length === 1')
+        self.p.wait_for_timeout(120)
+        assert self.create_count() == count + 1, self.requests
+        count += 1
+        self.click('input[value=bundle]')
+        expect(self.l('#co-total-val')).to_have_text('¥29')
+        expect(self.l('#co-prod-price')).to_contain_text('常规价 ¥168')
+        expect(self.l('#co-bundle-title')).to_contain_text('常规价 ¥168')
+        expect(self.l('#co-go-pay-btn')).to_be_enabled()
+        expect(self.l('#co-go-pay-btn')).to_contain_text('¥29')
+        self.p.evaluate('() => window.__heldCreates[0].release()')
+        self.p.wait_for_timeout(300)
+        assert '/fixture/' not in self.p.url, self.p.url
+        assert self.create_count() == count, self.requests
+        assert not any('LOCAL-chatgpt-plus' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
+        expect(self.l('#co-go-pay-btn')).to_be_enabled()
+        self.save('regression-stale-bundle', CHECKOUT)
+        self.unhold_create()
+        self.create('store-pro', '#co-go-pay-btn')
+        assert self.requests[-1]['create']['skuId'] == 'store-pro'
+
+        # 3) Store checkout: delayed response after changing quantity must not redirect.
+        self.go('store/?payApi=' + HOST, fresh=True)
+        self.click(BUY)
+        count = self.create_count()
+        self.hold_create(ignore_abort=True)
+        self.click('#co-go-pay-btn')
+        self.p.wait_for_function('() => window.__heldCreates.length === 1')
+        self.p.wait_for_timeout(120)
+        assert self.create_count() == count + 1, self.requests
+        count += 1
+        self.click('#co-qty-inc')
+        expect(self.l('#co-qty-val')).to_have_text('2')
+        expect(self.l('#co-total-val')).to_have_text('¥336')
+        expect(self.l('#co-prod-price')).to_have_text('¥168')
+        expect(self.l('#co-go-pay-btn')).to_contain_text('¥336')
+        expect(self.l('#co-go-pay-btn')).to_be_enabled()
+        self.p.evaluate('() => window.__heldCreates[0].release()')
+        self.p.wait_for_timeout(300)
+        assert '/fixture/' not in self.p.url, self.p.url
+        assert self.create_count() == count, self.requests
+        assert not any('LOCAL-chatgpt-plus' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
+        expect(self.l('#co-go-pay-btn')).to_be_enabled()
+        self.save('regression-stale-qty', CHECKOUT)
+        self.unhold_create()
+        self.create('chatgpt-plus', '#co-go-pay-btn', quantity=2)
+        last = self.requests[-1]['create']
+        assert last['skuId'] == 'chatgpt-plus' and last['quantity'] == 2 and not last['isStorePro']
+
+        # 4) Store checkout: closing and reopening must not reuse or duplicate the old request.
+        self.go('store/?payApi=' + HOST, fresh=True)
+        self.click(BUY)
+        count = self.create_count()
+        self.hold_create(ignore_abort=True)
+        self.click('#co-go-pay-btn')
+        self.p.wait_for_function('() => window.__heldCreates.length === 1')
+        self.p.wait_for_timeout(120)
+        assert self.create_count() == count + 1, self.requests
+        count += 1
+        self.p.keyboard.press('Escape')
+        expect(self.l(CHECKOUT)).to_be_hidden()
+        self.p.evaluate('() => window.__heldCreates[0].release()')
+        self.p.wait_for_timeout(300)
+        assert '/fixture/' not in self.p.url, self.p.url
+        assert self.create_count() == count, self.requests
+        assert not any('LOCAL-chatgpt-plus' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
+        self.unhold_create()
+        self.click(BUY)
+        expect(self.l(CHECKOUT)).to_be_visible()
+        expect(self.l('#co-total-val')).to_have_text('¥168')
+        expect(self.l('#co-go-pay-btn')).to_be_enabled()
+        self.save('regression-reopen', CHECKOUT)
+        self.create('chatgpt-plus', '#co-go-pay-btn')
+
+        # 5) ProModal: delayed response after switching plan must not redirect.
+        self.go('?payApi=' + HOST, fresh=True)
+        self.click('.top-strip-cta')
+        expect(self.l(MODAL)).to_be_visible()
+        expect(self.l('#pro-modal-context')).to_contain_text('¥99')
+        count = self.create_count()
+        self.hold_create(ignore_abort=True)
+        self.click('#pro-alipay-submit-btn')
+        self.p.wait_for_function('() => window.__heldCreates.length === 1')
+        self.p.wait_for_timeout(120)
+        assert self.create_count() == count + 1, self.requests
+        count += 1
+        self.click(YEAR)
+        expect(self.l('#pro-modal-context')).to_contain_text('¥199')
+        expect(self.l('#pro-alipay-submit-btn')).to_be_enabled()
+        expect(self.l('#pro-alipay-submit-btn')).to_contain_text('¥199')
+        self.p.evaluate('() => window.__heldCreates[0].release()')
+        self.p.wait_for_timeout(300)
+        assert '/fixture/' not in self.p.url, self.p.url
+        assert self.create_count() == count, self.requests
+        assert not any('LOCAL-pro-lifetime' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
+        expect(self.l('#pro-alipay-submit-btn')).to_be_enabled()
+        self.save('regression-pro-stale-plan', MODAL)
+        self.unhold_create()
+        self.create('pro-annual')
+
+        # 6) ProModal: closing and reopening while pending must not redirect later.
+        self.go('?payApi=' + HOST, fresh=True)
+        self.click('.top-strip-cta')
+        expect(self.l(MODAL)).to_be_visible()
+        count = self.create_count()
+        self.hold_create(ignore_abort=True)
+        self.click('#pro-alipay-submit-btn')
+        self.p.wait_for_function('() => window.__heldCreates.length === 1')
+        self.p.wait_for_timeout(120)
+        assert self.create_count() == count + 1, self.requests
+        count += 1
+        self.p.keyboard.press('Escape')
+        expect(self.l(MODAL)).to_be_hidden()
+        self.p.evaluate('() => window.__heldCreates[0].release()')
+        self.p.wait_for_timeout(300)
+        assert '/fixture/' not in self.p.url, self.p.url
+        assert self.create_count() == count, self.requests
+        assert not any('LOCAL-pro-lifetime' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
+        self.click('.top-strip-cta')
+        expect(self.l(MODAL)).to_be_visible()
+        expect(self.l('#pro-alipay-submit-btn')).to_be_enabled()
+        self.save('regression-pro-reopen', MODAL)
+
+        # 7) Full refund of a store-pro order clears same-order copy, membership, code and links.
+        self.go('pay/result/?payApi=' + HOST, fresh=True)
+        self.lookup('EC-REG-PRO', 'production', 'PAID', sku='store-pro')
+        expect(self.l('#code-delivery-box')).to_be_visible()
+        expect(self.l('#copy-code-btn')).to_be_visible()
+        self.copied('#copy-code-btn', 'TEST-MEMBER')
+        expect(self.l('#act-store-activate-btn')).to_be_visible()
+        self.save('regression-store-pro-paid', CARD)
+        self.click('#act-store-activate-btn')
+        expect(self.l('#store-code-input')).to_have_value('TEST-MEMBER')
+        self.click('#store-activate-form button[type=submit]')
+        expect(self.l('#store-active-bar')).to_be_visible()
+        expect(self.l('#orders-list')).to_contain_text('EC-REG-PRO')
+        self.save('regression-member-before-refund', '#store-active-bar')
+        self.go('pay/result/?payApi=' + HOST)
+        self.lookup('EC-REG-PRO', 'production', 'REFUNDED', sku='store-pro')
+        expect(self.l('#status-title')).to_contain_text('已完成退款')
+        expect(self.l('#fact-status')).to_have_text('已退款')
+        expect(self.l('#code-delivery-box')).to_be_hidden()
+        expect(self.l('#copy-code-btn')).to_be_hidden()
+        expect(self.l('#act-store-activate-btn')).to_be_hidden()
+        assert self.l('#act-store-activate-btn').get_attribute('href') is None
+        expect(self.l('#instructions-block')).to_be_hidden()
+        assert 'TEST-MEMBER' not in self.l('body').inner_text()
+        stored_store = self.p.evaluate("key => JSON.parse(localStorage.getItem(key) || '[]')", STORE)
+        assert all(item.get('orderId') != 'EC-REG-PRO' for item in stored_store), stored_store
+        assert self.p.evaluate("() => localStorage.getItem('ecom_space_store_pro_v2')") is None
+        self.save('regression-refund-result', CARD)
+        self.p.once('dialog', lambda d: d.accept())
+        self.click('#clear-history-btn')
+        expect(self.l('#recent-orders-empty')).to_be_visible()
+        expect(self.l('#code-delivery-box')).to_be_hidden()
+        expect(self.l('#copy-code-btn')).to_be_hidden()
+        assert self.l('#code-value-pre').inner_text() == '—'
+        assert 'TEST-MEMBER' not in self.l('body').inner_text()
+        self.save('regression-refund-cleared-history', CARD)
+        self.go('pay/result/')
+        expect(self.l('#recent-orders-empty')).to_be_visible()
+        assert 'TEST-MEMBER' not in self.l('body').inner_text()
+        self.go('store/')
+        expect(self.l('#store-active-bar')).to_be_hidden()
+        expect(self.l('#store-orders-badge')).to_have_text('0')
+        self.click(BUY)
+        expect(self.l('#co-total-val')).to_have_text('¥168')
+        expect(self.l('#co-prod-price')).to_have_text('¥168')
+        self.save('regression-refund-store-regular', CHECKOUT)
+        self.p.keyboard.press('Escape')
+        self.click(GATE)
+        self.p.fill('#store-code-input', 'TEST-MEMBER')
+        self.click('#store-activate-form button[type=submit]')
+        expect(self.l('#store-code-error')).to_contain_text('本机未找到')
+        self.save('regression-refund-code-rejected', '#store-pro-modal')
+        self.p.keyboard.press('Escape')
+
+        # 8) Refunding another store-pro order must preserve a different valid membership and history clear must not revoke it.
+        self.go('pay/result/?payApi=' + HOST, fresh=True)
+        self.lookup('EC-KEEP-PRO', 'production', 'PAID', sku='store-pro')
+        self.click('#act-store-activate-btn')
+        expect(self.l('#store-code-input')).to_have_value('TEST-MEMBER')
+        self.click('#store-activate-form button[type=submit]')
+        expect(self.l('#store-active-bar')).to_be_visible()
+        self.go('pay/result/?payApi=' + HOST)
+        self.lookup('EC-REFUND-PRO', 'production', 'PAID', sku='store-pro')
+        self.lookup('EC-REFUND-PRO', 'production', 'REFUNDED', sku='store-pro')
+        expect(self.l('#status-title')).to_contain_text('已完成退款')
+        expect(self.l('#copy-code-btn')).to_be_hidden()
+        assert 'TEST-MEMBER' not in self.l('body').inner_text()
+        stored_store = self.p.evaluate("key => JSON.parse(localStorage.getItem(key) || '[]')", STORE)
+        ids = [str(item.get('orderId')) for item in stored_store]
+        assert 'EC-KEEP-PRO' in ids and 'EC-REFUND-PRO' not in ids, stored_store
+        member = self.p.evaluate("() => JSON.parse(localStorage.getItem('ecom_space_store_pro_v2') || 'null')")
+        assert member and member.get('orderNo') == 'EC-KEEP-PRO', member
+        self.p.once('dialog', lambda d: d.accept())
+        self.click('#clear-history-btn')
+        expect(self.l('#recent-orders-empty')).to_be_visible()
+        member = self.p.evaluate("() => JSON.parse(localStorage.getItem('ecom_space_store_pro_v2') || 'null')")
+        assert member and member.get('orderNo') == 'EC-KEEP-PRO', member
+        self.save('regression-keep-member-cleared-history', CARD)
+        self.go('store/')
+        expect(self.l('#store-active-bar')).to_be_visible()
+        expect(self.l('#orders-list')).to_contain_text('EC-KEEP-PRO')
+        assert 'EC-REFUND-PRO' not in self.l('#orders-list').inner_text()
+        self.click(BUY)
+        expect(self.l('#co-total-val')).to_have_text('¥138')
+        self.save('regression-keep-member-store', CHECKOUT)
+        self.p.keyboard.press('Escape')
 
     def run(self):
         for test in self.args.sections:
@@ -555,7 +857,7 @@ if __name__ == '__main__':
     parser.add_argument('--base', default='/')
     parser.add_argument('--online', action='store_true')
     parser.add_argument('--output', type=Path)
-    parser.add_argument('--sections', nargs='+', default=['prices','delivery','payments','store','content'])
+    parser.add_argument('--sections', nargs='+', default=['prices','delivery','payments','store','content','regressions'])
     args = parser.parse_args()
     if args.output:
         args.output.mkdir(parents=True, exist_ok=True)

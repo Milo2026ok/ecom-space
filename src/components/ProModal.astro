@@ -1245,6 +1245,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
   import {
     buildPayResultReturnUrl,
     createPaymentOrder,
+    isPaymentAbortError,
     resolvePaymentApiBase,
     upsertPayOrder,
   } from '../lib/payment';
@@ -1311,6 +1312,9 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     const lockBar = document.getElementById('pro-lock-bar');
     let activeTab = 'buy';
     let activePlan = 'early-bird';
+    let requestEpoch = 0;
+    let requestPending = false;
+    let requestController: AbortController | null = null;
 
     const redeemForm = document.getElementById('modal-redeem-form');
     const redeemInput = document.getElementById('modal-redeem-input') as HTMLInputElement | null;
@@ -1354,6 +1358,25 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       payStatusEl.hidden = false;
       payStatusEl.className = `pro-pay-status ${kind === 'err' ? 'is-err' : 'is-info'}`;
       payStatusEl.textContent = message;
+    }
+
+    function invalidatePendingRequest(): void {
+      requestEpoch += 1;
+      if (requestController) {
+        try {
+          requestController.abort();
+        } catch {
+          // ignore
+        }
+        requestController = null;
+      }
+      requestPending = false;
+      if (alipaySubmitBtn) {
+        alipaySubmitBtn.disabled = false;
+        if (activePlan !== 'service') {
+          alipaySubmitBtn.textContent = `前往支付宝付款（¥${getCurrentPlanSpec().price}）→`;
+        }
+      }
     }
 
     function syncPayControls() {
@@ -1418,6 +1441,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
     function setTab(tab: string) {
       const target = tab === 'redeem' ? 'redeem' : 'buy';
+      if (target !== 'buy' && requestPending) invalidatePendingRequest();
       activeTab = target;
       tabBtns.forEach((btn) => {
         const active = btn.getAttribute('data-pro-tab') === target;
@@ -1450,6 +1474,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
     function setPlan(plan: string) {
       const targetPlan = plan === 'yearly' ? 'yearly' : 'early-bird';
+      invalidatePendingRequest();
       activePlan = targetPlan;
       planBtns.forEach((btn) => {
         const active = btn.getAttribute('data-pro-plan') === targetPlan;
@@ -1473,6 +1498,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     }) {
       const options = opts || {};
       const isService = options.plan === 'service';
+      invalidatePendingRequest();
 
       // 打开购买弹窗本身也视为一次早鸟触发（与全站共用同一个 24 小时时间戳）
       if (!isService && typeof window.__ecomPromoActivate === 'function') {
@@ -1521,6 +1547,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     }
 
     function closeProModal() {
+      invalidatePendingRequest();
       modalRoot.hidden = true;
       modalRoot.setAttribute('aria-hidden', 'true');
       document.body.style.overflow = '';
@@ -1542,7 +1569,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     }
 
     window.addEventListener('membership-price-change', () => {
-      if (activePlan !== 'service') syncPayControls();
+      if (activePlan !== 'service') {
+        if (requestPending) invalidatePendingRequest();
+        syncPayControls();
+      }
     });
 
     // Recheck immediately before the delegated clipboard handler or checkout, even in throttled tabs.
@@ -1559,6 +1589,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     if (alipaySubmitBtn) {
       alipaySubmitBtn.addEventListener('click', async () => {
         if (!confirmDisplayedPlan() || activePlan === 'service') return;
+        if (requestPending) return;
         const spec = getCurrentPlanSpec();
         const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
         setPayStatus('none');
@@ -1578,20 +1609,32 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         const contact = payContactInput ? payContactInput.value.trim() : '';
         const returnUrl = buildPayResultReturnUrl(payResultHref);
 
+        invalidatePendingRequest();
+        const epoch = requestEpoch;
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        requestPending = true;
+        requestController = controller;
         alipaySubmitBtn.disabled = true;
         alipaySubmitBtn.textContent = '正在创建支付宝订单…';
 
         try {
-          const order = await createPaymentOrder(apiBase, {
-            skuId: spec.skuId,
-            quantity: 1,
-            bizType: 'membership',
-            contact,
-            returnUrl,
-          });
-
+          const order = await createPaymentOrder(
+            apiBase,
+            {
+              skuId: spec.skuId,
+              quantity: 1,
+              bizType: 'membership',
+              contact,
+              returnUrl,
+            },
+            controller ? { signal: controller.signal } : undefined
+          );
+          if (epoch !== requestEpoch) return;
+          const currentSpec = getCurrentPlanSpec();
           if (order.skuId !== spec.skuId || order.bizType !== 'membership' || Number(order.amount) !== spec.price ||
-              getCurrentPlanSpec().skuId !== spec.skuId || activePlan === 'service') {
+              currentSpec.skuId !== spec.skuId || currentSpec.price !== spec.price || activePlan === 'service' || modalRoot.hidden) {
+            requestPending = false;
+            requestController = null;
             setPayStatus('err', `方案或金额已变化，未跳转付款。请先联系微信 ${SITE_CONFIG.wechatId} 核对订单 ${order.orderNo}。`);
             alipaySubmitBtn.disabled = false;
             syncPayControls();
@@ -1615,9 +1658,19 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
             createdAt: new Date().toISOString(),
           });
 
+          requestPending = false;
+          requestController = null;
           alipaySubmitBtn.textContent = '正在跳转支付宝收银台…';
           window.location.href = order.payRedirectUrl;
         } catch (err) {
+          if (epoch !== requestEpoch) return;
+          requestPending = false;
+          requestController = null;
+          if (isPaymentAbortError(err) || controller?.signal.aborted) {
+            alipaySubmitBtn.disabled = false;
+            syncPayControls();
+            return;
+          }
           const msg = spec.skuId === 'pro-lifetime-regular'
             ? `常规买断未跳转付款，请先联系微信 ${SITE_CONFIG.wechatId} 核对订单和金额。`
             : err instanceof Error ? err.message : '创建订单失败，请稍后重试';

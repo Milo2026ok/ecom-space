@@ -96,7 +96,56 @@ export type OrderStatusResult =
   | { ok: true; data: OrderStatusResponse }
   | { ok: false; code: string; error: string; httpStatus: number };
 
+export interface CreateOrderOptions {
+  signal?: AbortSignal;
+}
+
 const MAX_STORED_ORDERS = 50;
+
+export function isPaymentAbortError(err: unknown): boolean {
+  return Boolean(
+    err &&
+      typeof err === 'object' &&
+      ((err as { name?: unknown }).name === 'AbortError' ||
+        (err as { code?: unknown }).code === 'ABORT_ERR')
+  );
+}
+
+function createAbortError(): Error {
+  const err = new Error('请求已取消');
+  err.name = 'AbortError';
+  return err;
+}
+
+function parseMoneyAmount(value: unknown): number | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const num = Number(text);
+  return Number.isFinite(num) ? num : null;
+}
+
+/**
+ * 仅当订单已退款且退款金额覆盖实付金额（或服务端未回传退款金额，后端仅在全额退款时将状态置为 REFUNDED）时视为全额退款。
+ */
+export function isFullRefundOrder(
+  order: Pick<StoredPayOrder, 'status' | 'amount' | 'refundedAmount'>
+): boolean {
+  if (order.status !== 'REFUNDED') return false;
+  const amount = parseMoneyAmount(order.amount);
+  const refunded = parseMoneyAmount(order.refundedAmount);
+  if (amount === null || refunded === null) return true;
+  return refunded + 0.005 >= amount;
+}
+
+function sanitizeStoredOrderDelivery(order: StoredPayOrder): StoredPayOrder {
+  if (order.status === 'PAID') return order;
+  if (order.activationCode === undefined && order.instructions === undefined) return order;
+  const next: StoredPayOrder = { ...order };
+  delete next.activationCode;
+  delete next.instructions;
+  return next;
+}
 
 export function isLocalDebugHost(): boolean {
   if (typeof window === 'undefined') return false;
@@ -210,11 +259,13 @@ export function readPayOrders(): StoredPayOrder[] {
   } catch {
     // ignore
   }
-  return Array.from(merged.values()).sort((a, b) => {
-    const ta = Date.parse(a.createdAt || '') || 0;
-    const tb = Date.parse(b.createdAt || '') || 0;
-    return tb - ta;
-  });
+  return Array.from(merged.values())
+    .map(sanitizeStoredOrderDelivery)
+    .sort((a, b) => {
+      const ta = Date.parse(a.createdAt || '') || 0;
+      const tb = Date.parse(b.createdAt || '') || 0;
+      return tb - ta;
+    });
 }
 
 function persistOrders(list: StoredPayOrder[]): void {
@@ -240,17 +291,17 @@ export function upsertPayOrder(
   const nowIso = new Date().toISOString();
   if (idx >= 0) {
     const prev = list[idx];
-    const next: StoredPayOrder = {
+    const next = sanitizeStoredOrderDelivery({
       ...prev,
       ...patch,
       queryToken: patch.queryToken || prev.queryToken,
       createdAt: prev.createdAt || patch.createdAt || nowIso,
       updatedAt: nowIso,
-    };
+    });
     list.splice(idx, 1);
     list.unshift(next);
   } else {
-    const created: StoredPayOrder = {
+    const created = sanitizeStoredOrderDelivery({
       orderNo: patch.orderNo,
       queryToken: patch.queryToken || '',
       skuId: patch.skuId || '',
@@ -272,7 +323,7 @@ export function upsertPayOrder(
       closedAt: patch.closedAt,
       createdAt: patch.createdAt || nowIso,
       updatedAt: nowIso,
-    };
+    });
     list.unshift(created);
   }
   persistOrders(list);
@@ -308,44 +359,130 @@ export function clearStorePayOrders(): void {
   persistOrders(remaining);
 }
 
+function removeStoreOrderCopy(orderNo: string): void {
+  const clean = String(orderNo || '').trim();
+  if (!clean) return;
+  const stripOrder = (raw: string | null): string | null => {
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return null;
+      const kept = parsed.filter(
+        (item) =>
+          !(
+            item &&
+            typeof item === 'object' &&
+            String((item as { orderId?: unknown }).orderId || '').trim() === clean
+          )
+      );
+      if (kept.length === parsed.length) return null;
+      return JSON.stringify(kept.slice(0, 50));
+    } catch {
+      return null;
+    }
+  };
+  try {
+    const next = stripOrder(window.localStorage.getItem(STORE_CONFIG.ordersStorageKey));
+    if (next !== null) window.localStorage.setItem(STORE_CONFIG.ordersStorageKey, next);
+  } catch {
+    // ignore
+  }
+  for (const legacyKey of STORE_CONFIG.legacyOrdersStorageKeys) {
+    try {
+      const next = stripOrder(window.localStorage.getItem(legacyKey));
+      if (next !== null) window.localStorage.setItem(legacyKey, next);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function revokeStoreProMembershipForOrder(orderNo: string): void {
+  const clean = String(orderNo || '').trim();
+  if (!clean) return;
+  try {
+    const raw = window.localStorage.getItem(STORE_CONFIG.memberStorageKey);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { orderNo?: unknown };
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      String(parsed.orderNo || '').trim() === clean
+    ) {
+      window.localStorage.removeItem(STORE_CONFIG.memberStorageKey);
+    }
+  } catch {
+    // ignore malformed membership cache
+  }
+}
+
 /**
- * 若商店订单已由服务端确认发码，同步写入商店本地记录，方便在 /store/ 直接回看
+ * 若商店订单已由服务端确认发码，同步写入/更新商店本地记录，方便在 /store/ 直接回看；
+ * 查单确认全额退款后，同步清理同单商店副本，并仅撤销归属该退款单的商店 Pro 本机会员状态。
  */
 export function syncPaidStoreOrder(order: StoredPayOrder): void {
   if (typeof window === 'undefined') return;
-  if (
-    order.bizType !== 'store' ||
-    order.status !== 'PAID' ||
-    order.mode !== 'production' ||
-    !order.activationCode
-  ) {
+  if (order.bizType !== 'store') return;
+  if (order.status === 'REFUNDED') {
+    if (isFullRefundOrder(order)) {
+      removeStoreOrderCopy(order.orderNo);
+      revokeStoreProMembershipForOrder(order.orderNo);
+    }
+    return;
+  }
+  if (order.status !== 'PAID' || order.mode !== 'production' || !order.activationCode) {
     return;
   }
   try {
     const raw = window.localStorage.getItem(STORE_CONFIG.ordersStorageKey);
     const parsed = raw ? JSON.parse(raw) : [];
-    const list: Array<Record<string, unknown>> = Array.isArray(parsed) ? parsed : [];
-    const exists = list.some((item) => item && item.orderId === order.orderNo);
-    if (!exists) {
-      list.unshift({
-        orderId: order.orderNo,
-        productId: order.skuId,
-        productName: order.skuTitle,
-        amount: order.amount,
-        includedPro: false,
-        code: order.activationCode,
-        contact: order.contact || '',
-        source: 'backend_verified',
-        mode: order.mode,
-        createdAt: Date.parse(order.paidAt || order.createdAt) || Date.now(),
-      });
-      window.localStorage.setItem(
-        STORE_CONFIG.ordersStorageKey,
-        JSON.stringify(list.slice(0, 50))
-      );
+    const list: Array<Record<string, unknown>> = Array.isArray(parsed)
+      ? (parsed.filter(
+          (item) => item && typeof item === 'object'
+        ) as Array<Record<string, unknown>>)
+      : [];
+    const idx = list.findIndex(
+      (item) => String(item.orderId || '').trim() === order.orderNo
+    );
+    const existingCreatedAt =
+      idx >= 0 && typeof list[idx].createdAt === 'number' ? list[idx].createdAt : undefined;
+    const copy: Record<string, unknown> = {
+      orderId: order.orderNo,
+      productId: order.skuId,
+      productName: order.skuTitle,
+      amount: order.amount,
+      includedPro: false,
+      code: order.activationCode,
+      contact: order.contact || '',
+      source: 'backend_verified',
+      mode: order.mode,
+      createdAt:
+        existingCreatedAt ?? (Date.parse(order.paidAt || order.createdAt) || Date.now()),
+    };
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...copy };
+    } else {
+      list.unshift(copy);
     }
+    window.localStorage.setItem(
+      STORE_CONFIG.ordersStorageKey,
+      JSON.stringify(list.slice(0, 50))
+    );
   } catch {
     // ignore
+  }
+}
+
+/**
+ * 在商店启动时核对本机支付历史里已核实的全额退款单：清理同单商店副本，并仅撤销归属该退款单的会员状态。
+ * 不触碰其他有效会员，也不因单纯清空记录而撤销会员。
+ */
+export function reconcileStoreOrdersFromPayOrders(): void {
+  if (typeof window === 'undefined') return;
+  for (const order of readPayOrders()) {
+    if (order.bizType !== 'store' || !isFullRefundOrder(order)) continue;
+    removeStoreOrderCopy(order.orderNo);
+    revokeStoreProMembershipForOrder(order.orderNo);
   }
 }
 
@@ -354,7 +491,8 @@ export function syncPaidStoreOrder(order: StoredPayOrder): void {
  */
 export async function createPaymentOrder(
   apiBase: string,
-  payload: CreateOrderRequest
+  payload: CreateOrderRequest,
+  options?: CreateOrderOptions
 ): Promise<CreateOrderResponse> {
   if (isQuoteOnly(payload.skuId)) throw new Error('礼品卡请先联系客服确认面额与报价。');
   const base = sanitizeApiBase(apiBase);
@@ -376,23 +514,29 @@ export async function createPaymentOrder(
     body.isStorePro = payload.isStorePro;
   }
 
+  if (options?.signal?.aborted) throw createAbortError();
+
   let res: Response;
   try {
     res = await fetch(`${base}/api/orders/create`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+      signal: options?.signal,
     });
-  } catch {
+  } catch (err) {
+    if (options?.signal?.aborted || isPaymentAbortError(err)) throw createAbortError();
     throw new Error('暂时无法连接收银台服务，请检查网络后重试');
   }
 
   let data: Record<string, unknown> = {};
   try {
     data = (await res.json()) as Record<string, unknown>;
-  } catch {
+  } catch (err) {
+    if (options?.signal?.aborted || isPaymentAbortError(err)) throw createAbortError();
     throw new Error(`收银台服务返回异常（状态码 ${res.status}）`);
   }
+  if (options?.signal?.aborted) throw createAbortError();
 
   if (!res.ok || !data?.ok) {
     const message =

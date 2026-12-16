@@ -791,11 +791,25 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     }
 
     function resetDynamicPanels() {
+      activeActivationCode = '';
+      activeIsProductionCode = true;
+      activeSupportSummary = '';
       if (codeDeliveryBox) codeDeliveryBox.hidden = true;
+      if (codeValuePre) codeValuePre.textContent = '—';
+      if (codeDeliveryKicker) codeDeliveryKicker.textContent = '';
+      if (codeSaveTip) codeSaveTip.textContent = '';
+      if (instructionsBlock) instructionsBlock.hidden = true;
+      if (instructionsList) instructionsList.innerHTML = '';
       if (restockBox) restockBox.hidden = true;
       if (pollingBar) pollingBar.hidden = true;
-      if (actUnlockBtn) actUnlockBtn.hidden = true;
-      if (actStoreActivateBtn) actStoreActivateBtn.hidden = true;
+      if (actUnlockBtn) {
+        actUnlockBtn.hidden = true;
+        actUnlockBtn.removeAttribute('href');
+      }
+      if (actStoreActivateBtn) {
+        actStoreActivateBtn.hidden = true;
+        actStoreActivateBtn.removeAttribute('href');
+      }
       if (actContinuePayBtn) {
         actContinuePayBtn.hidden = true;
         actContinuePayBtn.removeAttribute('href');
@@ -803,6 +817,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (orderFacts) orderFacts.hidden = true;
       if (actRefreshBtn) actRefreshBtn.hidden = true;
       if (factExtraWrap) factExtraWrap.hidden = true;
+      if (factExtraLabel) factExtraLabel.textContent = '';
+      if (factExtra) factExtra.textContent = '';
       if (statusModeBadge) statusModeBadge.hidden = true;
     }
 
@@ -972,8 +988,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         isStorePro: data.isStorePro,
         expiresAt: data.expiresAt,
         paidAt: data.paidAt,
-        activationCode: data.activationCode,
-        instructions: data.instructions,
+        activationCode: data.status === 'PAID' ? data.activationCode : undefined,
+        instructions: data.status === 'PAID' ? data.instructions : undefined,
         refundedAmount: data.refundedAmount,
         closedAt: data.closedAt,
         createdAt: savedLocal?.createdAt || data.paidAt || new Date().toISOString(),

@@ -1969,8 +1969,10 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         clearStorePayOrders,
         createPaymentOrder,
         formatOrderStatusLabel,
+        isPaymentAbortError,
         isProductionPayMode,
         readPayOrders,
+        reconcileStoreOrdersFromPayOrders,
         resolvePaymentApiBase,
         upsertPayOrder,
         type StoredPayOrder,
@@ -2069,6 +2071,31 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         let currentOrderTotal = 0;
         let currentIncludePro = false;
         let currentOrderSummaryText = '';
+        let storeRequestEpoch = 0;
+        let storeRequestController: AbortController | null = null;
+        let storeRequestButton: HTMLButtonElement | null = null;
+        let storeRequestLabel = '';
+
+        function invalidatePendingStoreRequest(): number {
+          storeRequestEpoch += 1;
+          if (storeRequestController) {
+            try {
+              storeRequestController.abort();
+            } catch {
+              // ignore
+            }
+            storeRequestController = null;
+          }
+          const btn = storeRequestButton;
+          const label = storeRequestLabel;
+          storeRequestButton = null;
+          storeRequestLabel = '';
+          if (btn) {
+            btn.disabled = false;
+            if (label) btn.textContent = label;
+          }
+          return storeRequestEpoch;
+        }
 
         function esc(str: unknown): string {
           return String(str ?? '')
@@ -2249,6 +2276,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         }
 
         function setUnlocked(value: boolean, verifiedState?: VerifiedStoreProState) {
+          invalidatePendingStoreRequest();
           const effectiveState = value && verifiedState ? verifiedState : null;
           try {
             if (effectiveState) {
@@ -2463,25 +2491,49 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           button: HTMLButtonElement | null;
           errorEl: HTMLElement | null;
           restoreLabel: string;
+          isCurrent?: () => boolean;
         }): Promise<boolean> {
           const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
           if (!apiBase) return false;
           if (params.errorEl) params.errorEl.textContent = '';
+          const epoch = invalidatePendingStoreRequest();
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          storeRequestController = controller;
+          storeRequestButton = params.button;
+          storeRequestLabel = params.restoreLabel;
           if (params.button) {
             params.button.disabled = true;
             params.button.textContent = '正在创建支付宝订单…';
           }
           try {
             const returnUrl = buildPayResultReturnUrl(payResultHref);
-            const order = await createPaymentOrder(apiBase, {
-              skuId: params.skuId,
-              quantity: params.quantity,
-              contact: params.contact,
-              isStorePro: params.isStorePro,
-              bizType: 'store',
-              returnUrl,
-            });
+            const order = await createPaymentOrder(
+              apiBase,
+              {
+                skuId: params.skuId,
+                quantity: params.quantity,
+                contact: params.contact,
+                isStorePro: params.isStorePro,
+                bizType: 'store',
+                returnUrl,
+              },
+              controller ? { signal: controller.signal } : undefined
+            );
+            if (epoch !== storeRequestEpoch) return false;
+            if (params.isCurrent && !params.isCurrent()) {
+              storeRequestController = null;
+              storeRequestButton = null;
+              storeRequestLabel = '';
+              if (params.button) {
+                params.button.disabled = false;
+                params.button.textContent = params.restoreLabel;
+              }
+              return false;
+            }
             const item = productById[params.skuId];
+            if (!item) {
+              throw new Error('商品信息缺失，未跳转付款。请刷新页面后重试。');
+            }
             const unitPrice = params.isStorePro ? item.memberPriceAmount : item.nonMemberPriceAmount;
             if (order.skuId !== params.skuId || order.bizType !== 'store' || Number(order.amount) !== unitPrice * params.quantity) {
               throw new Error(`商品或金额不一致，未跳转付款。请联系微信 ${wechatId} 核对订单 ${order.orderNo}。`);
@@ -2503,10 +2555,24 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               expiresAt: order.expiresAt,
               createdAt: new Date().toISOString(),
             });
+            storeRequestController = null;
+            storeRequestButton = null;
+            storeRequestLabel = '';
             if (params.button) params.button.textContent = '正在跳转支付宝收银台…';
             window.location.href = order.payRedirectUrl;
             return true;
           } catch (err) {
+            if (epoch !== storeRequestEpoch) return false;
+            storeRequestController = null;
+            storeRequestButton = null;
+            storeRequestLabel = '';
+            if (isPaymentAbortError(err) || controller?.signal.aborted) {
+              if (params.button) {
+                params.button.disabled = false;
+                params.button.textContent = params.restoreLabel;
+              }
+              return false;
+            }
             const msg = err instanceof Error ? err.message : '下单失败，请稍后重试';
             if (params.errorEl) params.errorEl.textContent = msg;
             if (params.button) {
@@ -2520,6 +2586,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         /* ---------- Modal 1: Store Pro Online Alipay + Code Activate & Manage ---------- */
         function openProModal(focusInput: boolean, prefillCode = '', allowManageWhenUnlocked = false) {
           if (!proModal) return;
+          invalidatePendingStoreRequest();
           const verifiedState = readVerifiedStoreProState();
           if (verifiedState && !prefillCode && !allowManageWhenUnlocked) {
             showToast('商店 Pro 已开通，可查看商品会员专享价。');
@@ -2563,6 +2630,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
         function closeProModal() {
           if (!proModal) return;
+          invalidatePendingStoreRequest();
           proModal.hidden = true;
           proModal.setAttribute('aria-hidden', 'true');
           document.body.style.overflow = '';
@@ -2581,6 +2649,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                 button: proAlipayBtn,
                 errorEl: proPayErr,
                 restoreLabel: `前往支付宝付款开通 ¥${proPrice}/年 →`,
+                isCurrent: () => Boolean(proModal && !proModal.hidden && !isUnlocked()),
               });
               return;
             }
@@ -2607,6 +2676,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
           const isProSku = currentProduct.id === 'store-pro';
           const unlocked = isUnlocked();
+          const priceEl = document.getElementById('co-prod-price');
           const gate = document.getElementById('co-pro-gate');
           const unlockedNote = document.getElementById('co-pro-unlocked-note');
           const qtyRow = document.getElementById('co-qty-row');
@@ -2643,6 +2713,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           if (isProSku) {
             if (gate) gate.hidden = true;
             if (unlockedNote) unlockedNote.hidden = true;
+            if (priceEl) priceEl.textContent = currentProduct.memberPriceLabel;
             currentIncludePro = true;
             currentOrderTotal = proPrice;
             if (warrantyLine) warrantyLine.textContent = apiBase
@@ -2663,6 +2734,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           if (unlockedNote) unlockedNote.hidden = !unlocked;
 
           if (unlocked) {
+            if (priceEl) priceEl.textContent = currentProduct.memberPriceLabel;
             currentIncludePro = false;
             currentOrderTotal = currentProduct.memberPriceAmount * currentQuantity;
             setWarrantyNotice(true);
@@ -2703,13 +2775,19 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           }
           if (bundleTitle) {
             bundleTitle.textContent = apiBase
-              ? `先用支付宝开通 ¥${proPrice}/年商店 Pro（开通后享会员价 ¥${currentProduct.memberPriceAmount}）`
-              : `开通 ¥${proPrice}/年商店 Pro 并按会员专享价购买（组合开通）`;
+              ? `先用支付宝开通 ¥${proPrice}/年商店 Pro（本商品常规价 ¥${currentProduct.nonMemberPriceAmount}，开通后享会员价 ¥${currentProduct.memberPriceAmount}）`
+              : `开通 ¥${proPrice}/年商店 Pro 并按会员专享价购买（本商品常规价 ¥${currentProduct.nonMemberPriceAmount}，组合开通）`;
           }
           if (bundleDesc) {
             bundleDesc.textContent = apiBase
               ? `本单先单独下单 ¥${proPrice} 商店 Pro，付款拿到会员码激活后，本商品立省 ¥${currentProduct.nonMemberPriceAmount - currentProduct.memberPriceAmount}/份。`
               : `商品会员价 ¥${memberTotal} + 商店 Pro 年卡 ¥${proPrice} = 合计 ¥${memberTotal + proPrice}，到账核验后由客服说明开通方式。商店 Pro 会员享下单延长质保。`;
+          }
+          if (priceEl) {
+            priceEl.textContent =
+              mode === 'bundle'
+                ? `常规价 ¥${currentProduct.nonMemberPriceAmount}`
+                : `¥${currentProduct.nonMemberPriceAmount}`;
           }
 
           if (mode === 'regular') {
@@ -2759,6 +2837,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           if (!productId || isQuoteOnly(productId)) return;
           const prod = productById[productId];
           if (!prod || !coModal) return;
+          invalidatePendingStoreRequest();
           currentProduct = prod;
           currentQuantity = 1;
           currentOrderId = '';
@@ -2798,6 +2877,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
         function closeCheckout() {
           if (!coModal) return;
+          invalidatePendingStoreRequest();
           coModal.hidden = true;
           coModal.setAttribute('aria-hidden', 'true');
           document.body.style.overflow = '';
@@ -2812,6 +2892,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         document.addEventListener('change', (e) => {
           const target = e.target;
           if (target instanceof HTMLInputElement && target.name === 'co-access-mode') {
+            invalidatePendingStoreRequest();
             updateStep1Pricing();
           }
         });
@@ -2821,6 +2902,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         if (qtyDecBtn) {
           qtyDecBtn.addEventListener('click', () => {
             if (currentQuantity > 1) {
+              invalidatePendingStoreRequest();
               currentQuantity -= 1;
               updateStep1Pricing();
             }
@@ -2829,6 +2911,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         if (qtyIncBtn) {
           qtyIncBtn.addEventListener('click', () => {
             if (currentQuantity < 20) {
+              invalidatePendingStoreRequest();
               currentQuantity += 1;
               updateStep1Pricing();
             }
@@ -2866,6 +2949,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
             if (apiBase) {
               const unlocked = isUnlocked();
+              const productId = currentProduct.id;
               const checked = document.querySelector<HTMLInputElement>(
                 'input[name="co-access-mode"]:checked'
               );
@@ -2875,16 +2959,36 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                   ? 'store-pro'
                   : (currentProduct.id as PaymentSkuId);
               const targetQty = targetSkuId === 'store-pro' ? 1 : currentQuantity;
+              const targetIsStorePro = targetSkuId === 'store-pro' ? false : unlocked;
               const restoreLabel = goPayBtn.textContent || '前往支付宝付款 →';
 
               await launchBackendOrder({
                 skuId: targetSkuId,
                 quantity: targetQty,
-                isStorePro: targetSkuId === 'store-pro' ? false : unlocked,
+                isStorePro: targetIsStorePro,
                 contact,
                 button: goPayBtn,
                 errorEl: step1Err,
                 restoreLabel,
+                isCurrent: () => {
+                  if (!currentProduct || !coModal || coModal.hidden) return false;
+                  if (currentProduct.id !== productId) return false;
+                  const unlockedNow = isUnlocked();
+                  if (unlockedNow !== unlocked) return false;
+                  const checkedNow = document.querySelector<HTMLInputElement>(
+                    'input[name="co-access-mode"]:checked'
+                  );
+                  const modeNow = checkedNow ? checkedNow.value : 'regular';
+                  const skuNow: PaymentSkuId =
+                    currentProduct.id === 'store-pro' || (!unlockedNow && modeNow === 'bundle')
+                      ? 'store-pro'
+                      : (currentProduct.id as PaymentSkuId);
+                  if (skuNow !== targetSkuId) return false;
+                  const qtyNow = skuNow === 'store-pro' ? 1 : currentQuantity;
+                  if (qtyNow !== targetQty) return false;
+                  const isProNow = skuNow === 'store-pro' ? false : unlockedNow;
+                  return isProNow === targetIsStorePro;
+                },
               });
               return;
             }
@@ -3128,8 +3232,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           // ignore
         }
 
-        // 启动时自动清理旧版 v1 孤儿演示缓存，并恢复独立存储的已核验商店 Pro 状态
+        // 启动时自动清理旧版 v1 孤儿演示缓存，同步已核实全额退款的同单商店副本，并恢复独立存储的已核验商店 Pro 状态
         purgeLegacyStoreDemoCaches();
+        reconcileStoreOrdersFromPayOrders();
         syncUnlockedUi(readVerifiedStoreProState());
         renderOrders();
       })();

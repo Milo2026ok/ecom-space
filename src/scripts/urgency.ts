@@ -64,6 +64,7 @@ export function mountPromo(): void {
   let popupTimer: number | null = null;
   let popupOpen = false;
   let currentFormatted = '23:59:59';
+  let tickTimer: number | null = null;
 
   const currentStart = (): number | null => readStart(storageKey) ?? sessionStart;
 
@@ -71,8 +72,9 @@ export function mountPromo(): void {
     const start = currentStart();
     const active = start !== null;
     let remaining = -1;
+    let deadline: number | null = null;
     if (active) {
-      const deadline = start + windowSeconds * 1000;
+      deadline = start + windowSeconds * 1000;
       remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     }
     const expired = active && remaining <= 0;
@@ -87,8 +89,25 @@ export function mountPromo(): void {
     const m = Math.floor((shown % 3600) / 60);
     const s = shown % 60;
     currentFormatted = `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
-    return { active, expired, h, m, s };
+    return { active, expired, h, m, s, deadline };
   };
+
+  function scheduleNextTick(deadline: number | null, expired: boolean): void {
+    if (tickTimer !== null) {
+      window.clearTimeout(tickTimer);
+      tickTimer = null;
+    }
+    if (deadline === null || expired) return;
+    const now = Date.now();
+    const remainingMs = deadline - now;
+    if (remainingMs <= 0) return;
+    const nextSecondBoundary = deadline - (Math.ceil(remainingMs / 1000) - 1) * 1000;
+    const delay = Math.max(10, nextSecondBoundary - now + 8);
+    tickTimer = window.setTimeout(() => {
+      tickTimer = null;
+      render();
+    }, delay);
+  }
 
   const priceLabels = Array.from(document.querySelectorAll<HTMLElement>('[data-expired-label]'),
     el => ({ el, initial: el.textContent }));
@@ -96,7 +115,7 @@ export function mountPromo(): void {
   let lastExpired: boolean | undefined;
 
   const render = (): void => {
-    const { active, expired, h, m, s } = computeState();
+    const { active, expired, h, m, s, deadline } = computeState();
     root.classList.toggle('promo-active', active && !expired);
     if (lastExpired !== expired) {
       lastExpired = expired;
@@ -146,6 +165,7 @@ export function mountPromo(): void {
       if (minuteEl) minuteEl.textContent = pad2(m);
       if (secondEl) secondEl.textContent = pad2(s);
     });
+    scheduleNextTick(deadline, expired);
   };
 
   const pulseTarget = (el: HTMLElement): void => {
@@ -433,5 +453,6 @@ export function mountPromo(): void {
   window.__ecomPromoReplay = replay;
 
   render();
-  window.setInterval(render, 1000);
+  // Fallback for same-tab localStorage writes (which emit no storage event).
+  window.setInterval(render, 100);
 }
