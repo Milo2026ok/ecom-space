@@ -4,7 +4,6 @@ import { DEMO_UNLOCK_MANIFEST, SITE_CONFIG } from '../data/site-config';
 import { withBase } from '../lib/site';
 
 const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
-const hasQrImage = Boolean(SITE_CONFIG.qrImageUrl);
 ---
 
 <BaseLayout
@@ -124,7 +123,7 @@ const hasQrImage = Boolean(SITE_CONFIG.qrImageUrl);
       <div class="guide-grid">
         <article class="guide-card">
           <span class="kicker">01 · GET A KEY</span>
-          <h3 class="guide-title">还没有卡密？</h3>
+          <h3 class="guide-title">想了解会员方案？</h3>
           <p class="guide-desc">
             先免费试用开源旗舰 <span class="mono">ec-ops-diagnosis</span> 与免费 ROI 计算器，再查看当前会员价格与开通方式。
           </p>
@@ -133,7 +132,7 @@ const hasQrImage = Boolean(SITE_CONFIG.qrImageUrl);
             class="btn btn-sm btn-primary"
             data-open-pro-modal="early-bird"
           >
-            {hasQrImage ? '扫码购买 / 获取卡密' : '开通会员 / 获取卡密'}
+            查看当前会员价格
           </button>
         </article>
 
@@ -141,7 +140,7 @@ const hasQrImage = Boolean(SITE_CONFIG.qrImageUrl);
           <span class="kicker">02 · HOW IT WORKS</span>
           <h3 class="guide-title">领取资料与售后核对</h3>
           <p class="guide-desc">
-            已购买请联系微信 <strong class="mono">{SITE_CONFIG.wechatId}</strong> 说明订单信息核对补发。工具与资料会员，不包含独立商店 ¥29/年 商店 Pro 会员。
+            已购买请联系微信 <strong class="mono">{SITE_CONFIG.wechatId}</strong> 核对领取或补发方式。工具与资料会员不包含独立商店 ¥29/年 商店 Pro 会员。
           </p>
           <button
             type="button"

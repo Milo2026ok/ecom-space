@@ -592,7 +592,7 @@ const serialized = JSON.stringify(safeItems).replace(/</g, '\\u003c');
         var metaParts = [
           '<span class="dr-kicker">' + esc(item.typeKicker || item.typeLabel) + '</span>',
           '<span class="dr-sep">/</span>',
-          '<span class="' + tierCls + '">' + esc(item.tierLabel || (item.tier === 'pro' ? '会员卡密解锁' : '开源免费')) + '</span>',
+          '<span class="' + tierCls + '">' + esc(item.tierLabel || (item.tier === 'pro' ? '会员专享' : '开源免费')) + '</span>',
           '<span class="dr-sep">/</span>',
           '<span>' + esc(item.scene) + '</span>',
         ];
@@ -634,7 +634,7 @@ const serialized = JSON.stringify(safeItems).replace(/</g, '\\u003c');
           if (item.tier === 'pro') {
             installBlock =
               '<div class="dr-pro-note">' +
-              '  <strong>' + esc(item.ctaLabel || '会员专享 · 买断解锁完整代码包与上手向导') + '</strong><br />' +
+              '  <strong>' + esc(item.ctaLabel || '会员专享 · 完整代码包与上手向导') + '</strong><br />' +
               '  含完整工程脚本、SOP 文档与上手指引；点击查看当前会员价格。' +
               '</div>';
           } else if (item.installCmd) {
@@ -746,7 +746,7 @@ const serialized = JSON.stringify(safeItems).replace(/</g, '\\u003c');
       if (primaryWrapEl && secondaryEl) {
         if (item.tier === 'pro') {
           primaryWrapEl.innerHTML =
-            '<button type="button" class="btn btn-primary drawer-primary-cta" data-open-pro-modal="early-bird" data-pro-item="' + esc(item.title) + '">解锁 Pro 获取完整版</button>';
+            '<button type="button" class="btn btn-primary drawer-primary-cta" data-open-pro-modal="early-bird" data-pro-item="' + esc(item.title) + '">查看当前会员价格</button>';
           secondaryEl.innerHTML =
             '<a class="btn" href="' + esc(item.href) + '">查看完整介绍页 →</a>';
         } else {

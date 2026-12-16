@@ -144,7 +144,7 @@ export function resolveTierLabel(
   explicit?: string
 ): string {
   if (explicit) return explicit;
-  if (tier === 'pro') return '会员卡密解锁';
+  if (tier === 'pro') return '会员专享';
   if (type === 'skill') return '开源免费';
   if (type === 'sheet') return '免费模板';
   return '免费阅读';

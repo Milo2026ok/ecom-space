@@ -72,7 +72,7 @@ const tierLabel = resolveTierLabel('skill', entry.data.tier, entry.data.tierLabe
               data-open-pro-modal="early-bird"
               data-pro-item={entry.data.title}
             >
-              {entry.data.ctaLabel ?? '会员专享 · 买断解锁完整代码包与上手向导'}
+              {entry.data.ctaLabel ?? '会员专享 · 完整代码包与上手向导'}
             </button>
             <a href={withBase('/#pricing')} class="btn">查看会员权益对比 →</a>
           </>
@@ -129,7 +129,7 @@ const tierLabel = resolveTierLabel('skill', entry.data.tier, entry.data.tierLabe
           <div class="pro-bar-copy">
             <span class="kicker pro-bar-kicker">PRIVATE DELIVERY · PRO 旗舰交付</span>
             <p class="pro-bar-desc">
-              {entry.data.ctaLabel ?? '会员专享 · 买断解锁完整代码包与上手向导'}。{SITE_CONFIG.claimGuide}
+              {entry.data.ctaLabel ?? '会员专享 · 完整代码包与上手向导'}。{SITE_CONFIG.claimGuide}
             </p>
           </div>
           <button
@@ -138,7 +138,7 @@ const tierLabel = resolveTierLabel('skill', entry.data.tier, entry.data.tierLabe
             data-open-pro-modal="early-bird"
             data-pro-item={entry.data.title}
           >
-            解锁会员完整包
+            查看当前会员价格
           </button>
         </div>
       ) : entry.data.installCmd ? (

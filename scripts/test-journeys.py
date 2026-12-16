@@ -485,6 +485,7 @@ class Journey:
     def content(self):
         self.go('', fresh=True)
         expect(self.l('button[data-tier=free]')).to_contain_text('免费使用或阅读（8）')
+        expect(self.l('button[data-tier=pro]')).to_contain_text('会员专享（1）')
         assert len(json.loads(self.l('#catalog-data').text_content())) == 9
         for word, count in [('退货', 1), ('开源', 2), ('无此条目', 0)]:
             self.p.fill('#global-search', word)
@@ -498,6 +499,9 @@ class Journey:
         self.l('.index-row:visible .row-title').first.click()
         expect(self.l('#resource-drawer')).to_be_visible()
         self.save('drawer', '#resource-drawer')
+        self.click('#resource-drawer [data-open-pro-modal]')
+        expect(self.l(MODAL)).to_be_visible()
+        self.save('drawer-plan', MODAL, False)
         for role, count in dict(ops=10, anchor=2, design=4, finance=5, cs=3).items():
             self.go('roles/' + role + '/')
             expect(self.l('.asset-row')).to_have_count(count)

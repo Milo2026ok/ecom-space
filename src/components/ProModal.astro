@@ -86,7 +86,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         aria-selected="true"
         aria-controls="pro-pane-buy"
       >
-        {hasPaymentApi ? '01 · 支付宝在线开通 / 获取卡密' : '01 · 联系客服开通'}
+        {hasPaymentApi ? '01 · 支付宝在线开通' : '01 · 联系客服开通'}
       </button>
       <button
         type="button"
@@ -1382,7 +1382,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (manualWrapEl) manualWrapEl.classList.toggle('is-highlighted', !showOnlinePay && !isService);
 
       if (tabBuyBtn) {
-        tabBuyBtn.textContent = showOnlinePay ? '01 · 支付宝在线开通 / 获取卡密' : '01 · 联系客服开通';
+        tabBuyBtn.textContent = showOnlinePay ? '01 · 支付宝在线开通' : '01 · 联系客服开通';
       }
       if (!isService && titleEl) {
         titleEl.textContent = showOnlinePay

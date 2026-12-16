@@ -268,7 +268,7 @@ const CAREER_CHAIN = [
               data-open-pro-modal="early-bird"
               data-pro-item={flagshipJobHunter.title}
             >
-              买断解锁工具包
+              查看会员方案
             </button>
             <a href={flagshipJobHunter.href} class="bento-cta">产品介绍 →</a>
           </div>
@@ -520,7 +520,7 @@ const CAREER_CHAIN = [
           <span class="filter-label">权限</span>
           <button type="button" class="filter-chip is-active" data-tier="all">全部</button>
           <button type="button" class="filter-chip" data-tier="free">免费使用或阅读（{freeCount}）</button>
-          <button type="button" class="filter-chip" data-tier="pro">会员卡密解锁 ({proCount})</button>
+          <button type="button" class="filter-chip" data-tier="pro">会员专享（{proCount}）</button>
         </div>
 
         <div class="filter-group" role="group" aria-label="按业务场景筛选">
@@ -659,7 +659,7 @@ const CAREER_CHAIN = [
                   data-open-pro-modal="early-bird"
                   data-pro-item={item.title}
                 >
-                  解锁工具包
+                  查看会员方案
                 </button>
               ) : item.type === 'skill' && item.installCmd ? (
                 <button

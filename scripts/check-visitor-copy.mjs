@@ -26,7 +26,7 @@ export const FORBIDDEN_RULES = [
   {
     id: 'unsupported-delivery',
     desc: 'Unconditional delivery, verification or cross-device promises',
-    pattern: /(?:立刻下载[：:]\s*job-hunter-ops|未识别到该卡密|支付成功后即时发放商店会员激活码|已有商店会员码可直接输入激活|TOKEN MISMATCH|自动跳转至本页展示专属卡密)/,
+    pattern: /(?:立刻下载[：:]\s*job-hunter-ops|未识别到该卡密|卡密解锁工具与资料|会员卡密解锁|支付成功后即时发放商店会员激活码|已有商店会员码可直接输入激活|TOKEN MISMATCH|自动跳转至本页展示专属卡密)/,
     checkJsString: true,
   },
   {

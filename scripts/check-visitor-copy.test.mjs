@@ -14,6 +14,7 @@ import {
 const cases = [
   ...[
     ['unsupported-delivery', '<script>button.textContent="支付成功后即时发放商店会员激活码"</script>'],
+    ['unsupported-delivery', '<button>卡密解锁工具与资料</button>'],
     ['unsupported-delivery', '<p>未识别到该<span>卡密</span></p>'],
     ['unsupported-delivery', '<p>完成支付后会自动跳转至本页展示专属卡密</p>'],
     ['scope-or-privacy', '<meta name="description" content="全留本机不传云端">'],
