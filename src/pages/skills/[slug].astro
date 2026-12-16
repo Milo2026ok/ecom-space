@@ -1,5 +1,6 @@
 ---
 import { getCollection, render } from 'astro:content';
+import { SITE_CONFIG } from '../../data/site-config';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import CopyCommand from '../../components/CopyCommand.astro';
 import FitGuide from '../../components/FitGuide.astro';
@@ -128,7 +129,7 @@ const tierLabel = resolveTierLabel('skill', entry.data.tier, entry.data.tierLabe
           <div class="pro-bar-copy">
             <span class="kicker pro-bar-kicker">PRIVATE DELIVERY · PRO 旗舰交付</span>
             <p class="pro-bar-desc">
-              {entry.data.ctaLabel ?? '会员专享 · 买断解锁完整代码包与上手向导'}。工具与资料会员年度 ¥199 / 早鸟买断 ¥99，开通后凭卡密在卡密下载中心验证下载完整工程包与后续更新。
+              {entry.data.ctaLabel ?? '会员专享 · 买断解锁完整代码包与上手向导'}。{SITE_CONFIG.claimGuide}
             </p>
           </div>
           <button

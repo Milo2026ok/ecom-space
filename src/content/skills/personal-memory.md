@@ -1,6 +1,6 @@
 ---
 title: "Personal Memory · 本机 AI 持久记忆库（MCP）"
-summary: "Windows x64 本机隐私 AI 记忆服务（127.0.0.1:8765）：程序、网页、记忆库与密钥全留本机不传云端，通过 MCP 接入 AI 客户端，把店铺历史复盘、业务口径与个人履历沉淀为可检索资产。"
+summary: "Windows x64 本机 AI 记忆库，通过 MCP 检索复盘记录和个人履历。记忆默认在本机保存。开启 AI 自动提炼时，所选文本会发给 DeepSeek 并产生费用。"
 scene: "求职提效"
 roles: ["ops","anchor","design","finance","cs"]
 readiness: "live"

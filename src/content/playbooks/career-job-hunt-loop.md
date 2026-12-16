@@ -20,7 +20,7 @@ steps:
     action: "用 job-hunter-ops 完成 BOSS/智联/猎聘采集、客观硬筛（PASS/HOLD/REJECT）与 HR 复核草稿，本人 10 分钟确认发送。"
     itemId: "skills/job-hunter-ops"
   - phase: "02 · 建本机履历库"
-    action: "把你做过的止血案例、爆款数据口径与面试复盘存入 Personal Memory 本机记忆库，跨会话随时调用不泄密。"
+    action: "把你做过的止血案例、爆款数据口径与面试复盘存入 Personal Memory 本机记忆库，方便跨会话检索。记忆默认在本机保存。开启 AI 自动提炼时，所选文本会发给 DeepSeek 并产生费用。"
     itemId: "skills/personal-memory"
   - phase: "03 · 备高阶述职"
     action: "结合高毛利 LTV 复盘文章与本机履历记忆库，把零散打工经历升维成利润结构作品集。"

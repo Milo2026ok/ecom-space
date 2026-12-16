@@ -24,6 +24,18 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 
 export const FORBIDDEN_RULES = [
   {
+    id: 'unsupported-delivery',
+    desc: 'Unconditional delivery, verification or cross-device promises',
+    pattern: /(?:立刻下载[：:]\s*job-hunter-ops|未识别到该卡密|支付成功后即时发放商店会员激活码|已有商店会员码可直接输入激活|TOKEN MISMATCH|自动跳转至本页展示专属卡密)/,
+    checkJsString: true,
+  },
+  {
+    id: 'scope-or-privacy',
+    desc: 'Overbroad resource, warranty or privacy claims',
+    pattern: /(?:全留本机不传云端|随时调用不泄密|每项工具的\s*6\s*项交付标准|全店支持下单延长质保|新增一份 Markdown 文件即自动出现在首页索引)/,
+    checkJsString: true,
+  },
+  {
     id: 'screenshot-progress-count',
     desc: 'Internal rollout count (e.g. X 项工具已上线)',
     pattern: /\d+\s*项(?:工具)?已上线/,

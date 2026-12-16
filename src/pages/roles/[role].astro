@@ -98,13 +98,13 @@ const roleCountMap = new Map(
 
     <!-- 2. Six Delivery Standards (only rendered for workbenches with dedicated tools) -->
     {showDeliveryStandards && (
-      <section class="role-section" aria-label="每项工具的 6 项交付标准">
+      <section class="role-section" aria-label="电商运营诊断 Skill 的 6 项交付标准">
         <div class="section-head">
           <div>
             <span class="kicker section-kicker">DELIVERY STANDARDS · 6 项交付标准</span>
-            <h2 class="section-title">每项工具的 6 项交付标准</h2>
+            <h2 class="section-title">电商运营诊断 Skill 的 6 项交付标准</h2>
             <p class="section-desc">
-              {role.name}工作台收录的工具与指南均遵循以下 6 项交付标准，确保贴合真实后台口径与一线执行场景。
+              以下标准适用于 ec-ops-diagnosis 的诊断流程与输出。
             </p>
           </div>
         </div>
@@ -129,9 +129,9 @@ const roleCountMap = new Map(
       <div class="section-head">
         <div>
           <span class="kicker section-kicker">AVAILABLE RESOURCES · 本岗可用资源</span>
-          <h2 class="section-title">本岗当前可用的工具与指南</h2>
+          <h2 class="section-title">{role.key === 'anchor' ? '本岗当前可用的工具' : '本岗当前可用的工具与指南'}</h2>
           <p class="section-desc">
-            包含适用于{role.name}岗位的 AI 工作流、本机记忆工具与深度方法指南。
+            {role.key === 'anchor' ? '用求职巡检和本机记忆库整理直播经历与复盘口径。' : '按工作场景选择工具或阅读实操指南。'}
           </p>
         </div>
         <a href={withBase(`/?role=${role.key}#directory`)} class="btn btn-sm">
@@ -229,10 +229,10 @@ const roleCountMap = new Map(
       <div class="cta-strip-copy">
         <span class="kicker cta-kicker">ACCESS &amp; UNLOCK · 免费与会员入口</span>
         <h2 class="cta-strip-title">
-          先用开源工具跑通工作流，早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice} 一次解锁完整工程包与后续更新
+          先用开源工具跑通工作流，会员可解锁完整工程包与后续更新
         </h2>
         <p class="cta-strip-desc">
-          已有卡密可直接前往卡密下载中心验证权益并下载；如在运行 AI Skill 时遇到海外官方账号订阅与充值问题，可前往独立海外商店。
+          {SITE_CONFIG.claimGuide}如在运行 AI Skill 时遇到海外官方账号订阅与充值问题，可前往独立海外商店。
         </p>
       </div>
       <div class="cta-strip-actions">
@@ -240,11 +240,10 @@ const roleCountMap = new Map(
           type="button"
           class="btn btn-primary"
           data-open-pro-modal="early-bird"
-          data-pro-item={`${role.name}工作台 · 早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}`}
         >
-          开通会员获取卡密（¥{SITE_CONFIG.earlyBirdPrice}）
+          查看当前会员价格
         </button>
-        <a href={withBase('/unlock')} class="btn">已有卡密 · 去解锁下载 →</a>
+        <a href={withBase('/unlock')} class="btn">{SITE_CONFIG.claimLabel} →</a>
         <a href={withBase('/store/')} class="btn btn-subtle">海外商店 ↗</a>
       </div>
     </section>

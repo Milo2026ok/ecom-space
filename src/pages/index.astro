@@ -134,9 +134,9 @@ const CAREER_CHAIN = [
             class="btn btn-primary"
             data-open-pro-modal="early-bird"
           >
-            {hasPaymentApi ? '开通会员 · 支付宝付款' : '开通会员 · 获取卡密'}
+            {hasPaymentApi ? '开通会员 · 支付宝付款' : '查看当前会员价格'}
           </button>
-          <a href={withBase('/unlock')} class="btn btn-subtle">卡密下载中心</a>
+          <a href={withBase('/unlock')} class="btn btn-subtle">{SITE_CONFIG.claimLabel}</a>
         </div>
       </div>
 
@@ -287,12 +287,12 @@ const CAREER_CHAIN = [
             </h2>
           </a>
           <p class="bento-desc">
-            双击一键安装运行于 127.0.0.1:8765，程序与记忆库全留本机不传云端；通过 MCP 记住你的店铺口径与项目履历。
+            记忆默认在本机保存。开启 AI 自动提炼时，所选文本会发给 DeepSeek 并产生费用。
           </p>
           <div class="oat-spec-rows tabular-nums">
             <div class="oat-spec-row">
               <span>隐私架构</span>
-              <span class="mono">纯本机 · 只读 MCP</span>
+              <span class="mono">本机存储 · 只读 MCP</span>
             </div>
             <div class="oat-spec-row">
               <span>效率对比</span>
@@ -320,7 +320,7 @@ const CAREER_CHAIN = [
             <span class="kicker section-kicker">FIVE ROLES · 五大岗位工作台</span>
             <h2 class="section-title">五个岗位独立成台，按真实后台与业务指标组织工具</h2>
           </div>
-          <div class="axiom-ribbon tabular-nums" aria-label="每项工具的 6 项交付标准">
+          <div class="axiom-ribbon tabular-nums" aria-label="电商运营诊断 Skill 的 6 项交付标准">
             {DELIVERY_STANDARDS.map((ax, idx) => (
               <>
                 {idx > 0 && <span class="axiom-arrow" aria-hidden="true">→</span>}
@@ -466,7 +466,7 @@ const CAREER_CHAIN = [
           <span class="kicker section-kicker">TOOL INDEX · 全部工具与模板索引</span>
           <h2 class="section-title">按岗位、权限、场景与平台即时检索</h2>
           <p class="section-desc">
-            覆盖可直接使用的 AI Skill 与深度实操文章，标明开源免费与会员卡密解锁范围；支持 <span class="mono">⌘K</span> 全量秒搜。
+            覆盖可直接使用的 AI Skill 与深度实操文章，标明免费与会员内容范围；支持 <span class="mono">⌘K</span> 全量秒搜。
           </p>
         </div>
       </div>
@@ -516,10 +516,10 @@ const CAREER_CHAIN = [
           ))}
         </div>
 
-        <div class="filter-group" role="group" aria-label="按开源免费或会员内容筛选">
+        <div class="filter-group" role="group" aria-label="按免费或会员内容筛选">
           <span class="filter-label">权限</span>
           <button type="button" class="filter-chip is-active" data-tier="all">全部</button>
-          <button type="button" class="filter-chip" data-tier="free">开源免费 ({freeCount})</button>
+          <button type="button" class="filter-chip" data-tier="free">免费使用或阅读（{freeCount}）</button>
           <button type="button" class="filter-chip" data-tier="pro">会员卡密解锁 ({proCount})</button>
         </div>
 
@@ -712,7 +712,7 @@ const CAREER_CHAIN = [
             <span class="kicker">CHANGELOG · 持续迭代日志</span>
             <h2 class="updates-title">工具与指南持续更新，紧跟一线平台规则变化</h2>
             <p class="updates-desc">
-              不做一次性资料包；每次版本迭代都有明确的工具产出与口径更新，早鸟买断持续免费同步。
+              不做一次性资料包；每次版本迭代都有明确的工具产出与口径更新，永久买断持续免费同步。
             </p>
           </div>
           <a href={withBase('/submit/')} class="btn btn-sm">查看投稿与维护指南 →</a>
@@ -744,7 +744,7 @@ const CAREER_CHAIN = [
       <div class="section-head">
         <div>
           <span class="kicker section-kicker">MEMBERSHIP · 工具与资料会员</span>
-          <h2 class="section-title">只保留两档：年度 ¥199，早鸟一次买断 ¥99</h2>
+          <h2 class="section-title">年度会员与永久买断</h2>
           <p class="section-desc">
             解锁站内私有工具包及五大岗位后续新增工具与表格更新，两档二选一；海外账号代充与外区礼品卡请前往独立商店单独开通。
           </p>
@@ -775,7 +775,7 @@ const CAREER_CHAIN = [
         <button
           type="button"
           class="promo-replay-btn"
-          data-promo-replay
+          data-promo-replay data-early-only
           title="查看 24 小时早鸟买断说明"
         >
           查看早鸟说明
@@ -798,11 +798,11 @@ const CAREER_CHAIN = [
           <ul class="promo-lines" aria-label="年度会员权益">
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>立刻下载：job-hunter-ops 求职自动化完整代码包（11 脚本 + 8 SOP）</span>
+              <span>包含 job-hunter-ops 求职自动化完整代码包（11 脚本 + 8 SOP）</span>
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>1 年内持续更新：有效期内新增实战工具与表格更新同卡密直接下载</span>
+              <span>1 年内持续获取新增实战工具与表格更新</span>
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
@@ -829,7 +829,7 @@ const CAREER_CHAIN = [
 
         <article class="price-card price-card-clay promo-price-card promo-price-card-hot">
           <div class="price-top">
-            <span class="price-clay-kicker">EARLY BIRD LIFETIME</span>
+            <span class="price-clay-kicker">LIFETIME</span>
             <span class="price-clay-dock" data-promo data-dock-pricing>
               <span data-promo-before>主推 · 限时 24 小时</span>
               <span class="price-clay-dock-live mono tabular-nums" data-promo-live hidden>
@@ -840,20 +840,20 @@ const CAREER_CHAIN = [
               <span data-promo-fallback hidden>早鸟已结束</span>
             </span>
           </div>
-          <h3 class="price-name">早鸟永久买断</h3>
+          <h3 class="price-name" data-expired-label="永久买断">早鸟永久买断</h3>
           <div class="price-num-row tabular-nums">
-            <span class="price-amount mono">¥{SITE_CONFIG.earlyBirdPrice}</span>
-            <del class="price-origin mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
+            <span class="price-amount mono" data-expired-label={`¥${SITE_CONFIG.lifetimeOriginalPrice}`}>¥{SITE_CONFIG.earlyBirdPrice}</span>
+            <del data-early-only class="price-origin mono">原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
           </div>
 
-          <p class="promo-ribbon tabular-nums">
+          <p data-early-only class="promo-ribbon tabular-nums">
             直降 ¥{PROMO_MATH.earlyBirdSavings} · {PROMO_MATH.discountLabel} 折 · 比年卡省 ¥{PROMO_MATH.yearlySavings}
           </p>
 
-          <ul class="promo-lines" aria-label="早鸟永久买断权益">
+          <ul class="promo-lines" aria-label="永久买断权益">
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>立刻下载：job-hunter-ops 完整源码包（单买价值 ¥199）</span>
+              <span>包含 job-hunter-ops 完整源码包（11 脚本 + 8 SOP）</span>
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
@@ -861,7 +861,7 @@ const CAREER_CHAIN = [
             </li>
             <li class="promo-line is-yes">
               <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>一次买断无续费：24 小时限时结束后恢复 ¥299，永久下载有效</span>
+              <span>一次买断，永久有效，无需续费</span>
             </li>
             <li class="promo-line is-no">
               <span class="promo-mark" aria-hidden="true">✕</span>
@@ -874,35 +874,36 @@ const CAREER_CHAIN = [
               type="button"
               class="btn btn-primary price-cta price-cta-clay"
               data-open-pro-modal="early-bird"
-              data-pro-item={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（原价 ¥${SITE_CONFIG.lifetimeOriginalPrice}）`}
+              data-expired-label={`选择永久买断 ¥${SITE_CONFIG.lifetimeOriginalPrice} →`}
             >
               {EARLY_BIRD_PROMO.ctaLabel} →
             </button>
-            <p class="eb-cta-note">{EARLY_BIRD_PROMO.ctaNote}</p>
+            <p class="eb-cta-note" data-expired-label="一次买断永久有效 · 后续更新不加价">{EARLY_BIRD_PROMO.ctaNote}</p>
           </div>
         </article>
       </div>
 
       <p class="pricing-open-source-note">
         {hasPaymentApi
-          ? '支持支付宝官方收银台（PC 与手机通用），付款确认后自动回跳发放卡密；'
-          : `会员开通支持添加客服微信 ${SITE_CONFIG.wechatId} 备注口令人工核验发码；`}
-        开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）永久免费公开，无需开通任何会员即可直接使用。
+          ? '支持支付宝官方收银台（PC 与手机通用），核验到账后查看卡密或补发进度。'
+          : `人工开通请添加客服微信 ${SITE_CONFIG.wechatId} 核对金额和开通方式。`}
+        开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）的基础功能免费，无需开通会员。Personal Memory 的可选 AI 提炼另行计费。
       </p>
 
       <!-- Restrained Hairline Strip: Redeem Center + Companion Services -->
       <div class="ecosystem-strip">
         <div class="eco-cell">
           <div>
-            <span class="kicker">ALREADY HAVE A KEY · 卡密下载与查单</span>
-            <h3 class="eco-title">已付款或已有卡密？查单领码与下载中心</h3>
+            <span class="kicker">MEMBER SERVICES · 会员服务</span>
+            <h3 class="eco-title">已付款？查看订单与资料领取方式</h3>
             <p class="eco-desc">
-              输入卡密验证权益并下载完整资料包；也可在订单查询中心回看近期订单与卡密，或用演示码 <code class="mono">DEMO-ECOM-2026</code> 预览。
+              {SITE_CONFIG.claimGuide}
+              {hasPaymentApi ? '在线订单核验到账后可查看卡密或补发进度。' : '当前无法在线查单，可回看本机记录。'}
             </p>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <a href={withBase('/pay/result/')} class="btn btn-sm">查询订单</a>
-            <a href={withBase('/unlock/')} class="btn btn-sm">前往卡密下载中心 →</a>
+            <a href={withBase('/pay/result/')} class="btn btn-sm">{SITE_CONFIG.ordersLabel}</a>
+            <a href={withBase('/unlock/')} class="btn btn-sm">{SITE_CONFIG.claimLabel} →</a>
           </div>
         </div>
 
@@ -936,7 +937,11 @@ const CAREER_CHAIN = [
                 <span class="faq-toggle-mark mono" aria-hidden="true"></span>
               </summary>
               <div class="faq-answer">
-                <p>{item.answer}</p>
+                <p>{item.showLifetimePrice && (
+                  <span data-expired-label={`永久买断 ¥${SITE_CONFIG.lifetimeOriginalPrice}，一次付费永久有效。`}>
+                    早鸟永久买断 ¥{SITE_CONFIG.earlyBirdPrice}，优惠结束后恢复 ¥{SITE_CONFIG.lifetimeOriginalPrice}。
+                  </span>
+                )}{item.answer}</p>
               </div>
             </details>
           ))}
@@ -3655,7 +3660,9 @@ const CAREER_CHAIN = [
       }
 
       if (resultSummary) {
-        if (!isFiltered && !state.expanded && matchedRows.length > DEFAULT_VISIBLE_LIMIT) {
+        if (!matchedRows.length) {
+          resultSummary.textContent = '共检索到 0 项资源';
+        } else if (!isFiltered && !state.expanded && matchedRows.length > DEFAULT_VISIBLE_LIMIT) {
           resultSummary.innerHTML =
             '当前展示精选前 <strong>' +
             shownCount +

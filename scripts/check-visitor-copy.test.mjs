@@ -12,6 +12,19 @@ import {
 } from './check-visitor-copy.mjs';
 
 const cases = [
+  ...[
+    ['unsupported-delivery', '<script>button.textContent="支付成功后即时发放商店会员激活码"</script>'],
+    ['unsupported-delivery', '<p>未识别到该<span>卡密</span></p>'],
+    ['unsupported-delivery', '<p>完成支付后会自动跳转至本页展示专属卡密</p>'],
+    ['scope-or-privacy', '<meta name="description" content="全留本机不传云端">'],
+    ['scope-or-privacy', '<section aria-label="每项工具的 6 项交付标准"></section>'],
+    ['scope-or-privacy', '<strong>全店支持下单延长质保</strong>'],
+  ].map(([expectedRule, html]) => ({ name: `Rejects ${html}`, expectedRule, html, shouldFail: true })),
+  {
+    name: 'Allows scoped membership warranty and demo preview',
+    shouldFail: false,
+    html: '<p>商店 Pro 会员享下单延长质保。预览资料清单，联系微信核对领取方式。</p>',
+  },
   // Original core cases
   {
     name: 'Blocks screenshot hero manifest sentence',

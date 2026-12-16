@@ -9,6 +9,7 @@
     "preview": "astro preview",
     "check": "astro check",
     "check:copy": "node scripts/check-visitor-copy.mjs",
+    "test:journeys": "python scripts/test-journeys.py",
     "test:copy": "node scripts/check-visitor-copy.test.mjs",
     "astro": "astro"
   },

@@ -11,8 +11,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 ---
 
 <BaseLayout
-  title="订单支付结果与卡密核验"
-  description="电商策库支付宝订单状态实时核验与卡密发放结果页，支持自动查询与本机历史订单回看。"
+  title={hasPaymentApi ? "订单核验与领取进度" : "本机订单与人工核对"}
+  description={hasPaymentApi ? '查看本机订单，在线订单核验到账后可查看卡密或补发进度。' : `查看本机订单。当前无法在线查单，请保留订单号，联系微信 ${SITE_CONFIG.wechatId} 核对。`}
 >
   <div
     id="pay-result-root"
@@ -26,7 +26,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     <nav class="breadcrumbs" aria-label="面包屑导航">
       <a href={homeHref}>首页</a>
       <span>/</span>
-      <span>订单支付结果与卡密核验</span>
+      <span>订单记录与核对</span>
     </nav>
 
     <header class="detail-header pay-header">
@@ -37,9 +37,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           {hasPaymentApi ? '实时核验已就绪' : '订单查询中心'}
         </span>
       </div>
-      <h1 class="detail-title">支付结果核验与专属卡密领取</h1>
+      <h1 class="detail-title">订单记录与领取进度</h1>
       <p class="detail-summary">
-        完成支付宝付款后将自动跳转至本页核对支付结果并展示专属卡密与使用指引；所有订单状态均以实时核验结果为准，您也可随时回看本机近期订单或手动查单。
+        <span id="channel-summary">{hasPaymentApi ? '在线订单核验到账后可查看卡密或补发进度。' : '当前无法在线查单，可查看本机订单。'}</span>
+        人工订单请在商店查看订单号和备注口令，联系微信 {SITE_CONFIG.wechatId} 核对。
       </p>
     </header>
 
@@ -48,13 +49,13 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       <div class="status-card-top">
         <div class="status-head-copy">
           <span id="status-kicker" class="kicker">ORDER CENTER · 订单查询中心</span>
-          <h2 id="status-title" class="status-title">选择本机近期订单，或输入单号与查询凭证核验状态</h2>
+          <h2 id="status-title" class="status-title">选择本机近期订单</h2>
         </div>
         <span id="status-mode-badge" class="meta-tag" hidden></span>
       </div>
 
       <p id="status-message" class="status-message">
-        若您刚从支付宝收银台完成付款返回，系统将自动读取本机保存的订单凭证并向支付宝核对支付结果。
+        请保留订单号和查询凭证。
       </p>
 
       <!-- Authoritative Order Facts Grid -->
@@ -136,7 +137,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       <!-- Dynamic Action Row -->
       <div id="status-actions" class="status-actions">
         <a id="act-unlock-btn" href={unlockHref} class="btn btn-primary" hidden>
-          前往卡密下载中心立即解锁资料包 →
+          {SITE_CONFIG.claimLabel} →
         </a>
         <a id="act-store-activate-btn" href={storeHref} class="btn btn-primary" hidden>
           前往独立商店激活商店 Pro →
@@ -147,6 +148,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         <button type="button" id="act-refresh-btn" class="btn" hidden>
           立即刷新状态
         </button>
+        <button type="button" class="btn" data-copy-text={SITE_CONFIG.wechatId} data-copy-msg="已复制客服微信号">
+          复制客服微信
+        </button>
+        <a href={`${storeHref}#my-store-orders`} class="btn">查看商店订单与口令</a>
         <a id="act-back-pricing-btn" href={pricingHref} class="btn btn-subtle">
           返回主站会员方案
         </a>
@@ -164,12 +169,12 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           <h2 id="recent-orders-heading" class="sub-heading">本机保存的下单与查码记录</h2>
         </div>
         <button type="button" id="clear-history-btn" class="btn btn-sm" hidden>
-          清除本机记录
+          清除本机支付记录
         </button>
       </div>
 
       <div id="recent-orders-empty" class="empty-history panel">
-        当前浏览器暂无近期支付宝订单记录。如需新购，可返回<a href={pricingHref} class="text-link">主站会员方案</a>或前往<a href={storeHref} class="text-link">独立商店</a>；若在其他设备下单，可使用下方表单凭订单号与查询凭证查单。
+        本机暂无近期支付记录。人工订单请在商店查看。
       </div>
 
       <div id="recent-orders-list" class="recent-orders-list" hidden></div>
@@ -179,8 +184,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     <section class="manual-section" aria-labelledby="manual-query-heading">
       <div class="section-row-head">
         <div>
-          <span class="kicker">MANUAL LOOKUP · 手动核验订单</span>
-          <h2 id="manual-query-heading" class="sub-heading">输入订单号与查询凭证手动查单</h2>
+          <span class="kicker">ORDER LOOKUP · 查找订单</span>
+          <h2 id="manual-query-heading" class="sub-heading">{hasPaymentApi ? '凭订单号与查询凭证查单' : '按订单号查找本机记录'}</h2>
         </div>
       </div>
 
@@ -197,7 +202,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
               spellcheck="false"
             />
           </div>
-          <div class="manual-field">
+          <div class="manual-field" id="token-field" hidden={!hasPaymentApi}>
             <label for="manual-query-token" class="manual-label">订单查询凭证</label>
             <input
               id="manual-query-token"
@@ -212,7 +217,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         <div class="manual-foot">
           <p id="manual-form-error" class="manual-error" role="alert" hidden></p>
           <button type="submit" id="manual-submit-btn" class="btn btn-primary">
-            立即核验订单状态
+            {hasPaymentApi ? "立即核验订单状态" : "查找本机记录"}
           </button>
         </div>
       </form>
@@ -684,7 +689,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 </style>
 
 <script>
-  import { PAYMENT_API_BASE } from '../../data/site-config';
+  import { PAYMENT_API_BASE, SITE_CONFIG, STORE_CONFIG, isQuoteOnly } from '../../data/site-config';
   import {
     clearPayOrders,
     findPayOrder,
@@ -767,7 +772,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     let activeSupportSummary = '';
     let pollAttempts = 0;
     let pollTimer: number | null = null;
-    let isFetching = false;
+    let queryVersion = 0;
 
     function esc(str: unknown): string {
       return String(str ?? '')
@@ -791,7 +796,11 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (pollingBar) pollingBar.hidden = true;
       if (actUnlockBtn) actUnlockBtn.hidden = true;
       if (actStoreActivateBtn) actStoreActivateBtn.hidden = true;
-      if (actContinuePayBtn) actContinuePayBtn.hidden = true;
+      if (actContinuePayBtn) {
+        actContinuePayBtn.hidden = true;
+        actContinuePayBtn.removeAttribute('href');
+      }
+      if (orderFacts) orderFacts.hidden = true;
       if (actRefreshBtn) actRefreshBtn.hidden = true;
       if (factExtraWrap) factExtraWrap.hidden = true;
       if (statusModeBadge) statusModeBadge.hidden = true;
@@ -803,8 +812,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (tone !== 'neutral') statusCard.classList.add(`is-${tone}`);
     }
 
-    function getAmountLabel(mode?: string): string {
-      if (mode === 'demo' || mode === 'sandbox') return '测试订单金额';
+    function getAmountLabel(order: Pick<StoredPayOrder, 'mode' | 'status' | 'skuId'>): string {
+      if (!isProductionPayMode(order.mode)) return '测试订单金额';
+      if (order.status === 'PENDING') return isQuoteOnly(order.skuId) ? '原订单记录金额' : '应付金额';
+      if (order.status === 'CLOSED' || order.status === 'EXPIRED') return '订单金额';
       return '实付金额';
     }
 
@@ -844,6 +855,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     }
 
     function renderNeutralState(title: string, message: string, localOrder?: StoredPayOrder | null) {
+      ++queryVersion;
       stopPolling();
       resetDynamicPanels();
       setCardTone('neutral');
@@ -857,9 +869,11 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           orderNo: localOrder.orderNo,
           skuTitle: localOrder.skuTitle,
           amount: localOrder.amount,
-          amountLabel: getAmountLabel(localOrder.mode),
+          amountLabel: getAmountLabel(localOrder),
           statusLabel: formatOrderStatusLabel(localOrder.status, localOrder.mode),
-          timeLabel: localOrder.paidAt ? (isLocalProd ? '支付时间' : '记录时间') : '下单时间',
+          timeLabel: !isLocalProd ? '记录时间' : localOrder.paidAt ? '支付时间' : '下单时间',
+          extraLabel: localOrder.status === 'REFUNDED' ? (isLocalProd ? '退款金额' : '模拟退款金额') : '',
+          extraValue: localOrder.refundedAmount ? `¥${localOrder.refundedAmount}` : '',
           timeValue: formatDateTimeCN(localOrder.paidAt || localOrder.createdAt),
         });
         if (localOrder.status === 'PAID' && localOrder.activationCode) {
@@ -902,7 +916,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (codeValuePre) codeValuePre.textContent = activationCode || '—';
 
       if (instructionsBlock && instructionsList) {
-        const lines = String(instructions || '')
+        const guide = bizType === 'membership' && !SITE_CONFIG.unlockApiUrl
+          ? SITE_CONFIG.claimGuide
+          : skuId === 'store-pro' ? STORE_CONFIG.activationNote : instructions;
+        const lines = String(guide || '')
           .split(/\r?\n/)
           .map((line) => line.trim())
           .filter(Boolean);
@@ -921,7 +938,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         .map((line) => line.trim())
         .filter(Boolean)[0] || '';
 
-      if (isProduction && bizType === 'membership' && actUnlockBtn && firstCode) {
+      if (isProduction && SITE_CONFIG.unlockApiUrl && bizType === 'membership' && actUnlockBtn && firstCode) {
         actUnlockBtn.href = `${unlockHref}?code=${encodeURIComponent(firstCode)}`;
         actUnlockBtn.hidden = false;
       } else if (isProduction && bizType === 'store' && skuId === 'store-pro' && actStoreActivateBtn && firstCode) {
@@ -970,89 +987,65 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
       const isProd = isProductionPayMode(data.mode);
 
-      if (data.status === 'PAID') {
+      if (!isProd) {
         stopPolling();
-        setCardTone(isProd ? 'paid' : 'neutral');
-        if (statusKicker) {
-          statusKicker.textContent = isProd
-            ? 'PAYMENT VERIFIED · 支付核验成功'
-            : 'TEST ORDER · 测试订单';
-        }
-        if (statusTitle) {
-          statusTitle.textContent = isProd
-            ? '支付宝实付已确认，专属卡密已发放'
-            : '测试订单，未实际扣款';
-        }
-        if (statusMessage) {
-          statusMessage.textContent = isProd
-            ? '订单实付已确认，以下为您的专属激活卡密与使用步骤，请及时复制保存。'
-            : '当前为测试订单记录，未产生真实扣款，也不作为正式会员或商品交付凭证。';
-        }
+        setCardTone('neutral');
+        const label = formatOrderStatusLabel(data.status, data.mode);
+        if (statusKicker) statusKicker.textContent = 'TEST ORDER · 测试订单';
+        if (statusTitle) statusTitle.textContent = data.status === 'PAID' ? '测试订单，未实际扣款' : label;
+        if (statusMessage) statusMessage.textContent = '仅供测试，无实际资金变动，也不作为正式会员或商品交付凭证。';
         renderFacts({
           orderNo: data.orderNo,
           skuTitle: `${skuTitle}${qtyText}`,
           amount: data.amount,
-          amountLabel: getAmountLabel(data.mode),
-          statusLabel: formatOrderStatusLabel(data.status, data.mode),
-          timeLabel: isProd ? '到账时间' : '记录时间',
-          timeValue: formatDateTimeCN(data.paidAt),
-          extraLabel: data.refundedAmount ? '已退金额' : '业务归属',
-          extraValue: data.refundedAmount
-            ? `¥${data.refundedAmount}`
-            : data.bizType === 'membership'
-              ? '主站工具与资料会员'
-              : '独立商店商品',
+          amountLabel: getAmountLabel(data),
+          statusLabel: label,
+          timeLabel: '记录时间',
+          timeValue: formatDateTimeCN(data.closedAt || data.paidAt || latestStored?.createdAt),
+          extraLabel: data.refundedAmount ? '模拟退款金额' : '订单性质',
+          extraValue: data.refundedAmount ? `¥${data.refundedAmount}` : '测试订单（未实际扣款）',
         });
-        renderPaidCodeSection(
-          data.activationCode || '',
-          data.instructions,
-          data.bizType,
-          data.skuId,
-          isProd
-        );
+        if (data.status === 'PAID' && data.activationCode) {
+          renderPaidCodeSection(data.activationCode, undefined, data.bizType, data.skuId, false);
+        }
         if (actRefreshBtn) {
           actRefreshBtn.hidden = false;
-          actRefreshBtn.textContent = '刷新订单状态';
+          actRefreshBtn.textContent = '刷新测试记录';
+        }
+        if (data.status === 'PENDING' && pollAttempts < MAX_POLL_ATTEMPTS) {
+          pollTimer = window.setTimeout(() => void checkCurrentOrder(false), POLL_INTERVAL_MS);
         }
         return;
       }
 
-      if (data.status === 'PAID_WAIT_RESTOCK') {
+      if (data.status === 'PAID' || data.status === 'PAID_WAIT_RESTOCK') {
         stopPolling();
-        setCardTone(isProd ? 'restock' : 'neutral');
-        if (statusKicker) {
-          statusKicker.textContent = isProd
-            ? 'PAID · 实付确认 · 等待补发'
-            : 'TEST ORDER · 测试订单待补发';
-        }
-        if (statusTitle) {
-          statusTitle.textContent = isProd
-            ? '支付宝实付已确认，当前 SKU 卡密正在补货排队'
-            : '测试订单待补发（未实际扣款）';
-        }
-        if (statusMessage) {
-          statusMessage.textContent = isProd
-            ? data.message ||
-              '支付宝实付已确认，当前 SKU 卡密库存暂缺，正在补货排队处理，请保留下方凭证并稍后刷新查询。'
-            : '当前为测试订单记录，未产生真实扣款，也不作为正式会员或商品交付凭证。';
-        }
+        const delivered = data.status === 'PAID' && Boolean(data.activationCode);
+        setCardTone(delivered ? 'paid' : 'restock');
+        if (statusKicker) statusKicker.textContent = 'PAYMENT VERIFIED · 支付核验成功';
+        if (statusTitle) statusTitle.textContent = delivered
+          ? '支付宝实付已确认，专属卡密已发放'
+          : '支付宝实付已确认，等待补发';
+        if (statusMessage) statusMessage.textContent = delivered
+          ? '请及时复制并妥善保存下方卡密。'
+          : '请保留核验凭证，稍后刷新进度或联系客服核对。';
         renderFacts({
           orderNo: data.orderNo,
           skuTitle: `${skuTitle}${qtyText}`,
           amount: data.amount,
-          amountLabel: getAmountLabel(data.mode),
-          statusLabel: formatOrderStatusLabel(data.status, data.mode),
-          timeLabel: isProd ? '支付时间' : '记录时间',
+          amountLabel: getAmountLabel(data),
+          statusLabel: delivered ? '已发放卡密' : '待补发',
+          timeLabel: '支付时间',
           timeValue: formatDateTimeCN(data.paidAt),
-          extraLabel: isProd ? '售后微信' : '订单性质',
-          extraValue: isProd ? wechatId || '见下方复制按钮' : '测试订单（未实际扣款）',
+          extraLabel: data.refundedAmount ? '已退金额' : '售后微信',
+          extraValue: data.refundedAmount ? `¥${data.refundedAmount}` : wechatId,
         });
-        if (isProd) {
+        if (delivered) {
+          renderPaidCodeSection(data.activationCode!, data.instructions, data.bizType, data.skuId, true);
+        } else {
           activeSupportSummary =
             `【补货核验凭证】订单号：${data.orderNo}｜商品：${skuTitle}${qtyText}｜实付金额：¥${data.amount}｜支付时间：${formatDateTimeCN(data.paidAt)}｜状态：已实付待补发`;
           if (restockBox) restockBox.hidden = false;
-        } else if (restockBox) {
-          restockBox.hidden = true;
         }
         if (actRefreshBtn) {
           actRefreshBtn.hidden = false;
@@ -1073,13 +1066,20 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           orderNo: data.orderNo,
           skuTitle: `${skuTitle}${qtyText}`,
           amount: data.amount,
-          amountLabel: getAmountLabel(data.mode),
+          amountLabel: getAmountLabel(data),
           statusLabel: '待支付 / 核对中',
           timeLabel: '支付截止',
           timeValue: formatDateTimeCN(data.expiresAt),
           extraLabel: '业务归属',
           extraValue: data.bizType === 'membership' ? '主站工具与资料会员' : '独立商店商品',
         });
+        if (isQuoteOnly(data.skuId)) {
+          stopPolling();
+          if (statusTitle) statusTitle.textContent = '礼品卡请先核对面额与报价';
+          if (statusMessage) statusMessage.textContent = `请联系微信 ${wechatId} 核对订单。如已付款，请勿重复支付。`;
+          if (actRefreshBtn) actRefreshBtn.hidden = false;
+          return;
+        }
         const continueUrl =
           savedLocal?.payRedirectUrl ||
           `${apiBase}/api/orders/pay?orderNo=${encodeURIComponent(data.orderNo)}&token=${encodeURIComponent(activeToken)}`;
@@ -1116,30 +1116,30 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         if (statusKicker) statusKicker.textContent = 'REFUNDED · 订单已退款';
         if (statusTitle) statusTitle.textContent = '该笔订单已完成退款';
         if (statusMessage) {
-          statusMessage.textContent = data.message || '该笔订单已完成退款处理，如需再次购买请返回主站或独立商店重新下单。';
+          statusMessage.textContent = `如有疑问，请保留订单号，联系微信 ${wechatId} 核对退款记录。`;
         }
         renderFacts({
           orderNo: data.orderNo,
           skuTitle: `${skuTitle}${qtyText}`,
           amount: data.amount,
-          amountLabel: getAmountLabel(data.mode),
+          amountLabel: getAmountLabel(data),
           statusLabel: '已退款',
           timeLabel: '原支付时间',
           timeValue: formatDateTimeCN(data.paidAt),
           extraLabel: '退款金额',
-          extraValue: `¥${data.refundedAmount || data.amount}`,
+          extraValue: data.refundedAmount ? `¥${data.refundedAmount}` : '请联系客服核对',
         });
       } else if (data.status === 'CLOSED') {
         if (statusKicker) statusKicker.textContent = 'CLOSED · 订单已关闭';
         if (statusTitle) statusTitle.textContent = '该笔订单已关闭';
         if (statusMessage) {
-          statusMessage.textContent = data.message || '该笔订单已关闭，未产生有效卡密交付，如需购买请返回重新下单。';
+          statusMessage.textContent = `如已付款，请勿重复支付，请先联系微信 ${wechatId} 核对。`;
         }
         renderFacts({
           orderNo: data.orderNo,
           skuTitle: `${skuTitle}${qtyText}`,
           amount: data.amount,
-          amountLabel: getAmountLabel(data.mode),
+          amountLabel: getAmountLabel(data),
           statusLabel: '已关闭',
           timeLabel: '关闭时间',
           timeValue: formatDateTimeCN(data.closedAt || data.expiresAt),
@@ -1148,13 +1148,13 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         if (statusKicker) statusKicker.textContent = 'EXPIRED · 订单已过期';
         if (statusTitle) statusTitle.textContent = '订单已超过支付时限';
         if (statusMessage) {
-          statusMessage.textContent = data.message || '该笔待支付订单已超过 15 分钟支付时限，请返回主站或独立商店重新发起下单。';
+          statusMessage.textContent = `如已付款，请勿重复支付，请先联系微信 ${wechatId} 核对。`;
         }
         renderFacts({
           orderNo: data.orderNo,
           skuTitle: `${skuTitle}${qtyText}`,
           amount: data.amount,
-          amountLabel: getAmountLabel(data.mode),
+          amountLabel: getAmountLabel(data),
           statusLabel: '已超时过期',
           timeLabel: '失效时间',
           timeValue: formatDateTimeCN(data.expiresAt),
@@ -1164,27 +1164,18 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
     async function checkCurrentOrder(isManualTrigger: boolean) {
       if (!activeOrderNo || !activeToken) return;
-      if (isFetching) return;
 
       const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
       if (!apiBase) {
-        const localOrder = findPayOrder(activeOrderNo);
-        renderNeutralState(
-          '当前需人工核对订单状态',
-          localOrder
-            ? '已读取本机保存的订单信息；如需进一步核对支付结果或补发卡密，请联系客服微信。'
-            : '当前在线查单通道暂不可用，请保留订单编号联系客服微信人工核对。',
-          localOrder
-        );
+        showSaved(activeOrderNo);
         return;
       }
 
       if (isManualTrigger) {
-        stopPolling();
+        renderNeutralState('正在核对订单', '请稍候…');
         pollAttempts = 0;
       }
-
-      isFetching = true;
+      const version = ++queryVersion;
       pollAttempts += 1;
 
       if (actRefreshBtn) {
@@ -1198,25 +1189,25 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
       try {
         const result = await queryPaymentOrderStatus(apiBase, activeOrderNo, activeToken);
+        if (version !== queryVersion) return;
         if (result.ok) {
           renderAuthoritativeStatus(result.data, apiBase);
         } else {
-          stopPolling();
           const localOrder = findPayOrder(activeOrderNo);
           if (result.code === 'ORDER_NOT_FOUND' || result.httpStatus === 404) {
             setCardTone('ended');
             resetDynamicPanels();
-            if (statusKicker) statusKicker.textContent = 'NOT FOUND · 订单已过期或不存在';
-            if (statusTitle) statusTitle.textContent = '未查到该订单，可能已超时自动释放';
+            if (statusKicker) statusKicker.textContent = '未找到订单';
+            if (statusTitle) statusTitle.textContent = '未查到该订单';
             if (statusMessage) {
               statusMessage.textContent =
-                '待支付订单超过时限后会自动失效清理。请核对订单号是否正确，或返回主站 / 独立商店重新下单。';
+                `请核对订单号。如已付款，请勿重复支付，请先联系微信 ${wechatId} 核对。`;
             }
             if (orderFacts) orderFacts.hidden = true;
           } else if (result.code === 'FORBIDDEN' || result.httpStatus === 403) {
             setCardTone('ended');
             resetDynamicPanels();
-            if (statusKicker) statusKicker.textContent = 'TOKEN MISMATCH · 查询凭证不匹配';
+            if (statusKicker) statusKicker.textContent = '查询凭证不匹配';
             if (statusTitle) statusTitle.textContent = '订单查询凭证校验未通过';
             if (statusMessage) {
               statusMessage.textContent =
@@ -1224,30 +1215,15 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
             }
             if (orderFacts) orderFacts.hidden = true;
           } else {
-            setCardTone('neutral');
-            resetDynamicPanels();
-            if (statusKicker) statusKicker.textContent = 'CHECK PAUSED · 暂未完成核验';
-            if (statusTitle) statusTitle.textContent = '暂时无法获取最新支付状态';
-            if (statusMessage) statusMessage.textContent = result.error;
+            renderNeutralState('暂时无法获取最新支付状态',
+              `请稍后重试。如已付款，请勿重复支付，请联系微信 ${wechatId} 核对。`, localOrder);
             if (actRefreshBtn) {
               actRefreshBtn.hidden = false;
               actRefreshBtn.textContent = '重新核验状态';
             }
-            if (localOrder) {
-              renderFacts({
-                orderNo: localOrder.orderNo,
-                skuTitle: localOrder.skuTitle,
-                amount: localOrder.amount,
-                amountLabel: getAmountLabel(localOrder.mode),
-                statusLabel: formatOrderStatusLabel(localOrder.status, localOrder.mode),
-                timeLabel: '下单时间',
-                timeValue: formatDateTimeCN(localOrder.createdAt),
-              });
-            }
           }
         }
       } finally {
-        isFetching = false;
         if (actRefreshBtn) {
           actRefreshBtn.disabled = false;
           if (!actRefreshBtn.hidden && actRefreshBtn.textContent === '核验中…') {
@@ -1288,7 +1264,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
             `    <span class="ro-status ${statusClass}">${esc(formatOrderStatusLabel(ord.status, ord.mode))}</span>` +
             `  </div>` +
             `  <div>` +
-            `    <button type="button" class="btn btn-sm" data-select-order="${esc(ord.orderNo)}">查看核验</button>` +
+            `    <button type="button" class="btn btn-sm" data-select-order="${esc(ord.orderNo)}">${resolvedApi ? '查看核验' : '查看记录'}</button>` +
             `  </div>` +
             `</article>`
           );
@@ -1335,13 +1311,16 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
     if (clearHistoryBtn) {
       clearHistoryBtn.addEventListener('click', () => {
+        if (!window.confirm('请先保存订单号、查询凭证和卡密。清除本机支付记录会影响会员码在本机的再次验证，不会撤单或退出会员。确定清除？')) return;
         clearPayOrders();
+        if (manualTokenInput) manualTokenInput.value = '';
+        if (manualOrderInput) manualOrderInput.value = '';
         activeOrderNo = '';
         activeToken = '';
         renderRecentOrders();
         renderNeutralState(
           '已清除本机订单记录',
-          '如需核验历史订单，可在下方表单输入订单号与查询凭证重新查询。'
+          resolvedApi ? '可凭订单号与查询凭证重新查询。' : offlineGuide
         );
       });
     }
@@ -1355,7 +1334,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         const ordNo = btn.getAttribute('data-select-order') || '';
         const found = findPayOrder(ordNo);
         if (!found) return;
-        if (found.queryToken) {
+        if (!resolvedApi) {
+          showSaved(found.orderNo);
+          scrollToStatusCard();
+        } else if (found.queryToken) {
           selectAndQueryOrder(found.orderNo, found.queryToken);
           scrollToStatusCard();
         } else {
@@ -1366,7 +1348,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           );
           scrollToStatusCard();
           if (manualOrderInput) manualOrderInput.value = found.orderNo;
-          if (manualTokenInput) manualTokenInput.focus();
+          if (manualTokenInput) {
+            manualTokenInput.value = '';
+            manualTokenInput.focus();
+          }
         }
       });
     }
@@ -1387,6 +1372,11 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           }
           return;
         }
+        if (!resolvedApi || /^ORD-/i.test(orderNo)) {
+          showSaved(orderNo);
+          scrollToStatusCard();
+          return;
+        }
         if (!token) {
           const cached = findPayOrder(orderNo);
           if (cached && cached.queryToken) {
@@ -1401,17 +1391,6 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           }
           return;
         }
-        const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
-        if (!apiBase) {
-          const cached = findPayOrder(orderNo);
-          renderNeutralState(
-            '当前需人工核对订单状态',
-            '当前在线查单通道暂不可用，请保留订单编号联系客服微信人工核对。',
-            cached
-          );
-          scrollToStatusCard();
-          return;
-        }
         if (manualSubmitBtn) manualSubmitBtn.blur();
         selectAndQueryOrder(orderNo, token);
         scrollToStatusCard();
@@ -1420,6 +1399,27 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
     // Boot: update channel pill + determine order context strictly without trusting URL success params
     const resolvedApi = resolvePaymentApiBase(PAYMENT_API_BASE);
+    const offlineGuide = `当前无法在线查单。请保留订单号，联系微信 ${wechatId} 核对。如已付款，请勿重复支付。`;
+    function showSaved(orderNo: string) {
+      activeOrderNo = orderNo;
+      activeToken = '';
+      const local = findPayOrder(orderNo);
+      if (/^ORD-/i.test(orderNo)) {
+        renderNeutralState('人工订单请在商店查看', `请将订单号和备注口令发给客服微信 ${wechatId} 核对。`);
+      } else {
+        renderNeutralState(local ? '本机保存的订单记录' : '未找到本机记录',
+          local && !isProductionPayMode(local.mode) ? '本机测试记录，无实际资金变动。' : offlineGuide, local);
+      }
+      renderRecentOrders();
+    }
+
+    const tokenField = document.getElementById('token-field');
+    const summary = document.getElementById('channel-summary');
+    const formTitle = document.getElementById('manual-query-heading');
+    if (tokenField) tokenField.hidden = !resolvedApi;
+    if (summary) summary.textContent = resolvedApi ? '在线订单核验到账后可查看卡密或补发进度。' : '当前无法在线查单，可查看本机订单。';
+    if (manualSubmitBtn) manualSubmitBtn.textContent = resolvedApi ? '立即核验订单状态' : '查找本机记录';
+    if (formTitle) formTitle.textContent = resolvedApi ? '凭订单号与查询凭证查单' : '按订单号查找本机记录';
     if (channelPill) {
       channelPill.textContent = resolvedApi ? '实时核验已就绪' : '订单查询中心';
       channelPill.className = `meta-tag ${resolvedApi ? 'tag-live' : 'tag-neutral'}`;
@@ -1434,7 +1434,9 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     if (urlOrderNo) {
       const matched = findPayOrder(urlOrderNo);
       if (manualOrderInput) manualOrderInput.value = urlOrderNo;
-      if (matched && matched.queryToken) {
+      if (!resolvedApi || /^ORD-/i.test(urlOrderNo)) {
+        showSaved(urlOrderNo);
+      } else if (matched && matched.queryToken) {
         selectAndQueryOrder(urlOrderNo, matched.queryToken);
       } else {
         renderNeutralState(
@@ -1444,16 +1446,20 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         );
       }
     } else {
+      if (!resolvedApi) {
+        renderNeutralState('查看本机订单', offlineGuide);
+        return;
+      }
       const recent = readPayOrders();
       if (recent.length > 0) {
         renderNeutralState(
           '已找到本机保存的近期订单，点击下方任意订单即可核验',
-          '您可以点击下方近期订单查看最新支付状态与卡密，或手动输入订单编号与查询凭证查询。'
+          '您可以点击下方近期订单查看核验结果或补发进度，或手动输入订单编号与查询凭证查询。'
         );
       } else {
         renderNeutralState(
           '订单支付结果与卡密查询中心',
-          '完成支付宝付款后会自动跳转至本页展示专属卡密；您也可以在下方输入已有订单编号与查询凭证查询订单状态。'
+          '请输入订单编号与查询凭证，核验到账后查看卡密或补发进度。'
         );
       }
     }

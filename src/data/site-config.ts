@@ -5,7 +5,7 @@
  * 2. 启用自助发卡平台：将 `cardShopUrl` 填写为你的发卡平台购买链接（留空则仅展示扫码通道）
  * 3. 接入统一支付服务：通过环境变量 `PUBLIC_PAYMENT_API_BASE` 或此处 `PAYMENT_API_BASE` 配置服务地址（不含末尾斜杠）。
  *    留空时前端优雅运行静态预览 / 人工兜底模式。
- * 4. 接入线上权益验证：部署私有验证服务后，将 `unlockApiUrl` 改为服务地址（不含末尾斜杠）。
+ * 4. 接入线上权益验证：部署私有验证服务后，通过环境变量 `PUBLIC_UNLOCK_API_BASE` 设置服务地址（不含末尾斜杠）。
  *    留空时页面运行在体验通道，支持公开演示码 `DEMO-ECOM-2026`。
  */
 
@@ -102,7 +102,7 @@ export const PAYMENT_SKUS: Record<PaymentSkuId, PaymentSkuMeta> = {
   'us-apple-gift': {
     skuId: 'us-apple-gift',
     bizType: 'store',
-    title: '美区 Apple ID 礼品卡 $10 / $25 / $50',
+    title: '美区 Apple ID 礼品卡',
     displayPrice: 75,
     referencePrice: 88,
   },
@@ -133,6 +133,7 @@ export interface ChangelogEntry {
 export interface FaqItem {
   question: string;
   answer: string;
+  showLifetimePrice?: boolean;
 }
 
 export interface EfficiencyDeltaRow {
@@ -176,8 +177,17 @@ export interface ComplianceRule {
   detail: string;
 }
 
+const wechatId = 'zhangfacai_ecom';
+const unlockApiUrl = (import.meta.env.PUBLIC_UNLOCK_API_BASE || '').trim().replace(/\/+$/, '');
+const claimStep = unlockApiUrl
+  ? { title: '验证卡密，领取资料', desc: '在资料中心输入卡密，验证通过后查看可下载的文件。' }
+  : { title: '联系核对领取', desc: `当前仅可预览资料清单。已购买请联系微信 ${wechatId}，提供订单号核对领取方式。` };
+
 export const SITE_CONFIG = {
-  wechatId: 'zhangfacai_ecom',
+  wechatId,
+  claimLabel: unlockApiUrl ? '卡密下载中心' : '预览资料清单',
+  claimGuide: claimStep.desc,
+  ordersLabel: PAYMENT_API_BASE ? '在线查单' : '查看本机订单',
   /**
    * 替换为真实微信/收款二维码路径（如 '/images/wechat-qr.png' 或完整 https URL）。
    * 留空时，前端展示微信号复制与人工核验引导。
@@ -191,7 +201,7 @@ export const SITE_CONFIG = {
   /**
    * 线上权益验证服务地址（不含末尾斜杠）。
    */
-  unlockApiUrl: '',
+  unlockApiUrl,
   demoRedeemCode: 'DEMO-ECOM-2026',
   freePrice: 0,
   earlyBirdPrice: 99,
@@ -205,45 +215,41 @@ export const SITE_CONFIG = {
   earlyBirdNoteCode: '电商策库早鸟99',
   yearlyNoteCode: '电商策库年度199',
   paymentApiBase: PAYMENT_API_BASE,
-  notice: PAYMENT_API_BASE
-    ? '工具与资料会员支持通过支付宝官方收银台在线付款并自动发放激活卡密，也支持添加客服微信 zhangfacai_ecom 备注口令核验；凭卡密在卡密下载中心验证权益并下载完整资料包，早鸟买断一次付费永久有效并同步五大岗位后续更新。海外账号代充与礼品卡请前往独立商店单独开通，商店 Pro 会员不含电商工具与知识资料卡密。'
-    : '工具与资料会员通过添加客服微信 zhangfacai_ecom 并备注对应口令核验开通，确认到账后发放激活卡密；凭卡密在卡密下载中心验证权益并下载完整资料包，早鸟买断一次付费永久有效并同步五大岗位后续更新。海外账号代充与礼品卡请前往独立商店单独开通，商店 Pro 会员不含电商工具与知识资料卡密。',
+  notice: '工具与资料会员不含独立商店的代充、礼品卡或商店 Pro 权益。',
   deliverySteps: [
     {
       index: '01',
       title: '选择会员档位并通过支付宝官方收银台付款',
-      desc: '选择「早鸟永久买断 ¥99」或「年度会员 ¥199」，支持 PC 与手机端付款。',
+      desc: '请核对所选方案与应付金额。',
     },
     {
       index: '02',
-      title: '支付核验后自动跳转订单查询中心领取卡密',
-      desc: '到账后系统自动跳转至订单查询中心核验实付状态并展示激活卡密，同步保留本机查单记录。',
+      title: '查看订单核验结果',
+      desc: '核验到账后，在订单中心查看卡密或补发进度。',
     },
     {
       index: '03',
-      title: '前往卡密下载中心验证并下载完整资料包',
-      desc: '一键带入卡密完成校验，下载 job-hunter-ops 工程包与配套资料，后续更新自动同步。',
+      ...claimStep,
     },
   ],
   manualDeliverySteps: [
     {
       index: '01',
       title: '选择会员档位并复制对应备注口令',
-      desc: '选择「早鸟永久买断 ¥99」或「年度会员 ¥199」，一键复制当前档位备注口令。',
+      desc: '核对方案和金额后，复制对应口令。',
     },
     {
       index: '02',
       title: '添加客服微信 zhangfacai_ecom 核验开通',
-      desc: '发送备注口令完成付款核验，确认到账后一对一发放专属激活卡密。',
+      desc: '确认金额与开通方式后再付款，到账后请客服核对订单。',
     },
     {
       index: '03',
-      title: '前往卡密下载中心验证并下载完整资料包',
-      desc: '输入卡密即可下载 job-hunter-ops 工程包与配套资料，后续五大岗位新增工具自动同步。',
+      ...claimStep,
     },
   ],
   announcementText:
-    '电商策库 · 早鸟永久买断 ¥99（原价 ¥299）同步五大岗位更新 · 海外代充与礼品卡请前往独立商店',
+    '电商策库 · 工具与资料会员同步五大岗位更新 · 海外代充与礼品卡请前往独立商店',
 } as const;
 
 /**
@@ -259,7 +265,7 @@ export const PROMO_CONFIG = {
   /** 触发时间戳在 localStorage 中的键名 */
   storageKey: 'ecom_space_eb24_start',
   /** 倒计时结束后的回退文案，不出现负数或 00:00:00 假倒计时 */
-  countdownFallback: '本期早鸟通道已结束',
+  countdownFallback: '早鸟优惠已结束',
   /** 未触发时定价区横幅文案 */
   pendingBanner: '限时 24 小时早鸟通道 · 浏览即开启专属倒计时',
   /** 已触发时定价区横幅主文案 */
@@ -293,7 +299,7 @@ export const DEMO_UNLOCK_MANIFEST: {
   expiresLabel: string;
   downloads: DemoDownloadItem[];
 } = {
-  planLabel: '早鸟永久买断 · 五大岗位权益（演示预览）',
+  planLabel: '永久买断 · 五大岗位权益（演示预览）',
   expiresLabel: '永久有效（演示）',
   downloads: [
     {
@@ -312,7 +318,7 @@ export const DEMO_UNLOCK_MANIFEST: {
       roleLabel: '全 5 岗会员权益',
       filename: '',
       sizeLabel: '随更新同步',
-      note: '有效期内五大岗位新增工具与表格更新，凭同一卡密直接在本页获取最新下载包',
+      note: '有效期内五大岗位新增工具与表格更新，具体领取方式请核对订单',
     },
   ],
 };
@@ -342,13 +348,13 @@ export const COMPANION_SERVICES: CompanionServiceItem[] = [
     name: '美区 / 港区 Apple ID 官方礼品卡代购',
     tagline: '适合使用 iOS 客户端自行订阅 Claude / ChatGPT，账号完全掌握在自己手中。',
     scope: [
-      '提供 $10 / $25 / $50 / $100 等常见面额官方正规电子兑换码',
+      '请说明账号地区和所需面额，联系客服确认报价',
       '附带基础美区/港区 App Store 兑换核对指引，不接触你的 Apple ID 密码',
       '卡密文本一对一交付，支持现场兑换核验余额到账',
     ],
     deliveryMethod: '官方正版电子兑换码（无需提供账号密码）',
     turnaround: '10–20 分钟内核验发码',
-    priceDisplay: '按实时汇率与面额报价（无隐性溢价）',
+    priceDisplay: '请先确认面额与报价',
     inquiryCode: '配套服务-Apple礼品卡',
     ctaLabel: '获取礼品卡当日报价',
   },
@@ -377,14 +383,14 @@ export const COMPANION_SERVICES: CompanionServiceItem[] = [
  */
 export const STORE_PRO_MEMBERSHIP = {
   index: 'STORE PRO',
-  kicker: '会员直供 · 下单延长质保',
+  kicker: '会员直供 · 商店 Pro 专享延长质保',
   name: '商店 Pro 年度会员',
   priceLabel: `¥${SITE_CONFIG.storeProPrice} / ${SITE_CONFIG.storeProPeriod}`,
   originalPrice: 79,
   /** 价格旁的算账锚点 */
   anchor: `直降 ¥${79 - SITE_CONFIG.storeProPrice} · ${((SITE_CONFIG.storeProPrice / 79) * 10).toFixed(1)} 折`,
   tagline:
-    '仅需 ¥29/年，解锁海外 AI 官方账号代充与外区礼品卡会员专享价，全店支持下单延长质保。',
+    '仅需 ¥29/年，解锁海外 AI 官方账号代充与外区礼品卡会员专享价，商店 Pro 会员享下单延长质保。',
   /** 4 条 ✓ + 1 条 ✕ 权益 */
   benefits: [
     {
@@ -393,7 +399,7 @@ export const STORE_PRO_MEMBERSHIP = {
     },
     {
       ok: true,
-      text: '下单延长质保 · 渠道异常优先补发或按约售后：有效期内通过本店下单的订单，如遇正规渠道支付或订阅异常，优先补发或按约售后处理',
+      text: '商店 Pro 会员享下单延长质保。下单前请联系微信 zhangfacai_ecom 确认适用商品、起算时间和延长时长。会员期限与质保期限分别计算。',
     },
     {
       ok: true,
@@ -413,6 +419,11 @@ export const STORE_PRO_MEMBERSHIP = {
   inquiryCode: SITE_CONFIG.storeProNoteCode,
   ctaLabel: `立即开通 ¥${SITE_CONFIG.storeProPrice} 商店 Pro（享会员专享价）`,
 } as const;
+
+// Gift denominations are not mapped to individual checkout prices.
+export function isQuoteOnly(id: string): boolean {
+  return id === 'us-apple-gift' || id === 'hk-apple-gift';
+}
 
 export interface StoreProduct {
   id: string;
@@ -447,7 +458,7 @@ export const STORE_CONFIG = {
   legacyOrdersStorageKey: 'ecom_space_store_orders_v1',
   legacyOrdersStorageKeys: ['ecom_space_store_orders_v1', 'ecom_space_store_orders'] as const,
   activationNote:
-    '复制客服微信号 zhangfacai_ecom 并备注「商店Pro29」核验开通，或输入已购商店会员码激活会员专享价与下单延长质保权限',
+    '会员码仅适用于本机保留已核验购买记录的在线订单。人工订单、换机或记录已清除，请联系微信 zhangfacai_ecom 核对',
   footerDisclaimer:
     '本页为独立第三方协助商店，仅提供海外 AI 自有账号合规代充与外区礼品卡代购协助，与 OpenAI、Anthropic、Cursor、Apple 等品牌官方无隶属或授权关系；商店 Pro 会员享下单延长质保，渠道异常优先补发或按约售后；虚拟数字商品一经发出或到账不支持无理由退换；与主站知识与工具会员互不包含，按需单选。',
   products: [
@@ -456,7 +467,7 @@ export const STORE_CONFIG = {
       category: 'AI 订阅',
       name: 'ChatGPT Plus 官方月度代充',
       spec: '个人自有官方账号 · 官方渠道续费',
-      badges: ['会员直供', '官方渠道', '下单延长质保'],
+      badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
       memberPriceLabel: '¥138',
       memberPriceAmount: 138,
       nonMemberPriceAmount: 168,
@@ -467,7 +478,7 @@ export const STORE_CONFIG = {
       usageSteps: [
         '复制下方专属激活凭证码，保留本笔订单号以便售后核验。',
         '打开官方订阅助手或添加店员微信发送凭证码与待充账号邮箱。',
-        '15–30 分钟内核对官方账单邮件到账，自动生效下单延长质保。',
+        '15–30 分钟内核对官方账单邮件到账，商店 Pro 会员享下单延长质保。',
       ],
       ctaUrl: '',
     },
@@ -476,7 +487,7 @@ export const STORE_CONFIG = {
       category: 'AI 订阅',
       name: 'Claude Pro 官方月度代充',
       spec: '个人自有官方账号 · 官方支付链接',
-      badges: ['会员直供', '官方渠道', '下单延长质保'],
+      badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
       memberPriceLabel: '¥148',
       memberPriceAmount: 148,
       nonMemberPriceAmount: 180,
@@ -496,7 +507,7 @@ export const STORE_CONFIG = {
       category: 'AI 订阅',
       name: 'Cursor Pro 官方代充',
       spec: '个人自有账号 · 官方订阅续费',
-      badges: ['会员直供', '官方渠道', '下单延长质保'],
+      badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
       memberPriceLabel: '¥118',
       memberPriceAmount: 118,
       nonMemberPriceAmount: 140,
@@ -514,18 +525,18 @@ export const STORE_CONFIG = {
     {
       id: 'us-apple-gift',
       category: '礼品卡',
-      name: '美区 Apple ID 礼品卡 $10 / $25 / $50',
-      spec: '官方电子兑换码 · 多面额可选',
+      name: '美区 Apple ID 礼品卡',
+      spec: '美区账号使用 · 面额与价格请先咨询',
       badges: ['会员直供', '会员专享价', '免密交付'],
       memberPriceLabel: '¥75',
       memberPriceAmount: 75,
       nonMemberPriceAmount: 88,
-      referencePriceLabel: '常规价 ¥88（$10 起）',
+      referencePriceLabel: '面额与价格请先咨询',
       delivery: '10–20 分钟发码',
       note: '卡密文本一对一交付，附美区 App Store 兑换指引。',
       codePrefix: 'ECOM-USA',
       usageSteps: [
-        '复制下方美区电子兑换卡密（示例面额 $10，可按需叠加）。',
+        '复制下方美区电子兑换卡密。',
         '打开美区 App Store → 点击右上角头像 → 选择 Redeem Gift Card or Code。',
         '粘贴卡密立即充入 Apple 账户余额，用于 iOS 端自行订阅 AI 应用。',
       ],
@@ -535,7 +546,7 @@ export const STORE_CONFIG = {
       id: 'hk-apple-gift',
       category: '礼品卡',
       name: '港区 Apple 礼品卡',
-      spec: '官方电子兑换码 · 港币面额',
+      spec: '港区账号使用 · 面额与价格请先咨询',
       badges: ['会员直供', '会员专享价', '免密交付'],
       memberPriceLabel: '¥78',
       memberPriceAmount: 78,
@@ -556,7 +567,7 @@ export const STORE_CONFIG = {
       category: '云与 API',
       name: '海外云与 API 充值协助',
       spec: 'Anthropic / OpenAI / Cloudflare 等',
-      badges: ['会员专享价', '官方渠道', '下单延长质保'],
+      badges: ['会员专享价', '官方渠道', '商店 Pro 专享延长质保'],
       memberPriceLabel: '¥99',
       memberPriceAmount: 99,
       nonMemberPriceAmount: 129,
@@ -614,9 +625,9 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026.12.14',
     version: 'release',
     tag: 'WORKBENCH',
-    title: '五大岗位工作台与卡密下载中心',
+    title: '五大岗位工作台与会员资料中心',
     detail:
-      '按电商运营、主播/场控、美工/视觉、电商财务、客服/售后五大岗位整合实战工具与方法指南，支持在线查单与卡密下载。',
+      '按电商运营、主播/场控、美工/视觉、电商财务、客服/售后五大岗位整合实战工具与方法指南，可查看本机订单与会员资料领取说明。',
   },
   {
     date: '2026.12.13',
@@ -709,14 +720,14 @@ export const ONBOARDING_STEPS = [
   {
     index: '02',
     duration: '第 4–7 分钟',
-    title: '输入卡密，验证权益并下载资料包',
-    desc: '获取卡密后前往卡密下载中心验证并下载完整资料包；也可先用演示码 DEMO-ECOM-2026 预览解锁页面。',
+    title: SITE_CONFIG.claimLabel,
+    desc: SITE_CONFIG.claimGuide,
   },
   {
     index: '03',
     duration: '第 8–10 分钟',
     title: '把店铺核算口径存入本机记忆库，持续同步更新',
-    desc: '用 Personal Memory 保存店铺核算口径与个人项目经历，会员有效期内五大岗位新增工具在同一卡密下同步获取。',
+    desc: '用 Personal Memory 保存店铺核算口径与个人项目经历。开启 AI 自动提炼时，所选文本会发给 DeepSeek 并产生费用。',
   },
 ] as const;
 
@@ -724,12 +735,11 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: '当前免费工具与付费会员资料分别包含哪些内容？',
     answer:
-      '站内的单品保本 ROI 在线计算器、ec-ops-diagnosis（电商运营诊断 Skill）、Personal Memory（本机 AI 记忆库）以及 6 篇深度实操文章均可免费使用或阅读；年度 ¥199 与早鸟买断 ¥99 会员解锁 job-hunter-ops（三平台求职巡检 11 脚本 + 8 份 SOP 工程包）及五大岗位后续新增的实战工具与表格更新。',
+      '站内的单品保本 ROI 在线计算器、ec-ops-diagnosis（电商运营诊断 Skill）、Personal Memory（本机 AI 记忆库）以及 6 篇深度实操文章均可免费使用或阅读；年度与永久买断会员解锁 job-hunter-ops（三平台求职巡检 11 脚本 + 8 份 SOP 工程包）及五大岗位后续新增的实战工具与表格更新。',
   },
   {
-    question: '卡密解锁和下载怎么使用？购买前可以先预览吗？',
-    answer:
-      '流程是「输入卡密 → 验证权益 → 下载资料包」。购买后前往卡密下载中心或在「开通会员」弹窗的卡密标签页输入专属卡密即可下载；购买前也可输入演示码 DEMO-ECOM-2026 预览解锁后的清单结构。',
+    question: '会员资料怎么领取？',
+    answer: SITE_CONFIG.claimGuide,
   },
   {
     question: '不会写代码，能用 ec-ops-diagnosis 和 job-hunter-ops 这些 AI Skill 吗？',
@@ -737,13 +747,14 @@ export const FAQ_ITEMS: FaqItem[] = [
       '可以。ec-ops-diagnosis 提供复制即用的 npx 一行安装命令，也支持直接把 SKILL.md 上传到 Kimi、Claude 网页版或豆包运行；job-hunter-ops 内置 onboarding.mjs --demo 交互向导与自检脚本 self-test.mjs，默认 dry-run 安全模式，不需要手写代码。',
   },
   {
-    question: '早鸟买断 ¥99 和年度 ¥199 有什么区别？海外 AI 账号订阅问题怎么解决？',
+    question: '永久买断和年度会员有什么区别？海外 AI 账号订阅问题怎么解决？',
+    showLifetimePrice: true,
     answer:
-      '两者解锁的工具与资料权益完全一致；区别在于年度会员为 ¥199/年，而早鸟永久买断当前限时 ¥99（原价 ¥299），一次付费永久有效并同步获取五大岗位后续新增工具与表格更新。如运行 AI Skill 时遇到海外官方账号订阅或支付障碍，可前往独立海外商店单独开通。',
+      '年度会员为 ¥199/年。两种方案在有效期内享相同的工具与资料权益，包括五大岗位后续新增工具与表格更新。如运行 AI Skill 时遇到海外官方账号订阅或支付障碍，可前往独立海外商店单独开通。',
   },
   {
     question: '买断或年度会员包含 ¥29 商店 Pro 会员吗？',
     answer:
-      '不包含，两者为独立产品线。年度 ¥199 与早鸟买断 ¥99 只解锁电商知识与工具资料包（凭卡密在卡密下载中心下载）；¥29 商店 Pro 会员只在独立商店生效，包含海外 AI 官方账号代充值、美区/港区礼品卡直购与代付、会员专享价及下单延长质保，不包含任何电商工具与知识资料卡密。',
+      '不包含，两者为独立产品线。年度与永久买断会员只解锁电商知识与工具资料包。商店 Pro 会员为 ¥29/年，只在独立商店生效，享会员专享价与下单延长质保，代充与礼品卡需单独购买，礼品卡请先询价，不包含任何电商工具与知识资料卡密。',
   },
 ];

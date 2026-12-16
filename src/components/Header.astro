@@ -37,7 +37,7 @@ const isDirectoryActive =
 ---
 
 <!-- Ultra-thin Charcoal Early-Bird Strip · 24h 触发式倒计时 -->
-<div class="top-strip" role="region" aria-label="早鸟限时提示">
+<div class="top-strip" role="region" aria-label="会员价格提示">
   <div class="container top-strip-inner">
     <p class="top-strip-text">
       <span class="promo-block" data-promo>
@@ -61,7 +61,7 @@ const isDirectoryActive =
       type="button"
       class="top-strip-cta"
       data-open-pro-modal="early-bird"
-      data-pro-item={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（原价 ¥${SITE_CONFIG.lifetimeOriginalPrice}）`}
+      data-expired-label={`永久买断 ¥${SITE_CONFIG.lifetimeOriginalPrice} →`}
     >
       立即锁 ¥{SITE_CONFIG.earlyBirdPrice} →
     </button>
@@ -117,9 +117,8 @@ const isDirectoryActive =
           data-promo-only-live
           data-dock-header
           data-open-pro-modal="early-bird"
-          data-pro-item={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（原价 ¥${SITE_CONFIG.lifetimeOriginalPrice}）`}
           hidden
-          title="早鸟限时倒计时 · 点击锁定 ¥99 买断"
+          title="早鸟限时倒计时 · 查看当前会员价格"
           aria-label="早鸟限时倒计时"
         >
           <span class="header-cd-dot" aria-hidden="true"></span>
@@ -172,7 +171,7 @@ const isDirectoryActive =
         class="nav-mobile-link nav-mobile-pro"
         data-open-pro-modal="early-bird"
       >
-        工具与资料会员 · 早鸟买断 ¥{SITE_CONFIG.earlyBirdPrice}
+        查看当前会员价格
       </button>
     </div>
   </nav>

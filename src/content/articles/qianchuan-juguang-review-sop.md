@@ -7,7 +7,7 @@ readiness: "live"
 platforms:
   - "抖店/千川"
   - "小红书/聚光"
-takeaway: "80% 的计划不是死于平台算法波动，而是死于投手在数据样本不足时频繁改价，以及对明显亏损计划心存侥幸不及时止损。"
+takeaway: "样本不足时频繁改价可能干扰判断。先核对样本量和实收净 ROI，再决定是否调整出价或止损。"
 readingTime: "8 分钟"
 sourceName: "电商策库编委会 · 投流实战"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"

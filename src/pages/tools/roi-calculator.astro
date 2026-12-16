@@ -1,4 +1,5 @@
 ---
+import { SITE_CONFIG } from '../../data/site-config';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { withBase } from '../../lib/site';
 ---
@@ -449,11 +450,11 @@ import { withBase } from '../../lib/site';
           <span class="kicker roi-convert-kicker">FROM ONE SKU TO FULL WORKFLOW</span>
           <h2 class="roi-convert-title">单个 SKU 算清了？进一步把店铺诊断、复盘口径与求职沉淀串联成工作流</h2>
           <p class="roi-convert-desc">
-            工具与资料会员可解锁 job-hunter-ops 完整工程包，并同步获取会员有效期内新增的工具与表格更新；早鸟一次买断，后续上新同卡密直接下载。
+            工具与资料会员可解锁 job-hunter-ops 完整工程包，并同步获取会员有效期内新增的工具与表格更新。{SITE_CONFIG.claimGuide}
           </p>
         </div>
         <a class="btn btn-primary roi-convert-cta" href={withBase('/#pricing')}>
-          查看工具与资料会员（早鸟 ¥99）→
+          查看当前会员价格→
         </a>
       </aside>
     </div>

@@ -1,4 +1,5 @@
 ---
+import { SITE_CONFIG } from '../data/site-config';
 import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site';
 ---
 
@@ -10,7 +11,7 @@ import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site'
         <span class="footer-slug">ECOM-SPACE</span>
       </div>
       <p class="footer-desc">
-        {SITE_TAGLINE}：开源工具免费直取；工具与资料会员凭卡密下载完整资料包；海外 AI 账号代充与外区礼品卡请前往独立海外商店。
+        {SITE_TAGLINE}：开源工具免费直取；{SITE_CONFIG.claimGuide}海外 AI 账号代充与外区礼品卡请前往独立海外商店。
       </p>
     </div>
 
@@ -19,8 +20,8 @@ import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site'
       <a href={withBase('/#directory')}>全部工具与模板</a>
       <a href={withBase('/tools/roi-calculator/')}>ROI 计算器</a>
       <a href={withBase('/store/')}>海外商店 ↗</a>
-      <a href={withBase('/pay/result/')}>订单查码</a>
-      <a href={withBase('/unlock')}>卡密下载</a>
+      <a href={withBase('/pay/result/')}>{SITE_CONFIG.ordersLabel}</a>
+      <a href={withBase('/unlock')}>{SITE_CONFIG.claimLabel}</a>
       <a href={withBase('/#pricing')}>定价权益</a>
       <a href={withBase('/submit')}>投稿共建</a>
       <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">GitHub ↗</a>

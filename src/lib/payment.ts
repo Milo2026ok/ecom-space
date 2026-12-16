@@ -1,5 +1,6 @@
 import {
   PAYMENT_API_BASE,
+  isQuoteOnly,
   PAYMENT_API_OVERRIDE_STORAGE_KEY,
   PAYMENT_ORDERS_STORAGE_KEY,
   STORE_CONFIG,
@@ -258,7 +259,7 @@ export function upsertPayOrder(
       quantity: patch.quantity || 1,
       amount: patch.amount || '0.00',
       status: patch.status || 'PENDING',
-      mode: patch.mode || 'production',
+      mode: patch.mode || 'demo',
       isStorePro: patch.isStorePro,
       contact: patch.contact,
       payRedirectUrl: patch.payRedirectUrl,
@@ -355,6 +356,7 @@ export async function createPaymentOrder(
   apiBase: string,
   payload: CreateOrderRequest
 ): Promise<CreateOrderResponse> {
+  if (isQuoteOnly(payload.skuId)) throw new Error('礼品卡请先联系客服确认面额与报价。');
   const base = sanitizeApiBase(apiBase);
   if (!base) {
     throw new Error('在线收银通道维护中，请添加客服微信 zhangfacai_ecom 并备注口令人工核验开通');
@@ -392,9 +394,9 @@ export async function createPaymentOrder(
     throw new Error(`收银台服务返回异常（状态码 ${res.status}）`);
   }
 
-  if (!res.ok || !data.ok) {
+  if (!res.ok || !data?.ok) {
     const message =
-      typeof data.error === 'string' && data.error
+      typeof data?.error === 'string' && data.error
         ? data.error
         : `创建订单失败（状态码 ${res.status}）`;
     throw new Error(message);
@@ -445,18 +447,21 @@ export async function queryPaymentOrderStatus(
     };
   }
 
-  if (!res.ok || !data.ok) {
+  if (!res.ok || !data?.ok) {
     return {
       ok: false,
-      code: typeof data.code === 'string' ? data.code : 'QUERY_FAILED',
+      code: typeof data?.code === 'string' ? data.code : 'QUERY_FAILED',
       error:
-        typeof data.error === 'string' && data.error
+        typeof data?.error === 'string' && data.error
           ? data.error
           : `查询订单失败（状态码 ${res.status}）`,
       httpStatus: res.status,
     };
   }
 
+  if (data.orderNo !== orderNo || !['PENDING', 'PAID', 'PAID_WAIT_RESTOCK', 'EXPIRED', 'CLOSED', 'REFUNDED'].includes(String(data.status))) {
+    return { ok: false, code: 'INVALID_RESPONSE', error: '暂时无法核对该订单，请稍后重试。', httpStatus: res.status };
+  }
   return { ok: true, data: data as unknown as OrderStatusResponse };
 }
 
@@ -470,22 +475,22 @@ export function formatPayModeLabel(mode?: string): string {
 }
 
 export function formatOrderStatusLabel(status?: string, mode?: string): string {
-  const isNonProd = Boolean(mode) && !isProductionPayMode(mode);
+  const isNonProd = !isProductionPayMode(mode);
   switch (status) {
     case 'PAID':
       return isNonProd ? '测试订单 · 未实际扣款' : '支付成功 · 已发卡密';
     case 'PAID_WAIT_RESTOCK':
       return isNonProd ? '测试订单待补发（未实际扣款）' : '实付已确认 · 补货排队';
     case 'PENDING':
-      return '待支付 / 核对中';
+      return isNonProd ? '测试订单待确认，未实际扣款' : '待支付 / 核对中';
     case 'EXPIRED':
-      return '已超时过期';
+      return isNonProd ? '测试订单已过期，未实际扣款' : '已超时过期';
     case 'CLOSED':
-      return '已关闭';
+      return isNonProd ? '测试订单已关闭，未实际扣款' : '已关闭';
     case 'REFUNDED':
-      return '已退款';
+      return isNonProd ? '测试退款记录，无实际资金变动' : '已退款';
     default:
-      return '待查询';
+      return isNonProd ? '测试订单待查询' : '待查询';
   }
 }
 

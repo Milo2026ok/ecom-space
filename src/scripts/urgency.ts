@@ -15,6 +15,7 @@
 
 declare global {
   interface Window {
+    __ecomPromoExpired?: () => boolean;
     __ecomPromoActivate?: () => void;
     __ecomPromoReplay?: () => void;
   }
@@ -89,9 +90,23 @@ export function mountPromo(): void {
     return { active, expired, h, m, s };
   };
 
+  const priceLabels = Array.from(document.querySelectorAll<HTMLElement>('[data-expired-label]'),
+    el => ({ el, initial: el.textContent }));
+  const earlyOnly = document.querySelectorAll<HTMLElement>('[data-early-only]');
+  let lastExpired: boolean | undefined;
+
   const render = (): void => {
     const { active, expired, h, m, s } = computeState();
     root.classList.toggle('promo-active', active && !expired);
+    if (lastExpired !== expired) {
+      lastExpired = expired;
+      for (const { el, initial } of priceLabels) {
+        el.textContent = expired ? el.dataset.expiredLabel! : initial;
+      }
+      earlyOnly.forEach(el => { el.hidden = expired; });
+      if (expired && popupOpen) dismissPopupAndFly(false);
+      window.dispatchEvent(new Event('membership-price-change'));
+    }
 
     // 顶栏「开通会员」旁的紧凑倒计时微章：仅在已激活且未过期时展示
     const headerBadges = document.querySelectorAll<HTMLElement>('[data-promo-only-live]');
@@ -116,7 +131,7 @@ export function mountPromo(): void {
         if (live) live.hidden = true;
         if (fallback) {
           fallback.hidden = false;
-          fallback.textContent = fallbackText;
+          if (!fallback.textContent?.trim()) fallback.textContent = fallbackText;
         }
         return;
       }
@@ -410,6 +425,10 @@ export function mountPromo(): void {
     true
   );
 
+  window.__ecomPromoExpired = () => computeState().expired;
+  window.addEventListener('storage', render);
+  window.addEventListener('pageshow', render);
+  document.addEventListener('visibilitychange', render);
   window.__ecomPromoActivate = () => activate({ showPopup: false });
   window.__ecomPromoReplay = replay;
 
