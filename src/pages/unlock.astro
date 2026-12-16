@@ -41,6 +41,9 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
           <p class="mode-notice-text">
             购买前可先输入演示码 <code class="mono">{SITE_CONFIG.demoRedeemCode}</code> 预览解锁后的清单结构。
           </p>
+          <p class="mode-notice-text">
+            当前未开放在线兑换，无法直接在线解锁；已付款主站会员请凭订单号联系微信 <strong class="mono">{SITE_CONFIG.wechatId}</strong> 核对领取方式，返回的卡密可先保存为凭证。
+          </p>
         </div>
       )}
     </header>
@@ -231,6 +234,10 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     background: var(--bg);
     border: 1px solid var(--line);
     color: var(--ink);
+  }
+
+  .mode-notice-text + .mode-notice-text {
+    margin-top: 6px;
   }
 
   /* Unlock Input Box */
@@ -705,7 +712,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
           } else {
             if (code !== demoCode.toUpperCase()) {
               showError(
-                '当前无法在线核验卡密。请提供订单号，联系微信 ' + wechatId + ' 核对领取方式。'
+                '当前无法在线核验卡密：当前未开放在线兑换，无法直接在线解锁。请凭订单号联系微信 ' + wechatId + ' 核对领取方式，返回的卡密可先保存为凭证。'
               );
               return;
             }

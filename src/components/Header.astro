@@ -44,7 +44,7 @@ const isDirectoryActive =
         <span class="top-strip-before" data-promo-before>
           <span class="top-strip-lead">{EARLY_BIRD_PROMO.stripPending}</span>
         </span>
-        <span class="cd top-strip-dock" data-promo-live data-dock-top aria-label="早鸟限时倒计时" hidden>
+        <span class="cd top-strip-dock" data-promo-live data-dock-top aria-label="早鸟限时倒计时" data-promo-aria-active="早鸟限时倒计时" hidden>
           <span class="cd-dot" aria-hidden="true"></span>
           <span class="cd-lead">早鸟限时</span>
           <span class="cd-seg"><span class="cd-num" data-promo-unit="h">23</span><span class="cd-unit">时</span></span>
@@ -120,6 +120,8 @@ const isDirectoryActive =
           hidden
           title="早鸟限时倒计时 · 查看当前会员价格"
           aria-label="早鸟限时倒计时"
+          data-promo-title-active="早鸟限时倒计时 · 查看当前会员价格"
+          data-promo-aria-active="早鸟限时倒计时"
         >
           <span class="header-cd-dot" aria-hidden="true"></span>
           <span class="header-cd-time mono tabular-nums" data-promo-live>

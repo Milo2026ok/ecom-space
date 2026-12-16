@@ -181,7 +181,7 @@ const wechatId = 'zhangfacai_ecom';
 const unlockApiUrl = (import.meta.env.PUBLIC_UNLOCK_API_BASE || '').trim().replace(/\/+$/, '');
 const claimStep = unlockApiUrl
   ? { title: '验证卡密，领取资料', desc: '在资料中心输入卡密，验证通过后查看可下载的文件。' }
-  : { title: '联系核对领取', desc: `当前仅可预览资料清单。已购买请联系微信 ${wechatId}，提供订单号核对领取方式。` };
+  : { title: '联系核对领取', desc: `当前未开放在线兑换，仅可预览资料清单。已付款请凭订单号联系微信 ${wechatId} 核对领取方式。` };
 
 export const SITE_CONFIG = {
   wechatId,

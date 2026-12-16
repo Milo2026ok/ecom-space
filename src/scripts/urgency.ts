@@ -112,7 +112,32 @@ export function mountPromo(): void {
   const priceLabels = Array.from(document.querySelectorAll<HTMLElement>('[data-expired-label]'),
     el => ({ el, initial: el.textContent }));
   const earlyOnly = document.querySelectorAll<HTMLElement>('[data-early-only]');
+  const promoAriaTargets = Array.from(document.querySelectorAll<HTMLElement>('[data-promo-aria-active]'),
+    el => ({
+      el,
+      active: el.getAttribute('data-promo-aria-active') || '',
+      expired: el.getAttribute('data-promo-aria-expired') || '',
+    }));
+  const promoTitleTargets = Array.from(document.querySelectorAll<HTMLElement>('[data-promo-title-active]'),
+    el => ({
+      el,
+      active: el.getAttribute('data-promo-title-active') || '',
+      expired: el.getAttribute('data-promo-title-expired') || '',
+    }));
   let lastExpired: boolean | undefined;
+
+  const syncPromoAuxAttrs = (expired: boolean): void => {
+    const apply = (el: HTMLElement, attr: 'aria-label' | 'title', value: string): void => {
+      if (value) el.setAttribute(attr, value);
+      else el.removeAttribute(attr);
+    };
+    for (const target of promoAriaTargets) {
+      apply(target.el, 'aria-label', expired ? target.expired : target.active);
+    }
+    for (const target of promoTitleTargets) {
+      apply(target.el, 'title', expired ? target.expired : target.active);
+    }
+  };
 
   const render = (): void => {
     const { active, expired, h, m, s, deadline } = computeState();
@@ -123,6 +148,7 @@ export function mountPromo(): void {
         el.textContent = expired ? el.dataset.expiredLabel! : initial;
       }
       earlyOnly.forEach(el => { el.hidden = expired; });
+      syncPromoAuxAttrs(expired);
       if (expired && popupOpen) dismissPopupAndFly(false);
       window.dispatchEvent(new Event('membership-price-change'));
     }

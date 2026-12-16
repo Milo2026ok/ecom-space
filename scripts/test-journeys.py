@@ -1,7 +1,9 @@
 """Local regression suite. Requires Python 3.10+, Playwright and Edge (or --channel chromium).
 After npm run build, run npm run test:journeys. For the online fixture build, set
 both PUBLIC_PAYMENT_API_BASE and PUBLIC_UNLOCK_API_BASE to http://127.0.0.1
-and pass --online. All HTTP responses come from dist or fixtures, including redirects.
+and pass --online. For the payment-only deploy shape, build with only
+PUBLIC_PAYMENT_API_BASE set and pass --payment-only. All HTTP responses come
+from dist or fixtures, including redirects.
 """
 import argparse
 import json
@@ -15,6 +17,7 @@ HOST = 'http://127.0.0.1'
 CONTACT = 'zhangfacai_ecom'
 TOKEN = 'TEST' * 12
 PROMO_KEY = 'ecom_space_eb24_start'
+PAY_ORDERS_KEY = 'ecom_space_pay_orders_v1'
 STORE = 'ecom_space_store_orders_v2'
 PRICES = {'pro-lifetime': 99, 'pro-annual': 199, 'pro-lifetime-regular': 299, 'store-pro': 29}
 DEVICES = {'desktop': (1440, 900), 'mobile': (390, 844)}
@@ -30,6 +33,8 @@ YEAR = '[data-pro-plan=yearly]'
 class Journey:
     def __init__(self, browser, device, args):
         self.args, self.device = args, device
+        self.payment_api = bool(args.online or getattr(args, 'payment_only', False))
+        self.unlock_api = bool(args.online)
         self.base = '/' + args.base.strip('/') + '/' if args.base.strip('/') else '/'
         self.root = HOST + self.base
         self.errors, self.records, self.requests = [], [], []
@@ -116,11 +121,33 @@ class Journey:
         expect(self.l('#pro-eb-plan-price')).to_have_text('¥299')
         expect(self.l('.top-strip')).not_to_contain_text('¥99', use_inner_text=True)
 
+    def promo_aux_attrs(self):
+        return self.p.evaluate("""() => Array.from(document.querySelectorAll('[aria-label],[title]'))
+          .map(el => ({tag: el.tagName, id: el.id, cls: String(el.className || ''),
+                       aria: el.getAttribute('aria-label'), title: el.getAttribute('title')}))
+          .filter(item => /早鸟|倒计时|剩余时间/.test((item.aria || '') + ' ' + (item.title || '')))""")
+
+    def assert_promo_active_attrs(self):
+        assert self.l('[data-dock-top]').get_attribute('aria-label') == '早鸟限时倒计时'
+        assert self.l('[data-dock-header]').get_attribute('aria-label') == '早鸟限时倒计时'
+        assert self.l('[data-dock-header]').get_attribute('title') == '早鸟限时倒计时 · 查看当前会员价格'
+        assert self.l('.promo-status-timer').get_attribute('aria-label') == '早鸟剩余时间'
+        assert self.l('#pro-lock-bar .pro-lock-timer').get_attribute('aria-label') == '早鸟剩余时间'
+        assert self.l('#promo-pop-clock-source').get_attribute('aria-label') == '早鸟限时剩余时间'
+        assert self.l('#promo-fly-popup .promo-popup-close').get_attribute('aria-label') == '关闭提示'
+        assert self.l('[data-promo-replay]').get_attribute('title') == '查看 24 小时早鸟买断说明'
+
+    def assert_promo_expired_attrs(self):
+        stale = self.promo_aux_attrs()
+        assert stale == [], stale
+        assert self.l('#promo-fly-popup .promo-popup-close').get_attribute('aria-label') == '关闭提示'
+
     def prices(self):
         self.go()
         expect(self.l('.top-strip')).to_contain_text('¥99')
         self.p.locator('#pricing').scroll_into_view_if_needed()
         expect(self.l('#promo-fly-popup')).to_be_visible()
+        self.assert_promo_active_attrs()
         self.save('first-promo', '#promo-fly-popup')
         self.click('[data-promo-popup-buy]')
         expect(self.l(MODAL)).to_be_visible()
@@ -133,12 +160,13 @@ class Journey:
         expect(self.l('#pro-modal-context')).to_contain_text('¥199')
         self.copied('#pro-copy-note-btn', '电商策库年度199')
         self.click(PLAN)
-        if self.args.online:
+        if self.payment_api:
             self.create('pro-lifetime')
             self.go()
             self.click('.top-strip-cta')
         # Cross 24h with the modal still open. No reload or event dispatch.
         self.expire()
+        self.assert_promo_expired_attrs()
         expect(self.l('.pro-note-box')).to_be_hidden()
         assert self.l('#pro-copy-note-btn').get_attribute('data-copy-text') is None
         assert '¥99' not in self.l(MODAL).inner_text()
@@ -148,7 +176,7 @@ class Journey:
         self.save('cross-24h', MODAL)
         self.click(YEAR)
         self.copied('#pro-copy-note-btn', '电商策库年度199')
-        if self.args.online:
+        if self.payment_api:
             self.create('pro-annual')
             self.go()
             self.click('.top-strip-cta')
@@ -157,13 +185,14 @@ class Journey:
         self.p.keyboard.press('Escape')
         self.p.reload()
         expect(self.l('.price-cta-clay')).to_contain_text('¥299')
+        self.assert_promo_expired_attrs()
         assert '¥99' not in self.l('body').inner_text()
         assert '¥99' not in self.l('#faq').text_content()
         expect(self.l('#faq')).to_contain_text('永久买断 ¥299')
         self.l('.promo-price-grid').scroll_into_view_if_needed()
         self.save('expired-pricing', '#pricing')
         self.click('.price-cta-clay')
-        if self.args.online:
+        if self.payment_api:
             expect(self.l('#pro-alipay-submit-btn')).to_contain_text('¥299')
             self.wrong_amount = True
             self.click('#pro-alipay-submit-btn')
@@ -190,7 +219,7 @@ class Journey:
         self.go('', fresh=True)
         self.click('.top-strip-cta')
         # Race: the timer has not rendered a new price yet.
-        action = '#pro-alipay-submit-btn' if self.args.online else '#pro-copy-note-btn'
+        action = '#pro-alipay-submit-btn' if self.payment_api else '#pro-copy-note-btn'
         count = len(self.requests)
         self.p.evaluate("""([key, button]) => {
           localStorage.setItem(key, Date.now()-86400001); document.querySelector(button).click()
@@ -249,7 +278,7 @@ class Journey:
 
     def delivery(self):
         self.go('unlock/', fresh=True)
-        if self.args.online:
+        if self.unlock_api:
             self.p.fill('#unlock-code-input', 'TEST-CLAIM')
             self.click('#unlock-submit-btn')
             expect(self.l('#downloads-list a')).to_be_visible()
@@ -271,9 +300,9 @@ class Journey:
         self.click('#pro-tab-redeem')
         self.p.fill('#modal-redeem-input', 'TEST-CLAIM')
         self.click('#modal-redeem-submit')
-        expect(self.l('#modal-redeem-feedback')).to_contain_text('验证通过' if self.args.online else CONTACT)
+        expect(self.l('#modal-redeem-feedback')).to_contain_text('验证通过' if self.unlock_api else CONTACT)
         self.save('modal-claim', MODAL)
-        if not self.args.online:
+        if not self.unlock_api:
             self.click('#modal-fill-demo')
             self.click('#modal-redeem-submit')
             expect(self.l('#modal-redeem-feedback')).to_contain_text('演示清单')
@@ -313,7 +342,7 @@ class Journey:
 
     def payments(self):
         self.go('pay/result/', fresh=True)
-        if not self.args.online:
+        if not self.payment_api:
             expect(self.l('body')).to_contain_text('当前无法在线查单')
             expect(self.l('#manual-query-token')).to_be_hidden()
             self.copied('#status-actions [data-copy-text]', CONTACT)
@@ -365,10 +394,12 @@ class Journey:
                 expect(self.l('#fact-amount-label')).to_have_text('应付金额')
             if status == 'PAID':
                 self.copied('#copy-code-btn', 'TEST-CLAIM')
-                expect(self.l('body')).to_contain_text('已复制专属激活卡密')
-                assert self.l('#act-unlock-btn').is_visible() == self.args.online
-                if not self.args.online:
+                if self.unlock_api:
+                    expect(self.l('body')).to_contain_text('已复制专属激活卡密')
+                else:
+                    expect(self.l('body')).to_contain_text('已复制返回卡密凭证')
                     expect(self.l('#instructions-block')).to_contain_text(CONTACT)
+                assert self.l('#act-unlock-btn').is_visible() == self.unlock_api
             if status == 'PAID_WAIT_RESTOCK':
                 expect(self.l('#restock-box')).to_be_visible()
             if status in ('PAID', 'PENDING', 'PAID_WAIT_RESTOCK'):
@@ -385,7 +416,7 @@ class Journey:
             assert not re.search('TOKEN MISMATCH|INTERNAL TEST', self.l(CARD).inner_text())
             self.p.wait_for_timeout(950)
             self.save('error-' + str(http), CARD)
-        if not self.args.online:
+        if not self.payment_api:
             self.go('pay/result/?payApi=off')
             for status in labels:
                 self.click(f'[data-select-order="EC-sandbox-{status}"]')
@@ -431,7 +462,7 @@ class Journey:
         self.click('#store-activate-form button[type=submit]')
         expect(self.l('#store-code-error')).to_contain_text('本机未找到')
         self.save('code-no-record', '#store-pro-modal')
-        if not self.args.online:
+        if not self.payment_api:
             self.click('#store-pro-alipay-btn')
             expect(self.l('#co-warranty-line')).to_contain_text('客服说明开通方式')
             expect(self.l('#co-total-val')).to_have_text('¥29')
@@ -449,11 +480,11 @@ class Journey:
         expect(self.l('#co-warranty-line')).to_contain_text('常规单不含')
         self.save('regular', CHECKOUT)
         self.click('input[value=bundle]')
-        expect(self.l('#co-total-val')).to_have_text('¥29' if self.args.online else '¥167')
+        expect(self.l('#co-total-val')).to_have_text('¥29' if self.payment_api else '¥167')
         expect(self.l('#co-prod-price')).to_contain_text('常规价 ¥168')
         expect(self.l('#co-bundle-title')).to_contain_text('常规价 ¥168')
         self.save('bundle', CHECKOUT)
-        if self.args.online:
+        if self.payment_api:
             self.create('store-pro', '#co-go-pay-btn')
             self.go('store/')
             self.click(BUY)
@@ -512,7 +543,7 @@ class Journey:
         expect(self.l('#store-active-bar')).to_be_visible()
         self.click(BUY)
         expect(self.l('#co-total-val')).to_have_text('¥138')
-        if self.args.online:
+        if self.payment_api:
             self.create('chatgpt-plus', '#co-go-pay-btn')
             assert self.requests[-1]['create']['isStorePro']
             self.go('store/')
@@ -618,6 +649,7 @@ class Journey:
         observed = self.p.evaluate('() => Date.now()')
         assert -100 <= observed - deadline < 500, observed - deadline
         expect(self.l('.top-strip')).not_to_contain_text('¥99', use_inner_text=True)
+        self.assert_promo_expired_attrs()
         self.save('regression-countdown-expired', '.top-strip')
 
         # 2) Store checkout: delayed ¥168 response after switching to ¥29 bundle must not redirect.
@@ -934,7 +966,7 @@ class Journey:
         member = self.p.evaluate("() => JSON.parse(localStorage.getItem('ecom_space_store_pro_v2') || 'null')")
         assert member and member.get('orderNo') == 'EC-CV-PAID' and member.get('verified') is True, member
         capture('code-verify-success-member', 'verified-member')
-        if self.args.online:
+        if self.payment_api:
             self.create('chatgpt-plus', '#co-go-pay-btn')
             payload = self.requests[-1]['create']
             assert payload['skuId'] == 'chatgpt-plus' and payload['quantity'] == 1, payload
@@ -946,13 +978,312 @@ class Journey:
             expect(self.l('#pay-order-warranty')).to_contain_text('商店 Pro 会员权益')
             self.save('code-verify-success-order', CHECKOUT, state='verified-member-order')
 
+    def assert_manual_claim_card(self, oid, code='TEST-CLAIM'):
+        expect(self.l('#status-title')).to_have_text('支付宝实付已确认，请凭订单号联系微信核对领取')
+        expect(self.l('#status-message')).to_contain_text('当前未开放在线兑换')
+        expect(self.l('#status-message')).to_contain_text(oid)
+        expect(self.l('#status-message')).to_contain_text(CONTACT)
+        expect(self.l('#fact-order-no')).to_have_text(oid)
+        expect(self.l('#fact-status')).to_have_text('已付款 · 联系微信核对领取')
+        expect(self.l('#code-delivery-box')).to_be_visible()
+        expect(self.l('#code-delivery-kicker')).to_contain_text('返回卡密凭证')
+        expect(self.l('#code-delivery-kicker')).to_contain_text('需联系微信核对领取')
+        expect(self.l('#code-value-pre')).to_have_text(code)
+        expect(self.l('#copy-code-btn')).to_have_text('复制返回卡密凭证')
+        expect(self.l('#code-save-tip')).to_contain_text('当前未开放在线兑换')
+        expect(self.l('#code-save-tip')).to_contain_text('可保存凭证')
+        expect(self.l('#code-save-tip')).to_contain_text(CONTACT)
+        expect(self.l('#instructions-block')).to_be_visible()
+        instructions = self.l('#instructions-block').inner_text()
+        for needle in (oid, CONTACT, '核对领取方式', '可保存凭证'):
+            assert needle in instructions, (needle, instructions)
+        expect(self.l('#act-copy-order-btn')).to_be_visible()
+        expect(self.l('#act-copy-order-btn')).to_have_text('复制订单号')
+        expect(self.l('#act-unlock-btn')).to_be_hidden()
+        expect(self.l('#act-store-activate-btn')).to_be_hidden()
+        expect(self.l('#restock-box')).to_be_hidden()
+        text = self.l(CARD).inner_text()
+        assert '当前未开放在线兑换' in text, text
+        assert ('可保存凭证' in text or '保存为凭证' in text), text
+        for forbidden in ('专属卡密已发放', '已发放卡密', '一键复制卡密', '未发放', '可直接在线解锁'):
+            assert forbidden not in text, (forbidden, text)
+
+    def wait_toast_clear(self):
+        self.p.wait_for_timeout(2400)
+        expect(self.l('#toast-root .toast-item')).to_have_count(0)
+
+    def assert_manual_claim_actions(self, oid, code='TEST-CLAIM'):
+        self.copied('#act-copy-order-btn', oid)
+        expect(self.l('body')).to_contain_text('已复制订单号')
+        expect(self.l('body')).to_contain_text(CONTACT)
+        self.copied('#copy-code-btn', code)
+        expect(self.l('body')).to_contain_text('已复制返回卡密凭证')
+        self.copied('#status-actions [data-copy-text]', CONTACT)
+        expect(self.l('body')).to_contain_text('已复制客服微信号')
+
+    def assert_manual_claim_row(self, oid):
+        row = self.l(f'.recent-order-row:has([data-select-order="{oid}"])')
+        expect(row).to_be_visible()
+        text = row.inner_text()
+        for needle in (oid, CONTACT, '联系微信', '核对领取', '返回的卡密可保存为凭证', '已付款 · 联系微信核对领取'):
+            assert needle in text, (needle, text)
+        for forbidden in ('已发卡密', '已发放卡密'):
+            assert forbidden not in text, (forbidden, text)
+        expect(row.locator(f'[data-copy-order="{oid}"]')).to_be_visible()
+        self.copied(f'.recent-order-row [data-copy-order="{oid}"]', oid)
+        expect(self.l('body')).to_contain_text('已复制订单号')
+
+    def assert_unlock_unconfigured_guidance(self):
+        expect(self.l('h1')).to_contain_text('预览')
+        notice = self.l('.mode-notice')
+        expect(notice).to_be_visible()
+        notice_text = notice.inner_text()
+        for needle in ('未开放在线兑换', '无法直接在线解锁', CONTACT, '核对领取方式', '可先保存为凭证'):
+            assert needle in notice_text, (needle, notice_text)
+        self.p.fill('#unlock-code-input', 'TEST-CLAIM')
+        self.click('#unlock-submit-btn')
+        error = self.l('#unlock-error')
+        expect(error).to_be_visible()
+        error_text = error.inner_text()
+        assert '未开放在线兑换' in error_text and CONTACT in error_text, error_text
+        assert '核对领取方式' in error_text and '保存为凭证' in error_text, error_text
+        assert '已发放' not in error_text and '已解锁' not in error_text, error_text
+        expect(self.l('#unlocked-panel')).to_be_hidden()
+
+    def dock_seconds(self):
+        h, m, s = self.p.evaluate("""() => ['h', 'm', 's'].map(unit => parseInt(
+          document.querySelector('[data-dock-top] [data-promo-unit="' + unit + '"]').textContent, 10))""")
+        return h * 3600 + m * 60 + s
+
+    def copy_fix(self):
+        # F1: membership PAID without online redeem keeps returned code as a savable
+        # credential and tells the buyer to contact WeChat with the order number.
+        if self.payment_api and not self.unlock_api:
+            self.go('pay/result/', fresh=True)
+            summary = self.l('#channel-summary').inner_text()
+            assert CONTACT in summary and '核对领取方式' in summary, summary
+            self.lookup('EC-PAYONLY-MEMBER', 'production', 'PAID')
+            self.assert_manual_claim_card('EC-PAYONLY-MEMBER')
+            self.assert_manual_claim_actions('EC-PAYONLY-MEMBER')
+            self.assert_manual_claim_row('EC-PAYONLY-MEMBER')
+            self.wait_toast_clear()
+            self.l(CARD).scroll_into_view_if_needed()
+            self.save('paid-unlock-unconfigured', CARD)
+            self.save('paid-unlock-unconfigured-history-list', '.history-section')
+
+            self.go('pay/result/')
+            self.assert_manual_claim_row('EC-PAYONLY-MEMBER')
+            self.click('[data-select-order="EC-PAYONLY-MEMBER"]')
+            expect(self.l('#fact-order-no')).to_have_text('EC-PAYONLY-MEMBER')
+            self.assert_manual_claim_card('EC-PAYONLY-MEMBER')
+            self.assert_manual_claim_actions('EC-PAYONLY-MEMBER')
+            self.wait_toast_clear()
+            self.l(CARD).scroll_into_view_if_needed()
+            self.save('paid-unlock-unconfigured-history-selected', CARD)
+
+            # Independent store entitlement keeps its own activation path.
+            self.lookup('EC-PAYONLY-STORE', 'production', 'PAID', sku='store-pro')
+            expect(self.l('#status-title')).to_have_text('支付宝实付已确认，专属卡密已发放')
+            expect(self.l('#fact-status')).to_have_text('已发放卡密')
+            expect(self.l('#code-delivery-kicker')).to_contain_text('专属卡密')
+            expect(self.l('#code-value-pre')).to_have_text('TEST-MEMBER')
+            expect(self.l('#copy-code-btn')).to_have_text('一键复制卡密')
+            expect(self.l('#act-store-activate-btn')).to_be_visible()
+            assert self.l('#act-store-activate-btn').get_attribute('href') == self.base + 'store/?activateCode=TEST-MEMBER'
+            expect(self.l('#act-unlock-btn')).to_be_hidden()
+            expect(self.l('#act-copy-order-btn')).to_be_hidden()
+            self.copied('#copy-code-btn', 'TEST-MEMBER')
+            expect(self.l('body')).to_contain_text('已复制专属激活卡密')
+            store_row = self.l('.recent-order-row:has([data-select-order="EC-PAYONLY-STORE"])')
+            store_text = store_row.inner_text()
+            assert '已发卡密' in store_text and '联系微信' not in store_text, store_text
+            assert not store_row.locator('[data-copy-order]').count()
+            self.wait_toast_clear()
+            self.l(CARD).scroll_into_view_if_needed()
+            self.save('store-independent-paid', CARD)
+
+            # Test order stays labeled as a non-charged sandbox receipt.
+            self.lookup('EC-PAYONLY-SANDBOX', 'sandbox', 'PAID')
+            expect(self.l('#status-title')).to_have_text('测试订单，未实际扣款')
+            expect(self.l('#copy-code-btn')).to_have_text('复制测试回执')
+            expect(self.l('#act-copy-order-btn')).to_be_hidden()
+            expect(self.l('#act-unlock-btn')).to_be_hidden()
+            assert '返回卡密凭证' not in self.l(CARD).inner_text()
+            self.copied('#copy-code-btn', 'TEST-CLAIM')
+            expect(self.l('body')).to_contain_text('已复制测试回执')
+            self.wait_toast_clear()
+            self.l(CARD).scroll_into_view_if_needed()
+            self.save('test-order-unaffected', CARD)
+
+            # Pending restock keeps its voucher/restock branch.
+            self.lookup('EC-PAYONLY-RESTOCK', 'production', 'PAID_WAIT_RESTOCK')
+            expect(self.l('#status-title')).to_contain_text('等待补发')
+            expect(self.l('#fact-status')).to_have_text('待补发')
+            expect(self.l('#restock-box')).to_be_visible()
+            expect(self.l('#code-delivery-box')).to_be_hidden()
+            expect(self.l('#act-copy-order-btn')).to_be_hidden()
+            expect(self.l('#act-unlock-btn')).to_be_hidden()
+            assert '返回卡密凭证' not in self.l(CARD).inner_text()
+            self.l(CARD).scroll_into_view_if_needed()
+            self.save('restock-unaffected', CARD)
+
+            self.go('unlock/', fresh=True)
+            self.assert_unlock_unconfigured_guidance()
+            self.save('unlock-unconfigured-guidance', '.unlock-page')
+        elif self.unlock_api:
+            # F1 control: configured online redeem keeps direct code delivery and unlock.
+            self.go('pay/result/', fresh=True)
+            expect(self.l('#channel-summary')).to_contain_text('在线订单核验到账后可查看卡密或补发进度。')
+            self.lookup('EC-DUAL-MEMBER', 'production', 'PAID')
+            expect(self.l('#status-title')).to_have_text('支付宝实付已确认，专属卡密已发放')
+            expect(self.l('#status-message')).to_contain_text('请及时复制并妥善保存下方卡密。')
+            expect(self.l('#fact-status')).to_have_text('已发放卡密')
+            expect(self.l('#code-delivery-kicker')).to_have_text('ACTIVATION KEY · 专属卡密 / 激活码')
+            expect(self.l('#code-value-pre')).to_have_text('TEST-CLAIM')
+            expect(self.l('#copy-code-btn')).to_have_text('一键复制卡密')
+            expect(self.l('#act-unlock-btn')).to_be_visible()
+            assert self.l('#act-unlock-btn').get_attribute('href') == self.base + 'unlock/?code=TEST-CLAIM'
+            expect(self.l('#act-copy-order-btn')).to_be_hidden()
+            self.copied('#copy-code-btn', 'TEST-CLAIM')
+            expect(self.l('body')).to_contain_text('已复制专属激活卡密')
+            row = self.l('.recent-order-row:has([data-select-order="EC-DUAL-MEMBER"])')
+            row_text = row.inner_text()
+            assert '已发卡密' in row_text and '联系微信' not in row_text, row_text
+            assert not row.locator('[data-copy-order]').count()
+            self.wait_toast_clear()
+            self.l(CARD).scroll_into_view_if_needed()
+            self.save('dual-online-delivery-retained', CARD)
+            self.save('dual-online-history-list', '.history-section')
+
+            self.click('#act-unlock-btn')
+            self.p.wait_for_url(lambda url: 'unlock/?code=TEST-CLAIM' in url)
+            expect(self.l('#unlock-code-input')).to_have_value('TEST-CLAIM')
+            self.click('#unlock-submit-btn')
+            expect(self.l('#downloads-list a')).to_be_visible()
+            self.wait_toast_clear()
+            self.l('#unlocked-panel').scroll_into_view_if_needed()
+            self.save('dual-online-unlock-claimed', '#unlocked-panel')
+
+            self.go('pay/result/')
+            dual_row = self.l('.recent-order-row:has([data-select-order="EC-DUAL-MEMBER"])')
+            expect(dual_row).to_be_visible()
+            dual_text = dual_row.inner_text()
+            assert '已发卡密' in dual_text and '联系微信' not in dual_text, dual_text
+            self.click('[data-select-order="EC-DUAL-MEMBER"]')
+            expect(self.l('#fact-order-no')).to_have_text('EC-DUAL-MEMBER')
+            expect(self.l('#status-title')).to_have_text('支付宝实付已确认，专属卡密已发放')
+            expect(self.l('#act-unlock-btn')).to_be_visible()
+            expect(self.l('#act-copy-order-btn')).to_be_hidden()
+            self.l(CARD).scroll_into_view_if_needed()
+            self.save('dual-online-history-retained', CARD)
+        else:
+            # F1 offline/unconfigured history echo from a previously verified local order.
+            record = dict(
+                orderNo='EC-OFFLINE-MEMBER', queryToken=TOKEN, skuId='pro-lifetime',
+                skuTitle='工具与资料会员永久买断', bizType='membership', quantity=1,
+                amount='99.00', status='PAID', mode='production', paidAt='2026-01-01T10:00:00Z',
+                activationCode='TEST-CLAIM', instructions='测试数据中的发卡说明',
+                createdAt='2026-01-01T10:00:00Z', updatedAt='2026-01-01T10:00:00Z')
+            self.go('pay/result/', fresh=True)
+            self.p.evaluate('([key, value]) => localStorage.setItem(key, JSON.stringify([value]))',
+                            [PAY_ORDERS_KEY, record])
+            self.p.reload()
+            expect(self.l('body')).to_be_visible()
+            self.assert_manual_claim_row('EC-OFFLINE-MEMBER')
+            self.save('offline-history-list', '.history-section')
+            self.click('[data-select-order="EC-OFFLINE-MEMBER"]')
+            expect(self.l('#fact-order-no')).to_have_text('EC-OFFLINE-MEMBER')
+            self.assert_manual_claim_card('EC-OFFLINE-MEMBER')
+            self.assert_manual_claim_actions('EC-OFFLINE-MEMBER')
+            self.wait_toast_clear()
+            self.l(CARD).scroll_into_view_if_needed()
+            self.save('offline-history-echo', CARD)
+            self.go('unlock/', fresh=True)
+            self.assert_unlock_unconfigured_guidance()
+            self.save('unlock-unconfigured-guidance', '.unlock-page')
+
+        # F2: early-bird expiry/crossing updates visible nodes and auxiliary
+        # aria-label/title together; the normal countdown keeps ticking.
+        self.go('', fresh=True)
+        self.p.evaluate('key => localStorage.setItem(key, String(Date.now() - 5000))', PROMO_KEY)
+        self.p.reload()
+        expect(self.l('.top-strip')).to_contain_text('¥99')
+        expect(self.l('[data-dock-top]')).to_be_visible()
+        self.assert_promo_active_attrs()
+        before = self.dock_seconds()
+        assert 86380 <= before <= 86399, before
+        self.save('countdown-normal-active', '.top-strip')
+        self.p.wait_for_timeout(1300)
+        after = self.dock_seconds()
+        assert 1 <= before - after <= 4, (before, after)
+        expect(self.l('.top-strip')).to_contain_text('¥99')
+        self.assert_promo_active_attrs()
+
+        self.go('', fresh=True)
+        deadline = self.p.evaluate("""key => {
+          const deadline = Date.now() + 3600;
+          localStorage.setItem(key, String(deadline - 86400000));
+          return deadline;
+        }""", PROMO_KEY)
+        self.p.wait_for_function(
+            "() => document.querySelector('.top-strip')?.innerText.includes('¥99')", timeout=2500)
+        expect(self.l('[data-dock-top]')).to_be_visible()
+        self.assert_promo_active_attrs()
+        self.click('.top-strip-cta')
+        expect(self.l(MODAL)).to_be_visible()
+        expect(self.l('#pro-modal-context')).to_contain_text('¥99')
+        expect(self.l('#pro-lock-bar [data-promo-live]')).to_be_visible()
+        expect(self.l('#pro-lock-expired')).to_be_hidden()
+        self.assert_promo_active_attrs()
+        self.save('crossing-active-modal', MODAL)
+        self.p.wait_for_function(
+            "() => document.querySelector('#pro-eb-plan-price')?.textContent.trim() === '¥299'", timeout=7000)
+        observed = self.p.evaluate('() => Date.now()')
+        assert -150 <= observed - deadline < 650, observed - deadline
+        expect(self.l('#pro-modal-context')).to_contain_text('永久买断 ¥299')
+        assert '¥99' not in self.l('#pro-modal-context').inner_text()
+        expect(self.l('#pro-lock-bar [data-promo-live]')).to_be_hidden()
+        expect(self.l('#pro-lock-expired')).to_be_visible()
+        self.assert_promo_expired_attrs()
+        self.save('crossing-expired-modal', MODAL)
+        self.p.keyboard.press('Escape')
+        expect(self.l(MODAL)).to_be_hidden()
+        expect(self.l('.top-strip')).not_to_contain_text('¥99', use_inner_text=True)
+        expect(self.l('.top-strip-cta')).to_contain_text('永久买断 ¥299')
+        self.p.locator('.promo-price-grid').scroll_into_view_if_needed()
+        expect(self.l('.price-cta-clay')).to_contain_text('¥299')
+        assert '¥99' not in self.l('#pricing').inner_text()
+        self.assert_promo_expired_attrs()
+        self.save('crossing-expired-pricing', '#pricing')
+
+        self.p.reload()
+        expect(self.l('body')).to_be_visible()
+        expect(self.l('.top-strip-cta')).to_contain_text('永久买断 ¥299')
+        expect(self.l('.top-strip')).not_to_contain_text('¥99', use_inner_text=True)
+        self.assert_promo_expired_attrs()
+        assert '¥99' not in self.l('body').inner_text()
+        self.p.locator('.promo-price-grid').scroll_into_view_if_needed()
+        expect(self.l('.price-cta-clay')).to_contain_text('¥299')
+        self.assert_promo_expired_attrs()
+        self.save('expired-refresh-pricing', '#pricing')
+        self.click('.top-strip-cta')
+        expect(self.l(MODAL)).to_be_visible()
+        expect(self.l('#pro-modal-context')).to_contain_text('永久买断 ¥299')
+        assert '¥99' not in self.l('#pro-modal-context').inner_text()
+        expect(self.l('#pro-eb-plan-price')).to_have_text('¥299')
+        expect(self.l('#pro-lock-bar [data-promo-live]')).to_be_hidden()
+        expect(self.l('#pro-lock-expired')).to_be_visible()
+        self.assert_promo_expired_attrs()
+        self.save('expired-refresh-modal', MODAL)
+
     def run(self):
         for test in self.args.sections:
             getattr(self, test)()
         assert not self.errors, self.errors
         if self.args.output:
-            result = dict(device=self.device, base=self.base, online=self.args.online, requests=self.requests,
-                          records=self.records, pageErrors=self.errors)
+            result = dict(device=self.device, base=self.base, online=self.args.online,
+                          paymentApi=self.payment_api, unlockApi=self.unlock_api,
+                          requests=self.requests, records=self.records, pageErrors=self.errors)
             file = self.args.output / (self.device + '.json')
             file.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
         self.ctx.close()
@@ -963,9 +1294,10 @@ if __name__ == '__main__':
     parser.add_argument('--channel', default='msedge')
     parser.add_argument('--dist', type=Path, default=Path('dist'))
     parser.add_argument('--base', default='/')
-    parser.add_argument('--online', action='store_true')
+    parser.add_argument('--online', action='store_true', help='payment + unlock API fixture build')
+    parser.add_argument('--payment-only', action='store_true', help='payment API configured, unlock API absent')
     parser.add_argument('--output', type=Path)
-    parser.add_argument('--sections', nargs='+', default=['prices','delivery','payments','store','content','regressions','code_verify'])
+    parser.add_argument('--sections', nargs='+', default=['prices','delivery','payments','store','content','regressions','code_verify','copy_fix'])
     args = parser.parse_args()
     if args.output:
         args.output.mkdir(parents=True, exist_ok=True)
