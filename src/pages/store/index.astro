@@ -25,6 +25,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
       name="description"
       content="电商策库独立商店：¥29/年商店 Pro 会员解锁海外 AI 官方账号代充与外区礼品卡会员专享价，商店 Pro 会员享下单延长质保，渠道异常优先补发或按约售后。与主站知识与工具会员互不包含。"
     />
+    <link rel="canonical" href={new URL(withBase('/store/'), Astro.site).href} />
     <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
     <style>
       :root {

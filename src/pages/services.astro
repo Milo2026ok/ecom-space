@@ -10,7 +10,7 @@ const target = withBase('/store/');
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="refresh" content={`0; url=${target}`} />
-    <link rel="canonical" href={target} />
+    <link rel="canonical" href={new URL(target, Astro.site).href} />
     <meta name="robots" content="noindex" />
     <title>页面已迁移 · 海外 AI 订阅 · 会员直供商店</title>
     <script is:inline define:vars={{ target }}>

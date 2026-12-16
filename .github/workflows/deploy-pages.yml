@@ -39,7 +39,8 @@ jobs:
 
       - name: Build Astro static site
         env:
-          ASTRO_BASE: /ecom-space
+          SITE_URL: https://quceku.app
+          ASTRO_BASE: /
           PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
         run: npm run build
 
