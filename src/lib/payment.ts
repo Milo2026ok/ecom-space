@@ -312,7 +312,14 @@ export function clearStorePayOrders(): void {
  */
 export function syncPaidStoreOrder(order: StoredPayOrder): void {
   if (typeof window === 'undefined') return;
-  if (order.bizType !== 'store' || order.status !== 'PAID' || !order.activationCode) return;
+  if (
+    order.bizType !== 'store' ||
+    order.status !== 'PAID' ||
+    order.mode !== 'production' ||
+    !order.activationCode
+  ) {
+    return;
+  }
   try {
     const raw = window.localStorage.getItem(STORE_CONFIG.ordersStorageKey);
     const parsed = raw ? JSON.parse(raw) : [];
@@ -327,7 +334,7 @@ export function syncPaidStoreOrder(order: StoredPayOrder): void {
         includedPro: false,
         code: order.activationCode,
         contact: order.contact || '',
-        source: order.mode === 'demo' ? 'backend-demo' : 'alipay',
+        source: 'backend_verified',
         mode: order.mode,
         createdAt: Date.parse(order.paidAt || order.createdAt) || Date.now(),
       });
@@ -453,17 +460,22 @@ export async function queryPaymentOrderStatus(
   return { ok: true, data: data as unknown as OrderStatusResponse };
 }
 
-export function formatPayModeLabel(mode?: string): string {
-  if (mode === 'demo' || mode === 'sandbox') return '订单核验';
-  return '支付宝官方核验';
+export function isProductionPayMode(mode?: string): boolean {
+  return mode === 'production';
 }
 
-export function formatOrderStatusLabel(status?: string): string {
+export function formatPayModeLabel(mode?: string): string {
+  if (isProductionPayMode(mode)) return '支付宝官方核验';
+  return '测试订单';
+}
+
+export function formatOrderStatusLabel(status?: string, mode?: string): string {
+  const isNonProd = Boolean(mode) && !isProductionPayMode(mode);
   switch (status) {
     case 'PAID':
-      return '支付成功 · 已发卡密';
+      return isNonProd ? '测试订单 · 未实际扣款' : '支付成功 · 已发卡密';
     case 'PAID_WAIT_RESTOCK':
-      return '实付已确认 · 补货排队';
+      return isNonProd ? '测试订单待补发（未实际扣款）' : '实付已确认 · 补货排队';
     case 'PENDING':
       return '待支付 / 核对中';
     case 'EXPIRED':

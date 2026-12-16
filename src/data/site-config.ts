@@ -177,9 +177,6 @@ export interface ComplianceRule {
 }
 
 export const SITE_CONFIG = {
-  /** 内部版本标识（仅配置保留，不在访客页面渲染） */
-  version: 'v2026.12',
-  releaseLabel: 'V2026.12',
   wechatId: 'zhangfacai_ecom',
   /**
    * 替换为真实微信/收款二维码路径（如 '/images/wechat-qr.png' 或完整 https URL）。
@@ -444,8 +441,10 @@ export const STORE_CONFIG = {
   name: '海外 AI 订阅 · 会员直供商店',
   proPrice: SITE_CONFIG.storeProPrice,
   proOriginalPrice: 79,
-  memberStorageKey: 'ecom_space_store_pro',
-  ordersStorageKey: 'ecom_space_store_orders_v1',
+  memberStorageKey: 'ecom_space_store_pro_v2',
+  legacyMemberStorageKey: 'ecom_space_store_pro',
+  ordersStorageKey: 'ecom_space_store_orders_v2',
+  legacyOrdersStorageKey: 'ecom_space_store_orders_v1',
   activationNote:
     '复制客服微信号 zhangfacai_ecom 并备注「商店Pro29」核验开通，或输入已购商店会员码激活会员专享价与下单延长质保权限',
   footerDisclaimer:

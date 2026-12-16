@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   UNDELIVERED_SLUGS,
   resolveUndeliveredSlugs,
+  scanDistDirectory,
   scanHtmlString,
   scanJsString,
 } from './check-visitor-copy.mjs';
@@ -117,6 +121,43 @@ const cases = [
     </body></html>`,
   },
 
+  // 3 new Codex round-2 regression bypasses
+  {
+    name: '[Regression 9] Blocks V2026.12 and 异常全额退 inside inline <script>',
+    shouldFail: true,
+    expectedRule: 'internal-release-tag',
+    html: `<html><body><script>
+      document.title = "电商策库 · V2026.12";
+      const promo = "支持异常全额退保障";
+    </script></body></html>`,
+  },
+  {
+    name: '[Regression 10] Blocks forbidden copy in #catalog-data typeKicker, scene, and platforms',
+    shouldFail: true,
+    expectedRule: 'store-forbidden-claims',
+    html: `<html><body>
+      <script id="catalog-data" type="application/json">[{
+        "key": "skills/ec-ops-diagnosis",
+        "typeKicker": "OPEN SKILL · V2026.12",
+        "scene": "即将上线场景",
+        "platforms": ["抖店/千川", "百亿补贴频道"],
+        "title": "电商运营诊断 Skill"
+      }]</script>
+    </body></html>`,
+  },
+  {
+    name: '[Regression 11a] Blocks EOF inline-split version tag when </body></html> omitted: <body><span>V2026.<b>12</b></span>',
+    shouldFail: true,
+    expectedRule: 'internal-release-tag',
+    html: `<body><span>V2026.<b>12</b></span>`,
+  },
+  {
+    name: '[Regression 11b] Blocks EOF inline progress count when </body></html> omitted: <body><span>3 项工具已上线</span>',
+    shouldFail: true,
+    expectedRule: 'screenshot-progress-count',
+    html: `<body><span>3 项工具已上线</span>`,
+  },
+
   // Clean positive test with legitimate comments & technical code exemptions
   {
     name: 'Passes clean visitor copy AND ignores comments, CSS, hidden inputs, and pure technical JS identifiers',
@@ -159,15 +200,63 @@ assert.ok(UNDELIVERED_SLUGS.includes('new-sku-launch-scout'));
 assert.ok(!UNDELIVERED_SLUGS.includes('ec-ops-diagnosis'));
 console.log(`PASS (dynamic slugs): resolved ${dynamicSlugs.length} non-live slugs from src/content/`);
 
-// Verify JS bundle scanning catches Chinese UI string with orderNo / queryToken, and store claims
+// Verify JS bundle scanning catches Chinese UI string with orderNo / queryToken, V2026.12, and store claims
 const jsLeak = scanJsString(
-  `const err = "请输入该订单对应的查询凭证（queryToken），暂未启用在线自动收银，享受全年延保";`,
+  `const err = "请输入该订单对应的查询凭证（queryToken），暂未启用在线自动收银，享受全年延保"; const v = "V2026.12"; const claim = "异常全额退";`,
   'bundle.js'
 );
 assert.ok(jsLeak.violations.some((v) => v.ruleId === 'api-field-leak'));
 assert.ok(jsLeak.violations.some((v) => v.ruleId === 'backend-config-leak'));
 assert.ok(jsLeak.violations.some((v) => v.ruleId === 'store-forbidden-claims'));
-console.log('PASS (JS bundle scanner): blocked api-field-leak + backend-config-leak + store-forbidden-claims');
+assert.ok(jsLeak.violations.some((v) => v.ruleId === 'internal-release-tag'));
+console.log('PASS (JS bundle scanner): blocked api-field-leak + backend-config-leak + store-forbidden-claims + internal-release-tag');
+
+// Verify scanDistDirectory scans plain local <script src="/site.js"> AND /_astro/app.js (not just _astro/)
+const tmpDist = fs.mkdtempSync(path.join(os.tmpdir(), 'ecom-copy-gate-test-'));
+try {
+  fs.mkdirSync(path.join(tmpDist, '_astro'), { recursive: true });
+  fs.writeFileSync(
+    path.join(tmpDist, 'index.html'),
+    '<!doctype html><html><body><p>正常首页内容</p><script src="/site.js"></script><script src="/_astro/app.js"></script></body></html>',
+    'utf8'
+  );
+  fs.writeFileSync(
+    path.join(tmpDist, 'site.js'),
+    'const badge = "V2026.12"; const refund = "支持异常全额退";',
+    'utf8'
+  );
+  fs.writeFileSync(
+    path.join(tmpDist, '_astro', 'app.js'),
+    'const label = "WORKBENCH V2026.12";',
+    'utf8'
+  );
+  const distRes = scanDistDirectory(tmpDist);
+  assert.ok(
+    distRes.violations.some((v) => v.file === 'site.js' && v.ruleId === 'internal-release-tag'),
+    'Expected site.js V2026.12 to be blocked'
+  );
+  assert.ok(
+    distRes.violations.some((v) => v.file === 'site.js' && v.ruleId === 'store-forbidden-claims'),
+    'Expected site.js 异常全额退 to be blocked'
+  );
+  assert.ok(
+    distRes.violations.some((v) => v.file === '_astro/app.js' && v.ruleId === 'internal-release-tag'),
+    'Expected _astro/app.js V2026.12 to be blocked'
+  );
+  console.log('PASS (dist scanner): blocked V2026.12 & 异常全额退 in plain /site.js and /_astro/app.js');
+} finally {
+  fs.rmSync(tmpDist, { recursive: true, force: true });
+}
+
+// Verify #catalog-data typeKicker, scene, and platforms are ALL independently caught
+const catalogFieldCheck = scanHtmlString(
+  `<html><body><script id="catalog-data" type="application/json">[{"typeKicker":"V2026.12","scene":"即将上线","platforms":["百亿补贴"]}]</script></body></html>`,
+  'catalog-fields.html'
+);
+assert.ok(catalogFieldCheck.violations.some((v) => v.source === 'json:catalog-data.typeKicker' && v.ruleId === 'internal-release-tag'));
+assert.ok(catalogFieldCheck.violations.some((v) => v.source === 'json:catalog-data.scene' && v.ruleId === 'dev-progress-phrase'));
+assert.ok(catalogFieldCheck.violations.some((v) => v.source === 'json:catalog-data.platforms' && v.ruleId === 'store-forbidden-claims'));
+console.log('PASS (#catalog-data fields): blocked violations in typeKicker, scene, and platforms');
 
 let passed = 0;
 for (const tc of cases) {
@@ -192,4 +281,4 @@ for (const tc of cases) {
   passed += 1;
 }
 
-console.log(`\n[check-visitor-copy.test] ${passed + 2}/${cases.length + 2} self-tests passed.`);
+console.log(`\n[check-visitor-copy.test] ${passed + 4}/${cases.length + 4} self-tests passed.`);

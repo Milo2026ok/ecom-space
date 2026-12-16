@@ -88,13 +88,13 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       <!-- PAID: Activation Code Delivery Panel -->
       <div id="code-delivery-box" class="code-delivery-box" hidden>
         <div class="code-delivery-head">
-          <span class="kicker code-kicker">ACTIVATION KEY · 专属卡密 / 激活码</span>
+          <span id="code-delivery-kicker" class="kicker code-kicker">ACTIVATION KEY · 专属卡密 / 激活码</span>
           <button type="button" id="copy-code-btn" class="btn btn-sm btn-primary">
             一键复制卡密
           </button>
         </div>
         <pre id="code-value-pre" class="code-value-pre mono"></pre>
-        <p class="code-save-tip">
+        <p id="code-save-tip" class="code-save-tip">
           请妥善保存上方激活卡密；本机近期订单记录已自动归档，刷新页面不丢失。
         </p>
 
@@ -690,6 +690,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     formatDateTimeCN,
     formatOrderStatusLabel,
     formatPayModeLabel,
+    isProductionPayMode,
     queryPaymentOrderStatus,
     readPayOrders,
     resolvePaymentApiBase,
@@ -726,7 +727,9 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     const factExtra = document.getElementById('fact-extra');
 
     const codeDeliveryBox = document.getElementById('code-delivery-box');
+    const codeDeliveryKicker = document.getElementById('code-delivery-kicker');
     const codeValuePre = document.getElementById('code-value-pre');
+    const codeSaveTip = document.getElementById('code-save-tip');
     const copyCodeBtn = document.getElementById('copy-code-btn');
     const instructionsBlock = document.getElementById('instructions-block');
     const instructionsList = document.getElementById('instructions-list');
@@ -834,16 +837,23 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (statusMessage) statusMessage.textContent = message;
 
       if (localOrder) {
+        const isLocalProd = isProductionPayMode(localOrder.mode);
         renderFacts({
           orderNo: localOrder.orderNo,
           skuTitle: localOrder.skuTitle,
           amount: localOrder.amount,
-          statusLabel: formatOrderStatusLabel(localOrder.status),
-          timeLabel: localOrder.paidAt ? '支付时间' : '下单时间',
+          statusLabel: formatOrderStatusLabel(localOrder.status, localOrder.mode),
+          timeLabel: localOrder.paidAt ? (isLocalProd ? '支付时间' : '记录时间') : '下单时间',
           timeValue: formatDateTimeCN(localOrder.paidAt || localOrder.createdAt),
         });
         if (localOrder.status === 'PAID' && localOrder.activationCode) {
-          renderPaidCodeSection(localOrder.activationCode, localOrder.instructions, localOrder.bizType, localOrder.skuId);
+          renderPaidCodeSection(
+            localOrder.activationCode,
+            localOrder.instructions,
+            localOrder.bizType,
+            localOrder.skuId,
+            isLocalProd
+          );
         }
       } else if (orderFacts) {
         orderFacts.hidden = true;
@@ -854,10 +864,24 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       activationCode: string,
       instructions: string | undefined,
       bizType: string,
-      skuId: string
+      skuId: string,
+      isProduction: boolean
     ) {
       activeActivationCode = activationCode;
       if (codeDeliveryBox) codeDeliveryBox.hidden = false;
+      if (codeDeliveryKicker) {
+        codeDeliveryKicker.textContent = isProduction
+          ? 'ACTIVATION KEY · 专属卡密 / 激活码'
+          : 'TEST RECORD · 测试订单回执（未实际扣款，非正式交付凭证）';
+      }
+      if (codeSaveTip) {
+        codeSaveTip.textContent = isProduction
+          ? '请妥善保存上方激活卡密；本机近期订单记录已自动归档，刷新页面不丢失。'
+          : '当前为测试订单记录，未产生真实扣款，也不作为正式会员或商品交付凭证。';
+      }
+      if (copyCodeBtn) {
+        copyCodeBtn.textContent = isProduction ? '一键复制卡密' : '复制测试回执';
+      }
       if (codeValuePre) codeValuePre.textContent = activationCode || '—';
 
       if (instructionsBlock && instructionsList) {
@@ -865,7 +889,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           .split(/\r?\n/)
           .map((line) => line.trim())
           .filter(Boolean);
-        if (lines.length > 0) {
+        if (isProduction && lines.length > 0) {
           instructionsBlock.hidden = false;
           instructionsList.innerHTML = lines
             .map((line) => `<li>${esc(line.replace(/^\d+\.\s*/, ''))}</li>`)
@@ -880,10 +904,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         .map((line) => line.trim())
         .filter(Boolean)[0] || '';
 
-      if (bizType === 'membership' && actUnlockBtn && firstCode) {
+      if (isProduction && bizType === 'membership' && actUnlockBtn && firstCode) {
         actUnlockBtn.href = `${unlockHref}?code=${encodeURIComponent(firstCode)}`;
         actUnlockBtn.hidden = false;
-      } else if (bizType === 'store' && skuId === 'store-pro' && actStoreActivateBtn && firstCode) {
+      } else if (isProduction && bizType === 'store' && skuId === 'store-pro' && actStoreActivateBtn && firstCode) {
         actStoreActivateBtn.href = `${storeHref}?activateCode=${encodeURIComponent(firstCode)}`;
         actStoreActivateBtn.hidden = false;
       }
@@ -927,21 +951,32 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       }
       renderRecentOrders();
 
+      const isProd = isProductionPayMode(data.mode);
+
       if (data.status === 'PAID') {
         stopPolling();
-        setCardTone('paid');
-        if (statusKicker) statusKicker.textContent = 'PAYMENT VERIFIED · 支付核验成功';
-        if (statusTitle) statusTitle.textContent = '支付宝实付已确认，专属卡密已发放';
+        setCardTone(isProd ? 'paid' : 'neutral');
+        if (statusKicker) {
+          statusKicker.textContent = isProd
+            ? 'PAYMENT VERIFIED · 支付核验成功'
+            : 'TEST ORDER · 测试订单';
+        }
+        if (statusTitle) {
+          statusTitle.textContent = isProd
+            ? '支付宝实付已确认，专属卡密已发放'
+            : '测试订单，未实际扣款';
+        }
         if (statusMessage) {
-          statusMessage.textContent =
-            '订单实付已确认，以下为您的专属激活卡密与使用步骤，请及时复制保存。';
+          statusMessage.textContent = isProd
+            ? '订单实付已确认，以下为您的专属激活卡密与使用步骤，请及时复制保存。'
+            : '当前为测试订单记录，未产生真实扣款，也不作为正式会员或商品交付凭证。';
         }
         renderFacts({
           orderNo: data.orderNo,
           skuTitle: `${skuTitle}${qtyText}`,
           amount: data.amount,
-          statusLabel: '支付成功 · 已发卡密',
-          timeLabel: '到账时间',
+          statusLabel: formatOrderStatusLabel(data.status, data.mode),
+          timeLabel: isProd ? '到账时间' : '记录时间',
           timeValue: formatDateTimeCN(data.paidAt),
           extraLabel: data.refundedAmount ? '已退金额' : '业务归属',
           extraValue: data.refundedAmount
@@ -950,7 +985,13 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
               ? '主站工具与资料会员'
               : '独立商店商品',
         });
-        renderPaidCodeSection(data.activationCode || '', data.instructions, data.bizType, data.skuId);
+        renderPaidCodeSection(
+          data.activationCode || '',
+          data.instructions,
+          data.bizType,
+          data.skuId,
+          isProd
+        );
         if (actRefreshBtn) {
           actRefreshBtn.hidden = false;
           actRefreshBtn.textContent = '刷新订单状态';
@@ -960,26 +1001,40 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
       if (data.status === 'PAID_WAIT_RESTOCK') {
         stopPolling();
-        setCardTone('restock');
-        if (statusKicker) statusKicker.textContent = 'PAID · 实付确认 · 等待补发';
-        if (statusTitle) statusTitle.textContent = '支付宝实付已确认，当前 SKU 卡密正在补货排队';
+        setCardTone(isProd ? 'restock' : 'neutral');
+        if (statusKicker) {
+          statusKicker.textContent = isProd
+            ? 'PAID · 实付确认 · 等待补发'
+            : 'TEST ORDER · 测试订单待补发';
+        }
+        if (statusTitle) {
+          statusTitle.textContent = isProd
+            ? '支付宝实付已确认，当前 SKU 卡密正在补货排队'
+            : '测试订单待补发（未实际扣款）';
+        }
         if (statusMessage) {
-          statusMessage.textContent =
-            data.message || '支付宝实付已确认，当前 SKU 卡密库存暂缺，正在补货排队处理，请保留下方凭证并稍后刷新查询。';
+          statusMessage.textContent = isProd
+            ? data.message ||
+              '支付宝实付已确认，当前 SKU 卡密库存暂缺，正在补货排队处理，请保留下方凭证并稍后刷新查询。'
+            : '当前为测试订单记录，未产生真实扣款，也不作为正式会员或商品交付凭证。';
         }
         renderFacts({
           orderNo: data.orderNo,
           skuTitle: `${skuTitle}${qtyText}`,
           amount: data.amount,
-          statusLabel: '实付已确认 · 补货排队',
-          timeLabel: '支付时间',
+          statusLabel: formatOrderStatusLabel(data.status, data.mode),
+          timeLabel: isProd ? '支付时间' : '记录时间',
           timeValue: formatDateTimeCN(data.paidAt),
-          extraLabel: '售后微信',
-          extraValue: wechatId || '见下方复制按钮',
+          extraLabel: isProd ? '售后微信' : '订单性质',
+          extraValue: isProd ? wechatId || '见下方复制按钮' : '测试订单（未实际扣款）',
         });
-        activeSupportSummary =
-          `【补货核验凭证】订单号：${data.orderNo}｜商品：${skuTitle}${qtyText}｜实付金额：¥${data.amount}｜支付时间：${formatDateTimeCN(data.paidAt)}｜状态：已实付待补发`;
-        if (restockBox) restockBox.hidden = false;
+        if (isProd) {
+          activeSupportSummary =
+            `【补货核验凭证】订单号：${data.orderNo}｜商品：${skuTitle}${qtyText}｜实付金额：¥${data.amount}｜支付时间：${formatDateTimeCN(data.paidAt)}｜状态：已实付待补发`;
+          if (restockBox) restockBox.hidden = false;
+        } else if (restockBox) {
+          restockBox.hidden = true;
+        }
         if (actRefreshBtn) {
           actRefreshBtn.hidden = false;
           actRefreshBtn.textContent = '立即刷新状态';
@@ -1160,7 +1215,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
                 orderNo: localOrder.orderNo,
                 skuTitle: localOrder.skuTitle,
                 amount: localOrder.amount,
-                statusLabel: formatOrderStatusLabel(localOrder.status),
+                statusLabel: formatOrderStatusLabel(localOrder.status, localOrder.mode),
                 timeLabel: '下单时间',
                 timeValue: formatDateTimeCN(localOrder.createdAt),
               });
@@ -1188,10 +1243,11 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       recentList.innerHTML = orders
         .map((ord) => {
           const isCurrent = ord.orderNo === activeOrderNo;
+          const isProdOrder = isProductionPayMode(ord.mode);
           const statusClass =
-            ord.status === 'PAID'
+            ord.status === 'PAID' && isProdOrder
               ? 'is-paid'
-              : ord.status === 'PAID_WAIT_RESTOCK'
+              : ord.status === 'PAID_WAIT_RESTOCK' && isProdOrder
                 ? 'is-restock'
                 : ord.status === 'EXPIRED' || ord.status === 'CLOSED' || ord.status === 'REFUNDED'
                   ? 'is-ended'
@@ -1205,7 +1261,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
             `  </div>` +
             `  <div class="ro-price-col tabular-nums">` +
             `    <div class="ro-amount mono">¥${esc(ord.amount)}</div>` +
-            `    <span class="ro-status ${statusClass}">${esc(formatOrderStatusLabel(ord.status))}</span>` +
+            `    <span class="ro-status ${statusClass}">${esc(formatOrderStatusLabel(ord.status, ord.mode))}</span>` +
             `  </div>` +
             `  <div>` +
             `    <button type="button" class="btn btn-sm" data-select-order="${esc(ord.orderNo)}">查看核验</button>` +

@@ -57,7 +57,7 @@ export const FORBIDDEN_RULES = [
     id: 'internal-release-tag',
     desc: 'Internal site version tag (e.g. V2026.12)',
     pattern: /\bv20\d{2}\.\d{1,2}(?!\.\d)\b/i,
-    checkJsString: false,
+    checkJsString: true,
   },
   {
     id: 'dev-progress-phrase',
@@ -240,36 +240,13 @@ const VOID_ELEMENTS = new Set([
 const META_NAME_KEYS = new Set(['description', 'keywords', 'twitter:title', 'twitter:description']);
 const META_PROP_KEYS = new Set(['og:title', 'og:description', 'og:site_name']);
 
-const JSON_DISPLAY_KEYS = new Set([
-  'title',
-  'summary',
-  'takeaway',
-  'tierLabel',
-  'typeLabel',
-  'shortTypeLabel',
-  'roleLevel',
-  'timeSaved',
-  'ctaLabel',
-  'flowIn',
-  'flowOut',
-  'goodFit',
-  'notFor',
-  'formulaNotes',
-  'sourceName',
-  'readingTime',
-  'name',
-  'spec',
-  'note',
-  'badges',
-  'delivery',
-  'memberPriceLabel',
-  'referencePriceLabel',
-  'usageSteps',
-  'label',
-  'value',
-  'roleNames',
-  'tags',
-]);
+/**
+ * Non-display internal enum keys inside JSON data blocks that are never shown
+ * directly as visitor prose (all other string fields—including typeKicker,
+ * scene, platforms, title, summary, goodFit, notFor, tags, ctaLabel, badges,
+ * href, etc.—are scanned recursively).
+ */
+const JSON_NON_DISPLAY_KEYS = new Set(['status', 'readiness', 'tier', 'type', 'roles']);
 
 const JSON_LINK_KEYS = new Set(['href', 'slug', 'key', 'id']);
 
@@ -629,11 +606,22 @@ export function extractJsStringLiterals(jsCode, baseLine = 1) {
   return results;
 }
 
-function collectJsonDisplaySegments(node, line, sourceId, segments, slugs) {
+function collectJsonDisplaySegments(node, line, sourceId, segments, slugs, parentKey = '') {
   if (node == null) return;
+  if (typeof node === 'string') {
+    const trimmed = decodeHtmlEntities(node).trim();
+    if (trimmed) {
+      segments.push({
+        kind: parentKey ? `json:${sourceId}.${parentKey}` : `json:${sourceId}`,
+        line,
+        value: trimmed,
+      });
+    }
+    return;
+  }
   if (Array.isArray(node)) {
     for (const item of node) {
-      collectJsonDisplaySegments(item, line, sourceId, segments, slugs);
+      collectJsonDisplaySegments(item, line, sourceId, segments, slugs, parentKey);
     }
     return;
   }
@@ -650,28 +638,20 @@ function collectJsonDisplaySegments(node, line, sourceId, segments, slugs) {
           });
         }
       }
-      if (JSON_DISPLAY_KEYS.has(k)) {
-        if (typeof v === 'string' && v.trim()) {
+      if (JSON_NON_DISPLAY_KEYS.has(k)) {
+        continue;
+      }
+      if (typeof v === 'string') {
+        const trimmed = decodeHtmlEntities(v).trim();
+        if (trimmed) {
           segments.push({
             kind: `json:${sourceId}.${k}`,
             line,
-            value: decodeHtmlEntities(v).trim(),
+            value: trimmed,
           });
-        } else if (Array.isArray(v)) {
-          for (const el of v) {
-            if (typeof el === 'string' && el.trim()) {
-              segments.push({
-                kind: `json:${sourceId}.${k}`,
-                line,
-                value: decodeHtmlEntities(el).trim(),
-              });
-            } else if (el && typeof el === 'object') {
-              collectJsonDisplaySegments(el, line, sourceId, segments, slugs);
-            }
-          }
         }
       } else if (v && typeof v === 'object') {
-        collectJsonDisplaySegments(v, line, sourceId, segments, slugs);
+        collectJsonDisplaySegments(v, line, sourceId, segments, slugs, k);
       }
     }
   }
@@ -898,6 +878,9 @@ export function extractVisitorSegments(html, slugs = UNDELIVERED_SLUGS) {
     i = cursor + 1;
   }
 
+  // Always flush remaining inline text buffer at EOF (e.g. omitted </body></html>)
+  flushText();
+
   return segments;
 }
 
@@ -994,18 +977,60 @@ function collectFilesByExt(dir, ext) {
   return results.sort();
 }
 
+function collectReferencedLocalScripts(html, htmlAbsPath, distDir) {
+  const results = [];
+  const scriptSrcRe = /<script\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/gi;
+  let m;
+  while ((m = scriptSrcRe.exec(html)) !== null) {
+    const rawSrc = (m[1] || m[2] || m[3] || '').trim();
+    if (!rawSrc || /^(?:https?:|\/\/|data:|blob:)/i.test(rawSrc)) continue;
+    const cleanPath = rawSrc.split('?')[0].split('#')[0];
+    if (!cleanPath) continue;
+    const candidates = [];
+    if (cleanPath.startsWith('/')) {
+      const stripped = cleanPath.replace(/^\/+/, '');
+      candidates.push(path.resolve(distDir, stripped));
+      // Also support subpath base prefix like /ecom-space/site.js -> dist/site.js
+      const firstSlash = stripped.indexOf('/');
+      if (firstSlash !== -1) {
+        candidates.push(path.resolve(distDir, stripped.slice(firstSlash + 1)));
+      }
+    } else {
+      candidates.push(path.resolve(path.dirname(htmlAbsPath), cleanPath));
+    }
+    const resolvedDist = path.resolve(distDir);
+    for (const candidate of candidates) {
+      if (
+        (candidate === resolvedDist || candidate.startsWith(resolvedDist + path.sep)) &&
+        fs.existsSync(candidate) &&
+        fs.statSync(candidate).isFile()
+      ) {
+        results.push(candidate);
+        break;
+      }
+    }
+  }
+  return results;
+}
+
 export function scanDistDirectory(distDir, slugs = UNDELIVERED_SLUGS) {
   if (!fs.existsSync(distDir)) {
     throw new Error(`Build output directory not found: ${distDir}`);
   }
   const htmlFiles = collectFilesByExt(distDir, '.html');
-  const jsFiles = collectFilesByExt(path.join(distDir, '_astro'), '.js');
+  const jsFileSet = new Set([
+    ...collectFilesByExt(distDir, '.js'),
+    ...collectFilesByExt(distDir, '.mjs'),
+  ]);
   const allViolations = [];
   const perFile = [];
 
   for (const absPath of htmlFiles) {
     const relPath = path.relative(distDir, absPath).replace(/\\/g, '/');
     const html = fs.readFileSync(absPath, 'utf8');
+    for (const refJs of collectReferencedLocalScripts(html, absPath, distDir)) {
+      jsFileSet.add(refJs);
+    }
     const { segments, violations } = scanHtmlString(html, relPath, slugs);
     allViolations.push(...violations);
     perFile.push({
@@ -1015,6 +1040,7 @@ export function scanDistDirectory(distDir, slugs = UNDELIVERED_SLUGS) {
     });
   }
 
+  const jsFiles = Array.from(jsFileSet).sort();
   for (const absPath of jsFiles) {
     const relPath = path.relative(distDir, absPath).replace(/\\/g, '/');
     const js = fs.readFileSync(absPath, 'utf8');

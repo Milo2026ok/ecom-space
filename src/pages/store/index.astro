@@ -1937,6 +1937,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
         clearStorePayOrders,
         createPaymentOrder,
         formatOrderStatusLabel,
+        isProductionPayMode,
         readPayOrders,
         resolvePaymentApiBase,
         upsertPayOrder,
@@ -1953,8 +1954,17 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
         noteCode?: string;
         code?: string;
         contact?: string;
-        source?: string;
+        source: 'manual_pending' | 'backend_verified' | 'legacy_unverified';
+        mode?: string;
         createdAt: number;
+      }
+
+      interface VerifiedStoreProState {
+        verified: true;
+        source: 'backend_verified';
+        orderNo: string;
+        code: string;
+        activatedAt: string;
       }
 
       const STORE_PRO_VIRTUAL_PRODUCT: StoreProduct = {
@@ -1994,7 +2004,9 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
         });
 
         const memberStorageKey = STORE_CONFIG.memberStorageKey;
+        const legacyMemberStorageKey = STORE_CONFIG.legacyMemberStorageKey;
         const ordersStorageKey = STORE_CONFIG.ordersStorageKey;
+        const legacyOrdersStorageKey = STORE_CONFIG.legacyOrdersStorageKey;
         const proPrice = STORE_CONFIG.proPrice;
         const wechatId = SITE_CONFIG.wechatId;
         const defaultCardShopUrl = SITE_CONFIG.cardShopUrl;
@@ -2064,28 +2076,83 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           }
         }
 
-        function isUnlocked(): boolean {
+        function purgeLegacyStoreMemberCache() {
           try {
-            return window.localStorage.getItem(memberStorageKey) === '1';
+            window.localStorage.removeItem(legacyMemberStorageKey);
           } catch {
+            // ignore
+          }
+        }
+
+        function findVerifiedStoreProOrder(inputCode: string): StoredPayOrder | null {
+          const normalized = inputCode.trim().toUpperCase();
+          if (!normalized) return null;
+          const paidOrders = readPayOrders();
+          return (
+            paidOrders.find((ord) => {
+              if (
+                ord.skuId !== 'store-pro' ||
+                ord.status !== 'PAID' ||
+                !isProductionPayMode(ord.mode) ||
+                !ord.activationCode
+              ) {
+                return false;
+              }
+              return ord.activationCode
+                .split(/\r?\n/)
+                .some((line) => line.trim().toUpperCase() === normalized);
+            }) || null
+          );
+        }
+
+        function isUnlocked(): boolean {
+          purgeLegacyStoreMemberCache();
+          try {
+            const raw = window.localStorage.getItem(memberStorageKey);
+            if (!raw) return false;
+            const parsed = JSON.parse(raw) as Partial<VerifiedStoreProState>;
+            if (
+              parsed &&
+              parsed.verified === true &&
+              parsed.source === 'backend_verified' &&
+              typeof parsed.orderNo === 'string' &&
+              parsed.orderNo.length > 0 &&
+              typeof parsed.code === 'string' &&
+              Boolean(findVerifiedStoreProOrder(parsed.code))
+            ) {
+              return true;
+            }
+            window.localStorage.removeItem(memberStorageKey);
+            return false;
+          } catch {
+            try {
+              window.localStorage.removeItem(memberStorageKey);
+            } catch {
+              // ignore
+            }
             return false;
           }
         }
 
-        function setUnlocked(value: boolean) {
+        function setUnlocked(value: boolean, verifiedState?: VerifiedStoreProState) {
+          purgeLegacyStoreMemberCache();
+          const effective = Boolean(value && verifiedState);
           try {
-            if (value) window.localStorage.setItem(memberStorageKey, '1');
-            else window.localStorage.removeItem(memberStorageKey);
+            if (effective && verifiedState) {
+              window.localStorage.setItem(memberStorageKey, JSON.stringify(verifiedState));
+            } else {
+              window.localStorage.removeItem(memberStorageKey);
+            }
           } catch {
             // ignore
           }
 
-          if (activeBar) activeBar.hidden = !value;
+          if (activeBar) activeBar.hidden = !effective;
 
           const hasApi = Boolean(resolvePaymentApiBase(PAYMENT_API_BASE));
           document.querySelectorAll<HTMLElement>('[data-buy-product]').forEach((btn) => {
-            btn.classList.toggle('is-unlocked', value);
-            btn.textContent = value
+            btn.classList.toggle('is-unlocked', effective);
+            btn.textContent = effective
               ? hasApi
                 ? '会员价下单 · 支付宝付款 →'
                 : '会员价下单 · 核验付款 →'
@@ -2096,24 +2163,23 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
 
           const primary = document.querySelector<HTMLElement>('[data-open-pro-activate="activate"]');
           if (primary) {
-            primary.textContent = value
+            primary.textContent = effective
               ? '商店 Pro 已生效 · 去选商品 →'
               : primary.getAttribute('data-locked-label') || primary.textContent;
           }
         }
 
-        function isValidStoreProCode(inputCode: string): boolean {
-          const normalized = inputCode.trim().toUpperCase();
-          if (!normalized) return false;
-          const paidOrders = readPayOrders();
-          return paidOrders.some((ord) => {
-            if (ord.skuId !== 'store-pro' || ord.status !== 'PAID' || !ord.activationCode) {
-              return false;
-            }
-            return ord.activationCode
-              .split(/\r?\n/)
-              .some((line) => line.trim().toUpperCase() === normalized);
+        function activateWithStoreProCode(inputCode: string): boolean {
+          const matched = findVerifiedStoreProOrder(inputCode);
+          if (!matched) return false;
+          setUnlocked(true, {
+            verified: true,
+            source: 'backend_verified',
+            orderNo: matched.orderNo,
+            code: inputCode.trim().toUpperCase(),
+            activatedAt: new Date().toISOString(),
           });
+          return true;
         }
 
         function readManualOrders(): ManualStoreOrder[] {
@@ -2121,7 +2187,27 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
             const raw = window.localStorage.getItem(ordersStorageKey);
             if (!raw) return [];
             const parsed = JSON.parse(raw);
-            return Array.isArray(parsed) ? parsed : [];
+            if (!Array.isArray(parsed)) return [];
+            return parsed
+              .filter((item): item is ManualStoreOrder => Boolean(item) && typeof item === 'object' && typeof item.orderId === 'string')
+              .map((item) => {
+                if (item.source === 'manual_pending') {
+                  return { ...item, code: '' };
+                }
+                if (
+                  item.source === 'backend_verified' &&
+                  isProductionPayMode(item.mode) &&
+                  typeof item.code === 'string' &&
+                  item.code.trim().length > 0
+                ) {
+                  return item;
+                }
+                return {
+                  ...item,
+                  code: '',
+                  source: 'legacy_unverified' as const,
+                };
+              });
           } catch {
             return [];
           }
@@ -2164,15 +2250,16 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
 
           for (const ord of payOrders) {
             seenIds.add(ord.orderNo);
+            const isProdPaid = ord.status === 'PAID' && isProductionPayMode(ord.mode);
             combined.push({
               orderId: ord.orderNo,
               title: `${ord.skuTitle}${ord.quantity > 1 ? ` × ${ord.quantity}` : ''}`,
               amount: ord.amount,
-              code: ord.activationCode || '',
+              code: isProdPaid ? ord.activationCode || '' : '',
               noteCode: '',
               contact: ord.contact || '',
               createdAt: ord.paidAt || ord.createdAt,
-              statusLabel: formatOrderStatusLabel(ord.status),
+              statusLabel: formatOrderStatusLabel(ord.status, ord.mode),
               isRealBackend: true,
               detailHref: `${payResultHref}?orderNo=${encodeURIComponent(ord.orderNo)}`,
             });
@@ -2181,15 +2268,24 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           for (const ord of manualOrders) {
             if (seenIds.has(ord.orderId)) continue;
             seenIds.add(ord.orderId);
+            const isVerifiedProd =
+              ord.source === 'backend_verified' &&
+              isProductionPayMode(ord.mode) &&
+              Boolean(ord.code);
+            const isLegacy = ord.source === 'legacy_unverified';
             combined.push({
               orderId: ord.orderId,
               title: `${ord.productName}${ord.includedPro ? ' + 商店 Pro 年卡' : ''}`,
               amount: String(ord.amount),
-              code: ord.code || '',
-              noteCode: ord.noteCode || `商店-${ord.orderId}`,
+              code: isVerifiedProd ? ord.code || '' : '',
+              noteCode: isLegacy ? '' : ord.noteCode || `商店-${ord.orderId}`,
               contact: ord.contact || '',
               createdAt: ord.createdAt,
-              statusLabel: ord.code ? '已发放激活凭证' : '待联系客服核验付款',
+              statusLabel: isVerifiedProd
+                ? '已发放激活凭证'
+                : isLegacy
+                  ? '历史本地记录（未核验）'
+                  : '待联系客服核验付款',
               isRealBackend: false,
               detailHref: '',
             });
@@ -2216,13 +2312,17 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
                      </div>`
                   : ord.isRealBackend
                     ? `<div class="order-code-box">
-                         <span class="order-code-val mono" style="color:var(--store-ink-2);font-weight:600;">待核验发码</span>
-                         <a class="order-copy-btn" href="${esc(ord.detailHref)}">查看进度</a>
+                         <span class="order-code-val mono" style="color:var(--store-ink-2);font-weight:600;">${esc(ord.statusLabel)}</span>
+                         <a class="order-copy-btn" href="${esc(ord.detailHref)}">查看详情</a>
                        </div>`
-                    : `<div class="order-code-box">
-                         <span class="order-code-val mono" style="color:var(--store-ink-2);font-weight:600;">口令 ${esc(ord.noteCode)}</span>
-                         <button type="button" class="order-copy-btn" data-copy-order-note="${esc(ord.noteCode)}">复制口令</button>
-                       </div>`;
+                    : ord.noteCode
+                      ? `<div class="order-code-box">
+                           <span class="order-code-val mono" style="color:var(--store-ink-2);font-weight:600;">口令 ${esc(ord.noteCode)}</span>
+                           <button type="button" class="order-copy-btn" data-copy-order-note="${esc(ord.noteCode)}">复制口令</button>
+                         </div>`
+                      : `<div class="order-code-box">
+                           <span class="order-code-val mono" style="color:var(--store-ink-3);font-weight:500;">未核验历史记录</span>
+                         </div>`;
                 const detailLinkHtml = ord.isRealBackend
                   ? `<a class="order-detail-link" href="${esc(ord.detailHref)}">查询订单详情 →</a>`
                   : '';
@@ -2633,14 +2733,13 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
             const input = document.getElementById('co-inline-code-input') as HTMLInputElement | null;
             const err = document.getElementById('co-inline-code-err');
             const val = input ? input.value.trim() : '';
-            if (!isValidStoreProCode(val)) {
+            if (!activateWithStoreProCode(val)) {
               if (err) {
                 err.textContent = `未核验到该商店 Pro 会员码，请核对后重试或联系客服微信 ${wechatId}。`;
               }
               return;
             }
             if (err) err.textContent = '';
-            setUnlocked(true);
             const priceEl = document.getElementById('co-prod-price');
             if (priceEl && currentProduct) priceEl.textContent = currentProduct.memberPriceLabel;
             updateStep1Pricing();
@@ -2707,7 +2806,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
               noteCode: currentNoteCode,
               code: '',
               contact,
-              source: 'manual',
+              source: 'manual_pending',
               createdAt: Date.now(),
             };
             const list = readManualOrders();
@@ -2794,6 +2893,12 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
         if (clearOrdersBtn) {
           clearOrdersBtn.addEventListener('click', () => {
             writeManualOrders([]);
+            try {
+              window.localStorage.removeItem(legacyOrdersStorageKey);
+              window.localStorage.removeItem(legacyMemberStorageKey);
+            } catch {
+              // ignore
+            }
             clearStorePayOrders();
             renderOrders();
             showToast('已清空本机全部商店订单记录');
@@ -2862,13 +2967,12 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
               if (proErr) proErr.textContent = '请输入商店会员码后再验证。';
               return;
             }
-            if (!isValidStoreProCode(code)) {
+            if (!activateWithStoreProCode(code)) {
               if (proErr) {
                 proErr.textContent = `未核验到该商店 Pro 会员码，请核对后重试或联系客服微信 ${wechatId}。`;
               }
               return;
             }
-            setUnlocked(true);
             closeProModal();
             showToast('商店 Pro 已开通：全店会员专享价与下单延长质保已生效。');
           });
@@ -2893,7 +2997,18 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products).replace(/</g, '
           // ignore
         }
 
-        setUnlocked(isUnlocked());
+        // 启动时隔离旧版演示缓存，仅保留经核验的生产会员状态
+        purgeLegacyStoreMemberCache();
+        if (isUnlocked()) {
+          try {
+            const saved = JSON.parse(window.localStorage.getItem(memberStorageKey) || 'null');
+            setUnlocked(true, saved);
+          } catch {
+            setUnlocked(false);
+          }
+        } else {
+          setUnlocked(false);
+        }
         renderOrders();
       })();
     </script>
