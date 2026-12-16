@@ -445,10 +445,11 @@ export const STORE_CONFIG = {
   legacyMemberStorageKey: 'ecom_space_store_pro',
   ordersStorageKey: 'ecom_space_store_orders_v2',
   legacyOrdersStorageKey: 'ecom_space_store_orders_v1',
+  legacyOrdersStorageKeys: ['ecom_space_store_orders_v1', 'ecom_space_store_orders'] as const,
   activationNote:
     '复制客服微信号 zhangfacai_ecom 并备注「商店Pro29」核验开通，或输入已购商店会员码激活会员专享价与下单延长质保权限',
   footerDisclaimer:
-    '本页为独立第三方协助商店，仅提供海外 AI 自有账号合规代充与外区礼品卡代购协助，与 OpenAI、Anthropic、Cursor、Apple 等品牌官方无隶属或授权关系；支持下单延长质保，渠道异常优先补发或按约售后；虚拟数字商品一经发出或到账不支持无理由退换；与主站知识与工具会员互不包含，按需单选。',
+    '本页为独立第三方协助商店，仅提供海外 AI 自有账号合规代充与外区礼品卡代购协助，与 OpenAI、Anthropic、Cursor、Apple 等品牌官方无隶属或授权关系；商店 Pro 会员享下单延长质保，渠道异常优先补发或按约售后；虚拟数字商品一经发出或到账不支持无理由退换；与主站知识与工具会员互不包含，按需单选。',
   products: [
     {
       id: 'chatgpt-plus',
