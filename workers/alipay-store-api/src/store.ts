@@ -47,6 +47,26 @@ import {
   resolveDynamicUnitPriceCents,
   type StoreOrderMeta,
 } from './catalog-promo.ts';
+import {
+  buildLookupFailKeys,
+  buildOrderAccessCredential,
+  buildOrderAccessInsertStmt,
+  buildOrderAccessUpsertStmt,
+  clearLookupFailures,
+  createQueryPinDigest,
+  hasMemberContactCredential,
+  isLookupRateLimited,
+  isOrderAccessSchemaReady,
+  lookupFailContactKey,
+  recordLookupFailure,
+  requireBuyerContact,
+  requireOrderAccessSchema,
+  requireQueryPin,
+  resolveMembershipByContactPin,
+  verifyQueryPin,
+  type OrderAccessWrite,
+  type StoreOrderAccessRow,
+} from './store-access.ts';
 
 /* -------------------------------------------------------------------------- */
 /* 常量与类型                                                                  */
@@ -218,6 +238,8 @@ export interface StoreAdminOrderView {
   memberPriced: boolean;
   memberProofOrderId?: string;
   contact: string;
+  buyerContact: string;
+  hasQueryPin: boolean;
   accountInfo?: string;
   subtotalCents?: number;
   subtotal?: number;
@@ -513,6 +535,47 @@ async function loadMembershipRow(env: Env, orderId: string): Promise<StoreMember
   return dbFirst<StoreMembershipRow>(env, 'SELECT * FROM store_memberships WHERE order_id = ?', orderId);
 }
 
+/** 安全批量加载查单凭据（0005 未迁移或无 D1 时返回空 Map，绝不抛出） */
+export async function loadOrderAccessMapSafe(
+  env: Env,
+  orderIds: string[]
+): Promise<Map<string, StoreOrderAccessRow>> {
+  const map = new Map<string, StoreOrderAccessRow>();
+  const uniqueIds = Array.from(
+    new Set(
+      (Array.isArray(orderIds) ? orderIds : []).filter(
+        (id): id is string => typeof id === 'string' && VALID_ORDER_ID.test(id)
+      )
+    )
+  );
+  if (uniqueIds.length === 0) return map;
+  if (!isStoreDbEnabled(env)) return map;
+  if (!(await isOrderAccessSchemaReady(env))) return map;
+  try {
+    const placeholders = uniqueIds.map(() => '?').join(',');
+    const rows = await dbAll<StoreOrderAccessRow>(
+      env,
+      `SELECT order_id, buyer_contact_norm, buyer_contact_raw, pin_salt, pin_hash, created_at, updated_at
+       FROM store_order_access WHERE order_id IN (${placeholders})`,
+      ...uniqueIds
+    );
+    for (const row of rows) map.set(row.order_id, row);
+  } catch {
+    return map;
+  }
+  return map;
+}
+
+/** 安全加载单笔订单查单凭据（0005 未迁移或异常返回 null） */
+export async function loadOrderAccessSafe(
+  env: Env,
+  orderId: string
+): Promise<StoreOrderAccessRow | null> {
+  if (!VALID_ORDER_ID.test(orderId)) return null;
+  const map = await loadOrderAccessMapSafe(env, [orderId]);
+  return map.get(orderId) ?? null;
+}
+
 async function loadEvents(env: Env, orderId: string): Promise<StoreEventRow[]> {
   return dbAll<StoreEventRow>(
     env,
@@ -576,7 +639,8 @@ export function toAdminOrderView(
   row: StoreOrderRow,
   events: StoreEventRow[],
   membership: StoreMembershipRow | null,
-  meta?: StoreOrderMeta | null
+  meta?: StoreOrderMeta | null,
+  access?: StoreOrderAccessRow | null
 ): StoreAdminOrderView {
   const view: StoreAdminOrderView = {
     orderId: row.order_id,
@@ -593,6 +657,8 @@ export function toAdminOrderView(
     fulfillmentKind: effectiveFulfillmentKindOf(row, meta) as StoreFulfillmentKind,
     memberPriced: Number(row.member_priced) === 1,
     contact: row.contact || '',
+    buyerContact: (access && access.buyer_contact_raw) || row.contact || '',
+    hasQueryPin: Boolean(access),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     events: events.map(toAdminEventView),
@@ -910,6 +976,8 @@ export async function createManualStoreOrder(
 
   let contact = '';
   if (typeof body.contact === 'string') contact = sanitizeText(body.contact, 200);
+  // 可选查单凭据：queryPin 未提供兼容旧客户端；提供则严格校验密码与联系人，随订单原子落表
+  const orderAccess = await buildOrderAccessCredential(body.contact, body.queryPin);
   const accountInfo = parseAccountInfoField(body);
   let couponCodeInput = '';
   if (body.couponCode !== undefined && body.couponCode !== null && body.couponCode !== '') {
@@ -950,6 +1018,19 @@ export async function createManualStoreOrder(
   const sku = catalog.find((item) => item.skuId === skuId);
   const dynamic = await findDynamicProduct(env, skuId);
   const explicitDynamic = dynamic && dynamic.explicit ? dynamic : null;
+  const memberContactProvided = hasMemberContactCredential(body);
+  const verifyContactMemberCredential = async (): Promise<string> => {
+    const resolved = await resolveMembershipByContactPin(
+      env,
+      body.memberContact,
+      body.memberQueryPin,
+      Date.now()
+    );
+    if (!resolved.valid || !resolved.orderId) {
+      throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+    }
+    return resolved.orderId;
+  };
 
   let skuDisplayName: string;
   let unitPriceCents: number | null;
@@ -978,13 +1059,18 @@ export async function createManualStoreOrder(
 
     let memberExplicitPriced = false;
     let memberExplicitProofOrderId: string | null = null;
-    if (skuId !== 'store-pro' && memberProofRaw) {
-      const verified = await verifyMemberProofForPricing(env, memberProofRaw);
-      if (!verified.valid || !verified.orderId) {
-        throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+    if (skuId !== 'store-pro' && (memberProofRaw || memberContactProvided)) {
+      if (memberProofRaw) {
+        const verified = await verifyMemberProofForPricing(env, memberProofRaw);
+        if (!verified.valid || !verified.orderId) {
+          throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+        }
+        memberExplicitPriced = true;
+        memberExplicitProofOrderId = verified.orderId;
+      } else {
+        memberExplicitProofOrderId = await verifyContactMemberCredential();
+        memberExplicitPriced = true;
       }
-      memberExplicitPriced = true;
-      memberExplicitProofOrderId = verified.orderId;
     }
     unitPriceCents = resolveDynamicUnitPriceCents(
       explicitDynamic,
@@ -1007,13 +1093,18 @@ export async function createManualStoreOrder(
 
     let memberSeedPriced = false;
     let memberSeedProofOrderId: string | null = null;
-    if (sku.skuId !== 'store-pro' && memberProofRaw) {
-      const verified = await verifyMemberProofForPricing(env, memberProofRaw);
-      if (!verified.valid || !verified.orderId) {
-        throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+    if (sku.skuId !== 'store-pro' && (memberProofRaw || memberContactProvided)) {
+      if (memberProofRaw) {
+        const verified = await verifyMemberProofForPricing(env, memberProofRaw);
+        if (!verified.valid || !verified.orderId) {
+          throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+        }
+        memberSeedPriced = true;
+        memberSeedProofOrderId = verified.orderId;
+      } else {
+        memberSeedProofOrderId = await verifyContactMemberCredential();
+        memberSeedPriced = true;
       }
-      memberSeedPriced = true;
-      memberSeedProofOrderId = verified.orderId;
     }
     unitPriceCents = resolveUnitPriceCents(sku, memberSeedPriced);
     if (unitPriceCents === null || unitPriceCents <= 0) {
@@ -1123,9 +1214,11 @@ export async function createManualStoreOrder(
   });
   const statements = [insertOrder, insertEventStmt];
   if (metaStmt) statements.push(metaStmt);
+  const storeDb = requireStoreDb(env);
+  if (orderAccess) statements.push(buildOrderAccessInsertStmt(storeDb, orderId, orderAccess, nowIso));
 
   try {
-    await requireStoreDb(env).batch(statements);
+    await storeDb.batch(statements);
   } catch (error) {
     if (couponRedeemed) {
       await releaseCouponRedemption(env, appliedCouponCode, new Date().toISOString());
@@ -1251,6 +1344,177 @@ export async function getStoreMember(env: Env, body: Record<string, unknown>): P
 }
 
 /* -------------------------------------------------------------------------- */
+/* 无状态查单：邮箱/QQ + 自设查单密码（POST /api/store/account/lookup）           */
+/* -------------------------------------------------------------------------- */
+
+interface AccessJoinOrderRow extends StoreOrderRow {
+  a_buyer_contact_raw: string;
+  a_pin_salt: string;
+  a_pin_hash: string;
+}
+
+/**
+ * 凭「邮箱或 QQ 号 + 4–6 位查单密码」找回名下订单、卡密与会员权益。
+ * 安全：未命中与密码错误返回同一 404，按哈希 IP 与哈希联系人双维度限流（各 5 次 / 15 分钟）；
+ * 卡密/交付码仅在 status=PAID 且 fulfillmentStatus!='REVOKED' 时返回；会员凭证仅内存返回不落库。
+ */
+export async function lookupAccountOrders(
+  env: Env,
+  body: Record<string, unknown>,
+  clientIp: string
+): Promise<Record<string, unknown>> {
+  await requireOrderAccessSchema(env);
+  const contact = requireBuyerContact(body.contact);
+  const queryPin = requireQueryPin(body.queryPin);
+
+  const failKeys = await buildLookupFailKeys(String(clientIp || 'unknown'), contact.normalized);
+  if (await isLookupRateLimited(env, failKeys)) {
+    throw new ApiError(429, 'TOO_MANY_ATTEMPTS', '查询尝试次数过多，请 15 分钟后再试', {
+      'Retry-After': '900',
+    });
+  }
+
+  const db = requireStoreDb(env);
+  const result = await db
+    .prepare(
+      `SELECT a.buyer_contact_raw AS a_buyer_contact_raw,
+              a.pin_salt AS a_pin_salt,
+              a.pin_hash AS a_pin_hash,
+              o.*
+       FROM store_order_access a
+       JOIN store_orders o ON o.order_id = a.order_id
+       WHERE a.buyer_contact_norm = ?
+       ORDER BY o.created_at DESC, o.order_id DESC
+       LIMIT 50`
+    )
+    .bind(contact.normalized)
+    .all<AccessJoinOrderRow>();
+  const rows = Array.isArray(result?.results) ? result.results : [];
+
+  const matchedRows: AccessJoinOrderRow[] = [];
+  for (const row of rows) {
+    const matched = await verifyQueryPin(
+      queryPin,
+      String(row.a_pin_salt ?? ''),
+      String(row.a_pin_hash ?? '')
+    );
+    if (matched) matchedRows.push(row);
+  }
+
+  if (matchedRows.length === 0) {
+    // 未命中与密码错误统一拒绝，同时做等时假校验，避免枚举联系人或时序差异
+    await verifyQueryPin(queryPin, '00'.repeat(16), '00'.repeat(32));
+    await recordLookupFailure(env, failKeys);
+    throw new ApiError(
+      404,
+      'ACCOUNT_ORDERS_NOT_FOUND',
+      '未查到匹配的订单，请核对邮箱/QQ 号与查单密码，或联系客服人工核查。'
+    );
+  }
+
+  await clearLookupFailures(env, failKeys);
+
+  // 已支付但尚未履约完成的订单幂等对账补偿（补发卡密 / 开通会员）
+  const currentRows: StoreOrderRow[] = [];
+  for (const row of matchedRows) {
+    if (row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
+      try {
+        const reconciled = await reconcileStoreOrder(env, row.order_id);
+        if (reconciled) {
+          currentRows.push(reconciled);
+          continue;
+        }
+      } catch (error) {
+        console.error('查单补偿发码失败:', error instanceof Error ? error.message : error);
+        try {
+          const fresh = await loadOrderRow(env, row.order_id);
+          if (fresh) {
+            currentRows.push(fresh);
+            continue;
+          }
+        } catch {
+          // 回退保留原行
+        }
+      }
+    }
+    currentRows.push(row);
+  }
+
+  const metaByOrder = await loadOrderMetasSafe(
+    env,
+    currentRows.map((row) => row.order_id)
+  );
+  const nowIso = new Date().toISOString();
+
+  let membership: Record<string, unknown> = { active: false, expiresAt: null };
+  if (currentRows.length > 0) {
+    const orderIds = currentRows.map((row) => row.order_id);
+    const placeholders = orderIds.map(() => '?').join(',');
+    const membershipRows = await dbAll<{ order_id: string; expires_at: string; query_token: string }>(
+      env,
+      `SELECT m.order_id AS order_id, m.expires_at AS expires_at, o.query_token AS query_token
+       FROM store_memberships m
+       JOIN store_orders o ON o.order_id = m.order_id
+       WHERE m.order_id IN (${placeholders})
+         AND o.status = 'PAID'
+         AND m.active = 1
+         AND m.revoked_at IS NULL
+         AND m.expires_at > ?
+       ORDER BY m.expires_at DESC, m.order_id DESC
+       LIMIT 1`,
+      ...orderIds,
+      nowIso
+    );
+    const activeMembership = membershipRows[0];
+    if (activeMembership) {
+      membership = {
+        active: true,
+        expiresAt: activeMembership.expires_at,
+        memberOrderId: activeMembership.order_id,
+        memberProof: buildMemberProof(activeMembership.order_id, activeMembership.query_token),
+      };
+    }
+  }
+
+  const orders = currentRows.map((row) => {
+    const meta = metaByOrder.get(row.order_id) ?? null;
+    const amountCents = Number(row.amount_cents);
+    const subtotalCents = meta ? Number(meta.subtotalCents) : amountCents;
+    const discountCents = meta ? Number(meta.discountCents) : 0;
+    const view: Record<string, unknown> = {
+      orderId: row.order_id,
+      skuId: row.sku_id,
+      skuName: row.sku_name,
+      quantity: Number(row.quantity),
+      amount: centsToYuan(amountCents),
+      subtotal: centsToYuan(subtotalCents),
+      discount: centsToYuan(discountCents),
+      couponCode: (meta && meta.couponCode) || '',
+      status: row.status,
+      fulfillmentStatus: row.fulfillment_status,
+      fulfillmentKind: effectiveFulfillmentKindOf(row, meta),
+      accountInfo: (meta && meta.accountInfo) || row.fulfillment_note || '',
+      createdAt: row.created_at,
+      paidAt: row.paid_at || '',
+      deliveredAt: row.delivered_at || '',
+      expiresAt: row.expires_at || '',
+    };
+    if (row.status === 'PAID' && row.fulfillment_status !== 'REVOKED') {
+      view.voucherCode = row.voucher_code || '';
+      view.deliveryCode = row.delivery_code || '';
+    }
+    return view;
+  });
+
+  return {
+    ok: true,
+    contact: matchedRows[0]?.a_buyer_contact_raw || contact.raw,
+    membership,
+    orders,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
 /* 在线订单登记 / 支付确认 / 发码                                              */
 /* -------------------------------------------------------------------------- */
 
@@ -1276,6 +1540,7 @@ export async function registerOnlineStoreOrder(
     discountCents?: number;
     couponCode?: string;
     accountInfo?: string;
+    orderAccess?: OrderAccessWrite | null;
   } = {}
 ): Promise<void> {
   const db = requireStoreDb(env);
@@ -1344,6 +1609,9 @@ export async function registerOnlineStoreOrder(
   });
   const statements: D1PreparedStatement[] = [insertOrder, insertEventStmt];
   if (metaStmt) statements.push(metaStmt);
+  if (options.orderAccess) {
+    statements.push(buildOrderAccessInsertStmt(db, order.orderNo, options.orderAccess, order.createdAt));
+  }
   await db.batch(statements);
 }
 
@@ -1854,7 +2122,8 @@ async function buildAdminViewForRow(env: Env, row: StoreOrderRow): Promise<Store
   const events = await loadEvents(env, row.order_id);
   const membership = await loadMembershipRow(env, row.order_id);
   const meta = await loadOrderMetaSafe(env, row.order_id);
-  return toAdminOrderView(row, events, membership, meta);
+  const access = await loadOrderAccessSafe(env, row.order_id);
+  return toAdminOrderView(row, events, membership, meta, access);
 }
 
 /** POST /api/admin/orders：{cursor?, status?, orderId?} -> {orders, nextCursor?} */
@@ -1944,13 +2213,15 @@ export async function listAdminStoreOrders(
     for (const membership of memberships) membershipByOrder.set(membership.order_id, membership);
   }
   const metaByOrder = await loadOrderMetasSafe(env, memberIds);
+  const accessByOrder = await loadOrderAccessMapSafe(env, memberIds);
 
   const orders = pageRows.map((row) =>
     toAdminOrderView(
       row,
       eventsByOrder.get(row.order_id) ?? [],
       membershipByOrder.get(row.order_id) ?? null,
-      metaByOrder.get(row.order_id) ?? null
+      metaByOrder.get(row.order_id) ?? null,
+      accessByOrder.get(row.order_id) ?? null
     )
   );
   const result: { orders: StoreAdminOrderView[]; nextCursor?: string } = { orders };
@@ -1967,10 +2238,11 @@ function adminViewWithAction(
   action: AdminFulfillAction,
   requestId: string,
   idempotent: boolean,
-  meta?: StoreOrderMeta | null
+  meta?: StoreOrderMeta | null,
+  access?: StoreOrderAccessRow | null
 ): Record<string, unknown> {
   return {
-    ...toAdminOrderView(row, events, membership, meta),
+    ...toAdminOrderView(row, events, membership, meta, access),
     action,
     requestId,
     idempotent,
@@ -1991,7 +2263,8 @@ async function idempotentFulfillResponse(
   const events = await loadEvents(env, orderId);
   const membership = await loadMembershipRow(env, orderId);
   const meta = await loadOrderMetaSafe(env, orderId);
-  return adminViewWithAction(row, events, membership, action, event.request_id || '', true, meta);
+  const access = await loadOrderAccessSafe(env, orderId);
+  return adminViewWithAction(row, events, membership, action, event.request_id || '', true, meta, access);
 }
 
 async function reloadAdminView(
@@ -2006,7 +2279,55 @@ async function reloadAdminView(
   const events = await loadEvents(env, orderId);
   const membership = await loadMembershipRow(env, orderId);
   const meta = await loadOrderMetaSafe(env, orderId);
-  return adminViewWithAction(row, events, membership, action, requestId, idempotent, meta);
+  const access = await loadOrderAccessSafe(env, orderId);
+  return adminViewWithAction(row, events, membership, action, requestId, idempotent, meta, access);
+}
+
+/** POST /api/admin/orders/reset-pin：管理员重置订单查单密码（审计不记录明文/哈希/盐） */
+export async function resetStoreOrderQueryPin(
+  env: Env,
+  body: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const db = requireStoreDb(env);
+  await requireOrderAccessSchema(env);
+  const orderId = parseOrderIdField(body.orderId);
+  const row = await loadOrderRow(env, orderId);
+  if (!row) throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+  const newPin = requireQueryPin(body.newPin);
+
+  let contactSource: unknown = body.contact;
+  if (contactSource === undefined || contactSource === null || contactSource === '') {
+    const existingAccess = await loadOrderAccessSafe(env, orderId);
+    contactSource = existingAccess?.buyer_contact_raw || row.contact || '';
+  }
+  const contact = requireBuyerContact(contactSource);
+  const digest = await createQueryPinDigest(newPin);
+  const nowIso = new Date().toISOString();
+  const access: OrderAccessWrite = {
+    contactNorm: contact.normalized,
+    contactRaw: contact.raw,
+    pinSalt: digest.pinSalt,
+    pinHash: digest.pinHash,
+  };
+  const upsertStmt = buildOrderAccessUpsertStmt(db, orderId, access, nowIso);
+  const eventStmt = makeEventStmt(env, {
+    orderId,
+    action: 'reset_query_pin',
+    note: '管理员重置订单查单密码',
+    actor: 'admin',
+    detail: { hasQueryPin: true },
+    createdAt: nowIso,
+  });
+  await db.batch([upsertStmt, eventStmt]);
+  try {
+    const kv = env.STORE_KV;
+    if (kv && typeof kv.delete === 'function') {
+      await kv.delete(await lookupFailContactKey(contact.normalized));
+    }
+  } catch {
+    // 限流清理失败不阻断重置成功
+  }
+  return { ok: true, orderId, contact: contact.raw, updatedAt: nowIso };
 }
 
 const CONFIRM_AMOUNT_FIELDS = [
@@ -2273,7 +2594,8 @@ export async function adminFulfillStoreOrder(
       const events = await loadEvents(env, orderId);
       const membership = await loadMembershipRow(env, orderId);
       const meta = await loadOrderMetaSafe(env, orderId);
-      return adminViewWithAction(row, events, membership, action, requestId, false, meta);
+      const access = await loadOrderAccessSafe(env, orderId);
+      return adminViewWithAction(row, events, membership, action, requestId, false, meta, access);
     }
 
     if (action === 'start') {

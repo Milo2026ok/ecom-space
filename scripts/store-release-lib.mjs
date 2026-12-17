@@ -556,6 +556,7 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
     hasCoreTablesMigration: false,
     hasMembershipCodesMigration: false,
     hasCatalogPromoMigration: false,
+    hasContactLookupMigration: false,
     safeDefaults: false,
     returnConfigOk: false,
     returnConfig: {
@@ -581,10 +582,11 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
       '0002_manual_trade_no_unique.sql',
       '0003_membership_codes.sql',
       '0004_store_catalog_promo.sql',
+      '0005_store_contact_lookup_and_terms.sql',
     ]) {
       if (!sqlFiles.includes(required)) {
         errors.push(
-          `商店 Worker 缺少迁移文件 ${required}（需同时具备 0001 基础表、0002 人工流水唯一索引、0003 主站会员卡密表与 0004 动态商品/优惠券/设置表）`
+          `商店 Worker 缺少迁移文件 ${required}（需同时具备 0001 基础表、0002 人工流水唯一索引、0003 主站会员卡密表、0004 动态商品/优惠券/设置表与 0005 订单查单凭据/条款表）`
         );
       }
     }
@@ -640,6 +642,32 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
     if (sqlFiles.includes('0004_store_catalog_promo.sql') && missingPromoTables.length > 0) {
       errors.push(
         `0004_store_catalog_promo.sql 缺少幂等建表（CREATE TABLE IF NOT EXISTS）：${missingPromoTables.join(', ')}`
+      );
+    }
+    const contactLookupSql = sqlFiles.includes('0005_store_contact_lookup_and_terms.sql')
+      ? fs.readFileSync(path.join(migrationsDir, '0005_store_contact_lookup_and_terms.sql'), 'utf8')
+      : '';
+    const hasOrderAccessTable =
+      /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+store_order_access\b/i.test(contactLookupSql);
+    const hasOrderAccessContactIndex =
+      /CREATE\s+(?:UNIQUE\s+)?INDEX\s+IF\s+NOT\s+EXISTS[\s\S]*?\bON\s+store_order_access\s*\(\s*buyer_contact_norm\b/i.test(
+        contactLookupSql
+      );
+    stats.hasContactLookupMigration =
+      sqlFiles.includes('0005_store_contact_lookup_and_terms.sql') &&
+      hasOrderAccessTable &&
+      hasOrderAccessContactIndex;
+    if (sqlFiles.includes('0005_store_contact_lookup_and_terms.sql') && !hasOrderAccessTable) {
+      errors.push(
+        '0005_store_contact_lookup_and_terms.sql 缺少幂等建表（CREATE TABLE IF NOT EXISTS）：store_order_access'
+      );
+    }
+    if (
+      sqlFiles.includes('0005_store_contact_lookup_and_terms.sql') &&
+      !hasOrderAccessContactIndex
+    ) {
+      errors.push(
+        '0005_store_contact_lookup_and_terms.sql 缺少 buyer_contact_norm 幂等索引（CREATE INDEX IF NOT EXISTS ... ON store_order_access(buyer_contact_norm, ...)）'
       );
     }
   }

@@ -595,7 +595,7 @@ await test('DEFAULT_CATALOG 包含 3 个主站会员 + store-pro + 6 个商店�
 
   // 独立商店
   assert.equal(byId['store-pro'].bizType, 'store');
-  assert.equal(byId['store-pro'].memberPrice, 29);
+  assert.equal(byId['store-pro'].memberPrice, 99);
   const storeExpect = {
     'chatgpt-plus': [138, 168],
     'claude-pro': [148, 180],
@@ -621,9 +621,9 @@ await test('resolveUnitPriceCents：会员/store-pro 固定价，商店商品按
   assert.equal(resolveUnitPriceCents(byId['pro-lifetime'], false), 9900);
   assert.equal(resolveUnitPriceCents(byId['pro-lifetime'], true), 9900);
   assert.equal(resolveUnitPriceCents(byId['pro-lifetime-regular'], true), 29900);
-  // store-pro 固定 ¥29，不受 isStorePro 影响
-  assert.equal(resolveUnitPriceCents(byId['store-pro'], false), 2900);
-  assert.equal(resolveUnitPriceCents(byId['store-pro'], true), 2900);
+  // store-pro 固定 ¥99，不受 isStorePro 影响
+  assert.equal(resolveUnitPriceCents(byId['store-pro'], false), 9900);
+  assert.equal(resolveUnitPriceCents(byId['store-pro'], true), 9900);
   // 商店商品
   assert.equal(resolveUnitPriceCents(byId['chatgpt-plus'], false), 16800);
   assert.equal(resolveUnitPriceCents(byId['chatgpt-plus'], true), 13800);
@@ -923,9 +923,9 @@ await test('服务端计价忽略前端 amount/price/total_amount；主站会员
   assert.equal(lifetimeRegular.json.amount, '299.00');
 
   const storeProNonMember = await createOrder(env, { skuId: 'store-pro', isStorePro: false, amount: 0.01 });
-  assert.equal(storeProNonMember.json.amount, '29.00');
+  assert.equal(storeProNonMember.json.amount, '99.00');
   const storeProMember = await createOrder(env, { skuId: 'store-pro', isStorePro: true });
-  assert.equal(storeProMember.json.amount, '29.00');
+  assert.equal(storeProMember.json.amount, '99.00');
 
   const nonMember = await createOrder(env, { skuId: 'chatgpt-plus', quantity: 2, isStorePro: false, amount: 0.01 });
   assert.equal(nonMember.status, 200, nonMember.text);
@@ -2627,7 +2627,7 @@ await test('默认 catalog 不再对普通单无条件承诺自动生效延保�
   assert.ok(defaultGpt.instructions.includes('15–30 分钟内核对官方账单邮件到账'));
   assert.ok(!defaultGpt.instructions.includes('自动生效下单延长质保'));
   assert.ok(!defaultGpt.instructions.includes('延长质保'));
-  assert.ok(defaultGpt.badges.includes('商店 Pro 专享延长质保'));
+  assert.ok(defaultGpt.badges.includes('会员专享售后保障'));
 
   const env = makeDemoEnv();
   await importStock(env, 'chatgpt-plus', ['GPT-R1', 'GPT-R2', 'GPT-M1']);
@@ -2704,16 +2704,16 @@ await test('会员 ¥138 新单保留会员延保说明与专属价格；同说�
   }
 });
 
-await test('商店 Pro / 主站会员订单说明不受延保归一化影响', async () => {
+await test('商店会员权益 / 主站会员订单说明不受延保归一化影响', async () => {
   const env = makeDemoEnv();
   await importStock(env, 'store-pro', ['SP-1']);
   await importStock(env, 'pro-annual', ['PA-1']);
 
   const storePro = await createOrder(env, { skuId: 'store-pro', isStorePro: false });
   assert.equal(storePro.status, 200, storePro.text);
-  assert.equal(storePro.json.amount, '29.00');
+  assert.equal(storePro.json.amount, '99.00');
   const storeProKv = await getOrderFromKv(env, storePro.json.orderNo);
-  assert.ok(storeProKv.instructions.includes('解锁全场会员专享价与下单延长质保'));
+  assert.ok(storeProKv.instructions.includes('解锁全场会员专享价与专属售后保障'));
   assert.ok(!storeProKv.instructions.includes('常规单不含'));
 
   const membership = await createOrder(env, { skuId: 'pro-annual', isStorePro: true });

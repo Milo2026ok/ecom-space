@@ -58,9 +58,10 @@ const MIGRATION_0001_SQL = readFileSync(new URL('../migrations/0001_store_core.s
 const MIGRATION_0002_SQL = readFileSync(new URL('../migrations/0002_manual_trade_no_unique.sql', import.meta.url), 'utf8');
 const MIGRATION_0003_SQL = readFileSync(new URL('../migrations/0003_membership_codes.sql', import.meta.url), 'utf8');
 const MIGRATION_0004_SQL = readFileSync(new URL('../migrations/0004_store_catalog_promo.sql', import.meta.url), 'utf8');
+const MIGRATION_0005_SQL = readFileSync(new URL('../migrations/0005_store_contact_lookup_and_terms.sql', import.meta.url), 'utf8');
 
 const OLD_SCHEMA_SQL = [MIGRATION_0001_SQL, MIGRATION_0002_SQL, MIGRATION_0003_SQL].join('\n');
-const MIGRATION_SQL = [OLD_SCHEMA_SQL, MIGRATION_0004_SQL].join('\n');
+const MIGRATION_SQL = [OLD_SCHEMA_SQL, MIGRATION_0004_SQL, MIGRATION_0005_SQL].join('\n');
 
 function normalizeBindValue(value) {
   if (value === undefined) return null;
@@ -266,7 +267,15 @@ const COUPON_KEYS = [
   'updatedAt',
   'usedCount',
 ].sort();
-const SETTINGS_KEYS = ['afterSaleNotice', 'contactWechat', 'promoBanner', 'showLowStockBadge', 'showSoldCount'].sort();
+const SETTINGS_KEYS = [
+  'afterSaleNotice',
+  'contactWechat',
+  'promoBanner',
+  'showLowStockBadge',
+  'showSoldCount',
+  'termsContent',
+  'termsTitle',
+].sort();
 const PROMO_BANNER_KEYS = ['ctaSku', 'ctaText', 'enabled', 'endsAt', 'text'].sort();
 
 function makeEnv(overrides = {}) {
@@ -790,12 +799,12 @@ await test('首次读取自动种子 7 个商品、公开视图精确 25 键、�
   }
   const bySku = Object.fromEntries(res.json.products.map((p) => [p.skuId, p]));
 
-  assert.equal(bySku['store-pro'].priceCents, 2900);
-  assert.equal(bySku['store-pro'].price, 29);
-  assert.equal(bySku['store-pro'].memberPriceCents, 2900);
-  assert.equal(bySku['store-pro'].memberPrice, 29);
-  assert.equal(bySku['store-pro'].originalPriceCents, 7900);
-  assert.equal(bySku['store-pro'].originalPrice, 79);
+  assert.equal(bySku['store-pro'].priceCents, 9900);
+  assert.equal(bySku['store-pro'].price, 99);
+  assert.equal(bySku['store-pro'].memberPriceCents, 9900);
+  assert.equal(bySku['store-pro'].memberPrice, 99);
+  assert.equal(bySku['store-pro'].originalPriceCents, 19900);
+  assert.equal(bySku['store-pro'].originalPrice, 199);
   assert.equal(bySku['store-pro'].category, 'membership');
   assert.equal(bySku['store-pro'].checkoutMode, 'online');
   assert.equal(bySku['store-pro'].fulfillmentKind, 'membership_annual');
@@ -1477,7 +1486,7 @@ await test('未显式保存的种子商品保持旧目录行为：在线下单�
     requestId: 'req-s5-pro-1',
   });
   assert.equal(manualPro.status, 200, manualPro.text);
-  assert.equal(manualPro.json.amount, 29);
+  assert.equal(manualPro.json.amount, 99);
 });
 
 await test('显式保存后 D1 权威：人工 ↔ 在线 ↔ 询价 ↔ 下架，错误分支按优先级返回', async () => {
@@ -2630,8 +2639,8 @@ await test('优惠券试算预览：参数校验、固定/百分比/封顶、门
   assert.equal(big.json.discountCents, 16799);
   assert.equal(big.json.finalCents, 1);
   const bigSmall = await preview({ code: 'BIG', skuId: 'store-pro' });
-  assert.equal(bigSmall.json.subtotalCents, 2900);
-  assert.equal(bigSmall.json.discountCents, 2899);
+  assert.equal(bigSmall.json.subtotalCents, 9900);
+  assert.equal(bigSmall.json.discountCents, 9899);
   assert.equal(bigSmall.json.finalCents, 1);
 
   // 百分比向下取整 + 多件取整
@@ -3356,7 +3365,7 @@ await test('在线年卡 store-pro：demo 支付自动开通会员、KV 镜像�
     contact: 'buyer@example.com',
   });
   const orderNo = order.orderNo;
-  assert.equal(order.amount, '29.00');
+  assert.equal(order.amount, '99.00');
   assert.equal(confirm.status, 'PAID');
   assert.equal(confirm.ok, true);
   assert.equal(confirm.activationCode, `SPRO-${orderNo}`);
@@ -3367,7 +3376,7 @@ await test('在线年卡 store-pro：demo 支付自动开通会员、KV 镜像�
   assert.equal(kvOrder.status, 'PAID');
   assert.equal(kvOrder.activationCode, `SPRO-${orderNo}`);
   assert.equal(kvOrder.tradeNo, `DEMO-${orderNo}`);
-  assert.equal(kvOrder.paidAmountCents, 2900);
+  assert.equal(kvOrder.paidAmountCents, 9900);
 
   const row = dbRow(env, 'SELECT * FROM store_orders WHERE order_id = ?', orderNo);
   assert.equal(row.kind, 'online');
@@ -3377,7 +3386,7 @@ await test('在线年卡 store-pro：demo 支付自动开通会员、KV 镜像�
   assert.equal(row.fulfillment_kind, 'membership_annual');
   assert.equal(row.voucher_code, `SPRO-${orderNo}`);
   assert.equal(row.delivery_code, null);
-  assert.equal(row.paid_amount_cents, 2900);
+  assert.equal(row.paid_amount_cents, 9900);
   assert.equal(row.trade_no, `DEMO-${orderNo}`);
   assert.equal(row.payment_confirmed_by, 'demo');
   assert.ok(row.paid_at);
@@ -3397,7 +3406,7 @@ await test('在线年卡 store-pro：demo 支付自动开通会员、KV 镜像�
     orderId: orderNo,
     skuId: 'store-pro',
     quantity: 1,
-    amount: 29,
+    amount: 99,
     status: 'PAID',
     fulfillmentStatus: 'COMPLETED',
     expiresAt: membership.expires_at,
@@ -3419,7 +3428,7 @@ await test('在线年卡 store-pro：demo 支付自动开通会员、KV 镜像�
   assert.equal(view.status, 'PAID');
   assert.equal(view.fulfillmentStatus, 'COMPLETED');
   assert.equal(view.fulfillmentKind, 'membership_annual');
-  assert.equal(view.paidAmount, 29);
+  assert.equal(view.paidAmount, 99);
   assert.equal(view.tradeNo, `DEMO-${orderNo}`);
   assert.equal(view.paymentConfirmedBy, 'demo');
   assert.equal(view.voucherCode, `SPRO-${orderNo}`);
@@ -4236,9 +4245,9 @@ await test('人工订单退款：凭据校验、部分/全额累计、幂等重�
   });
   await upsertProductOk(env, {
     skuId: 'store-pro',
-    name: '商店 Pro 年卡',
-    priceCents: 2900,
-    memberPriceCents: 2900,
+    name: '商店会员权益',
+    priceCents: 9900,
+    memberPriceCents: 9900,
     checkoutMode: 'manual',
     fulfillmentKind: 'membership_annual',
   });
@@ -4254,10 +4263,10 @@ await test('人工订单退款：凭据校验、部分/全额累计、幂等重�
   assert.equal(paidRf.fulfillmentStatus, 'WAIT_RESTOCK', '无库存时核款后转待补发');
 
   const proOrder = (await manualOrder(env, { skuId: 'store-pro', quantity: 1, requestId: 'req-rf-pro' })).json;
-  assert.equal(proOrder.amount, 29);
+  assert.equal(proOrder.amount, 99);
   const paidPro = await confirmManualOrderOk(env, proOrder.orderId, {
     requestId: 'req-rf-pro-c',
-    receivedAmount: '29.00',
+    receivedAmount: '99.00',
     channel: '支付宝',
     reference: 'ALI-PRO-1',
   });
@@ -4407,13 +4416,13 @@ await test('人工订单退款：凭据校验、部分/全额累计、幂等重�
   const proFull = await refundOrder(env, { orderNo: proOrder.orderId, reason: '年卡全额退款', outRequestNo: 'RF-PRO-FULL' });
   assert.equal(proFull.status, 200, proFull.text);
   assert.equal(proFull.json.ok, true);
-  assert.equal(proFull.json.refundAmount, '29.00');
-  assert.equal(proFull.json.refundedAmount, '29.00');
+  assert.equal(proFull.json.refundAmount, '99.00');
+  assert.equal(proFull.json.refundedAmount, '99.00');
   assert.equal(proFull.json.remainingRefundable, '0.00');
   assert.equal(proFull.json.status, 'REFUNDED');
   assert.equal(proFull.json.mode, 'manual');
   assert.equal(proFull.json.refund.tradeNo, 'ALI-PRO-1');
-  assert.equal(proFull.json.refund.amountCents, 2900);
+  assert.equal(proFull.json.refund.amountCents, 9900);
 
   const proRow = dbRow(env, 'SELECT status FROM store_orders WHERE order_id = ?', proOrder.orderId);
   assert.equal(proRow.status, 'REFUNDED');
@@ -4442,8 +4451,8 @@ await test('人工订单退款：凭据校验、部分/全额累计、幂等重�
   assert.equal(proReplay.status, 200, proReplay.text);
   assert.equal(proReplay.json.ok, true);
   assert.equal(proReplay.json.idempotent, true);
-  assert.equal(proReplay.json.refundAmount, '29.00');
-  assert.equal(proReplay.json.refundedAmount, '29.00');
+  assert.equal(proReplay.json.refundAmount, '99.00');
+  assert.equal(proReplay.json.refundedAmount, '99.00');
   assert.equal(proReplay.json.remainingRefundable, '0.00');
   assert.equal(proReplay.json.status, 'REFUNDED');
 
@@ -4600,21 +4609,21 @@ await test('在线 demo 订单退款：KV+D1 累计、幂等重放、部分不�
   assert.equal(proPartial.status, 200, proPartial.text);
   assert.equal(proPartial.json.status, 'PAID');
   assert.equal(proPartial.json.refundedAmount, '5.00');
-  assert.equal(proPartial.json.remainingRefundable, '24.00');
+  assert.equal(proPartial.json.remainingRefundable, '94.00');
   assert.equal((await adminOrderById(env, sproNo)).member.active, true);
   assert.equal(dbRow(env, 'SELECT active FROM store_memberships WHERE order_id = ?', sproNo).active, 1);
 
   const proFull = await refundOrder(env, { orderNo: sproNo, reason: '年卡全额退款', outRequestNo: 'RF-SPRO-F' });
   assert.equal(proFull.status, 200, proFull.text);
   assert.equal(proFull.json.ok, true);
-  assert.equal(proFull.json.refundAmount, '24.00');
-  assert.equal(proFull.json.refundedAmount, '29.00');
+  assert.equal(proFull.json.refundAmount, '94.00');
+  assert.equal(proFull.json.refundedAmount, '99.00');
   assert.equal(proFull.json.remainingRefundable, '0.00');
   assert.equal(proFull.json.status, 'REFUNDED');
 
   const sproRow = dbRow(env, 'SELECT * FROM store_orders WHERE order_id = ?', sproNo);
   assert.equal(sproRow.status, 'REFUNDED');
-  assert.equal(sproRow.refunded_amount_cents, 2900);
+  assert.equal(sproRow.refunded_amount_cents, 9900);
   const sproMember = dbRow(env, 'SELECT * FROM store_memberships WHERE order_id = ?', sproNo);
   assert.equal(sproMember.active, 0);
   assert.ok(sproMember.revoked_at);
@@ -4991,9 +5000,11 @@ await test('运营设置：默认值、扁平/嵌套局部更新、持久化回�
   assert.deepEqual(initial.json.settings, {
     promoBanner: { enabled: false, text: '', endsAt: '', ctaText: '', ctaSku: '' },
     contactWechat: 'zhangfacai_ecom',
-    afterSaleNotice: '商店 Pro 会员享下单延长质保，渠道异常优先补发或按约售后。',
+    afterSaleNotice: DEFAULT_SETTINGS.afterSaleNotice,
     showSoldCount: false,
     showLowStockBadge: true,
+    termsTitle: DEFAULT_SETTINGS.termsTitle,
+    termsContent: DEFAULT_SETTINGS.termsContent,
   });
 
   // 扁平局部更新：未提供字段保持原值
@@ -5022,6 +5033,8 @@ await test('运营设置：默认值、扁平/嵌套局部更新、持久化回�
     afterSaleNotice: DEFAULT_SETTINGS.afterSaleNotice,
     showSoldCount: true,
     showLowStockBadge: true,
+    termsTitle: DEFAULT_SETTINGS.termsTitle,
+    termsContent: DEFAULT_SETTINGS.termsContent,
   });
 
   // 嵌套 settings 局部更新：promoBanner 保留此前值
@@ -5042,6 +5055,8 @@ await test('运营设置：默认值、扁平/嵌套局部更新、持久化回�
     afterSaleNotice: '新售后说明',
     showSoldCount: true,
     showLowStockBadge: false,
+    termsTitle: DEFAULT_SETTINGS.termsTitle,
+    termsContent: DEFAULT_SETTINGS.termsContent,
   });
 
   const reread = await adminCall(env, '/api/admin/settings/get', {});

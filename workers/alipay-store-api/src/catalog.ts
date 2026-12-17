@@ -13,7 +13,7 @@ export const SKU_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /**
  * 内置完整默认目录（与主站 `src/data/site-config.ts` / 商店页口径一致）：
  * - membership：主站工具与资料会员（pro-annual ¥199 / pro-lifetime 早鸟 ¥99 / pro-lifetime-regular ¥299）
- * - store：独立商店（store-pro ¥29/年 + 6 个现有商店商品 SKU）
+ * - store：独立商店（store-pro 商店会员权益 ¥99/年 + 6 个现有商店商品 SKU）
  *
  * 目录是唯一价格权威，前端传入的 amount / price 一律忽略。
  */
@@ -65,16 +65,16 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
   // ===================== 独立商店（bizType: store） =====================
   {
     skuId: 'store-pro',
-    name: '商店 Pro 年度会员',
+    name: '商店会员权益',
     bizType: 'store',
     category: '商店会员',
-    spec: '¥29 / 年 · 会员专享价与下单延长质保',
+    spec: '365 天年度会员 · 全店会员专享价与专属售后保障',
     delivery: '支付成功后即时发放商店会员激活码',
     instructions:
-      '复制下方商店会员激活码，前往独立商店页面（/store/）输入会员码开通商店 Pro，即可解锁全场会员专享价与下单延长质保。仅限海外账号代充与礼品卡商店权益，不含主站知识与工具卡密。',
+      '复制下方商店会员激活码，前往独立商店页面（/store/）输入会员码开通商店会员权益（365 天年度有效），即可解锁全场会员专享价与专属售后保障。仅限海外账号代充与礼品卡商店权益，不含主站知识与工具卡密。',
     badges: ['独立商店', '年度会员', '会员直供'],
-    memberPrice: 29,
-    referencePrice: 79,
+    memberPrice: 99,
+    referencePrice: 199,
     active: true,
   },
   {
@@ -86,7 +86,7 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     delivery: '15–30 分钟到账',
     instructions:
       '1. 复制专属激活凭证码，保留本笔订单号以便售后核验。\n2. 打开官方订阅助手或添加店员微信发送凭证码与待充账号邮箱。\n3. 15–30 分钟内核对官方账单邮件到账。',
-    badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
+    badges: ['会员直供', '官方渠道', '会员专享售后保障'],
     memberPrice: 138,
     referencePrice: 168,
     active: true,
@@ -100,7 +100,7 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     delivery: '15–30 分钟到账',
     instructions:
       '1. 复制专属激活凭证码，并在 Claude 账单页复制官方 Checkout 链接。\n2. 提交凭证码与官方支付链接完成代付核验，全程不接触账号密码。\n3. 收到官方 Pro 账单确认后即可在 Claude Code / 网页端正常使用。',
-    badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
+    badges: ['会员直供', '官方渠道', '会员专享售后保障'],
     memberPrice: 148,
     referencePrice: 180,
     active: true,
@@ -114,7 +114,7 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     delivery: '10–20 分钟到账',
     instructions:
       '1. 复制专属激活凭证码并登录你的 Cursor 账号后台 Billing 页面。\n2. 使用官方支付链接核验或联系客服凭码完成当月正规续费。\n3. 在 Cursor 客户端刷新账户状态，核对 Pro 额度与账单发票。',
-    badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
+    badges: ['会员直供', '官方渠道', '会员专享售后保障'],
     memberPrice: 118,
     referencePrice: 140,
     active: true,
@@ -156,7 +156,7 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     delivery: '30 分钟内响应',
     instructions:
       '1. 复制专属服务核销码，记录你要充值的平台（Anthropic / OpenAI / Cloudflare）。\n2. 凭核销码预约一对一协助，按官方实时汇率与小额试跑额度完成绑卡与限额设置。\n3. 核对官方 Console 余额与 Spending Limit 生效后确认收货。',
-    badges: ['会员专享价', '官方渠道', '商店 Pro 专享延长质保'],
+    badges: ['会员专享价', '官方渠道', '会员专享售后保障'],
     memberPrice: 99,
     referencePrice: 129,
     active: true,
@@ -195,8 +195,12 @@ export function formatCents(cents: number): string {
 
 export function sanitizeText(raw: unknown, maxLength: number): string {
   if (typeof raw !== 'string') return '';
-  const cleaned = raw.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
-  return cleaned.slice(0, maxLength);
+  const cleaned = raw
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, maxLength);
+  // 截断后可能露出尾部空白（如换行/空格）；再裁剪一次保证写库与回读幂等一致
+  return cleaned.trimEnd();
 }
 
 function sanitizeStringArray(raw: unknown, maxItems: number, maxLength: number): string[] | undefined {

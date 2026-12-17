@@ -81,6 +81,7 @@ import {
   isPublicStoreOnlineFlagOn,
   isStoreDbEnabled,
   listAdminStoreOrders,
+  lookupAccountOrders,
   lookupStoreOrder,
   markStoreOrderPaid,
   mirrorStockImportToStoreDb,
@@ -89,12 +90,18 @@ import {
   refundManualStoreOrder,
   registerOnlineStoreOrder,
   requiresOnlineSkuAllowlist,
+  resetStoreOrderQueryPin,
   resolveFulfillmentKind,
   retryStoreFulfillmentForLegacy,
   storeOrderExists,
   syncKvOrderFromStore,
   verifyMemberProofForPricing,
 } from './store.ts';
+import {
+  buildOrderAccessCredential,
+  hasMemberContactCredential,
+  resolveMembershipByContactPin,
+} from './store-access.ts';
 import {
   findDynamicProduct,
   handleAdminCouponsList,
@@ -108,6 +115,7 @@ import {
   handleAdminSettingsUpdate,
   handleCouponPreview,
   handlePublicStoreCatalog,
+  handlePublicStoreTerms,
   handleStoreMediaRequest,
   normalizeCouponCode,
   parseAccountInfoField,
@@ -126,6 +134,7 @@ import {
 } from './membership.ts';
 import { CONSOLE_HTML } from './console-html.ts';
 import {
+  getClientIp,
   getValidConsolePath,
   handleConsoleMemberships,
   handleConsoleOrderDetail,
@@ -1129,7 +1138,12 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     legacySkuItem = legacySku;
   }
 
-  // 会员价服务端校验：绑定 D1 后只认 memberProof，不信任前端 isStorePro
+  // 商店订单可选查单凭据：queryPin 未提供兼容旧客户端；提供则严格校验密码与联系人
+  const orderAccess = isStoreSku
+    ? await buildOrderAccessCredential(body.contact, body.queryPin)
+    : null;
+
+  // 会员价服务端校验：绑定 D1 后只认 memberProof / memberContact+memberQueryPin，不信任前端 isStorePro
   let effectiveIsStorePro = isStorePro;
   let memberProofOrderId: string | null = null;
   if (isStoreSku && storeDbAvailable) {
@@ -1140,6 +1154,7 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
       }
       rawMemberProof = sanitizeText(body.memberProof, 256);
     }
+    const hasMemberContact = hasMemberContactCredential(body);
     if (skuId !== 'store-pro') {
       if (rawMemberProof) {
         const verified = await verifyMemberProofForPricing(env, rawMemberProof);
@@ -1148,6 +1163,18 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
         }
         effectiveIsStorePro = true;
         memberProofOrderId = verified.orderId;
+      } else if (hasMemberContact) {
+        const resolved = await resolveMembershipByContactPin(
+          env,
+          body.memberContact,
+          body.memberQueryPin,
+          Date.now()
+        );
+        if (!resolved.valid || !resolved.orderId) {
+          throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+        }
+        effectiveIsStorePro = true;
+        memberProofOrderId = resolved.orderId;
       } else if (isStorePro) {
         throw new ApiError(403, 'MEMBER_PROOF_REQUIRED', '会员价需提供有效的会员凭证 memberProof');
       } else {
@@ -1313,6 +1340,7 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
         discountCents,
         couponCode: appliedCouponCode,
         accountInfo,
+        orderAccess,
       });
     } catch (error) {
       try {
@@ -2617,12 +2645,25 @@ async function routeApi(
     }
     return jsonResponse(await handlePublicStoreCatalog(env));
   }
+  if (pathname === '/api/store/terms') {
+    if (method !== 'GET') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET');
+    }
+    return jsonResponse(await handlePublicStoreTerms(env));
+  }
   if (pathname === '/api/store/coupon/preview') {
     if (method !== 'POST') {
       throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
     }
     const previewBody = asObject(await readJsonBody(request));
     return jsonResponse(await handleCouponPreview(env, previewBody));
+  }
+  if (pathname === '/api/store/account/lookup') {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    const lookupBody = asObject(await readJsonBody(request));
+    return jsonResponse(await lookupAccountOrders(env, lookupBody, getClientIp(request)));
   }
   if (pathname.startsWith('/api/store/media/')) {
     if (method !== 'GET' && method !== 'HEAD') {
@@ -2667,6 +2708,14 @@ async function routeApi(
       return jsonResponse(await handleConsoleMemberships(env, consoleBody));
     }
     return jsonResponse(await handleConsoleOrderDetail(env, consoleBody));
+  }
+  if (pathname === '/api/admin/orders/reset-pin') {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    await requireAdminWithRateLimit(request, env);
+    const resetBody = asObject(await readJsonBody(request));
+    return jsonResponse(await resetStoreOrderQueryPin(env, resetBody));
   }
   const fulfillAliasAction = ADMIN_FULFILL_ALIAS_ACTIONS[pathname];
   if (fulfillAliasAction) {
@@ -2802,7 +2851,10 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   // 4) 管理端接口、健康检查与公开商店敏感读接口强制同源 / 白名单来源；跨站非白名单直接 403（不进入业务逻辑）
   const isAdminPath = pathname === '/api/admin' || pathname.startsWith('/api/admin/');
   const isStorePublicProtected =
-    pathname === '/api/store/catalog' || pathname === '/api/store/coupon/preview';
+    pathname === '/api/store/catalog' ||
+    pathname === '/api/store/coupon/preview' ||
+    pathname === '/api/store/account/lookup' ||
+    pathname === '/api/store/terms';
   if ((isAdminPath || isStorePublicProtected || pathname === '/api/health') && !isOriginAllowed(origin, url, env)) {
     return applyCors(
       jsonResponse({ ok: false, error: '不允许的跨域来源', code: 'CORS_FORBIDDEN' }, 403),

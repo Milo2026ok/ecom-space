@@ -883,7 +883,7 @@ try {
       body: { skuId: 'store-pro', quantity: 1, requestId: 'it-pro-001' },
     });
     assert.equal(created.status, 200);
-    assert.equal(created.json.amount, 29);
+    assert.equal(created.json.amount, 99);
     assert.equal(created.json.status, 'PENDING');
     L.proOrderId = created.json.orderId;
     L.proToken = created.json.queryToken;
@@ -906,7 +906,7 @@ try {
         orderId: L.proOrderId,
         action: 'confirm_paid',
         note: '年卡核对到账',
-        receivedAmount: 29,
+        receivedAmount: 99,
         channel: 'wechat',
         reference: 'IT-PRO-PAY-001',
         requestId: 'it-confirm-pro-001',
@@ -915,7 +915,7 @@ try {
     assert.equal(confirm.status, 200, JSON.stringify(confirm.json));
     assert.equal(confirm.json.status, 'PAID');
     assert.equal(confirm.json.fulfillmentStatus, 'COMPLETED');
-    assert.equal(confirm.json.paidAmount, 29);
+    assert.equal(confirm.json.paidAmount, 99);
     assert.equal(confirm.json.tradeNo, 'IT-PRO-PAY-001');
     assert.equal(confirm.json.paymentChannel, 'wechat');
     assert.equal(confirm.json.paymentReference, 'IT-PRO-PAY-001');
@@ -1296,10 +1296,10 @@ try {
 
   await test('售后登记不撤权，部分/全额退款重放幂等且只撤权一次', async () => {
     const created = await httpRequest(ctx, 'POST', '/api/store/manual', {
-      body: { skuId: 'store-pro', quantity: 1, requestId: 'it-pro-refund-001', expectedAmount: 29 },
+      body: { skuId: 'store-pro', quantity: 1, requestId: 'it-pro-refund-001', expectedAmount: 99 },
     });
     assert.equal(created.status, 200, JSON.stringify(created.json));
-    assert.equal(created.json.amount, 29);
+    assert.equal(created.json.amount, 99);
     const orderId = created.json.orderId;
     const queryToken = created.json.queryToken;
 
@@ -1309,7 +1309,7 @@ try {
         orderId,
         action: 'confirm_paid',
         note: '年卡退款测试核款',
-        receivedAmount: 29,
+        receivedAmount: 99,
         channel: 'alipay',
         reference: 'IT-PRO-REFUND-PAY-001',
         requestId: 'it-pro-refund-confirm',
@@ -1369,12 +1369,12 @@ try {
 
     const full = await httpRequest(ctx, 'POST', '/api/admin/orders/refund', {
       admin: true,
-      body: { orderNo: orderId, refundAmount: '19.00', outRequestNo: 'IT-PRO-RF-002', reason: '剩余退款' },
+      body: { orderNo: orderId, refundAmount: '89.00', outRequestNo: 'IT-PRO-RF-002', reason: '剩余退款' },
     });
     assert.equal(full.status, 200, JSON.stringify(full.json));
     assert.equal(full.json.status, 'REFUNDED');
-    assert.equal(full.json.refundAmount, '19.00');
-    assert.equal(full.json.refundedAmount, '29.00');
+    assert.equal(full.json.refundAmount, '89.00');
+    assert.equal(full.json.refundedAmount, '99.00');
     assert.equal(full.json.remainingRefundable, '0.00');
 
     const memberAfterFull = await httpRequest(ctx, 'POST', '/api/store/member', {
@@ -1391,7 +1391,7 @@ try {
     const view = adminAfterFull.json.orders[0];
     assert.equal(view.status, 'REFUNDED');
     assert.equal(view.fulfillmentStatus, 'AFTER_SALE');
-    assert.equal(view.refundedAmount, 29);
+    assert.equal(view.refundedAmount, 99);
     assert.equal(view.member.active, false);
     assert.ok(view.member.revokedAt);
     assert.equal(view.events.filter((event) => event.action === 'refund_partial').length, 1);
@@ -1403,7 +1403,7 @@ try {
       admin: true,
       body: {
         orderNo: orderId,
-        refundAmount: '19.00',
+        refundAmount: '89.00',
         outRequestNo: 'IT-PRO-RF-002',
         reason: '重复提交全额退款',
       },
@@ -1411,8 +1411,8 @@ try {
     assert.equal(fullAgain.status, 200, JSON.stringify(fullAgain.json));
     assert.equal(fullAgain.json.idempotent, true);
     assert.equal(fullAgain.json.status, 'REFUNDED');
-    assert.equal(fullAgain.json.refundAmount, '19.00');
-    assert.equal(fullAgain.json.refundedAmount, '29.00');
+    assert.equal(fullAgain.json.refundAmount, '89.00');
+    assert.equal(fullAgain.json.refundedAmount, '99.00');
 
     const partialAfterFull = await httpRequest(ctx, 'POST', '/api/admin/orders/refund', {
       admin: true,
@@ -1427,7 +1427,7 @@ try {
     assert.equal(partialAfterFull.json.idempotent, true);
     assert.equal(partialAfterFull.json.status, 'REFUNDED');
     assert.equal(partialAfterFull.json.refundAmount, '10.00');
-    assert.equal(partialAfterFull.json.refundedAmount, '29.00');
+    assert.equal(partialAfterFull.json.refundedAmount, '99.00');
 
     const crossOrder = await httpRequest(ctx, 'POST', '/api/admin/orders/refund', {
       admin: true,

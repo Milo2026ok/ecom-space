@@ -807,7 +807,7 @@ async function seedConsoleEnv() {
 
   // 商店人工单 C：store-pro 核款即自动授予商店会员（COMPLETED）
   const c = await manualOrder(env, { skuId: 'store-pro', contact: 'wechat: buyer_gamma', requestId: 'req-console-C' });
-  assert.equal(c.amount, 29);
+  assert.equal(c.amount, 99);
   const cConfirm = await adminCall(env, '/api/admin/orders/confirm-paid', {
     orderId: c.orderId,
     note: '线下支付宝收款核对',
@@ -942,8 +942,8 @@ await test('summary：商店订单/主站订单/会员/库存/健康一次聚合
     refunded: 0,
     closed: 0,
     revoked: 0,
-    receivedAmountCents: 36500,
-    receivedAmount: 365,
+    receivedAmountCents: 43500,
+    receivedAmount: 435,
   });
 
   assert.deepEqual(res.json.siteOrders, {
@@ -1095,7 +1095,7 @@ await test('orders：合并 D1 商店订单与 KV 主站会员订单，字段完
   assert.ok(storeC);
   assert.equal(storeC.source, 'store');
   assert.equal(storeC.skuId, 'store-pro');
-  assert.equal(storeC.amount, 29);
+  assert.equal(storeC.amount, 99);
   assert.equal(storeC.status, 'PAID');
   assert.equal(storeC.fulfillmentStatus, 'COMPLETED');
   assert.equal(storeC.fulfillmentKind, 'membership_annual');
@@ -1335,7 +1335,7 @@ await test('memberships：主站卡密 + 商店会员全字段与订单/联系�
   assert.equal(sm.rawActive, true);
   assert.equal(sm.status, 'ACTIVE');
   assert.equal(sm.contact, 'wechat: buyer_gamma');
-  assert.equal(sm.amount, 29);
+  assert.equal(sm.amount, 99);
   assert.equal(sm.alipayTradeNo, 'ALI-CONSOLE-002');
   assert.equal(sm.orderStatus, 'PAID');
   assert.equal(sm.orderFulfillmentStatus, 'COMPLETED');
@@ -1642,14 +1642,14 @@ await test('商店人工单闭环：别名核款/履约、会员退款撤权、D
   assert.equal(cConfirm.json.member.active, true);
 
   summary = await adminCall(env, '/api/admin/console/summary', {}, opts);
-  assert.equal(summary.json.storeOrders.receivedAmount, 197);
+  assert.equal(summary.json.storeOrders.receivedAmount, 267);
   assert.deepEqual(summary.json.memberships.store, { total: 1, active: 1, revoked: 0, expired: 0 });
 
   const membershipsActive = await adminCall(env, '/api/admin/console/memberships', { type: 'store' }, opts);
   assert.equal(membershipsActive.json.storeMemberships.length, 1);
   assert.equal(membershipsActive.json.storeMemberships[0].active, true);
   assert.equal(membershipsActive.json.storeMemberships[0].contact, 'wechat: rw_member');
-  assert.equal(membershipsActive.json.storeMemberships[0].amount, 29);
+  assert.equal(membershipsActive.json.storeMemberships[0].amount, 99);
 
   // 搜索闭环：新订单可按联系人/状态检索
   const ordersSearch = await adminCall(env, '/api/admin/console/orders', { search: 'rw_member' }, opts);
@@ -1667,8 +1667,8 @@ await test('商店人工单闭环：别名核款/履约、会员退款撤权、D
   assert.equal(refund.json.ok, true);
   assert.equal(refund.json.status, 'REFUNDED');
   assert.equal(refund.json.refundStatus, 'SUCCESS');
-  assert.equal(refund.json.refundAmount, '29.00');
-  assert.equal(refund.json.refundedAmount, '29.00');
+  assert.equal(refund.json.refundAmount, '99.00');
+  assert.equal(refund.json.refundedAmount, '99.00');
   assert.equal(refund.json.remainingRefundable, '0.00');
 
   // 幂等重放

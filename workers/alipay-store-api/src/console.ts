@@ -22,6 +22,8 @@ import {
   getConfirmedOnlineSkus,
   getStoreHealthInfo,
   isStoreDbEnabled,
+  loadOrderAccessMapSafe,
+  loadOrderAccessSafe,
   toAdminEventView,
   toAdminOrderView,
   type StoreAdminEventView,
@@ -678,9 +680,12 @@ export async function handleConsoleSummary(env: import('./types.ts').Env, mode: 
 /* -------------------------------------------------------------------------- */
 
 function parseOptionalSearch(body: Record<string, unknown>): string {
-  if (body.search === undefined || body.search === null) return '';
-  if (typeof body.search !== 'string') throw new ApiError(400, 'INVALID_SEARCH', 'search 必须为字符串');
-  return sanitizeText(body.search, 128).toLowerCase();
+  const hasSearch =
+    body.search !== undefined && body.search !== null && body.search !== '';
+  const raw = hasSearch ? body.search : body.q;
+  if (raw === undefined || raw === null) return '';
+  if (typeof raw !== 'string') throw new ApiError(400, 'INVALID_SEARCH', 'search 必须为字符串');
+  return sanitizeText(raw, 128).toLowerCase();
 }
 
 function parseListLimit(body: Record<string, unknown>, defaultValue: number, max: number): number {
@@ -751,13 +756,15 @@ export async function handleConsoleOrders(env: import('./types.ts').Env, body: R
     const membershipByOrder = new Map<string, StoreMembershipRow>();
     for (const membership of memberships) membershipByOrder.set(membership.order_id, membership);
     const metaByOrder = await loadOrderMetasSafe(env, rows.map((row) => row.order_id));
+    const accessByOrder = await loadOrderAccessMapSafe(env, rows.map((row) => row.order_id));
 
     for (const row of rows) {
       const rowEvents = eventsByOrder.get(row.order_id) ?? [];
       const membership = membershipByOrder.get(row.order_id) ?? null;
       const orderMeta = metaByOrder.get(row.order_id) ?? null;
+      const access = accessByOrder.get(row.order_id) ?? null;
       if (statusFilter && row.status !== statusFilter && row.fulfillment_status !== statusFilter) continue;
-      const view = toAdminOrderView(row, rowEvents, membership, orderMeta);
+      const view = toAdminOrderView(row, rowEvents, membership, orderMeta, access);
       const { events: _fullEvents, ...viewWithoutEvents } = view;
       void _fullEvents;
       const paymentRef = view.paymentReference || view.tradeNo || '';
@@ -781,6 +788,8 @@ export async function handleConsoleOrders(env: import('./types.ts').Env, body: R
           row.sku_id,
           row.sku_name,
           row.contact || '',
+          access?.buyer_contact_raw || '',
+          access?.buyer_contact_norm || '',
           row.trade_no || '',
           row.voucher_code || '',
           row.delivery_code || '',
@@ -1103,11 +1112,12 @@ export async function handleConsoleOrderDetail(env: import('./types.ts').Env, bo
         : null;
       const eventViews: StoreAdminEventView[] = events.map(toAdminEventView);
       const orderMeta = await loadOrderMetaSafe(env, orderId);
+      const access = await loadOrderAccessSafe(env, orderId);
       return {
         ok: true,
         source: 'store',
         orderId,
-        order: toAdminOrderView(row, events, membershipRow, orderMeta),
+        order: toAdminOrderView(row, events, membershipRow, orderMeta, access),
         events: eventViews,
         membership: membershipView,
         generatedAt: nowIso,

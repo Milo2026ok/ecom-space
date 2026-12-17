@@ -711,7 +711,7 @@ section('3. 年卡会员权益、会员价服务端校验与退款撤权');
 await test('store-pro 人工订单：核款即生效、跨设备恢复、到期边界、memberProof 校验', async () => {
   const env = makeStoreEnv();
   const created = (await manualOrder(env, { skuId: 'store-pro', quantity: 1, requestId: 'req-member-001' })).json;
-  assert.equal(created.amount, 29);
+  assert.equal(created.amount, 99);
   assert.equal(created.status, 'PENDING');
 
   // 未核款前：member 返回未生效，lookup 无 expiresAt
@@ -735,7 +735,7 @@ await test('store-pro 人工订单：核款即生效、跨设备恢复、到期�
     orderId: created.orderId,
     action: 'confirm_paid',
     note: '年卡人工核款',
-    receivedAmount: 29,
+    receivedAmount: 99,
     channel: 'alipay',
     reference: 'MEMBER-CONFIRM-001',
     requestId: 'member-confirm-001',
@@ -773,7 +773,7 @@ await test('store-pro 人工订单：核款即生效、跨设备恢复、到期�
     orderId: created.orderId,
     skuId: 'store-pro',
     quantity: 1,
-    amount: 29,
+    amount: 99,
     status: 'PAID',
     fulfillmentStatus: 'COMPLETED',
     expiresAt,
@@ -842,7 +842,7 @@ await test('人工订单退款：部分退款不撤权，全额退款撤权并�
     orderId: created.orderId,
     action: 'confirm_paid',
     note: '核款',
-    receivedAmount: 29,
+    receivedAmount: 99,
     channel: 'wechat',
     reference: 'REVOKE-PAY-001',
     requestId: 'revoke-confirm',
@@ -880,8 +880,8 @@ await test('人工订单退款：部分退款不撤权，全额退款撤权并�
   });
   assert.equal(rest.status, 200, rest.text);
   assert.equal(rest.json.status, 'REFUNDED');
-  assert.equal(rest.json.refundedAmount, '29.00');
-  assert.equal(rest.json.refundAmount, '19.00');
+  assert.equal(rest.json.refundedAmount, '99.00');
+  assert.equal(rest.json.refundAmount, '89.00');
 
   const revoked = await call(env, 'POST', '/api/store/member', {
     body: { orderId: created.orderId, queryToken: created.queryToken },
@@ -906,7 +906,7 @@ await test('人工订单退款：部分退款不撤权，全额退款撤权并�
     body: { orderId: created.orderId },
   });
   const view = adminView.json.orders[0];
-  assert.equal(view.refundedAmount, 29);
+  assert.equal(view.refundedAmount, 99);
   assert.ok(view.member && view.member.active === false && view.member.revokedAt);
   assert.ok(view.events.some((e) => e.action === 'revoke_membership'));
   const refundEventsBefore = view.events.filter((e) => e.action === 'refund' || e.action === 'refund_partial').length;
@@ -920,13 +920,13 @@ await test('人工订单退款：部分退款不撤权，全额退款撤权并�
   // 全额退款后同 outRequestNo 重放仍幂等 200，不新增退款/撤权事件、不改撤权时间/累计金额
   const restReplay = await call(env, 'POST', '/api/admin/orders/refund', {
     headers: adminHeaders(),
-    body: { orderNo: created.orderId, refundAmount: '19.00', reason: '重复点击', outRequestNo: 'MANUAL-RF-002' },
+    body: { orderNo: created.orderId, refundAmount: '89.00', reason: '重复点击', outRequestNo: 'MANUAL-RF-002' },
   });
   assert.equal(restReplay.status, 200, restReplay.text);
   assert.equal(restReplay.json.idempotent, true);
   assert.equal(restReplay.json.status, 'REFUNDED');
-  assert.equal(restReplay.json.refundAmount, '19.00');
-  assert.equal(restReplay.json.refundedAmount, '29.00');
+  assert.equal(restReplay.json.refundAmount, '89.00');
+  assert.equal(restReplay.json.refundedAmount, '99.00');
   assert.equal(restReplay.json.refund.reason, '剩余退款');
   // 已全部退完后重放早先的部分退款 outRequestNo：仍返回原回执，不重复扣减
   const partialReplayAfterFull = await call(env, 'POST', '/api/admin/orders/refund', {
@@ -936,7 +936,7 @@ await test('人工订单退款：部分退款不撤权，全额退款撤权并�
   assert.equal(partialReplayAfterFull.status, 200, partialReplayAfterFull.text);
   assert.equal(partialReplayAfterFull.json.idempotent, true);
   assert.equal(partialReplayAfterFull.json.refundAmount, '10.00');
-  assert.equal(partialReplayAfterFull.json.refundedAmount, '29.00');
+  assert.equal(partialReplayAfterFull.json.refundedAmount, '99.00');
   assert.equal(partialReplayAfterFull.json.status, 'REFUNDED');
   // 同一 outRequestNo 用于其他订单被拒
   const other = (await manualOrder(env, { skuId: 'store-pro', quantity: 1, requestId: 'req-revoke-other' })).json;
@@ -952,7 +952,7 @@ await test('人工订单退款：部分退款不撤权，全额退款撤权并�
     body: { orderId: created.orderId },
   });
   const viewAfter = adminViewAfterReplay.json.orders[0];
-  assert.equal(viewAfter.refundedAmount, 29);
+  assert.equal(viewAfter.refundedAmount, 99);
   assert.equal(viewAfter.member.revokedAt, revokedAtBefore);
   assert.equal(viewAfter.events.filter((e) => e.action === 'refund' || e.action === 'refund_partial').length, refundEventsBefore);
   assert.equal(viewAfter.events.filter((e) => e.action === 'revoke_membership').length, revokeEventsBefore);
@@ -974,7 +974,7 @@ await test('售后登记不等于撤权：after_sale 后年卡会员仍有效、
     orderId: created.orderId,
     action: 'confirm_paid',
     note: '年卡核款',
-    receivedAmount: 29,
+    receivedAmount: 99,
     channel: 'alipay',
     reference: 'AFTER-MEMBER-001',
     requestId: 'after-member-confirm',
@@ -1191,7 +1191,7 @@ await test('在线年卡单：支付后会员生效、会员价在线下单服�
   const env = makeDemoStoreEnv({ STORE_ONLINE_CONFIRMED_SKUS: 'store-pro,chatgpt-plus' });
   const createAnnual = await call(env, 'POST', '/api/orders/create', { body: { skuId: 'store-pro', quantity: 1 } });
   assert.equal(createAnnual.status, 200, createAnnual.text);
-  assert.equal(createAnnual.json.amount, '29.00');
+  assert.equal(createAnnual.json.amount, '99.00');
   const annual = createAnnual.json;
   const paid = await call(env, 'POST', '/api/orders/demo-confirm', { body: { orderNo: annual.orderNo, token: annual.queryToken } });
   assert.equal(paid.status, 200, paid.text);
@@ -1250,7 +1250,7 @@ await test('在线年卡单：支付后会员生效、会员价在线下单服�
   assert.equal(status.json.status, 'REFUNDED');
   const row = env.STORE_DB.row('SELECT * FROM store_orders WHERE order_id = ?', annual.orderNo);
   assert.equal(row.status, 'REFUNDED');
-  assert.equal(row.refunded_amount_cents, 2900);
+  assert.equal(row.refunded_amount_cents, 9900);
   const adminView = await call(env, 'POST', '/api/admin/orders', { headers: adminHeaders(), body: { orderId: annual.orderNo } });
   assert.ok(adminView.json.orders[0].events.some((e) => e.action === 'revoke_membership'));
 });
@@ -1383,7 +1383,7 @@ await test('生产仅人工接单（无支付宝配置 + 空上线清单 + 强�
   // 人工接单落 D1 → 查单 → 核款 → 年卡生效 → 管理端可查
   const created = await manualOrder(env, { skuId: 'store-pro', quantity: 1, requestId: 'prod-manual-001' });
   assert.equal(created.status, 200, created.text);
-  assert.equal(created.json.amount, 29);
+  assert.equal(created.json.amount, 99);
   assert.equal(created.json.status, 'PENDING');
   const lk = await lookup(env, created.json.orderId, created.json.queryToken);
   assert.equal(lk.status, 200, lk.text);
@@ -1392,7 +1392,7 @@ await test('生产仅人工接单（无支付宝配置 + 空上线清单 + 强�
     orderId: created.json.orderId,
     action: 'confirm_paid',
     note: '生产人工核款',
-    receivedAmount: 29,
+    receivedAmount: 99,
     channel: 'wechat',
     reference: 'PROD-MANUAL-001',
     requestId: 'prod-confirm-001',
@@ -1779,7 +1779,7 @@ await test('人工下单 expectedAmount（元）：落单前校验、匹配成�
     orderId: annual.orderId,
     action: 'confirm_paid',
     note: '年卡核款',
-    receivedAmount: 29,
+    receivedAmount: 99,
     channel: 'alipay',
     reference: 'EXP-MEMBER-001',
     requestId: 'exp-member-confirm',
@@ -1879,7 +1879,7 @@ await test('/api/admin/orders：22 单分页 20+2、无重复、nextCursor 游�
     orderId: createdIds[0],
     action: 'confirm_paid',
     note: '分页核款',
-    receivedAmount: 29,
+    receivedAmount: 99,
     channel: 'wechat',
     reference: 'PAGE-CONFIRM-001',
     requestId: 'page-confirm-1',

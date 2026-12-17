@@ -16,6 +16,11 @@
 import type { D1PreparedStatement, Env, KVNamespace } from './types.ts';
 import { DEFAULT_CATALOG, formatCents, parseAmountToCents, sanitizeText } from './catalog.ts';
 import { ApiError } from './errors.ts';
+import {
+  hasMemberContactCredential,
+  requireOrderAccessSchema,
+  resolveMembershipByContactPin,
+} from './store-access.ts';
 
 /* -------------------------------------------------------------------------- */
 /* 常量与类型                                                                  */
@@ -101,6 +106,8 @@ export interface StoreSettings {
   afterSaleNotice: string;
   showSoldCount: boolean;
   showLowStockBadge: boolean;
+  termsTitle: string;
+  termsContent: string;
 }
 
 export const PRODUCT_SKU_PATTERN = /^[a-z0-9][a-z0-9-]{1,47}$/;
@@ -127,14 +134,29 @@ const SETTINGS_KEYS = {
   afterSaleNotice: 'after_sale_notice',
   showSoldCount: 'show_sold_count',
   showLowStockBadge: 'show_low_stock_badge',
+  termsTitle: 'terms_title',
+  termsContent: 'terms_content',
 } as const;
+
+export const DEFAULT_TERMS_TITLE = '商店会员权益与售后保障说明';
+
+export const DEFAULT_TERMS_CONTENT =
+  '欢迎使用本商店。为保障您的会员权益与售后体验，请在购买前仔细阅读以下说明：\n' +
+  '1. 商店会员权益（¥99/年）：自付款开通之日起 365 天内有效，享全店商品会员专享价、优先稳妥渠道与专属售后保障；到期前可按年续费。\n' +
+  '2. 会员专属售后保障（除 Claude 外）：仅限有效期内「商店会员权益」会员，在正常使用前提下，除 Claude 相关商品外：下单 7 天内（自下单付款起算 7×24 小时内）出现渠道异常，支持全额退款；超过 7 天出现渠道异常，根据订单下单时间按剩余未使用天数比例折算退款（单笔退款上限不超过该笔订单实付金额）。\n' +
+  '3. Claude 商品特别说明：受上游平台风控策略限制，Claude 相关商品不适用上述 7 天全额退款及超过 7 天按剩余时间比例退款条款，具体售后口径以商品详情及客服人工核对为准。\n' +
+  '4. 正常使用前提与不适用情形：上述保障仅适用于合规个人正常自用引发的渠道端异常；因多人共享账号、违反官方服务条款、滥用/违规脚本或高危节点触发封号，或拒绝配合提供异常截图/录屏核验的情形，不适用本保障。\n' +
+  '5. 订单查询与售后申请方式：本商店不在用户浏览器本地保存订单与卡密，请务必在下单时填写本人常用邮箱或 QQ 号并牢记自设的 4–6 位查单密码；随时可在商店页凭「邮箱/QQ 号 + 查单密码」查询名下订单、卡密与会员到期日。申请售后请携带订单号联系页面公示客服微信处理。';
 
 export const DEFAULT_SETTINGS: StoreSettings = {
   promoBanner: { enabled: false, text: '', endsAt: '', ctaText: '', ctaSku: '' },
   contactWechat: 'zhangfacai_ecom',
-  afterSaleNotice: '商店 Pro 会员享下单延长质保，渠道异常优先补发或按约售后。',
+  afterSaleNotice:
+    '商店会员权益（¥99/年）：除 Claude 外，正常使用下单 7 天内异常退全款，超过 7 天根据订单时间按剩余使用时间比例退款，具体以 /store/terms/ 说明为准。',
   showSoldCount: false,
   showLowStockBadge: true,
+  termsTitle: DEFAULT_TERMS_TITLE,
+  termsContent: DEFAULT_TERMS_CONTENT,
 };
 
 interface SeedProductDef {
@@ -159,9 +181,9 @@ const SEED_PRODUCT_DEFS: SeedProductDef[] = [
     fulfillmentKind: 'membership_annual',
     requiresAccountInput: 0,
     accountInputLabel: '',
-    priceCents: 2900,
-    memberPriceCents: 2900,
-    originalPriceCents: 7900,
+    priceCents: 9900,
+    memberPriceCents: 9900,
+    originalPriceCents: 19900,
     sortOrder: 10,
     stockThreshold: 5,
   },
@@ -462,6 +484,8 @@ export async function ensureCatalogSeeded(env: Env): Promise<void> {
     await insertSettingDefault(env, SETTINGS_KEYS.afterSaleNotice, DEFAULT_SETTINGS.afterSaleNotice, nowIso);
     await insertSettingDefault(env, SETTINGS_KEYS.showSoldCount, DEFAULT_SETTINGS.showSoldCount, nowIso);
     await insertSettingDefault(env, SETTINGS_KEYS.showLowStockBadge, DEFAULT_SETTINGS.showLowStockBadge, nowIso);
+    await insertSettingDefault(env, SETTINGS_KEYS.termsTitle, DEFAULT_SETTINGS.termsTitle, nowIso);
+    await insertSettingDefault(env, SETTINGS_KEYS.termsContent, DEFAULT_SETTINGS.termsContent, nowIso);
   } catch (error) {
     console.error('商店目录种子写入失败:', error instanceof Error ? error.message : error);
   }
@@ -997,17 +1021,21 @@ export async function getStoreSettings(env: Env): Promise<StoreSettings> {
     afterSaleNotice: DEFAULT_SETTINGS.afterSaleNotice,
     showSoldCount: DEFAULT_SETTINGS.showSoldCount,
     showLowStockBadge: DEFAULT_SETTINGS.showLowStockBadge,
+    termsTitle: DEFAULT_SETTINGS.termsTitle,
+    termsContent: DEFAULT_SETTINGS.termsContent,
   };
   if (!(await isCatalogSchemaReady(env))) return settings;
   try {
     const rows = await dbAllLocal<{ key: string; value_json: string }>(
       env,
-      'SELECT key, value_json FROM store_settings WHERE key IN (?, ?, ?, ?, ?)',
+      'SELECT key, value_json FROM store_settings WHERE key IN (?, ?, ?, ?, ?, ?, ?)',
       SETTINGS_KEYS.promoBanner,
       SETTINGS_KEYS.contactWechat,
       SETTINGS_KEYS.afterSaleNotice,
       SETTINGS_KEYS.showSoldCount,
-      SETTINGS_KEYS.showLowStockBadge
+      SETTINGS_KEYS.showLowStockBadge,
+      SETTINGS_KEYS.termsTitle,
+      SETTINGS_KEYS.termsContent
     );
     for (const row of rows) {
       const value = parseJsonSafe(row.value_json, undefined);
@@ -1021,6 +1049,10 @@ export async function getStoreSettings(env: Env): Promise<StoreSettings> {
         if (typeof value === 'boolean') settings.showSoldCount = value;
       } else if (row.key === SETTINGS_KEYS.showLowStockBadge) {
         if (typeof value === 'boolean') settings.showLowStockBadge = value;
+      } else if (row.key === SETTINGS_KEYS.termsTitle) {
+        if (typeof value === 'string') settings.termsTitle = sanitizeText(value, 120);
+      } else if (row.key === SETTINGS_KEYS.termsContent) {
+        if (typeof value === 'string') settings.termsContent = sanitizeText(value, 12000);
       }
     }
   } catch {
@@ -1048,6 +1080,36 @@ export async function handlePublicStoreCatalog(env: Env): Promise<Record<string,
     products: rows.map((row) => toPublicProductView(env, row, stats)),
     settings,
     onlineGlobalEnabled: isPublicOnlineFlagOn(env),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* 公开接口：GET /api/store/terms                                               */
+/* -------------------------------------------------------------------------- */
+
+export async function handlePublicStoreTerms(env: Env): Promise<Record<string, unknown>> {
+  await requireOrderAccessSchema(env);
+  await ensureCatalogSeeded(env);
+  const settings = await getStoreSettings(env);
+  let updatedAt = '';
+  try {
+    const row = await dbFirstLocal<{ updated_at: string | null }>(
+      env,
+      'SELECT MAX(updated_at) AS updated_at FROM store_settings WHERE key IN (?, ?, ?, ?, ?, ?, ?)',
+      ...Object.values(SETTINGS_KEYS)
+    );
+    updatedAt = typeof row?.updated_at === 'string' ? row.updated_at : '';
+  } catch {
+    updatedAt = '';
+  }
+  if (!updatedAt) updatedAt = new Date().toISOString();
+  return {
+    ok: true,
+    termsTitle: settings.termsTitle,
+    termsContent: settings.termsContent,
+    afterSaleNotice: settings.afterSaleNotice,
+    contactWechat: settings.contactWechat,
+    updatedAt,
   };
 }
 
@@ -1172,6 +1234,18 @@ export async function handleCouponPreview(
     const validProof = await verifyMemberProofForPreview(env, body.memberProof);
     if (validProof) isMember = true;
     else if (body.isMember === undefined) isMember = false;
+  }
+  if (hasMemberContactCredential(body)) {
+    const resolved = await resolveMembershipByContactPin(
+      env,
+      body.memberContact,
+      body.memberQueryPin,
+      Date.now()
+    );
+    if (!resolved.valid) {
+      throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+    }
+    isMember = true;
   }
   const unitPriceCents = resolveDynamicUnitPriceCents(product, isMember);
   if (unitPriceCents === null || unitPriceCents <= 0) {
@@ -1998,6 +2072,8 @@ export async function handleAdminSettingsUpdate(
     afterSaleNotice: current.afterSaleNotice,
     showSoldCount: current.showSoldCount,
     showLowStockBadge: current.showLowStockBadge,
+    termsTitle: current.termsTitle,
+    termsContent: current.termsContent,
   };
 
   if (hasOwn(patch, 'promoBanner') && patch.promoBanner !== undefined && patch.promoBanner !== null) {
@@ -2071,6 +2147,18 @@ export async function handleAdminSettingsUpdate(
     }
     next.showLowStockBadge = patch.showLowStockBadge;
   }
+  if (hasOwn(patch, 'termsTitle')) {
+    if (typeof patch.termsTitle !== 'string') {
+      throw new ApiError(400, 'INVALID_TERMS_TITLE', 'termsTitle 必须为字符串');
+    }
+    next.termsTitle = sanitizeText(patch.termsTitle, 120);
+  }
+  if (hasOwn(patch, 'termsContent')) {
+    if (typeof patch.termsContent !== 'string') {
+      throw new ApiError(400, 'INVALID_TERMS_CONTENT', 'termsContent 必须为字符串');
+    }
+    next.termsContent = sanitizeText(patch.termsContent, 12000);
+  }
 
   const nowIso = new Date().toISOString();
   const kvMap = new Map<string, unknown>([
@@ -2079,6 +2167,8 @@ export async function handleAdminSettingsUpdate(
     [SETTINGS_KEYS.afterSaleNotice, next.afterSaleNotice],
     [SETTINGS_KEYS.showSoldCount, next.showSoldCount],
     [SETTINGS_KEYS.showLowStockBadge, next.showLowStockBadge],
+    [SETTINGS_KEYS.termsTitle, next.termsTitle],
+    [SETTINGS_KEYS.termsContent, next.termsContent],
   ]);
   const db = env.STORE_DB;
   if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
