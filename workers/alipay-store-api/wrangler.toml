@@ -77,6 +77,9 @@ migrations_dir = "migrations"
 #    npx wrangler secret put ALIPAY_PRIVATE_KEY
 #    npx wrangler secret put ALIPAY_PUBLIC_KEY
 #    npx wrangler secret put ADMIN_TOKEN
+#    npx wrangler secret put CONSOLE_PATH
+#    （CONSOLE_PATH 为管理后台隐藏路径 /c/<CONSOLE_PATH>，长度 ≥ 16 且仅含 [A-Za-z0-9_-]；
+#      仅通过 secret 注入，严禁写入本文件；未配置或非法时 /c/* 一律 404）
 #
 # 5. 发布模式说明：
 #    a) 仅人工接单（缺支付宝凭证也可上线）：保持 STORE_ONLINE_CONFIRMED_SKUS=""、

@@ -2,11 +2,16 @@
 export class ApiError extends Error {
   status: number;
   code: string;
+  /** 可选附加响应头（例如 429 限流时的 Retry-After） */
+  headers?: Record<string, string>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, headers?: Record<string, string>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    if (headers && Object.keys(headers).length > 0) {
+      this.headers = headers;
+    }
   }
 }

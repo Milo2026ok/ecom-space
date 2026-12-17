@@ -72,6 +72,7 @@ import { withKeyLock } from './locks.ts';
 import {
   adminFulfillStoreOrder,
   assertSkuPurchasable,
+  closeManualStoreOrder,
   createManualStoreOrder,
   getStoreHealthInfo,
   getStoreMember,
@@ -100,6 +101,16 @@ import {
   redeemMembershipCode,
   revokeMembershipCodeForOrder,
 } from './membership.ts';
+import { CONSOLE_HTML } from './console-html.ts';
+import {
+  getValidConsolePath,
+  handleConsoleMemberships,
+  handleConsoleOrderDetail,
+  handleConsoleOrders,
+  handleConsoleSummary,
+  requireAdminWithRateLimit,
+  timingSafeEqual,
+} from './console.ts';
 
 export { ApiError };
 
@@ -184,6 +195,34 @@ function htmlRedirect(location: string, status = 302): Response {
       'Cache-Control': 'no-store',
     },
   });
+}
+
+/** 隐藏管理后台页面安全响应头（Stage 1 契约，勿删减） */
+const CONSOLE_SECURITY_HEADERS: Record<string, string> = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  'Cache-Control': 'no-store, max-age=0',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+};
+
+/** 普通 404（不泄露隐藏路径 / 非 API 路由是否存在） */
+function plainNotFoundResponse(): Response {
+  return textResponse('404 Not Found', 404);
+}
+
+function consoleHtmlResponse(): Response {
+  return new Response(CONSOLE_HTML, { status: 200, headers: CONSOLE_SECURITY_HEADERS });
+}
+
+/** 请求来源放行：无 Origin、同源（Origin === 请求 origin）或位于 ALLOWED_ORIGINS 白名单 */
+function isOriginAllowed(origin: string | null, requestUrl: URL, env: Env): boolean {
+  if (!origin) return true;
+  if (origin === requestUrl.origin) return true;
+  return getAllowedOrigins(env).includes(origin);
 }
 
 function getAllowedOrigins(env: Env): string[] {
@@ -517,17 +556,8 @@ async function listAllKeys(kv: KVNamespace, prefix: string): Promise<string[]> {
 /* 管理员鉴权                                                                  */
 /* -------------------------------------------------------------------------- */
 
-function requireAdmin(request: Request, env: Env): void {
-  const expected = trimEnv(env.ADMIN_TOKEN);
-  if (!expected) {
-    throw new ApiError(503, 'ADMIN_NOT_CONFIGURED', '管理接口尚未配置 ADMIN_TOKEN');
-  }
-  const header = request.headers.get('Authorization') || '';
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  if (!match || !safeEqual(match[1].trim(), expected)) {
-    throw new ApiError(401, 'UNAUTHORIZED', '管理员令牌无效或缺失');
-  }
-}
+// 统一鉴权 + IP 失败限流：实现位于 ./console.ts 的 requireAdminWithRateLimit，
+// 所有 /api/admin/* 路由必须 await 调用，禁止在本文件另写绕过版本。
 
 /* -------------------------------------------------------------------------- */
 /* 订单履约（幂等扣库存 + 发卡）                                                */
@@ -1463,7 +1493,7 @@ function getRealGatewayContext(env: Env, order: OrderRecord): {
 
 /** POST /api/admin/orders/refund：调用 alipay.trade.refund，并更新订单退款记录 */
 async function handleAdminRefund(request: Request, env: Env): Promise<Response> {
-  requireAdmin(request, env);
+  await requireAdminWithRateLimit(request, env);
   const kv = requireKv(env);
   const body = asObject(await readJsonBody(request));
   const orderNo = sanitizeText(body.orderNo, 64);
@@ -1674,7 +1704,7 @@ async function handleAdminRefund(request: Request, env: Env): Promise<Response> 
 
 /** GET /api/admin/orders/refund-query?orderNo=&outRequestNo=：调用 alipay.trade.fastpay.refund.query */
 async function handleAdminRefundQuery(request: Request, env: Env): Promise<Response> {
-  requireAdmin(request, env);
+  await requireAdminWithRateLimit(request, env);
   const kv = requireKv(env);
   const url = new URL(request.url);
   const orderNo = sanitizeText(url.searchParams.get('orderNo') ?? '', 64);
@@ -1870,17 +1900,23 @@ async function handleAdminRefundQuery(request: Request, env: Env): Promise<Respo
 
 /** POST /api/admin/orders/close：调用 alipay.trade.close 关闭未支付订单 */
 async function handleAdminClose(request: Request, env: Env): Promise<Response> {
-  requireAdmin(request, env);
+  await requireAdminWithRateLimit(request, env);
   const kv = requireKv(env);
   const body = asObject(await readJsonBody(request));
   const orderNo = sanitizeText(body.orderNo, 64);
   if (!orderNo || !VALID_ORDER_NO.test(orderNo)) {
     throw new ApiError(400, 'MISSING_ORDER_NO', '缺少合法的 orderNo');
   }
+  const closeReason = sanitizeText(body.reason, 256);
 
   return withKeyLock(`order:${orderNo}`, async () => {
     const order = await getOrder(kv, orderNo);
     if (!order) {
+      // D1 人工订单不在 KV 中：回退到 D1 人工订单关闭（仅 PENDING 可关，已支付拒绝）
+      if (isStoreDbEnabled(env)) {
+        const closedManual = await closeManualStoreOrder(env, { orderId: orderNo, reason: closeReason });
+        if (closedManual) return jsonResponse(closedManual);
+      }
       throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
     }
     if (order.status === 'PAID' || order.status === 'PAID_WAIT_RESTOCK' || order.status === 'REFUNDED') {
@@ -2069,7 +2105,7 @@ async function importStockEntry(
 }
 
 async function handleAdminStockImport(request: Request, env: Env): Promise<Response> {
-  requireAdmin(request, env);
+  await requireAdminWithRateLimit(request, env);
   const kv = requireKv(env);
   const body = await readJsonBody(request, 1024 * 1024);
   const entries = parseStockImportBody(body);
@@ -2086,7 +2122,7 @@ async function handleAdminStockImport(request: Request, env: Env): Promise<Respo
 }
 
 async function handleAdminStockSummary(request: Request, env: Env): Promise<Response> {
-  requireAdmin(request, env);
+  await requireAdminWithRateLimit(request, env);
   const kv = requireKv(env);
   const catalog = await getEffectiveCatalog(kv);
   const stockKeys = await listAllKeys(kv, 'stock:');
@@ -2181,7 +2217,7 @@ async function handleAdminStockSummary(request: Request, env: Env): Promise<Resp
 }
 
 async function handleAdminCatalogSync(request: Request, env: Env): Promise<Response> {
-  requireAdmin(request, env);
+  await requireAdminWithRateLimit(request, env);
   const kv = requireKv(env);
   const rawBody = await readJsonBody(request, 1024 * 1024);
   let rawItems: unknown;
@@ -2222,7 +2258,7 @@ async function handleAdminCatalogSync(request: Request, env: Env): Promise<Respo
 }
 
 async function handleAdminFulfill(request: Request, env: Env): Promise<Response> {
-  requireAdmin(request, env);
+  await requireAdminWithRateLimit(request, env);
   const kv = requireKv(env);
   const body = asObject(await readJsonBody(request));
   const orderNo = sanitizeText(body.orderNo, 64);
@@ -2359,7 +2395,19 @@ const STORE_CONTRACT_PATHS = new Set([
   '/api/store/member',
   '/api/admin/orders',
   '/api/admin/fulfill',
+  '/api/admin/orders/confirm-paid',
+  '/api/admin/orders/start',
+  '/api/admin/orders/complete',
+  '/api/admin/orders/after-sale',
 ]);
+
+/** 管理端履约动作别名（与 POST /api/admin/fulfill 的 action 等价） */
+const ADMIN_FULFILL_ALIAS_ACTIONS: Record<string, 'confirm_paid' | 'start' | 'complete' | 'after_sale'> = {
+  '/api/admin/orders/confirm-paid': 'confirm_paid',
+  '/api/admin/orders/start': 'start',
+  '/api/admin/orders/complete': 'complete',
+  '/api/admin/orders/after-sale': 'after_sale',
+};
 
 async function routeApi(
   request: Request,
@@ -2390,6 +2438,52 @@ async function routeApi(
   }
   if (pathname === '/api/orders/status' && method === 'GET') {
     return handleOrderStatus(request, env);
+  }
+  if (pathname === '/api/admin/auth/verify') {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    await requireAdminWithRateLimit(request, env);
+    return jsonResponse({
+      ok: true,
+      mode: getPaymentMode(env),
+      service: 'alipay-store-api',
+      time: new Date().toISOString(),
+    });
+  }
+  if (pathname === '/api/admin/console/summary') {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    await requireAdminWithRateLimit(request, env);
+    return jsonResponse(await handleConsoleSummary(env, getPaymentMode(env)));
+  }
+  if (
+    pathname === '/api/admin/console/orders' ||
+    pathname === '/api/admin/console/memberships' ||
+    pathname === '/api/admin/console/order-detail'
+  ) {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    await requireAdminWithRateLimit(request, env);
+    const consoleBody = asObject(await readJsonBody(request));
+    if (pathname === '/api/admin/console/orders') {
+      return jsonResponse(await handleConsoleOrders(env, consoleBody));
+    }
+    if (pathname === '/api/admin/console/memberships') {
+      return jsonResponse(await handleConsoleMemberships(env, consoleBody));
+    }
+    return jsonResponse(await handleConsoleOrderDetail(env, consoleBody));
+  }
+  const fulfillAliasAction = ADMIN_FULFILL_ALIAS_ACTIONS[pathname];
+  if (fulfillAliasAction) {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    await requireAdminWithRateLimit(request, env);
+    const fulfillBody = asObject(await readJsonBody(request));
+    return jsonResponse(await adminFulfillStoreOrder(env, { ...fulfillBody, action: fulfillAliasAction }));
   }
   if (pathname === '/api/admin/orders/refund' && method === 'POST') {
     return handleAdminRefund(request, env);
@@ -2429,12 +2523,12 @@ async function routeApi(
       return jsonResponse(await getStoreMember(env, body));
     }
     if (pathname === '/api/admin/orders') {
-      requireAdmin(request, env);
+      await requireAdminWithRateLimit(request, env);
       const body = asObject(await readJsonBody(request));
       return jsonResponse(await listAdminStoreOrders(env, body));
     }
     // /api/admin/fulfill
-    requireAdmin(request, env);
+    await requireAdminWithRateLimit(request, env);
     const body = asObject(await readJsonBody(request));
     return jsonResponse(await adminFulfillStoreOrder(env, body));
   }
@@ -2443,19 +2537,52 @@ async function routeApi(
 
 export async function handleRequest(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
-  const pathname = normalizePath(url.pathname);
+  const rawPathname = url.pathname;
+  const pathname = normalizePath(rawPathname);
   const method = request.method.toUpperCase();
+  const origin = request.headers.get('Origin');
 
+  // 1) 隐藏管理后台路径：仅 GET /c/<CONSOLE_PATH> 与 /c/<CONSOLE_PATH>/ 返回页面；
+  //    CONSOLE_PATH 未配置/非法、路径不匹配或非 GET 一律普通 404，不泄露任何存在信号。
+  if (rawPathname === '/c' || rawPathname.startsWith('/c/')) {
+    const consoleMatch = /^\/c\/([^/]+)\/?$/.exec(rawPathname);
+    const validConsolePath = getValidConsolePath(env);
+    if (
+      method !== 'GET' ||
+      !validConsolePath ||
+      !consoleMatch ||
+      !timingSafeEqual(consoleMatch[1], validConsolePath)
+    ) {
+      return plainNotFoundResponse();
+    }
+    if (!isOriginAllowed(origin, url, env)) {
+      return jsonResponse({ ok: false, error: '不允许的跨域来源', code: 'CORS_FORBIDDEN' }, 403);
+    }
+    return consoleHtmlResponse();
+  }
+
+  // 2) 非 /api 路径（/admin、/admin/、/console、/ops 等）一律普通 404
+  if (pathname !== '/api' && !pathname.startsWith('/api/')) {
+    return plainNotFoundResponse();
+  }
+
+  // 3) CORS 预检：无 Origin、同源或白名单 Origin 放行；跨站非白名单 403
   if (method === 'OPTIONS') {
-    const origin = request.headers.get('Origin');
-    if (origin && !getAllowedOrigins(env).includes(origin)) {
-      return jsonResponse(
-        { ok: false, error: '不允许的跨域来源', code: 'CORS_FORBIDDEN' },
-        403
-      );
+    if (!isOriginAllowed(origin, url, env)) {
+      return jsonResponse({ ok: false, error: '不允许的跨域来源', code: 'CORS_FORBIDDEN' }, 403);
     }
     const preflight = new Response(null, { status: 204 });
     return applyCors(preflight, request, env);
+  }
+
+  // 4) 管理端接口与健康检查强制同源 / 白名单来源；跨站非白名单直接 403（不进入业务逻辑）
+  const isAdminPath = pathname === '/api/admin' || pathname.startsWith('/api/admin/');
+  if ((isAdminPath || pathname === '/api/health') && !isOriginAllowed(origin, url, env)) {
+    return applyCors(
+      jsonResponse({ ok: false, error: '不允许的跨域来源', code: 'CORS_FORBIDDEN' }, 403),
+      request,
+      env
+    );
   }
 
   try {
@@ -2472,13 +2599,13 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     return applyCors(response, request, env);
   } catch (error) {
     let response: Response;
-    // 新商店契约接口（/api/store/*、/api/admin/orders、/api/admin/fulfill）统一无外层包装：
+    // 新商店契约接口（/api/store/*、/api/admin/orders、/api/admin/fulfill 及履约动作别名）统一无外层包装：
     // 成功直接返回对象，非 2xx 返回 { error, code }；旧接口保持 { ok:false, error, code } 兼容。
     const newContract = STORE_CONTRACT_PATHS.has(pathname);
     if (error instanceof ApiError) {
       response = newContract
-        ? jsonResponse({ error: error.message, code: error.code }, error.status)
-        : jsonResponse({ ok: false, error: error.message, code: error.code }, error.status);
+        ? jsonResponse({ error: error.message, code: error.code }, error.status, error.headers)
+        : jsonResponse({ ok: false, error: error.message, code: error.code }, error.status, error.headers);
     } else {
       console.error('alipay-store-api 未处理异常:', error);
       response = newContract

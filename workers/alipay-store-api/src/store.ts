@@ -72,7 +72,7 @@ const FULFILLMENT_STATUSES: StoreFulfillmentStatus[] = [
 const ADMIN_ACTIONS: AdminFulfillAction[] = ['confirm_paid', 'start', 'complete', 'after_sale'];
 const INSTANT_CODE_SKUS = new Set(['us-apple-gift', 'hk-apple-gift']);
 
-interface StoreOrderRow {
+export interface StoreOrderRow {
   order_id: string;
   query_token: string;
   sku_id: string;
@@ -108,7 +108,7 @@ interface StoreOrderRow {
   closed_at: string | null;
 }
 
-interface StoreMembershipRow {
+export interface StoreMembershipRow {
   order_id: string;
   sku_id: string;
   active: number;
@@ -120,7 +120,7 @@ interface StoreMembershipRow {
   updated_at: string;
 }
 
-interface StoreEventRow {
+export interface StoreEventRow {
   id: number;
   order_id: string;
   action: string;
@@ -523,7 +523,7 @@ function parseDetail(raw: string | null): unknown {
   }
 }
 
-function toAdminEventView(row: StoreEventRow): StoreAdminEventView {
+export function toAdminEventView(row: StoreEventRow): StoreAdminEventView {
   const view: StoreAdminEventView = {
     action: row.action,
     note: row.note || '',
@@ -540,7 +540,7 @@ function toAdminEventView(row: StoreEventRow): StoreAdminEventView {
   return view;
 }
 
-function toAdminOrderView(
+export function toAdminOrderView(
   row: StoreOrderRow,
   events: StoreEventRow[],
   membership: StoreMembershipRow | null
@@ -2505,6 +2505,69 @@ export async function refundManualStoreOrder(
       status: full ? 'REFUNDED' : finalRow.status,
       mode: row.mode,
       refund: record,
+    };
+  });
+}
+
+/**
+ * 关闭 D1 人工待核款订单（POST /api/admin/orders/close 在 KV 无订单时的 D1 回退）。
+ * - 仅 kind='manual' 且 status='PENDING' 可关闭；
+ * - 已支付 / 已退款返回 409 ORDER_PAID；已关闭幂等返回 alreadyClosed=true；
+ * - 非人工订单或不存在返回 null（由调用方继续按 404 处理）。
+ */
+export async function closeManualStoreOrder(
+  env: Env,
+  input: { orderId: string; reason?: string }
+): Promise<Record<string, unknown> | null> {
+  if (!isStoreDbEnabled(env) || !VALID_ORDER_ID.test(input.orderId)) return null;
+  return withKeyLock(`store-order:${input.orderId}`, async () => {
+    const row = await loadOrderRow(env, input.orderId);
+    if (!row || row.kind !== 'manual') return null;
+    if (row.status === 'PAID' || row.status === 'REFUNDED') {
+      throw new ApiError(409, 'ORDER_PAID', '已支付订单不能关闭，请使用退款接口');
+    }
+    if (row.status === 'CLOSED') {
+      return {
+        ok: true,
+        orderNo: row.order_id,
+        status: 'CLOSED',
+        closedAt: row.closed_at || '',
+        alreadyClosed: true,
+        mode: row.mode || 'manual',
+      };
+    }
+    const nowIso = new Date().toISOString();
+    const note = sanitizeText(input.reason ?? '', 256) || '管理员关闭人工订单';
+    const result = await dbRun(
+      env,
+      `UPDATE store_orders SET status = 'CLOSED', closed_at = ?, updated_at = ?
+       WHERE order_id = ? AND kind = 'manual' AND status = 'PENDING'`,
+      nowIso,
+      nowIso,
+      row.order_id
+    );
+    if (changesOf(result) !== 1) {
+      throw new ApiError(409, 'INVALID_STATE', '订单状态已变化，请刷新后重试');
+    }
+    await insertEvent(env, {
+      orderId: row.order_id,
+      action: 'closed',
+      requestId: null,
+      note,
+      actor: 'admin',
+      fromStatus: 'PENDING',
+      toStatus: 'CLOSED',
+      fromFulfillment: row.fulfillment_status,
+      toFulfillment: row.fulfillment_status,
+      createdAt: nowIso,
+    });
+    return {
+      ok: true,
+      orderNo: row.order_id,
+      status: 'CLOSED',
+      closedAt: nowIso,
+      alreadyClosed: false,
+      mode: row.mode || 'manual',
     };
   });
 }

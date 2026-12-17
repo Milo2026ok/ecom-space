@@ -113,6 +113,11 @@ export interface Env {
   PUBLIC_STORE_ONLINE_ENABLED?: string;
   /** 年卡会员有效天数，默认 365 */
   STORE_MEMBER_DURATION_DAYS?: string;
+  /**
+   * 可选：管理后台隐藏访问路径（仅通过 wrangler secret 注入，严禁写入 wrangler.toml）。
+   * 去除首尾空白后长度须 ≥ 16 且仅允许 [A-Za-z0-9_-]；未配置或非法时隐藏路径一律 404。
+   */
+  CONSOLE_PATH?: string;
 }
 
 export interface CatalogItem {
