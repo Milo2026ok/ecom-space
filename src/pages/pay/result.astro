@@ -49,7 +49,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
             ? '在线订单核验到账后可查看卡密或补发进度。'
             : `在线订单核验到账后，请凭订单号联系微信 ${SITE_CONFIG.wechatId} 核对领取方式。`)
           : '当前无法在线查单，可查看本机订单。'}</span>
-        人工订单请在商店查看订单号和备注口令，联系微信 {SITE_CONFIG.wechatId} 核对。
+        独立商店订单请前往独立商店查单区，凭下单邮箱或 QQ 号与自设 4–6 位查单密码查询状态与提取卡密；需人工核对时请携带订单号联系微信 {SITE_CONFIG.wechatId}。
       </p>
     </header>
 
@@ -186,7 +186,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
       </div>
 
       <div id="recent-orders-empty" class="empty-history panel">
-        本机暂无近期支付记录。人工订单请在商店查看。
+        本机暂无主站近期支付记录；独立商店订单请前往独立商店查单区，凭下单邮箱/QQ 号与查单密码查询。
       </div>
 
       <div id="recent-orders-list" class="recent-orders-list" hidden></div>
@@ -723,6 +723,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
   import { PAYMENT_API_BASE, SITE_CONFIG, isQuoteOnly } from '../../data/site-config';
   import {
     clearPayOrders,
+    clearStorePayOrders,
     findPayOrder,
     formatDateTimeCN,
     formatOrderStatusLabel,
@@ -739,6 +740,8 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
   (function () {
     const root = document.getElementById('pay-result-root');
     if (!root) return;
+
+    clearStorePayOrders();
 
     const unlockHref = root.getAttribute('data-unlock-href') || '/unlock/';
     const storeHref = root.getAttribute('data-store-href') || '/store/';
@@ -1653,7 +1656,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         )
       );
       if (/^ORD-/i.test(orderNo)) {
-        renderNeutralState('人工订单请在商店查看', `请将订单号和备注口令发给客服微信 ${wechatId} 核对。`);
+        renderNeutralState('人工订单请在商店查看', `请前往独立商店查单区凭下单邮箱/QQ 号与查单密码查看进度，或将订单号发送至客服微信 ${wechatId} 核对。`);
       } else if (localManualClaim && local) {
         renderNeutralState(
           '支付宝实付已确认，请凭订单号联系微信核对领取',

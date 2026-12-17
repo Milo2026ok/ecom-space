@@ -12,6 +12,10 @@ const lookupHref = `${storeHref}#lookup`;
 const defaultParagraphs = DEFAULT_STORE_TERMS_CONTENT.split(/\r?\n/)
   .map((line) => line.trim())
   .filter(Boolean);
+const termsSummaryDefault = DEFAULT_STORE_AFTER_SALE_NOTICE.replace(
+  /具体以\s*\/store\/terms\/\s*说明为准/g,
+  '具体以本页条款说明为准',
+).replace(/\/store\/terms\//g, '本页条款');
 ---
 
 <!doctype html>
@@ -241,7 +245,7 @@ const defaultParagraphs = DEFAULT_STORE_TERMS_CONTENT.split(/\r?\n/)
         <div class="terms-head">
           <span class="terms-kicker">STORE MEMBERSHIP &amp; AFTER-SALE POLICY</span>
           <h1 id="terms-title" class="terms-title">{DEFAULT_STORE_TERMS_TITLE}</h1>
-          <p id="terms-summary" class="terms-summary">{DEFAULT_STORE_AFTER_SALE_NOTICE}</p>
+          <p id="terms-summary" class="terms-summary">{termsSummaryDefault}</p>
         </div>
 
         <div id="terms-content" class="terms-body">
@@ -328,7 +332,9 @@ const defaultParagraphs = DEFAULT_STORE_TERMS_CONTENT.split(/\r?\n/)
               document.title = `${data.termsTitle} · 海外 AI 订阅独立商店`;
             }
             if (summaryEl && data.afterSaleNotice) {
-              summaryEl.textContent = data.afterSaleNotice;
+              summaryEl.textContent = data.afterSaleNotice
+                .replace(/具体以\s*\/store\/terms\/\s*说明为准/g, '具体以本页条款说明为准')
+                .replace(/\/store\/terms\//g, '本页条款');
             }
             if (wechatEl && data.contactWechat) {
               currentWechat = data.contactWechat.trim() || currentWechat;

@@ -354,13 +354,51 @@ export function clearPayOrders(): void {
   }
 }
 
+const LEGACY_STORE_STORAGE_KEYS = [
+  'ecom_space_store_pro_v2',
+  'ecom_space_store_pro',
+  'ecom_space_store_orders_v2',
+  'ecom_space_store_orders_v1',
+  'ecom_space_store_orders',
+] as const;
+
+function isLegacyStoreEntry(item: StoredPayOrder): boolean {
+  return item.bizType === 'store' || /^SO/i.test(String(item.orderNo || '').trim());
+}
+
 export function clearStorePayOrders(): void {
-  const remaining = readPayOrders().filter((item) => item.bizType !== 'store');
-  if (remaining.length === 0) {
-    clearPayOrders();
-    return;
+  if (typeof window === 'undefined') return;
+  for (const key of LEGACY_STORE_STORAGE_KEYS) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
   }
-  persistOrders(remaining);
+  const cleanStorage = (storage: Storage) => {
+    try {
+      const raw = storage.getItem(PAYMENT_ORDERS_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = safeParseOrders(raw);
+      const hasStore = parsed.some(isLegacyStoreEntry);
+      if (!hasStore) return;
+      const remaining = parsed.filter((item) => !isLegacyStoreEntry(item));
+      if (remaining.length === 0) {
+        storage.removeItem(PAYMENT_ORDERS_STORAGE_KEY);
+      } else {
+        storage.setItem(PAYMENT_ORDERS_STORAGE_KEY, JSON.stringify(remaining.slice(0, MAX_STORED_ORDERS)));
+      }
+    } catch {
+      // ignore
+    }
+  };
+  cleanStorage(window.localStorage);
+  cleanStorage(window.sessionStorage);
 }
 
 export function syncPaidStoreOrder(_order: StoredPayOrder): void {

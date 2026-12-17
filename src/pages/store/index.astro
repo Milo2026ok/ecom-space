@@ -1142,12 +1142,12 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
                 <li class="is-yes">
                   <span class="member-mark" aria-hidden="true">✓</span>
                   <span>
-                    会员稳妥渠道 + 专属售后保障：除 Claude 外，正常使用下单 7 天内异常退全款，超过 7 天根据订单时间按剩余使用时间比例退款，具体以<a href={termsHref} class="inline-terms-link">会员权益与售后说明 →</a>为准。
+                    会员稳妥渠道 + 专属售后保障：除 Claude 外，正常使用下单 7 天内异常退全款，超过 7 天根据订单时间按剩余使用时间比例退款，具体以<a href={termsHref} class="inline-terms-link">《商店会员权益与售后保障说明》</a>为准。
                   </span>
                 </li>
                 <li class="is-yes">
                   <span class="member-mark" aria-hidden="true">✓</span>
-                  <span>零本地缓存留痕：下单自设 4–6 位查单密码，跨设备随时凭邮箱/QQ 号查询订单、卡密与会员到期日</span>
+                  <span>零本地留痕：下单自设 4–6 位查单密码，跨设备随时凭邮箱/QQ 号查询订单、卡密与会员到期日</span>
                 </li>
                 <li class="is-no">
                   <span class="member-mark" aria-hidden="true">✕</span>
@@ -1213,7 +1213,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         <section id="lookup" class="lookup-panel" aria-labelledby="lookup-heading">
           <div class="lookup-head">
             <h2 id="lookup-heading" class="lookup-title">订单查询与会员价恢复</h2>
-            <span class="lookup-privacy-pill">零本地存储 · 仅当前页内存有效</span>
+            <span class="lookup-privacy-pill">不在本地保存 · 刷新即清空</span>
           </div>
           <div class="lookup-body">
             <p class="lookup-intro">
@@ -1446,6 +1446,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
 
     <script>
       import { STORE_API_BASE } from '../../data/store-env';
+      import { clearStorePayOrders } from '../../lib/payment';
       import {
         DEFAULT_STORE_AFTER_SALE_NOTICE,
         createStoreManualOrder,
@@ -1470,6 +1471,9 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
       (function () {
         const root = document.getElementById('store-root');
         if (!root) return;
+
+        // Proactively remove any legacy store records from browser storage without writing new keys
+        clearStorePayOrders();
 
         const termsHref = root.getAttribute('data-terms-href') || '/store/terms/';
         const payResultHref = root.getAttribute('data-pay-result-href') || '/pay/result/';
@@ -1967,7 +1971,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           if (pinInp) pinInp.value = '';
           setLookupFeedback('none');
           renderAllStoreViews();
-          showToast('已退出查单视图并清空内存状态');
+          showToast('已退出查单视图并清空本次查询信息');
         }
 
         function renderLookupResults() {
