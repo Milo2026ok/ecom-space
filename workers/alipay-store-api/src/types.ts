@@ -131,6 +131,8 @@ export interface CatalogItem {
   category?: string;
   spec?: string;
   delivery?: string;
+  /** 商店货架展示用正式说明（与购后交付步骤 instructions 分离） */
+  description?: string;
   instructions?: string;
   badges?: string[];
   /** 目录会员价 / 固定售价（元） */

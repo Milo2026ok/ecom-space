@@ -27,6 +27,14 @@ import { DatabaseSync } from 'node:sqlite';
 
 import worker from '../src/index.ts';
 import { DEFAULT_SETTINGS, detectImageType, MAX_MEDIA_BYTES } from '../src/catalog-promo.ts';
+import {
+  CLAUDE_WARRANTY_CLAUSE,
+  DEFAULT_CATALOG,
+  MEMBER_WARRANTY_CLAUSE,
+  REGULAR_WARRANTY_CLAUSE,
+  UNKNOWN_WARRANTY_CLAUSE,
+  resolveOrderInstructions,
+} from '../src/catalog.ts';
 import { AUTH_LOCK_SECONDS, AUTH_MAX_FAILURES } from '../src/console.ts';
 
 /* -------------------------------------------------------------------------- */
@@ -277,6 +285,33 @@ const SETTINGS_KEYS = [
   'termsTitle',
 ].sort();
 const PROMO_BANNER_KEYS = ['ctaSku', 'ctaText', 'enabled', 'endsAt', 'text'].sort();
+
+const LEGACY_COPY_TERMS = [
+  '下单延长质保',
+  '商店 Pro',
+  '延保',
+  '示例面额',
+  '官方订阅助手',
+  '输入会员码开通',
+  '店员微信',
+];
+
+const EXPECTED_STORE_DESCRIPTIONS = {
+  'store-pro':
+    '¥99/年（365 天有效），解锁全店会员专享价、会员稳妥渠道与专属售后保障。开通后凭下单邮箱/QQ 号与自设 4–6 位查单密码在商店页随时查单与恢复会员专享价；仅限独立商店权益，不含主站知识与工具卡密。',
+  'chatgpt-plus': '仅协助本人自有账号正规订阅，不接触主邮箱密码。',
+  'claude-pro': '优先官方支付链接代付，尽量避免密码交接；适用独立售后口径，详见说明页。',
+  'cursor-pro': '支持独立开发者与小型团队账号，按官方账单核验。',
+  'us-apple-gift': '卡密文本一对一交付，附美区 App Store 兑换指引，面额与当日报价请先咨询客服。',
+  'hk-apple-gift': '适合港区 App Store 订阅，无需提供 Apple ID 密码，面额与当日报价请先咨询客服。',
+  'cloud-api': '协助核对官方账单、额度上限与绑卡流程。',
+};
+
+function assertNoLegacyCopyTerms(text, label = '') {
+  for (const term of LEGACY_COPY_TERMS) {
+    assert.ok(!text.includes(term), `${label} 不应包含旧词「${term}」`);
+  }
+}
 
 function makeEnv(overrides = {}) {
   return {
@@ -799,6 +834,14 @@ await test('首次读取自动种子 7 个商品、公开视图精确 25 键、�
   }
   const bySku = Object.fromEntries(res.json.products.map((p) => [p.skuId, p]));
 
+  for (const [skuId, expectedDescription] of Object.entries(EXPECTED_STORE_DESCRIPTIONS)) {
+    assert.equal(bySku[skuId].description, expectedDescription, `${skuId} 货架描述`);
+    assertNoLegacyCopyTerms(JSON.stringify(bySku[skuId]), skuId);
+  }
+  assert.equal(bySku['us-apple-gift'].name, '美区 Apple ID 礼品卡');
+  assert.deepEqual(bySku['claude-pro'].features, ['会员专享价', '官方渠道', '适用独立售后口径']);
+  assertNoLegacyCopyTerms(res.text, 'GET /api/store/catalog');
+
   assert.equal(bySku['store-pro'].priceCents, 9900);
   assert.equal(bySku['store-pro'].price, 99);
   assert.equal(bySku['store-pro'].memberPriceCents, 9900);
@@ -887,6 +930,73 @@ await test('首次读取自动种子 7 个商品、公开视图精确 25 键、�
   const wrongPreview = await call(env, 'GET', '/api/store/coupon/preview');
   assertLegacyError(wrongPreview, 405, 'METHOD_NOT_ALLOWED');
   assert.equal(wrongPreview.json.error, '该接口仅支持 POST JSON');
+});
+
+await test('默认商店目录与在线新单 instructions 零旧禁词，普通/会员/Claude 售后口径正确', async () => {
+  const storeDefaults = DEFAULT_CATALOG.filter((item) => item.bizType === 'store');
+  assert.equal(storeDefaults.length, 7);
+  for (const item of storeDefaults) {
+    assertNoLegacyCopyTerms(JSON.stringify(item), `DEFAULT_CATALOG/${item.skuId}`);
+    for (const isStorePro of [false, true, undefined]) {
+      const resolved = resolveOrderInstructions({
+        skuId: item.skuId,
+        bizType: item.bizType,
+        isStorePro,
+        instructions: item.instructions,
+      });
+      const label = `${item.skuId}/${String(isStorePro)}`;
+      assertNoLegacyCopyTerms(resolved, label);
+      if (item.skuId === 'store-pro') {
+        assert.equal(resolved, item.instructions, label);
+        assert.ok(resolved.includes('/store/#lookup'), label);
+        assert.ok(resolved.includes('查单密码'), label);
+      } else if (item.skuId === 'claude-pro') {
+        assert.ok(resolved.includes(CLAUDE_WARRANTY_CLAUSE), label);
+        assert.ok(!resolved.includes(MEMBER_WARRANTY_CLAUSE), label);
+        assert.ok(!resolved.includes(REGULAR_WARRANTY_CLAUSE), label);
+      } else if (isStorePro === true) {
+        assert.ok(resolved.includes(MEMBER_WARRANTY_CLAUSE), label);
+        assert.ok(!resolved.includes(REGULAR_WARRANTY_CLAUSE), label);
+      } else if (isStorePro === false) {
+        assert.ok(resolved.includes(REGULAR_WARRANTY_CLAUSE), label);
+        assert.ok(!resolved.includes(MEMBER_WARRANTY_CLAUSE), label);
+      } else {
+        assert.ok(resolved.includes(UNKNOWN_WARRANTY_CLAUSE), label);
+      }
+      const twice = resolveOrderInstructions({
+        skuId: item.skuId,
+        bizType: item.bizType,
+        isStorePro,
+        instructions: resolved,
+      });
+      assert.equal(twice, resolved, `${label} 幂等`);
+    }
+  }
+
+  const env = makeEnv({
+    STORE_ONLINE_CONFIRMED_SKUS: 'store-pro,chatgpt-plus,claude-pro,cursor-pro,cloud-api',
+  });
+  for (const skuId of ['store-pro', 'chatgpt-plus', 'claude-pro', 'cursor-pro', 'cloud-api']) {
+    const created = await onlineOrder(env, {
+      skuId,
+      quantity: 1,
+      contact: `${skuId}@example.com`,
+    });
+    assert.equal(created.status, 200, `${skuId}: ${created.text}`);
+    assertNoLegacyCopyTerms(created.text, `order-create/${skuId}`);
+    const kvOrder = kvOrderJson(env, created.json.orderNo);
+    assert.ok(kvOrder && typeof kvOrder.instructions === 'string', `${skuId} KV instructions`);
+    assertNoLegacyCopyTerms(kvOrder.instructions, `kv-order/${skuId}`);
+    if (skuId === 'store-pro') {
+      assert.ok(kvOrder.instructions.includes('/store/#lookup'), skuId);
+      assert.ok(!kvOrder.instructions.includes(REGULAR_WARRANTY_CLAUSE), skuId);
+    } else if (skuId === 'claude-pro') {
+      assert.ok(kvOrder.instructions.includes(CLAUDE_WARRANTY_CLAUSE), skuId);
+      assert.ok(!kvOrder.instructions.includes(REGULAR_WARRANTY_CLAUSE), skuId);
+    } else {
+      assert.ok(kvOrder.instructions.includes(REGULAR_WARRANTY_CLAUSE), skuId);
+    }
+  }
 });
 
 await test('PUBLIC_STORE_ONLINE_ENABLED 控制 onlineGlobalEnabled 与 onlineEnabled', async () => {

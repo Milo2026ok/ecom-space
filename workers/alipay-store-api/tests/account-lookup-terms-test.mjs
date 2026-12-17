@@ -782,6 +782,16 @@ const EXPECTED_TERMS_CONTENT =
 const EXPECTED_AFTER_SALE_NOTICE =
   '商店会员权益（¥99/年）：除 Claude 外，正常使用下单 7 天内异常退全款，超过 7 天根据订单时间按剩余使用时间比例退款，具体以 /store/terms/ 说明为准。';
 
+const legacyCatalogTerms = [
+  '下单延长质保',
+  '商店 Pro',
+  '延保',
+  '示例面额',
+  '官方订阅助手',
+  '输入会员码开通',
+  '店员微信',
+];
+
 await test('DEFAULT_CATALOG store-pro、DEFAULT_SETTINGS 与正式条款默认文案精确匹配', async () => {
   const storePro = DEFAULT_CATALOG.find((item) => item.skuId === 'store-pro');
   assert.ok(storePro);
@@ -793,7 +803,18 @@ await test('DEFAULT_CATALOG store-pro、DEFAULT_SETTINGS 与正式条款默认�
   assert.equal(storePro.memberPrice, 99);
   assert.equal(storePro.referencePrice, 199);
   assert.equal(storePro.active, true);
-  assert.equal(JSON.stringify(DEFAULT_CATALOG).includes('商店 Pro'), false);
+  assert.equal(
+    storePro.description,
+    '¥99/年（365 天有效），解锁全店会员专享价、会员稳妥渠道与专属售后保障。开通后凭下单邮箱/QQ 号与自设 4–6 位查单密码在商店页随时查单与恢复会员专享价；仅限独立商店权益，不含主站知识与工具卡密。'
+  );
+  assert.ok(storePro.instructions.includes('/store/#lookup'));
+  assert.ok(storePro.instructions.includes('查单密码'));
+  assert.ok(storePro.instructions.includes('恢复会员专享价'));
+  for (const term of legacyCatalogTerms) {
+    assert.equal(JSON.stringify(DEFAULT_CATALOG).includes(term), false, `DEFAULT_CATALOG 不应包含旧词「${term}」`);
+    assert.equal(DEFAULT_TERMS_CONTENT.includes(term), false, `DEFAULT_TERMS_CONTENT 不应包含旧词「${term}」`);
+    assert.equal(DEFAULT_SETTINGS.afterSaleNotice.includes(term), false, `afterSaleNotice 不应包含旧词「${term}」`);
+  }
 
   assert.equal(DEFAULT_TERMS_TITLE, '商店会员权益与售后保障说明');
   assert.equal(DEFAULT_TERMS_CONTENT, EXPECTED_TERMS_CONTENT);
@@ -851,9 +872,15 @@ await test('新库 GET /api/store/catalog：store-pro 为 ¥99 年卡（原价 �
   assert.equal(storePro.originalPrice, 199);
   assert.equal(storePro.originalPriceCents, 19900);
   assert.equal(storePro.subtotal ?? '', '');
-  assert.doesNotMatch(res.text, /商店 Pro/);
+  assert.equal(
+    storePro.description,
+    '¥99/年（365 天有效），解锁全店会员专享价、会员稳妥渠道与专属售后保障。开通后凭下单邮箱/QQ 号与自设 4–6 位查单密码在商店页随时查单与恢复会员专享价；仅限独立商店权益，不含主站知识与工具卡密。'
+  );
+  assert.ok(Array.isArray(storePro.features) && storePro.features.length >= 1);
   assert.doesNotMatch(res.text, /¥199\/年/);
-  assert.doesNotMatch(res.text, /下单延长质保/);
+  for (const term of legacyCatalogTerms) {
+    assert.equal(res.text.includes(term), false, `/api/store/catalog 不应包含旧词「${term}」`);
+  }
 
   const row = dbRow(env, "SELECT * FROM store_products WHERE sku_id = 'store-pro'");
   assert.ok(row);

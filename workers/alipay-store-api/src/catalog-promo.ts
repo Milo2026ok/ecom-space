@@ -438,7 +438,7 @@ export async function ensureCatalogSeeded(env: Env): Promise<void> {
         const base = baseById.get(def.skuId);
         const name = sanitizeText(base?.name ?? def.skuId, 120) || def.skuId;
         const subtitle = sanitizeText(base?.spec ?? '', 160);
-        const description = sanitizeText(base?.instructions ?? '', 5000);
+        const description = sanitizeText(base?.description ?? '', 5000);
         const badges = Array.isArray(base?.badges)
           ? base!.badges!.filter((item): item is string => typeof item === 'string').map((item) => sanitizeText(item, 60)).filter(Boolean)
           : [];

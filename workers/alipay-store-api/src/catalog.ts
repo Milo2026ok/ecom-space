@@ -70,8 +70,10 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     category: '商店会员',
     spec: '365 天年度会员 · 全店会员专享价与专属售后保障',
     delivery: '支付成功后即时发放商店会员激活码',
+    description:
+      '¥99/年（365 天有效），解锁全店会员专享价、会员稳妥渠道与专属售后保障。开通后凭下单邮箱/QQ 号与自设 4–6 位查单密码在商店页随时查单与恢复会员专享价；仅限独立商店权益，不含主站知识与工具卡密。',
     instructions:
-      '复制下方商店会员激活码，前往独立商店页面（/store/）输入会员码开通商店会员权益（365 天年度有效），即可解锁全场会员专享价与专属售后保障。仅限海外账号代充与礼品卡商店权益，不含主站知识与工具卡密。',
+      '支付成功后自动开通商店会员权益（365 天年度有效）；开通后凭下单邮箱/QQ 号与自设 4–6 位查单密码，在独立商店页面（/store/#lookup）随时查单与恢复会员专享价，解锁全场会员专享价与专属售后保障。仅限独立商店权益，不含主站知识与工具卡密。',
     badges: ['独立商店', '年度会员', '会员直供'],
     memberPrice: 99,
     referencePrice: 199,
@@ -84,8 +86,9 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     category: 'AI 订阅',
     spec: '个人自有官方账号 · 官方渠道续费',
     delivery: '15–30 分钟到账',
+    description: '仅协助本人自有账号正规订阅，不接触主邮箱密码。',
     instructions:
-      '1. 复制专属激活凭证码，保留本笔订单号以便售后核验。\n2. 打开官方订阅助手或添加店员微信发送凭证码与待充账号邮箱。\n3. 15–30 分钟内核对官方账单邮件到账。',
+      '1. 复制专属激活凭证码，保留本笔订单号以便售后核验。\n2. 添加客服微信发送凭证码与待充账号邮箱。\n3. 15–30 分钟内核对官方账单邮件到账。',
     badges: ['会员直供', '官方渠道', '会员专享售后保障'],
     memberPrice: 138,
     referencePrice: 168,
@@ -98,9 +101,10 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     category: 'AI 订阅',
     spec: '个人自有官方账号 · 官方支付链接',
     delivery: '15–30 分钟到账',
+    description: '优先官方支付链接代付，尽量避免密码交接；适用独立售后口径，详见说明页。',
     instructions:
       '1. 复制专属激活凭证码，并在 Claude 账单页复制官方 Checkout 链接。\n2. 提交凭证码与官方支付链接完成代付核验，全程不接触账号密码。\n3. 收到官方 Pro 账单确认后即可在 Claude Code / 网页端正常使用。',
-    badges: ['会员直供', '官方渠道', '会员专享售后保障'],
+    badges: ['会员专享价', '官方渠道', '适用独立售后口径'],
     memberPrice: 148,
     referencePrice: 180,
     active: true,
@@ -112,6 +116,7 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     category: 'AI 订阅',
     spec: '个人自有账号 · 官方订阅续费',
     delivery: '10–20 分钟到账',
+    description: '支持独立开发者与小型团队账号，按官方账单核验。',
     instructions:
       '1. 复制专属激活凭证码并登录你的 Cursor 账号后台 Billing 页面。\n2. 使用官方支付链接核验或联系客服凭码完成当月正规续费。\n3. 在 Cursor 客户端刷新账户状态，核对 Pro 额度与账单发票。',
     badges: ['会员直供', '官方渠道', '会员专享售后保障'],
@@ -121,13 +126,14 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
   },
   {
     skuId: 'us-apple-gift',
-    name: '美区 Apple ID 礼品卡 $10 / $25 / $50',
+    name: '美区 Apple ID 礼品卡',
     bizType: 'store',
     category: '礼品卡',
     spec: '官方电子兑换码 · 多面额可选',
     delivery: '10–20 分钟发码',
+    description: '卡密文本一对一交付，附美区 App Store 兑换指引，面额与当日报价请先咨询客服。',
     instructions:
-      '1. 复制下方美区电子兑换卡密（示例面额 $10，可按需叠加）。\n2. 打开美区 App Store → 点击右上角头像 → 选择 Redeem Gift Card or Code。\n3. 粘贴卡密立即充入 Apple 账户余额，用于 iOS 端自行订阅 AI 应用。',
+      '1. 复制下方美区电子兑换卡密（面额与当日报价请添加客服微信咨询）。\n2. 打开美区 App Store → 点击右上角头像 → 选择 Redeem Gift Card or Code。\n3. 粘贴卡密立即充入 Apple 账户余额，用于 iOS 端自行订阅 AI 应用。',
     badges: ['会员直供', '会员专享价', '免密交付'],
     memberPrice: 75,
     referencePrice: 88,
@@ -140,6 +146,7 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     category: '礼品卡',
     spec: '官方电子兑换码 · 港币面额',
     delivery: '10–20 分钟发码',
+    description: '适合港区 App Store 订阅，无需提供 Apple ID 密码，面额与当日报价请先咨询客服。',
     instructions:
       '1. 复制下方港区 Apple 电子兑换码，核对账号地区为香港区。\n2. 在港区 App Store 头像页点击「兑换礼品卡或代码」粘贴提交。\n3. 余额到账后即可直接在 App Store 绑定并按月扣费续订。',
     badges: ['会员直供', '会员专享价', '免密交付'],
@@ -154,6 +161,7 @@ export const DEFAULT_CATALOG: CatalogItem[] = [
     category: '云与 API',
     spec: 'Anthropic / OpenAI / Cloudflare 等',
     delivery: '30 分钟内响应',
+    description: '协助核对官方账单、额度上限与绑卡流程。',
     instructions:
       '1. 复制专属服务核销码，记录你要充值的平台（Anthropic / OpenAI / Cloudflare）。\n2. 凭核销码预约一对一协助，按官方实时汇率与小额试跑额度完成绑卡与限额设置。\n3. 核对官方 Console 余额与 Spending Limit 生效后确认收货。',
     badges: ['会员专享价', '官方渠道', '会员专享售后保障'],
@@ -278,6 +286,8 @@ export function sanitizeCatalogItem(raw: unknown, options: SanitizeCatalogOption
   if (spec) item.spec = spec;
   const delivery = sanitizeText(obj.delivery, 120);
   if (delivery) item.delivery = delivery;
+  const description = sanitizeText(obj.description, 5000);
+  if (description) item.description = description;
   const instructions = sanitizeText(obj.instructions, 2000);
   if (instructions) item.instructions = instructions;
   const badges = sanitizeStringArray(obj.badges, 8, 24);
@@ -367,6 +377,7 @@ function mergeOptional(previous: CatalogItem | undefined, incoming: CatalogItem)
   if (!incoming.category) merged.category = previous.category;
   if (!incoming.spec) merged.spec = previous.spec;
   if (!incoming.delivery) merged.delivery = previous.delivery;
+  if (!incoming.description) merged.description = previous.description;
   if (!incoming.instructions) merged.instructions = previous.instructions;
   if (!incoming.badges) merged.badges = previous.badges;
   return merged;
@@ -389,7 +400,7 @@ export async function mergeCatalogForStorage(kv: KVNamespace, incomingRaw: unkno
   return items;
 }
 
-/** 是否固定售价（不参与商店 Pro 折扣）：主站会员与 store-pro 会员本身 */
+/** 是否固定售价（不参与商店会员折扣）：主站会员与 store-pro 会员本身 */
 export function isFixedPriceSku(sku: Pick<CatalogItem, 'skuId' | 'bizType'>): boolean {
   return sku.bizType === 'membership' || sku.skuId === 'store-pro';
 }
@@ -406,19 +417,25 @@ export function resolveUnitPriceCents(sku: CatalogItem, isStorePro: boolean): nu
 }
 
 /**
- * 商店订单延保权益（下单时由服务端按 isStorePro 核验并随后续计价/订单记录保存）：
- * - member：商店 Pro 会员单，享下单延长质保；
- * - regular：常规单，不含商店 Pro 下单延长质保；
- * - unknown：旧订单记录缺少合法布尔标记时的保守兜底，不承诺延保。
+ * 商店订单售后条款资格（下单时由服务端按 isStorePro 核验并随后续计价/订单记录保存）：
+ * - member：商店会员订单，享商店会员权益售后保障；
+ * - regular：常规单，未享商店会员权益；
+ * - unknown：旧订单记录缺少合法布尔标记时的保守兜底，以客服核验为准。
  */
 export type ExtendedWarrantyEntitlement = 'member' | 'regular' | 'unknown';
 
-export const REGULAR_WARRANTY_CLAUSE = '常规单不含商店 Pro 下单延长质保';
-export const MEMBER_WARRANTY_CLAUSE = '自动生效下单延长质保';
-export const UNKNOWN_WARRANTY_CLAUSE = '本单商店 Pro 延保权益待核验暂不承诺';
+export const REGULAR_WARRANTY_CLAUSE = '本单未享商店会员权益，常规售后以说明页（/store/terms/）为准';
+export const MEMBER_WARRANTY_CLAUSE =
+  '已享商店会员权益售后保障：正常使用下单 7 天内异常退全款，超过 7 天根据订单时间按剩余使用时间比例退款，具体以 /store/terms/ 说明为准';
+export const CLAUDE_WARRANTY_CLAUSE =
+  'Claude 相关商品适用独立售后口径，具体以商品详情及 /store/terms/ 说明为准';
+export const UNKNOWN_WARRANTY_CLAUSE = '本单商店会员售后保障以客服核验及 /store/terms/ 说明为准';
 
-const WARRANTY_TOKEN = /延长质保|延保/;
-const CLAUSE_DELIMITER = /([，,；;。！？!?])/;
+const LEGACY_WARRANTY_CLAUSE_PATTERNS: RegExp[] = [
+  /常规单不含[^，,；;。！？!?\n]*/g,
+  /自动生效下单[^，,；;。！？!?\n]*/g,
+  /本单[^，,；;。！？!?\n]*待核验[^，,；;。！？!?\n]*/g,
+];
 
 export function resolveExtendedWarrantyEntitlement(isStorePro: unknown): ExtendedWarrantyEntitlement {
   if (isStorePro === true) return 'member';
@@ -426,30 +443,91 @@ export function resolveExtendedWarrantyEntitlement(isStorePro: unknown): Extende
   return 'unknown';
 }
 
-function warrantyClauseFor(entitlement: ExtendedWarrantyEntitlement): string {
+function isClaudeStoreSku(skuId: string): boolean {
+  return skuId.trim().toLowerCase().startsWith('claude');
+}
+
+function warrantyClauseFor(entitlement: ExtendedWarrantyEntitlement, skuId: string): string {
+  if (isClaudeStoreSku(skuId)) return CLAUDE_WARRANTY_CLAUSE;
   if (entitlement === 'member') return MEMBER_WARRANTY_CLAUSE;
   if (entitlement === 'regular') return REGULAR_WARRANTY_CLAUSE;
   return UNKNOWN_WARRANTY_CLAUSE;
 }
 
-/** 仅对独立商店中参与商店 Pro 延保权益的商品订单改写说明；store-pro 自身是开通会员，主站会员不涉及延保 */
+/** 仅对独立商店中参与售后条款治理的商品订单改写说明；store-pro 自身是开通会员，主站会员不涉及 */
 export function orderInstructionsNeedWarrantyGovernance(
   sku: Pick<CatalogItem, 'skuId' | 'bizType'>
 ): boolean {
   return sku.bizType === 'store' && sku.skuId !== 'store-pro';
 }
 
-function replaceWarrantyClausesInLine(line: string, targetClause: string): string {
-  const parts = line.split(CLAUSE_DELIMITER);
-  for (let index = 0; index < parts.length; index += 2) {
-    const segment = parts[index];
-    if (!WARRANTY_TOKEN.test(segment)) continue;
-    if (segment.trim() === targetClause) continue;
-    const leading = /^\s*/.exec(segment)?.[0] ?? '';
-    const trailing = /\s*$/.exec(segment)?.[0] ?? '';
-    parts[index] = `${leading}${targetClause}${trailing}`;
+interface WarrantyClauseSpan {
+  start: number;
+  end: number;
+}
+
+function findWarrantyClauseSpans(text: string): WarrantyClauseSpan[] {
+  const rawSpans: WarrantyClauseSpan[] = [];
+  for (const clause of [
+    REGULAR_WARRANTY_CLAUSE,
+    MEMBER_WARRANTY_CLAUSE,
+    CLAUDE_WARRANTY_CLAUSE,
+    UNKNOWN_WARRANTY_CLAUSE,
+  ]) {
+    let from = 0;
+    while (from < text.length) {
+      const start = text.indexOf(clause, from);
+      if (start === -1) break;
+      rawSpans.push({ start, end: start + clause.length });
+      from = start + clause.length;
+    }
   }
-  return parts.join('');
+  for (const pattern of LEGACY_WARRANTY_CLAUSE_PATTERNS) {
+    pattern.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(text)) !== null) {
+      if (!match[0]) {
+        pattern.lastIndex += 1;
+        continue;
+      }
+      rawSpans.push({ start: match.index, end: match.index + match[0].length });
+    }
+  }
+  rawSpans.sort((a, b) => a.start - b.start || b.end - a.end);
+  const merged: WarrantyClauseSpan[] = [];
+  for (const span of rawSpans) {
+    const last = merged[merged.length - 1];
+    if (last && span.start <= last.end) {
+      if (span.end > last.end) last.end = span.end;
+      continue;
+    }
+    merged.push({ ...span });
+  }
+  return merged;
+}
+
+function replaceWarrantyClauses(instructions: string, targetClause: string): string {
+  const spans = findWarrantyClauseSpans(instructions);
+  if (spans.length === 0) return instructions;
+  let result = '';
+  let cursor = 0;
+  let replaced = false;
+  for (const span of spans) {
+    let start = span.start;
+    if (replaced) {
+      const leading = instructions.slice(cursor, start);
+      const separator = /([，,；;]\s*)$/.exec(leading);
+      if (separator) start -= separator[0].length;
+    }
+    result += instructions.slice(cursor, start);
+    if (!replaced) {
+      result += targetClause;
+      replaced = true;
+    }
+    cursor = span.end;
+  }
+  result += instructions.slice(cursor);
+  return result;
 }
 
 function appendWarrantyClause(instructions: string, clause: string): string {
@@ -473,9 +551,9 @@ function appendWarrantyClause(instructions: string, clause: string): string {
 
 /**
  * 统一生成/回显订单交付说明：
- * - 新单：创建时按本单核验的 isStorePro 写入正确说明；
- * - 存量旧单：回显时把旧目录里“自动生效下单延长质保”等说明按订单已保存权益改写，
- *   保留无关交付步骤与到账时效；旧记录缺少合法布尔资格标记时按 unknown 保守处理。
+ * - 新单：创建时按本单核验的 isStorePro 写入正确说明，Claude 商品统一使用独立售后口径；
+ * - 存量旧单：回显时把旧目录说明按订单已保存权益改写，保留无关交付步骤与到账时效；
+ *   旧记录缺少合法布尔资格标记时按 unknown 保守处理。
  */
 export function resolveOrderInstructions(params: {
   skuId: string;
@@ -488,34 +566,12 @@ export function resolveOrderInstructions(params: {
     return raw;
   }
   const entitlement = resolveExtendedWarrantyEntitlement(params.isStorePro);
-  const targetClause = warrantyClauseFor(entitlement);
+  const targetClause = warrantyClauseFor(entitlement, params.skuId);
   if (!raw.trim()) return `${targetClause}。`;
 
-  const hasWarrantyMention = WARRANTY_TOKEN.test(raw);
-  if (!hasWarrantyMention) {
+  const spans = findWarrantyClauseSpans(raw);
+  if (spans.length === 0) {
     return appendWarrantyClause(raw, targetClause);
   }
-
-  const lines = raw.split('\n');
-  if (entitlement === 'member') {
-    // 会员旧说明保持原文；仅把可能存在的常规/待核验兜底句纠正为会员延保说明
-    const corrected = lines.map((line) => {
-      const parts = line.split(CLAUSE_DELIMITER);
-      for (let index = 0; index < parts.length; index += 2) {
-        const trimmed = parts[index].trim();
-        if (
-          trimmed === REGULAR_WARRANTY_CLAUSE ||
-          trimmed === UNKNOWN_WARRANTY_CLAUSE ||
-          trimmed === MEMBER_WARRANTY_CLAUSE
-        ) {
-          const leading = /^\s*/.exec(parts[index])?.[0] ?? '';
-          const trailing = /\s*$/.exec(parts[index])?.[0] ?? '';
-          parts[index] = `${leading}${MEMBER_WARRANTY_CLAUSE}${trailing}`;
-        }
-      }
-      return parts.join('');
-    });
-    return corrected.join('\n');
-  }
-  return lines.map((line) => replaceWarrantyClausesInLine(line, targetClause)).join('\n');
+  return replaceWarrantyClauses(raw, targetClause);
 }

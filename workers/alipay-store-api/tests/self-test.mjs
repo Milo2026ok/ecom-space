@@ -37,8 +37,12 @@ import {
 } from '../src/alipay.ts';
 import {
   CATALOG_KEY,
+  CLAUDE_WARRANTY_CLAUSE,
   DEFAULT_CATALOG,
   LEGACY_CATALOG_KEY,
+  MEMBER_WARRANTY_CLAUSE,
+  REGULAR_WARRANTY_CLAUSE,
+  UNKNOWN_WARRANTY_CLAUSE,
   formatCents,
   getEffectiveCatalog,
   parseAmountToCents,
@@ -2606,27 +2610,64 @@ await test('未知路由 404、尾斜杠归一化、方法不匹配 404', async 
 });
 
 /* -------------------------------------------------------------------------- */
-/* 13. 订单质保说明按核验权益区分（普通 / 会员 / 旧单 / 资格未知）              */
+/* 13. 订单售后条款按核验权益与商品口径区分（普通 / 会员 / 旧单 / 未知 / Claude） */
 /* -------------------------------------------------------------------------- */
 
-section('13. 订单质保说明按下单核验权益区分');
+section('13. 订单售后条款按下单核验权益与商品口径区分');
 
 const LEGACY_CHATGPT_INSTRUCTIONS =
   '1. 复制专属激活凭证码，保留本笔订单号以便售后核验。\n' +
   '2. 打开官方订阅助手或添加店员微信发送凭证码与待充账号邮箱。\n' +
   '3. 15–30 分钟内核对官方账单邮件到账，自动生效下单延长质保。';
 
-function assertUnrelatedChatgptDeliveryKept(instructions) {
+const LEGACY_CLAUDE_INSTRUCTIONS =
+  '1. 复制专属激活凭证码，并在 Claude 账单页复制官方 Checkout 链接。\n' +
+  '2. 核对官方到账，自动生效下单延长质保。';
+
+const LEGACY_COPY_TERMS = [
+  '下单延长质保',
+  '商店 Pro',
+  '延保',
+  '示例面额',
+  '官方订阅助手',
+  '输入会员码开通',
+  '店员微信',
+];
+
+function assertNoLegacyCopyTerms(text, label = '') {
+  for (const term of LEGACY_COPY_TERMS) {
+    assert.ok(!text.includes(term), `${label} 不应包含旧词「${term}」：${text}`);
+  }
+}
+
+function assertLegacyChatgptDeliveryKept(instructions) {
   assert.ok(instructions.includes('复制专属激活凭证码'), '保留激活凭证步骤');
-  assert.ok(instructions.includes('打开官方订阅助手或添加店员微信'), '保留店员核验步骤');
+  assert.ok(instructions.includes('打开官方订阅助手或添加店员微信'), '保留旧单原有核验步骤');
   assert.ok(instructions.includes('15–30 分钟内核对官方账单邮件到账'), '保留到账时效说明');
 }
 
-await test('默认 catalog 不再对普通单无条件承诺自动生效延保；普通 ¥168 新单说明不含延保且保留交付步骤', async () => {
+function assertCurrentChatgptDeliveryKept(instructions) {
+  assert.ok(instructions.includes('复制专属激活凭证码'), '保留激活凭证步骤');
+  assert.ok(instructions.includes('添加客服微信发送凭证码与待充账号邮箱'), '使用客服微信交付步骤');
+  assert.ok(instructions.includes('15–30 分钟内核对官方账单邮件到账'), '保留到账时效说明');
+}
+
+await test('默认商店目录清除旧禁词；普通 ¥168 新单写入常规售后口径并保留交付步骤', async () => {
+  const storeDefaults = DEFAULT_CATALOG.filter((item) => item.bizType === 'store');
+  assert.equal(storeDefaults.length, 7);
+  for (const item of storeDefaults) {
+    assert.ok(item.description && item.description.length > 0, `${item.skuId} description`);
+    assertNoLegacyCopyTerms(JSON.stringify(item), item.skuId);
+  }
+  assert.equal(DEFAULT_CATALOG.find((item) => item.skuId === 'us-apple-gift').name, '美区 Apple ID 礼品卡');
+  assert.deepEqual(
+    DEFAULT_CATALOG.find((item) => item.skuId === 'claude-pro').badges,
+    ['会员专享价', '官方渠道', '适用独立售后口径']
+  );
+
   const defaultGpt = DEFAULT_CATALOG.find((item) => item.skuId === 'chatgpt-plus');
+  assert.ok(defaultGpt.instructions.includes('添加客服微信发送凭证码与待充账号邮箱'));
   assert.ok(defaultGpt.instructions.includes('15–30 分钟内核对官方账单邮件到账'));
-  assert.ok(!defaultGpt.instructions.includes('自动生效下单延长质保'));
-  assert.ok(!defaultGpt.instructions.includes('延长质保'));
   assert.ok(defaultGpt.badges.includes('会员专享售后保障'));
 
   const env = makeDemoEnv();
@@ -2640,9 +2681,11 @@ await test('默认 catalog 不再对普通单无条件承诺自动生效延保�
   assert.equal(regularKv.isStorePro, false);
   assert.equal(regularKv.amountCents, 16800);
   assert.equal(regularKv.unitPriceCents, 16800);
-  assertUnrelatedChatgptDeliveryKept(regularKv.instructions);
-  assert.ok(regularKv.instructions.includes('常规单不含商店 Pro 下单延长质保'));
-  assert.ok(!regularKv.instructions.includes('自动生效下单延长质保'));
+  assertCurrentChatgptDeliveryKept(regularKv.instructions);
+  assert.ok(regularKv.instructions.includes(REGULAR_WARRANTY_CLAUSE));
+  assert.ok(!regularKv.instructions.includes(MEMBER_WARRANTY_CLAUSE));
+  assert.ok(!regularKv.instructions.includes(CLAUDE_WARRANTY_CLAUSE));
+  assertNoLegacyCopyTerms(regularKv.instructions, 'regular');
 
   const confirmed = await call(env, 'POST', '/api/orders/demo-confirm', {
     body: { orderNo: regular.json.orderNo, token: regular.json.queryToken },
@@ -2659,11 +2702,11 @@ await test('默认 catalog 不再对普通单无条件承诺自动生效延保�
   );
   assert.equal(statusRes.status, 200, statusRes.text);
   assert.equal(statusRes.json.instructions, regularKv.instructions);
-  assert.ok(statusRes.json.instructions.includes('常规单不含商店 Pro 下单延长质保'));
-  assert.ok(!statusRes.json.instructions.includes('自动生效下单延长质保'));
+  assert.ok(statusRes.json.instructions.includes(REGULAR_WARRANTY_CLAUSE));
+  assert.ok(!statusRes.json.instructions.includes(MEMBER_WARRANTY_CLAUSE));
 });
 
-await test('会员 ¥138 新单保留会员延保说明与专属价格；同说明重复归一化保持幂等', async () => {
+await test('会员 ¥138 新单写入会员售后保障条款与专属价格；新旧说明重复归一化保持幂等', async () => {
   const env = makeDemoEnv();
   await importStock(env, 'chatgpt-plus', ['GPT-M1', 'GPT-M2']);
   const member = await createOrder(env, { skuId: 'chatgpt-plus', isStorePro: true });
@@ -2676,8 +2719,10 @@ await test('会员 ¥138 新单保留会员延保说明与专属价格；同说�
   assert.equal(memberKv.isStorePro, true);
   assert.equal(memberKv.amountCents, 13800);
   assert.equal(memberKv.unitPriceCents, 13800);
-  assertUnrelatedChatgptDeliveryKept(memberKv.instructions);
-  assert.ok(memberKv.instructions.includes('自动生效下单延长质保'));
+  assertCurrentChatgptDeliveryKept(memberKv.instructions);
+  assert.ok(memberKv.instructions.includes(MEMBER_WARRANTY_CLAUSE));
+  assert.ok(!memberKv.instructions.includes(REGULAR_WARRANTY_CLAUSE));
+  assertNoLegacyCopyTerms(memberKv.instructions, 'member');
 
   const confirmed = await call(env, 'POST', '/api/orders/demo-confirm', {
     body: { orderNo: member.json.orderNo, token: member.json.queryToken },
@@ -2687,24 +2732,30 @@ await test('会员 ¥138 新单保留会员延保说明与专属价格；同说�
   assert.equal(confirmed.json.instructions, memberKv.instructions);
 
   // 说明文本重复归一化幂等（普通 / 会员 / 未知兜底均不重复追加）
+  const defaultGptInstructions = DEFAULT_CATALOG.find((item) => item.skuId === 'chatgpt-plus').instructions;
   for (const isStorePro of [false, true, undefined]) {
-    const once = resolveOrderInstructions({
-      skuId: 'chatgpt-plus',
-      bizType: 'store',
-      isStorePro,
-      instructions: LEGACY_CHATGPT_INSTRUCTIONS,
-    });
-    const twice = resolveOrderInstructions({
-      skuId: 'chatgpt-plus',
-      bizType: 'store',
-      isStorePro,
-      instructions: once,
-    });
-    assert.equal(twice, once, `isStorePro=${String(isStorePro)}`);
+    for (const [sourceLabel, source] of [
+      ['legacy', LEGACY_CHATGPT_INSTRUCTIONS],
+      ['default', defaultGptInstructions],
+    ]) {
+      const once = resolveOrderInstructions({
+        skuId: 'chatgpt-plus',
+        bizType: 'store',
+        isStorePro,
+        instructions: source,
+      });
+      const twice = resolveOrderInstructions({
+        skuId: 'chatgpt-plus',
+        bizType: 'store',
+        isStorePro,
+        instructions: once,
+      });
+      assert.equal(twice, once, `${sourceLabel} isStorePro=${String(isStorePro)}`);
+    }
   }
 });
 
-await test('商店会员权益 / 主站会员订单说明不受延保归一化影响', async () => {
+await test('商店会员权益 / 主站会员订单说明不受售后条款归一化影响，store-pro 引导查单密码恢复会员价', async () => {
   const env = makeDemoEnv();
   await importStock(env, 'store-pro', ['SP-1']);
   await importStock(env, 'pro-annual', ['PA-1']);
@@ -2713,8 +2764,12 @@ await test('商店会员权益 / 主站会员订单说明不受延保归一化�
   assert.equal(storePro.status, 200, storePro.text);
   assert.equal(storePro.json.amount, '99.00');
   const storeProKv = await getOrderFromKv(env, storePro.json.orderNo);
+  assert.ok(storeProKv.instructions.includes('/store/#lookup'));
+  assert.ok(storeProKv.instructions.includes('查单密码'));
+  assert.ok(storeProKv.instructions.includes('恢复会员专享价'));
   assert.ok(storeProKv.instructions.includes('解锁全场会员专享价与专属售后保障'));
-  assert.ok(!storeProKv.instructions.includes('常规单不含'));
+  assert.ok(!storeProKv.instructions.includes(REGULAR_WARRANTY_CLAUSE));
+  assertNoLegacyCopyTerms(storeProKv.instructions, 'store-pro');
 
   const membership = await createOrder(env, { skuId: 'pro-annual', isStorePro: true });
   assert.equal(membership.status, 200, membership.text);
@@ -2722,10 +2777,10 @@ await test('商店会员权益 / 主站会员订单说明不受延保归一化�
   const membershipKv = await getOrderFromKv(env, membership.json.orderNo);
   assert.equal(membershipKv.instructions, DEFAULT_CATALOG.find((item) => item.skuId === 'pro-annual').instructions);
   assert.ok(membershipKv.instructions.includes('解锁会员'));
-  assert.ok(!membershipKv.instructions.includes('常规单不含'));
+  assert.ok(!membershipKv.instructions.includes(REGULAR_WARRANTY_CLAUSE));
 });
 
-await test('存量旧单回显：旧说明按订单保存的权益纠正，普通单去掉自动生效承诺并保留无关交付内容', async () => {
+await test('存量旧单回显：旧说明按订单保存的权益纠正，普通单写入常规条款并保留旧单交付内容', async () => {
   const env = makeDemoEnv();
   await importStock(env, 'chatgpt-plus', ['GPT-OLD-R1', 'GPT-OLD-R2', 'GPT-OLD-M1']);
 
@@ -2747,9 +2802,11 @@ await test('存量旧单回显：旧说明按订单保存的权益纠正，普�
   assert.ok(regularStatus.json.activationCode);
   assert.equal(regularStatus.json.activationCode, confirmedRegular.json.activationCode);
   assert.equal(regularStatus.json.isStorePro, false);
-  assertUnrelatedChatgptDeliveryKept(regularStatus.json.instructions);
-  assert.ok(regularStatus.json.instructions.includes('常规单不含商店 Pro 下单延长质保'));
+  assertLegacyChatgptDeliveryKept(regularStatus.json.instructions);
+  assert.ok(regularStatus.json.instructions.includes(REGULAR_WARRANTY_CLAUSE));
+  assert.ok(!regularStatus.json.instructions.includes(MEMBER_WARRANTY_CLAUSE));
   assert.ok(!regularStatus.json.instructions.includes('自动生效下单延长质保'));
+  assert.ok(!regularStatus.json.instructions.includes('延长质保'));
 
   // 旧目录 KV 覆盖项仍带旧说明时，新普通单同样按权益纠正
   const legacyCatalogEnv = makeDemoEnv();
@@ -2771,11 +2828,12 @@ await test('存量旧单回显：旧说明按订单保存的权益纠正，普�
   const regularFromLegacyCatalog = await createOrder(legacyCatalogEnv, { skuId: 'chatgpt-plus' });
   assert.equal(regularFromLegacyCatalog.json.amount, '168.00');
   const kvOrderRegular = await getOrderFromKv(legacyCatalogEnv, regularFromLegacyCatalog.json.orderNo);
-  assertUnrelatedChatgptDeliveryKept(kvOrderRegular.instructions);
-  assert.ok(kvOrderRegular.instructions.includes('常规单不含商店 Pro 下单延长质保'));
+  assertLegacyChatgptDeliveryKept(kvOrderRegular.instructions);
+  assert.ok(kvOrderRegular.instructions.includes(REGULAR_WARRANTY_CLAUSE));
+  assert.ok(!kvOrderRegular.instructions.includes(MEMBER_WARRANTY_CLAUSE));
   assert.ok(!kvOrderRegular.instructions.includes('自动生效下单延长质保'));
 
-  // 旧会员单保留会员延保说明与交付内容
+  // 旧会员单写入会员售后保障条款并保留旧交付内容
   const member = await createOrder(env, { skuId: 'chatgpt-plus', isStorePro: true });
   const confirmedMember = await call(env, 'POST', '/api/orders/demo-confirm', {
     body: { orderNo: member.json.orderNo, token: member.json.queryToken },
@@ -2794,12 +2852,14 @@ await test('存量旧单回显：旧说明按订单保存的权益纠正，普�
   assert.ok(memberStatus.json.activationCode);
   assert.equal(memberStatus.json.activationCode, confirmedMember.json.activationCode);
   assert.equal(memberStatus.json.isStorePro, true);
-  assertUnrelatedChatgptDeliveryKept(memberStatus.json.instructions);
-  assert.ok(memberStatus.json.instructions.includes('自动生效下单延长质保'));
-  assert.ok(!memberStatus.json.instructions.includes('常规单不含'));
+  assertLegacyChatgptDeliveryKept(memberStatus.json.instructions);
+  assert.ok(memberStatus.json.instructions.includes(MEMBER_WARRANTY_CLAUSE));
+  assert.ok(!memberStatus.json.instructions.includes(REGULAR_WARRANTY_CLAUSE));
+  assert.ok(!memberStatus.json.instructions.includes('自动生效下单延长质保'));
+  assert.ok(!memberStatus.json.instructions.includes('延长质保'));
 });
 
-await test('旧单资格未知（缺少/非布尔 isStorePro）回显不承诺延保，仍保留卡密与交付步骤', async () => {
+await test('旧单资格未知（缺少/非布尔 isStorePro）回显以客服核验为准，仍保留卡密与交付步骤', async () => {
   const env = makeDemoEnv();
   await importStock(env, 'chatgpt-plus', ['GPT-U1', 'GPT-U2', 'GPT-U3', 'GPT-U4', 'GPT-U5', 'GPT-U6', 'GPT-U7', 'GPT-U8', 'GPT-U9', 'GPT-U10']);
 
@@ -2834,10 +2894,149 @@ await test('旧单资格未知（缺少/非布尔 isStorePro）回显不承诺�
     assert.equal(statusRes.json.activationCode, confirmed.json.activationCode, label);
     assert.equal(statusRes.json.isStorePro, false, `${label}: 非严格布尔不得回显为已确认会员`);
     assert.equal(typeof statusRes.json.isStorePro, 'boolean', label);
-    assertUnrelatedChatgptDeliveryKept(statusRes.json.instructions);
+    assertLegacyChatgptDeliveryKept(statusRes.json.instructions);
+    assert.ok(!statusRes.json.instructions.includes(MEMBER_WARRANTY_CLAUSE), label);
+    assert.ok(!statusRes.json.instructions.includes(REGULAR_WARRANTY_CLAUSE), label);
     assert.ok(!statusRes.json.instructions.includes('自动生效下单延长质保'), label);
     assert.ok(!statusRes.json.instructions.includes('常规单不含'), label);
-    assert.ok(statusRes.json.instructions.includes('待核验'), label);
+    assert.ok(statusRes.json.instructions.includes(UNKNOWN_WARRANTY_CLAUSE), label);
+    assert.ok(statusRes.json.instructions.includes('客服核验'), label);
+  }
+});
+
+await test('Claude 商品订单无论是否会员或旧单，一律使用独立售后口径并保持幂等', async () => {
+  const claudeDefault = DEFAULT_CATALOG.find((item) => item.skuId === 'claude-pro').instructions;
+  for (const isStorePro of [false, true, undefined, 'true', null]) {
+    const out = resolveOrderInstructions({
+      skuId: 'claude-pro',
+      bizType: 'store',
+      isStorePro,
+      instructions: claudeDefault,
+    });
+    assert.ok(out.includes(CLAUDE_WARRANTY_CLAUSE), `isStorePro=${String(isStorePro)}`);
+    assert.ok(!out.includes(MEMBER_WARRANTY_CLAUSE), `isStorePro=${String(isStorePro)}`);
+    assert.ok(!out.includes(REGULAR_WARRANTY_CLAUSE), `isStorePro=${String(isStorePro)}`);
+    assert.ok(!out.includes(UNKNOWN_WARRANTY_CLAUSE), `isStorePro=${String(isStorePro)}`);
+    assertNoLegacyCopyTerms(out, `claude/${String(isStorePro)}`);
+    const twice = resolveOrderInstructions({
+      skuId: 'claude-pro',
+      bizType: 'store',
+      isStorePro,
+      instructions: out,
+    });
+    assert.equal(twice, out, `Claude 幂等 isStorePro=${String(isStorePro)}`);
+  }
+
+  const legacyClaude = resolveOrderInstructions({
+    skuId: 'claude-pro',
+    bizType: 'store',
+    isStorePro: true,
+    instructions: LEGACY_CLAUDE_INSTRUCTIONS,
+  });
+  assert.ok(legacyClaude.includes(CLAUDE_WARRANTY_CLAUSE));
+  assert.ok(!legacyClaude.includes('自动生效下单延长质保'));
+  assertNoLegacyCopyTerms(legacyClaude, 'legacy-claude');
+
+  const env = makeDemoEnv();
+  await importStock(env, 'claude-pro', ['CL-R1', 'CL-M1']);
+  const regular = await createOrder(env, { skuId: 'claude-pro', isStorePro: false });
+  assert.equal(regular.status, 200, regular.text);
+  assert.equal(regular.json.amount, '180.00');
+  const regularKv = await getOrderFromKv(env, regular.json.orderNo);
+  assert.ok(regularKv.instructions.includes(CLAUDE_WARRANTY_CLAUSE));
+  assert.ok(!regularKv.instructions.includes(MEMBER_WARRANTY_CLAUSE));
+  assertNoLegacyCopyTerms(regularKv.instructions, 'claude-regular');
+
+  const member = await createOrder(env, { skuId: 'claude-pro', isStorePro: true });
+  assert.equal(member.status, 200, member.text);
+  assert.equal(member.json.amount, '148.00');
+  const memberKv = await getOrderFromKv(env, member.json.orderNo);
+  assert.ok(memberKv.instructions.includes(CLAUDE_WARRANTY_CLAUSE));
+  assert.ok(!memberKv.instructions.includes(MEMBER_WARRANTY_CLAUSE));
+  assertNoLegacyCopyTerms(memberKv.instructions, 'claude-member');
+});
+
+await test('7 个默认商店商品订单 instructions 零旧禁词，在线新单售后口径正确', async () => {
+  const storeSkus = [
+    'store-pro',
+    'chatgpt-plus',
+    'claude-pro',
+    'cursor-pro',
+    'us-apple-gift',
+    'hk-apple-gift',
+    'cloud-api',
+  ];
+  const defaultById = Object.fromEntries(DEFAULT_CATALOG.map((item) => [item.skuId, item]));
+  for (const skuId of storeSkus) {
+    for (const isStorePro of [false, true, undefined]) {
+      const resolved = resolveOrderInstructions({
+        skuId,
+        bizType: 'store',
+        isStorePro,
+        instructions: defaultById[skuId].instructions,
+      });
+      const label = `${skuId}/${String(isStorePro)}`;
+      assertNoLegacyCopyTerms(resolved, label);
+      if (skuId === 'store-pro') {
+        assert.equal(resolved, defaultById[skuId].instructions, label);
+        assert.ok(resolved.includes('/store/#lookup'), label);
+        assert.ok(resolved.includes('查单密码'), label);
+      } else if (skuId === 'claude-pro') {
+        assert.ok(resolved.includes(CLAUDE_WARRANTY_CLAUSE), label);
+        assert.ok(!resolved.includes(MEMBER_WARRANTY_CLAUSE), label);
+        assert.ok(!resolved.includes(REGULAR_WARRANTY_CLAUSE), label);
+      } else if (isStorePro === true) {
+        assert.ok(resolved.includes(MEMBER_WARRANTY_CLAUSE), label);
+        assert.ok(!resolved.includes(REGULAR_WARRANTY_CLAUSE), label);
+      } else if (isStorePro === false) {
+        assert.ok(resolved.includes(REGULAR_WARRANTY_CLAUSE), label);
+        assert.ok(!resolved.includes(MEMBER_WARRANTY_CLAUSE), label);
+      } else {
+        assert.ok(resolved.includes(UNKNOWN_WARRANTY_CLAUSE), label);
+      }
+    }
+  }
+
+  // 两张礼品卡仅支持询价，不走在线下单；其余 5 个 SKU 实际走 /api/orders/create 验证落库说明
+  const env = makeDemoEnv();
+  const onlineOrderSkus = ['store-pro', 'chatgpt-plus', 'claude-pro', 'cursor-pro', 'cloud-api'];
+  for (const skuId of onlineOrderSkus) {
+    await importStock(env, skuId, [`${skuId}-R1`, `${skuId}-R2`]);
+  }
+  for (const skuId of onlineOrderSkus) {
+    for (const isStorePro of [false, true]) {
+      const created = await createOrder(env, { skuId, isStorePro });
+      assert.equal(created.status, 200, `${skuId}/${isStorePro}: ${created.text}`);
+      const kv = await getOrderFromKv(env, created.json.orderNo);
+      const label = `${skuId}/${isStorePro}`;
+      assertNoLegacyCopyTerms(kv.instructions, label);
+      if (skuId === 'store-pro') {
+        assert.ok(kv.instructions.includes('/store/#lookup'), label);
+        assert.ok(kv.instructions.includes('查单密码'), label);
+        assert.ok(!kv.instructions.includes(REGULAR_WARRANTY_CLAUSE), label);
+        assert.ok(!kv.instructions.includes(MEMBER_WARRANTY_CLAUSE), label);
+        assert.ok(!kv.instructions.includes(CLAUDE_WARRANTY_CLAUSE), label);
+      } else if (skuId === 'claude-pro') {
+        assert.ok(kv.instructions.includes(CLAUDE_WARRANTY_CLAUSE), label);
+        assert.ok(!kv.instructions.includes(MEMBER_WARRANTY_CLAUSE), label);
+        assert.ok(!kv.instructions.includes(REGULAR_WARRANTY_CLAUSE), label);
+      } else if (isStorePro) {
+        assert.ok(kv.instructions.includes(MEMBER_WARRANTY_CLAUSE), label);
+        assert.ok(!kv.instructions.includes(REGULAR_WARRANTY_CLAUSE), label);
+        assert.ok(!kv.instructions.includes(CLAUDE_WARRANTY_CLAUSE), label);
+      } else {
+        assert.ok(kv.instructions.includes(REGULAR_WARRANTY_CLAUSE), label);
+        assert.ok(!kv.instructions.includes(MEMBER_WARRANTY_CLAUSE), label);
+        assert.ok(!kv.instructions.includes(CLAUDE_WARRANTY_CLAUSE), label);
+      }
+      const normalized = resolveOrderInstructions({
+        skuId,
+        bizType: 'store',
+        isStorePro,
+        instructions: kv.instructions,
+      });
+      assert.equal(normalized, kv.instructions, `${label} 应已幂等`);
+    }
   }
 });
 
