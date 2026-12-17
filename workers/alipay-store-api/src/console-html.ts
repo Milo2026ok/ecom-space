@@ -6,7 +6,7 @@
  *    default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline';
  *    connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
  *  - 所有接口调用均为同源相对路径（/api/admin/...）；
- *  - 所有动态渲染字段严格 HTML 转义或使用 textContent，杜绝 XSS；
+ *  - 所有动态渲染字段严格 HTML 转义或使用 textContent，绝不使用内联事件属性，杜绝 XSS；
  *  - 暖纸 + 陶土审美，手机端（390px）单手操作 + 桌面端（1366px+）宽屏看板双端适配。
  */
 export const CONSOLE_HTML = `<!doctype html>
@@ -174,9 +174,13 @@ export const CONSOLE_HTML = `<!doctype html>
     border-color: var(--accent);
     box-shadow: 0 0 0 3px var(--accent-soft);
   }
+  .input[readonly] {
+    background: var(--surface-2);
+    color: var(--muted);
+  }
   .input.has-icon-right { padding-right: 44px; }
   .textarea {
-    min-height: 112px;
+    min-height: 100px;
     resize: vertical;
     line-height: 1.6;
   }
@@ -234,6 +238,46 @@ export const CONSOLE_HTML = `<!doctype html>
     color: var(--muted);
     margin-top: 2px;
   }
+
+  /* ==================== Switch / Checkbox ==================== */
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .check-row input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--accent);
+    flex: none;
+  }
+  .sku-check-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 8px;
+  }
+  .sku-check-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--bg);
+    font-size: 12.5px;
+    cursor: pointer;
+    min-width: 0;
+  }
+  .sku-check-item input { accent-color: var(--accent); flex: none; }
+  .sku-check-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* ==================== Buttons ==================== */
   .btn {
@@ -341,29 +385,29 @@ export const CONSOLE_HTML = `<!doctype html>
     position: sticky;
     top: 0;
     z-index: 30;
-    background: rgba(250, 248, 244, 0.92);
+    background: rgba(250, 248, 244, 0.94);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--line);
   }
   .topbar-inner {
-    max-width: 1320px;
+    max-width: 1360px;
     margin: 0 auto;
     height: var(--nav-h);
     padding: 0 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
   }
   .topbar-left {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     min-width: 0;
   }
   .topbar-title {
-    font-size: 15.5px;
+    font-size: 15px;
     font-weight: 700;
     letter-spacing: -0.01em;
     white-space: nowrap;
@@ -373,7 +417,7 @@ export const CONSOLE_HTML = `<!doctype html>
   .desktop-nav {
     display: none;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     background: var(--surface-2);
     padding: 4px;
     border-radius: 10px;
@@ -383,13 +427,14 @@ export const CONSOLE_HTML = `<!doctype html>
     border: 0;
     background: transparent;
     color: var(--muted);
-    padding: 6px 14px;
+    padding: 6px 12px;
     border-radius: 7px;
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 600;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    white-space: nowrap;
     transition: background 0.15s, color 0.15s, box-shadow 0.15s;
   }
   .desktop-nav-btn:hover { color: var(--ink); }
@@ -415,7 +460,7 @@ export const CONSOLE_HTML = `<!doctype html>
   .topbar-right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex: none;
   }
   .sync-time {
@@ -425,11 +470,20 @@ export const CONSOLE_HTML = `<!doctype html>
     margin-right: 4px;
   }
 
+  /* Mobile marketing sub-switcher */
+  .mobile-subbar {
+    display: flex;
+    margin-bottom: 12px;
+  }
+  .mobile-subbar .segmented {
+    width: 100%;
+  }
+
   /* ==================== Main Content ==================== */
   .main-wrap {
     flex: 1;
     width: 100%;
-    max-width: 1320px;
+    max-width: 1360px;
     margin: 0 auto;
     padding: 16px 14px calc(var(--bottom-h) + 28px + env(safe-area-inset-bottom));
   }
@@ -679,12 +733,12 @@ export const CONSOLE_HTML = `<!doctype html>
   .seg-btn {
     flex: 1;
     min-height: 34px;
-    padding: 0 12px;
+    padding: 0 10px;
     border: 0;
     border-radius: 6px;
     background: transparent;
     color: var(--muted);
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -726,9 +780,10 @@ export const CONSOLE_HTML = `<!doctype html>
     margin-bottom: 10px;
     font-size: 12.5px;
     color: var(--muted);
+    flex-wrap: wrap;
   }
 
-  /* ==================== Orders: Mobile Cards & Desktop Table ==================== */
+  /* ==================== Tables & Mobile Cards ==================== */
   .desktop-table-wrap { display: none; }
   .mobile-card-list { display: grid; gap: 10px; }
 
@@ -742,7 +797,8 @@ export const CONSOLE_HTML = `<!doctype html>
     transition: border-color 0.15s, box-shadow 0.15s;
     min-width: 0;
   }
-  .order-card:hover {
+  .order-card.static-card { cursor: default; }
+  .order-card:not(.static-card):hover {
     border-color: var(--accent-border);
     box-shadow: 0 4px 12px rgba(28, 25, 23, 0.06);
   }
@@ -805,6 +861,7 @@ export const CONSOLE_HTML = `<!doctype html>
     border-top: 1px dashed var(--line);
     font-size: 12px;
     color: var(--subtle);
+    flex-wrap: wrap;
   }
   .order-card-more {
     color: var(--accent);
@@ -859,6 +916,94 @@ export const CONSOLE_HTML = `<!doctype html>
     max-width: 100%;
     overflow-wrap: anywhere;
   }
+  .action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+
+  /* ==================== Product Thumbnails & Uploader ==================== */
+  .prod-cell {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+  }
+  .prod-thumb {
+    width: 52px;
+    height: 52px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    object-fit: cover;
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    text-align: center;
+    overflow: hidden;
+  }
+  .prod-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .img-upload-box {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 12px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    flex-wrap: wrap;
+  }
+  .img-preview-box {
+    width: 96px;
+    height: 96px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex: none;
+    color: var(--subtle);
+    font-size: 12px;
+    text-align: center;
+    padding: 6px;
+  }
+  .img-preview-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .img-upload-ctrl {
+    flex: 1;
+    min-width: 180px;
+    display: grid;
+    gap: 8px;
+  }
+
+  /* ==================== Settings Layout ==================== */
+  .settings-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .char-counter {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .char-counter.is-warn { color: var(--warn); font-weight: 600; }
 
   /* ==================== Stock Grid & Import ==================== */
   .stock-layout {
@@ -908,9 +1053,7 @@ export const CONSOLE_HTML = `<!doctype html>
     gap: 12px;
     flex: none;
   }
-  .stock-qty-box {
-    text-align: right;
-  }
+  .stock-qty-box { text-align: right; }
   .stock-qty {
     font-size: 20px;
     font-weight: 700;
@@ -926,6 +1069,11 @@ export const CONSOLE_HTML = `<!doctype html>
   }
   .form-row { margin-bottom: 12px; }
   .form-grid-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .form-grid-3 {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
@@ -1023,12 +1171,8 @@ export const CONSOLE_HTML = `<!doctype html>
     padding: 14px 16px calc(24px + env(safe-area-inset-bottom));
     display: block;
   }
-  .drawer-body > * {
-    margin-bottom: 14px;
-  }
-  .drawer-body > *:last-child {
-    margin-bottom: 0;
-  }
+  .drawer-body > * { margin-bottom: 14px; }
+  .drawer-body > *:last-child { margin-bottom: 0; }
   .drawer-section {
     background: var(--surface);
     border: 1px solid var(--line);
@@ -1114,9 +1258,7 @@ export const CONSOLE_HTML = `<!doctype html>
     width: 2px;
     background: var(--line);
   }
-  .tl-item {
-    position: relative;
-  }
+  .tl-item { position: relative; }
   .tl-dot {
     position: absolute;
     left: -17px;
@@ -1147,7 +1289,7 @@ export const CONSOLE_HTML = `<!doctype html>
     overflow-wrap: anywhere;
   }
 
-  /* ==================== Bottom Mobile Navigation ==================== */
+  /* ==================== Bottom Mobile Navigation (5 Tabs) ==================== */
   .bottom-nav {
     position: fixed;
     left: 0;
@@ -1160,12 +1302,12 @@ export const CONSOLE_HTML = `<!doctype html>
     border-top: 1px solid var(--line);
     padding-bottom: env(safe-area-inset-bottom);
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .bottom-nav-btn {
     position: relative;
     min-height: 54px;
-    padding: 6px 4px;
+    padding: 6px 2px;
     border: 0;
     background: transparent;
     color: var(--muted);
@@ -1176,16 +1318,15 @@ export const CONSOLE_HTML = `<!doctype html>
     gap: 3px;
     font-size: 11px;
     font-weight: 600;
+    min-width: 0;
   }
-  .bottom-nav-btn.active {
-    color: var(--accent);
-  }
+  .bottom-nav-btn.active { color: var(--accent); }
   .bottom-nav-btn.active::before {
     content: '';
     position: absolute;
     top: 0;
-    left: 22%;
-    right: 22%;
+    left: 20%;
+    right: 20%;
     height: 2.5px;
     border-radius: 0 0 4px 4px;
     background: var(--accent);
@@ -1193,7 +1334,7 @@ export const CONSOLE_HTML = `<!doctype html>
   .bottom-nav-badge {
     position: absolute;
     top: 4px;
-    right: calc(50% - 22px);
+    right: calc(50% - 20px);
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
@@ -1252,15 +1393,12 @@ export const CONSOLE_HTML = `<!doctype html>
   .toast.danger { background: var(--danger); }
   .toast.warn { background: var(--warn); }
 
-  .spin {
-    animation: spin 0.8s linear infinite;
-  }
+  .spin { animation: spin 0.8s linear infinite; }
   @keyframes spin {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
   }
 
-  /* Prevent iOS zoom on mobile input focus */
   @media (max-width: 899px) {
     .input, .select, .textarea { font-size: 16px; }
     .topbar-right .btn-label-hide { display: none; }
@@ -1272,12 +1410,15 @@ export const CONSOLE_HTML = `<!doctype html>
     .desktop-nav { display: inline-flex; }
     .sync-time { display: inline; }
     .bottom-nav { display: none; }
+    .mobile-subbar { display: none; }
     .main-wrap { padding: 24px 24px 48px; }
     .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
     .kpi-card { padding: 18px; }
     .kpi-value { font-size: 28px; }
     .quick-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     .overview-two-col { grid-template-columns: 1.1fr 0.9fr; gap: 16px; }
+    .settings-grid { grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+    .settings-span-2 { grid-column: 1 / -1; }
     .filter-top { flex-direction: row; align-items: center; }
     .desktop-table-wrap {
       display: block;
@@ -1285,15 +1426,16 @@ export const CONSOLE_HTML = `<!doctype html>
       border: 1px solid var(--line);
       border-radius: var(--radius-md);
       box-shadow: var(--shadow-sm);
-      overflow: hidden;
+      overflow-x: auto;
     }
     .mobile-card-list { display: none; }
     .stock-layout { grid-template-columns: 1.35fr 0.85fr; align-items: start; gap: 18px; }
     .stock-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .form-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .drawer-backdrop { align-items: stretch; }
     .drawer-panel {
-      width: 580px;
+      width: 620px;
       max-width: 92vw;
       height: 100dvh;
       border-radius: 0;
@@ -1330,7 +1472,7 @@ export const CONSOLE_HTML = `<!doctype html>
         </div>
         <div>
           <h1 class="auth-title">电商策库 · 管理后台</h1>
-          <p class="auth-sub">订单核款、履约发货、会员卡密与库存中枢</p>
+          <p class="auth-sub">订单核款、商品定价、优惠券、促销说明与库存中枢</p>
         </div>
       </div>
 
@@ -1390,8 +1532,10 @@ export const CONSOLE_HTML = `<!doctype html>
           订单中心
           <span id="desktop-pending-badge" class="nav-dot-badge hidden">0</span>
         </button>
-        <button type="button" class="desktop-nav-btn" data-tab="memberships">会员与卡密</button>
-        <button type="button" class="desktop-nav-btn" data-tab="stock">库存管理</button>
+        <button type="button" class="desktop-nav-btn" data-tab="products">商品管理</button>
+        <button type="button" class="desktop-nav-btn" data-tab="coupons">优惠券</button>
+        <button type="button" class="desktop-nav-btn" data-tab="promo">促销与说明</button>
+        <button type="button" class="desktop-nav-btn" data-tab="memberships">会员与库存</button>
       </nav>
 
       <div class="topbar-right">
@@ -1418,10 +1562,10 @@ export const CONSOLE_HTML = `<!doctype html>
         <div class="card card-pad">
           <div class="section-head">
             <h2 class="section-title">快捷查单</h2>
-            <span class="section-sub">支持订单号、支付宝交易号、微信/邮箱、卡密、商品名</span>
+            <span class="section-sub">支持订单号、邮箱或 QQ 号、支付宝交易号、卡密、商品名</span>
           </div>
           <form id="quick-search-form" class="quick-search-row">
-            <input id="quick-search-input" class="input" type="search" placeholder="输入关键词回车直达订单中心…">
+            <input id="quick-search-input" class="input" type="search" placeholder="输入订单号 / 邮箱或 QQ / 交易号 / 卡密…">
             <button type="submit" class="btn btn-primary">查单</button>
           </form>
           <div class="quick-links">
@@ -1429,6 +1573,9 @@ export const CONSOLE_HTML = `<!doctype html>
             <button type="button" class="pill" data-quick-filter="pending_fulfillment">待发货订单</button>
             <button type="button" class="pill" data-quick-filter="in_progress">履约中</button>
             <button type="button" class="pill" data-quick-filter="after_sale">售后中</button>
+            <button type="button" class="pill" data-tab="products">商品管理</button>
+            <button type="button" class="pill" data-tab="coupons">优惠券</button>
+            <button type="button" class="pill" data-tab="promo">促销与说明</button>
           </div>
         </div>
 
@@ -1441,6 +1588,7 @@ export const CONSOLE_HTML = `<!doctype html>
           <div class="quick-links">
             <a class="btn btn-sm" href="https://quceku.app/" target="_blank" rel="noopener noreferrer">打开主站 quceku.app ↗</a>
             <a class="btn btn-sm" href="https://quceku.app/store/" target="_blank" rel="noopener noreferrer">打开独立商店 /store/ ↗</a>
+            <a class="btn btn-sm" href="https://quceku.app/store/terms/" target="_blank" rel="noopener noreferrer">查看会员说明 /store/terms/ ↗</a>
           </div>
         </div>
       </div>
@@ -1454,7 +1602,7 @@ export const CONSOLE_HTML = `<!doctype html>
             <span class="search-icon" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </span>
-            <input id="order-search-input" class="input" type="search" placeholder="搜索订单号 / 交易号 / 微信或邮箱 / 卡密 / 商品名">
+            <input id="order-search-input" class="input" type="search" placeholder="搜索订单号 / 邮箱或 QQ 号 / 支付宝交易号 / 卡密">
             <button type="button" id="order-search-clear" class="search-clear hidden" aria-label="清空搜索">×</button>
           </div>
           <div class="segmented" role="group" aria-label="订单来源筛选">
@@ -1486,15 +1634,167 @@ export const CONSOLE_HTML = `<!doctype html>
       <div id="orders-mobile-list" class="mobile-card-list"></div>
     </section>
 
-    <!-- ========== Tab 3: Memberships ========== -->
-    <section id="tab-memberships" class="tab-panel hidden" aria-label="会员与卡密">
+    <!-- ========== Tab 3: Products ========== -->
+    <section id="tab-products" class="tab-panel hidden" aria-label="商品管理">
       <div class="filter-bar">
         <div class="filter-top">
-          <div class="segmented" role="group" aria-label="会员类型切换">
-            <button type="button" class="seg-btn active" data-member-tab="site">主站会员卡密 (<span id="count-site-codes" class="num">0</span>)</button>
-            <button type="button" class="seg-btn" data-member-tab="store">商店 Pro 年卡 (<span id="count-store-members" class="num">0</span>)</button>
-          </div>
           <div class="search-box">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </span>
+            <input id="product-search-input" class="input" type="search" placeholder="搜索 SKU / 商品名称 / 副标题">
+            <button type="button" id="product-search-clear" class="search-clear hidden" aria-label="清空搜索">×</button>
+          </div>
+          <div class="segmented" role="group" aria-label="商品上架状态筛选">
+            <button type="button" class="seg-btn active" data-product-status="all">全部</button>
+            <button type="button" class="seg-btn" data-product-status="active">上架中</button>
+            <button type="button" class="seg-btn" data-product-status="inactive">已下架</button>
+          </div>
+          <button type="button" id="btn-new-product" class="btn btn-primary">+ 新建商品</button>
+        </div>
+      </div>
+
+      <div class="result-meta">
+        <span id="products-count-text" class="num">加载中…</span>
+        <span class="section-sub">保存商品后即以数据库动态配置为唯一权威</span>
+      </div>
+
+      <div id="products-desktop-wrap" class="desktop-table-wrap"></div>
+      <div id="products-mobile-list" class="mobile-card-list"></div>
+    </section>
+
+    <!-- ========== Tab 4: Coupons ========== -->
+    <section id="tab-coupons" class="tab-panel hidden" aria-label="优惠券管理">
+      <div class="mobile-subbar">
+        <div class="segmented" role="group" aria-label="营销子导航">
+          <button type="button" class="seg-btn active" data-tab="coupons">优惠券管理</button>
+          <button type="button" class="seg-btn" data-tab="promo">促销与说明</button>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="filter-top">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </span>
+            <input id="coupon-search-input" class="input" type="search" placeholder="搜索优惠码 / 标题">
+            <button type="button" id="coupon-search-clear" class="search-clear hidden" aria-label="清空搜索">×</button>
+          </div>
+          <button type="button" id="btn-new-coupon" class="btn btn-primary">+ 新建优惠券</button>
+        </div>
+      </div>
+
+      <div class="result-meta">
+        <span id="coupons-count-text" class="num">加载中…</span>
+      </div>
+
+      <div id="coupons-desktop-wrap" class="desktop-table-wrap"></div>
+      <div id="coupons-mobile-list" class="mobile-card-list"></div>
+    </section>
+
+    <!-- ========== Tab 5: Promo & Terms Settings ========== -->
+    <section id="tab-promo" class="tab-panel hidden" aria-label="促销与说明">
+      <div class="mobile-subbar">
+        <div class="segmented" role="group" aria-label="营销子导航">
+          <button type="button" class="seg-btn" data-tab="coupons">优惠券管理</button>
+          <button type="button" class="seg-btn active" data-tab="promo">促销与说明</button>
+        </div>
+      </div>
+
+      <form id="settings-form" class="settings-grid">
+        <div class="card card-pad">
+          <div class="section-head">
+            <h2 class="section-title">顶部促销横幅</h2>
+            <span class="section-sub">控制独立商店顶部活动公告与倒计时</span>
+          </div>
+          <div class="form-row">
+            <label class="check-row">
+              <input id="set-banner-enabled" type="checkbox">
+              <span>开启顶部促销横幅</span>
+            </label>
+          </div>
+          <div class="form-row">
+            <label class="field-label" for="set-banner-text">横幅文案（最多 200 字）</label>
+            <input id="set-banner-text" class="input" type="text" maxlength="200" placeholder="例如：限时活动 · 全场满 100 立减 10 元，优惠码 SAVE10">
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label class="field-label" for="set-banner-ends">活动截止时间（可选）</label>
+              <input id="set-banner-ends" class="input" type="datetime-local">
+            </div>
+            <div class="form-row">
+              <label class="field-label" for="set-banner-cta-text">按钮文案（可选）</label>
+              <input id="set-banner-cta-text" class="input" type="text" maxlength="60" placeholder="例如：立即抢购">
+            </div>
+          </div>
+          <div class="form-row" style="margin-bottom:0">
+            <label class="field-label" for="set-banner-cta-sku">点击直达商品（可选）</label>
+            <select id="set-banner-cta-sku" class="select">
+              <option value="">不指定商品</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card card-pad">
+          <div class="section-head">
+            <h2 class="section-title">动销开关与客服售后</h2>
+            <span class="section-sub">同步控制前台货架展示与客服微信号</span>
+          </div>
+          <div class="form-row">
+            <label class="check-row">
+              <input id="set-show-sold" type="checkbox">
+              <span>在商品卡片展示真实已售数量</span>
+            </label>
+          </div>
+          <div class="form-row">
+            <label class="check-row">
+              <input id="set-show-low-stock" type="checkbox">
+              <span>在商品卡片展示低库存提示徽标</span>
+            </label>
+          </div>
+          <div class="form-row">
+            <label class="field-label" for="set-contact-wechat">客服微信号</label>
+            <input id="set-contact-wechat" class="input mono" type="text" maxlength="80" placeholder="例如：zhangfacai_ecom">
+          </div>
+          <div class="form-row" style="margin-bottom:0">
+            <label class="field-label" for="set-after-sale">商店售后提示文案（最多 500 字）</label>
+            <textarea id="set-after-sale" class="textarea" rows="3" maxlength="500" placeholder="展示在商店页与说明摘要处的售后保障提示"></textarea>
+          </div>
+        </div>
+
+        <div class="card card-pad settings-span-2">
+          <div class="section-head">
+            <h2 class="section-title">会员权益与售后说明页（/store/terms/）</h2>
+            <span id="terms-char-counter" class="char-counter">0 / 12000 字</span>
+          </div>
+          <div class="form-row">
+            <label class="field-label" for="set-terms-title">说明页标题（最多 120 字）</label>
+            <input id="set-terms-title" class="input" type="text" maxlength="120" placeholder="商店会员权益与售后保障说明">
+          </div>
+          <div class="form-row">
+            <label class="field-label" for="set-terms-content">说明页正文（支持换行分段，最多 12000 字）</label>
+            <textarea id="set-terms-content" class="textarea" rows="11" maxlength="12000" placeholder="逐段编写会员权益、售后保障边界与查单方式…"></textarea>
+            <div class="form-hint">保存后，前台 <span class="mono">/store/terms/</span> 页面将以纯文本安全渲染最新条款与更新时间。</div>
+          </div>
+          <div class="action-row" style="justify-content:flex-end">
+            <button type="button" id="btn-reload-settings" class="btn">重新加载</button>
+            <button type="submit" id="btn-save-settings" class="btn btn-primary">保存全部促销与说明设置</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- ========== Tab 6: Memberships & Stock ========== -->
+    <section id="tab-memberships" class="tab-panel hidden" aria-label="会员与库存">
+      <div class="filter-bar">
+        <div class="filter-top">
+          <div class="segmented" role="group" aria-label="会员与库存子导航">
+            <button type="button" class="seg-btn active" data-member-tab="site">主站卡密 (<span id="count-site-codes" class="num">0</span>)</button>
+            <button type="button" class="seg-btn" data-member-tab="store">商店会员 (<span id="count-store-members" class="num">0</span>)</button>
+            <button type="button" class="seg-btn" data-member-tab="stock">库存管理 (<span id="count-stock-low" class="num">0</span>)</button>
+          </div>
+          <div id="member-search-wrap" class="search-box">
             <span class="search-icon" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </span>
@@ -1505,52 +1805,52 @@ export const CONSOLE_HTML = `<!doctype html>
         <div id="member-status-pills" class="pill-row" role="group" aria-label="会员状态筛选"></div>
       </div>
 
-      <div class="result-meta">
-        <span id="members-count-text" class="num">加载中…</span>
+      <div id="members-subview">
+        <div class="result-meta">
+          <span id="members-count-text" class="num">加载中…</span>
+        </div>
+        <div id="members-desktop-wrap" class="desktop-table-wrap"></div>
+        <div id="members-mobile-list" class="mobile-card-list"></div>
       </div>
 
-      <div id="members-desktop-wrap" class="desktop-table-wrap"></div>
-      <div id="members-mobile-list" class="mobile-card-list"></div>
-    </section>
-
-    <!-- ========== Tab 4: Stock ========== -->
-    <section id="tab-stock" class="tab-panel hidden" aria-label="库存管理">
-      <div class="alert alert-info">
-        <strong>自动签发说明：</strong>主站会员（<span class="mono">pro-annual</span> / <span class="mono">pro-lifetime</span> / <span class="mono">pro-lifetime-regular</span>）支持支付后自动签发卡密，商店 Pro 年卡（<span class="mono">store-pro</span>）支付后自动开通权益，均<strong>无需强制预先导入库存</strong>。其余代充/礼品卡 SKU 建议保持充足凭证余量。
-      </div>
-
-      <div class="stock-layout">
-        <div>
-          <div class="section-head">
-            <h2 class="section-title">各 SKU 当前余量</h2>
-            <span id="stock-threshold-text" class="section-sub num"></span>
-          </div>
-          <div id="stock-list" class="stock-grid"></div>
+      <div id="stock-subview" class="hidden">
+        <div class="alert alert-info">
+          <strong>自动签发说明：</strong>主站会员（<span class="mono">pro-annual</span> / <span class="mono">pro-lifetime</span> / <span class="mono">pro-lifetime-regular</span>）支持支付后自动签发卡密，商店会员权益（<span class="mono">store-pro</span>）支付后自动开通权益，均<strong>无需预先导入库存</strong>。其余代充/礼品卡商品请保持充足凭证余量。
         </div>
 
-        <div id="stock-import-card" class="card card-pad">
-          <div class="section-head">
-            <h2 class="section-title">批量导入卡密 / 凭证</h2>
-            <span id="stock-line-count" class="badge badge-neutral num">0 条</span>
+        <div class="stock-layout">
+          <div>
+            <div class="section-head">
+              <h2 class="section-title">各 SKU 当前余量</h2>
+              <span id="stock-threshold-text" class="section-sub num"></span>
+            </div>
+            <div id="stock-list" class="stock-grid"></div>
           </div>
-          <form id="stock-import-form">
-            <div class="form-row">
-              <label class="field-label" for="stock-sku-select">选择目标 SKU</label>
-              <select id="stock-sku-select" class="select" required></select>
+
+          <div id="stock-import-card" class="card card-pad">
+            <div class="section-head">
+              <h2 class="section-title">批量导入卡密 / 凭证</h2>
+              <span id="stock-line-count" class="badge badge-neutral num">0 条</span>
             </div>
-            <div class="form-row">
-              <label class="field-label" for="stock-codes-input">卡密列表（每行一条）</label>
-              <textarea id="stock-codes-input" class="textarea mono" rows="7" placeholder="每行输入一条卡密或凭证码&#10;例如：&#10;CHAT-CODE-2026-001&#10;CHAT-CODE-2026-002" required></textarea>
-              <div id="stock-parse-hint" class="form-hint">系统将自动去除首尾空白、空行与重复卡密，并同步写入 KV 与 D1 库存池。</div>
-            </div>
-            <button id="stock-import-submit" type="submit" class="btn btn-primary btn-block">确认批量导入</button>
-          </form>
+            <form id="stock-import-form">
+              <div class="form-row">
+                <label class="field-label" for="stock-sku-select">选择目标 SKU</label>
+                <select id="stock-sku-select" class="select" required></select>
+              </div>
+              <div class="form-row">
+                <label class="field-label" for="stock-codes-input">卡密列表（每行一条）</label>
+                <textarea id="stock-codes-input" class="textarea mono" rows="7" placeholder="每行输入一条卡密或凭证码&#10;例如：&#10;CHAT-CODE-2026-001&#10;CHAT-CODE-2026-002" required></textarea>
+                <div id="stock-parse-hint" class="form-hint">系统将自动去除首尾空白、空行与重复卡密，并同步写入 KV 与 D1 库存池。</div>
+              </div>
+              <button id="stock-import-submit" type="submit" class="btn btn-primary btn-block">确认批量导入</button>
+            </form>
+          </div>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- ==================== Mobile Fixed Bottom Nav ==================== -->
+  <!-- ==================== Mobile Fixed Bottom Nav (5 Main Tabs) ==================== -->
   <nav class="bottom-nav" aria-label="底部导航">
     <button type="button" class="bottom-nav-btn active" data-tab="overview">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
@@ -1561,27 +1861,31 @@ export const CONSOLE_HTML = `<!doctype html>
       <span>订单</span>
       <span id="mobile-pending-badge" class="bottom-nav-badge hidden">0</span>
     </button>
-    <button type="button" class="bottom-nav-btn" data-tab="memberships">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-      <span>会员卡密</span>
+    <button type="button" class="bottom-nav-btn" data-tab="products">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+      <span>商品</span>
     </button>
-    <button type="button" class="bottom-nav-btn" data-tab="stock">
+    <button type="button" class="bottom-nav-btn" data-tab="coupons" data-mobile-group="marketing">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+      <span>营销</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-tab="memberships">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-      <span>库存</span>
+      <span>会员库存</span>
     </button>
   </nav>
 </div>
 
-<!-- ==================== Order Detail Drawer ==================== -->
+<!-- ==================== Shared Slide-over Drawer (Orders / Products / Coupons) ==================== -->
 <div id="drawer-backdrop" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="drawer-order-heading">
   <div class="drawer-panel" id="drawer-panel">
     <div class="drawer-grab" aria-hidden="true"></div>
     <div class="drawer-header">
       <div class="drawer-title-group">
-        <div id="drawer-order-heading" class="drawer-order-id mono">订单详情</div>
+        <div id="drawer-order-heading" class="drawer-order-id mono">详情</div>
         <div id="drawer-badges" class="drawer-badges"></div>
       </div>
-      <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="关闭详情">
+      <button type="button" id="drawer-close-btn" class="drawer-close" aria-label="关闭抽屉">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
       </button>
     </div>
@@ -1602,13 +1906,21 @@ export const CONSOLE_HTML = `<!doctype html>
     orders: [],
     ordersTotal: 0,
     orderFilter: { source: 'all', status: '', search: '' },
+    products: [],
+    productFilter: { status: 'all', search: '' },
+    coupons: [],
+    couponFilter: { search: '' },
+    settings: null,
     memberTab: 'site',
     memberFilter: { status: '', search: '' },
     memberships: { siteCodes: [], storeMemberships: [], total: { siteCodes: 0, storeMemberships: 0 } },
     revealedCodes: {},
+    drawerMode: '',
     drawerOrderId: '',
     drawerDetail: null,
     drawerRevealCode: false,
+    editingProductSku: '',
+    editingCouponCode: '',
     lockTimer: null,
     lockRemain: 0,
     refreshing: false
@@ -1660,6 +1972,28 @@ export const CONSOLE_HTML = `<!doctype html>
     }
   }
 
+  function isoToLocalDatetime(iso) {
+    if (!iso) return '';
+    var ms = Date.parse(iso);
+    if (!isFinite(ms)) return '';
+    var d = new Date(ms);
+    var p = function (x) { return x < 10 ? '0' + x : '' + x; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  function localDatetimeToIso(val) {
+    var raw = String(val || '').trim();
+    if (!raw) return '';
+    var ms = Date.parse(raw);
+    if (!isFinite(ms)) return '';
+    return new Date(ms).toISOString();
+  }
+
+  function isSafeSameOriginMedia(url) {
+    var u = String(url || '').trim();
+    return /^\\/api\\/store\\/media\\/[A-Za-z0-9_-]{8,64}$/.test(u) || /^data:image\\/(?:png|jpeg|webp|gif);base64,/.test(u);
+  }
+
   function makeOpId(prefix) {
     var rnd = '';
     if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
@@ -1684,7 +2018,7 @@ export const CONSOLE_HTML = `<!doctype html>
     stack.appendChild(el);
     setTimeout(function () {
       if (el.parentNode) el.parentNode.removeChild(el);
-    }, 2600);
+    }, 2800);
   }
 
   function copyText(text, label) {
@@ -1742,15 +2076,19 @@ export const CONSOLE_HTML = `<!doctype html>
     state.mode = '';
     state.summary = null;
     state.orders = [];
+    state.products = [];
+    state.coupons = [];
+    state.settings = null;
     state.memberships = { siteCodes: [], storeMemberships: [], total: { siteCodes: 0, storeMemberships: 0 } };
     state.revealedCodes = {};
+    state.drawerMode = '';
     state.drawerOrderId = '';
     state.drawerDetail = null;
     try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   }
 
-  /* ==================== API Client (Handles Contract & Legacy Responses) ==================== */
+  /* ==================== API Client ==================== */
   function apiCall(path, body, options) {
     options = options || {};
     var method = options.method || 'POST';
@@ -1805,9 +2143,9 @@ export const CONSOLE_HTML = `<!doctype html>
 
   /* ==================== Status & Labels ==================== */
   function modeLabel(mode) {
-    if (mode === 'production') return { text: 'PRODUCTION 生产', cls: 'badge-ok' };
-    if (mode === 'sandbox') return { text: 'SANDBOX 沙箱', cls: 'badge-warn' };
-    if (mode === 'demo') return { text: 'DEMO 演示', cls: 'badge-accent' };
+    if (mode === 'production') return { text: '生产环境', cls: 'badge-ok' };
+    if (mode === 'sandbox') return { text: '沙箱环境', cls: 'badge-warn' };
+    if (mode === 'demo') return { text: '测试环境', cls: 'badge-accent' };
     return { text: mode || '未知', cls: 'badge-neutral' };
   }
 
@@ -1840,6 +2178,21 @@ export const CONSOLE_HTML = `<!doctype html>
     return { text: '商店在线', cls: 'badge-neutral' };
   }
 
+  function checkoutModeMeta(mode, onlineEnabled) {
+    if (mode === 'online') {
+      return onlineEnabled
+        ? { text: '支付宝直付', cls: 'badge-ok' }
+        : { text: '支付宝直付(总开关关)', cls: 'badge-warn' };
+    }
+    if (mode === 'inquiry') return { text: '人工询价', cls: 'badge-neutral' };
+    return { text: '人工核单', cls: 'badge-accent' };
+  }
+
+  function categoryLabel(cat) {
+    var map = { ai: 'AI 订阅', gift: '礼品卡', membership: '会员权益', bundle: '组合套餐', other: '云与服务' };
+    return map[cat] || cat || '其他';
+  }
+
   function memberStatusMeta(status) {
     var s = String(status || '').toUpperCase();
     if (s === 'ACTIVE') return { text: '有效', cls: 'badge-ok' };
@@ -1855,14 +2208,16 @@ export const CONSOLE_HTML = `<!doctype html>
       confirm_paid: '管理员确认收款',
       voucher_issued: '系统自动分配凭证',
       voucher_wait_restock: '库存不足，转待补货',
-      membership_granted: '自动开通商店年卡',
+      wait_restock: '库存不足，转待补货',
+      membership_granted: '自动开通商店会员权益',
       start: '开始履约处理',
       complete: '完成发货交付',
       after_sale: '登记售后工单',
       closed: '关闭未支付订单',
       refund: '全额退款并撤权',
       refund_partial: '登记部分退款',
-      revoke_membership: '撤销会员权益'
+      revoke_membership: '撤销会员权益',
+      reset_query_pin: '管理员重置查单密码'
     };
     return map[action] || action || '状态变更';
   }
@@ -1999,13 +2354,30 @@ export const CONSOLE_HTML = `<!doctype html>
     for (var i = 0; i < panels.length; i++) {
       panels[i].classList.toggle('hidden', panels[i].id !== 'tab-' + tab);
     }
-    var navBtns = document.querySelectorAll('[data-tab]');
-    for (var j = 0; j < navBtns.length; j++) {
-      navBtns[j].classList.toggle('active', navBtns[j].getAttribute('data-tab') === tab);
+    var deskBtns = document.querySelectorAll('.desktop-nav [data-tab]');
+    for (var j = 0; j < deskBtns.length; j++) {
+      deskBtns[j].classList.toggle('active', deskBtns[j].getAttribute('data-tab') === tab);
+    }
+    var mobBtns = document.querySelectorAll('.bottom-nav .bottom-nav-btn');
+    for (var k = 0; k < mobBtns.length; k++) {
+      var btn = mobBtns[k];
+      var grp = btn.getAttribute('data-mobile-group');
+      var isAct = grp === 'marketing'
+        ? (tab === 'coupons' || tab === 'promo')
+        : (btn.getAttribute('data-tab') === tab);
+      btn.classList.toggle('active', isAct);
     }
     if (tab === 'orders' && state.orders.length === 0) loadOrders();
-    if (tab === 'memberships') renderMemberStatusPills();
-    if (tab === 'stock' && state.summary) renderStock();
+    if (tab === 'products') loadProducts();
+    if (tab === 'coupons') {
+      if (state.products.length === 0) loadProducts();
+      loadCoupons();
+    }
+    if (tab === 'promo') {
+      if (state.products.length === 0) loadProducts();
+      loadSettings();
+    }
+    if (tab === 'memberships') renderMembershipsSection();
   }
 
   /* ==================== Data Loaders ==================== */
@@ -2020,7 +2392,14 @@ export const CONSOLE_HTML = `<!doctype html>
   function refreshAllData(silent) {
     if (!state.token) return Promise.resolve();
     setRefreshing(true);
-    return Promise.all([loadSummary(), loadOrders(), loadMemberships()]).then(function () {
+    return Promise.all([
+      loadSummary(),
+      loadOrders(),
+      loadMemberships(),
+      loadProducts(),
+      loadCoupons(),
+      loadSettings()
+    ]).then(function () {
       setRefreshing(false);
       var el = $('last-sync-time');
       if (el) el.textContent = '更新于 ' + formatBeijingTime(new Date().toISOString()).slice(11);
@@ -2080,6 +2459,41 @@ export const CONSOLE_HTML = `<!doctype html>
     });
   }
 
+  function loadProducts() {
+    return apiCall('/api/admin/products/list', {}).then(function (res) {
+      if (!res.ok || !res.json) {
+        if (res.status !== 401 && res.status !== 429) showToast(res.error || '加载商品失败', 'danger');
+        return;
+      }
+      state.products = Array.isArray(res.json.products) ? res.json.products : [];
+      renderProducts();
+      syncBannerSkuOptions();
+      renderStock();
+    });
+  }
+
+  function loadCoupons() {
+    return apiCall('/api/admin/coupons/list', {}).then(function (res) {
+      if (!res.ok || !res.json) {
+        if (res.status !== 401 && res.status !== 429) showToast(res.error || '加载优惠券失败', 'danger');
+        return;
+      }
+      state.coupons = Array.isArray(res.json.coupons) ? res.json.coupons : [];
+      renderCoupons();
+    });
+  }
+
+  function loadSettings() {
+    return apiCall('/api/admin/settings/get', {}).then(function (res) {
+      if (!res.ok || !res.json || !res.json.settings) {
+        if (res.status !== 401 && res.status !== 429) showToast(res.error || '加载运营设置失败', 'danger');
+        return;
+      }
+      state.settings = res.json.settings;
+      renderSettingsForm();
+    });
+  }
+
   function loadMemberships() {
     var payload = {
       type: 'all',
@@ -2097,7 +2511,7 @@ export const CONSOLE_HTML = `<!doctype html>
         storeMemberships: Array.isArray(res.json.storeMemberships) ? res.json.storeMemberships : [],
         total: res.json.total || { siteCodes: 0, storeMemberships: 0 }
       };
-      renderMemberships();
+      renderMembershipsSection();
     });
   }
 
@@ -2134,11 +2548,11 @@ export const CONSOLE_HTML = `<!doctype html>
       '<button type="button" class="kpi-card clickable" data-overview-action="memberships">' +
         '<div class="kpi-top"><span class="kpi-label">有效会员与卡密</span><span class="badge badge-info">实时</span></div>' +
         '<div class="kpi-value num ok">' + escapeHtml(activeMembers) + '</div>' +
-        '<div class="kpi-foot num">主站有效 ' + escapeHtml(mem.site.active || 0) + '（已核销 ' + escapeHtml(mem.site.redeemed || 0) + '）· 商店 Pro ' + escapeHtml(mem.store.active || 0) + '</div>' +
+        '<div class="kpi-foot num">主站有效 ' + escapeHtml(mem.site.active || 0) + '（已核销 ' + escapeHtml(mem.site.redeemed || 0) + '）· 商店会员 ' + escapeHtml(mem.store.active || 0) + '</div>' +
       '</button>' +
 
       '<button type="button" class="kpi-card clickable ' + (lowStockCount > 0 ? 'highlight-warn' : '') + '" data-overview-action="stock">' +
-        '<div class="kpi-top"><span class="kpi-label">低库存 SKU 数</span>' +
+        '<div class="kpi-top"><span class="kpi-label">低库存预警商品</span>' +
           (lowStockCount > 0 ? '<span class="badge badge-warn">需关注</span>' : '<span class="badge badge-ok">充足</span>') +
         '</div>' +
         '<div class="kpi-value num ' + (lowStockCount > 0 ? 'warn' : '') + '">' + escapeHtml(lowStockCount) + '</div>' +
@@ -2161,14 +2575,14 @@ export const CONSOLE_HTML = `<!doctype html>
     var skus = Array.isArray(health.confirmedSkus) ? health.confirmedSkus : [];
     var skuHtml = skus.length > 0
       ? skus.map(function (id) { return '<span class="code-chip" style="margin:2px 0 2px 4px">' + escapeHtml(id) + '</span>'; }).join('')
-      : '<span style="color:var(--muted)">无（仅开放人工接单）</span>';
+      : '<span style="color:var(--muted)">以商品管理配置为准</span>';
 
     $('overview-health').innerHTML =
       '<div class="kv-row"><span class="kv-key">运行模式</span><span class="kv-val">' + escapeHtml(health.mode || '--') + '</span></div>' +
       '<div class="kv-row"><span class="kv-key">支付宝凭证</span><span class="kv-val">' + (health.paymentConfigured ? '<span class="badge badge-ok">已配置</span>' : '<span class="badge badge-neutral">未配置</span>') + '</span></div>' +
       '<div class="kv-row"><span class="kv-key">异步通知地址</span><span class="kv-val">' + (health.notifyUrlConfigured ? '<span class="badge badge-ok">已配置</span>' : '<span class="badge badge-neutral">未配置</span>') + '</span></div>' +
-      '<div class="kv-row"><span class="kv-key">线上商店开关</span><span class="kv-val">' + (health.onlineEnabled ? '<span class="badge badge-ok">已开启</span>' : '<span class="badge badge-neutral">未开启</span>') + '</span></div>' +
-      '<div class="kv-row"><span class="kv-key">在线白名单 SKU</span><span class="kv-val">' + skuHtml + '</span></div>' +
+      '<div class="kv-row"><span class="kv-key">线上商店总开关</span><span class="kv-val">' + (health.onlineEnabled ? '<span class="badge badge-ok">已开启</span>' : '<span class="badge badge-neutral">未开启</span>') + '</span></div>' +
+      '<div class="kv-row"><span class="kv-key">白名单 SKU</span><span class="kv-val">' + skuHtml + '</span></div>' +
       '<div class="kv-row"><span class="kv-key">D1 数据库状态</span><span class="kv-val">' +
         (health.storeDbConfigured ? '<span class="badge badge-ok">商店库就绪</span> ' : '<span class="badge badge-danger">商店库未绑</span> ') +
         (health.membershipDbConfigured ? '<span class="badge badge-ok">会员库就绪</span>' : '<span class="badge badge-danger">会员库未绑</span>') +
@@ -2232,9 +2646,13 @@ export const CONSOLE_HTML = `<!doctype html>
       var src = sourceMeta(o);
       var voucher = orderVoucherDisplay(o);
       var timeStr = formatBeijingTime(o.createdAt);
-      var contact = o.contact || '未填写';
+      var buyerContact = o.buyerContact || o.contact || '未填写';
       var qtyTag = Number(o.quantity) > 1 ? ' ×' + escapeHtml(o.quantity) : '';
       var refundedHint = Number(o.refundedAmount) > 0 ? '<span class="cell-sub" style="color:var(--danger)">已退 ¥' + escapeHtml(formatMoney(o.refundedAmount)) + '</span>' : '';
+      var couponHint = o.couponCode ? '<span class="cell-sub" style="color:var(--accent)">券 ' + escapeHtml(o.couponCode) + (Number(o.discount) > 0 ? ' -¥' + escapeHtml(formatMoney(o.discount)) : '') + '</span>' : '';
+      var pinBadge = o.source === 'store'
+        ? (o.hasQueryPin ? ' <span class="badge badge-ok" style="font-size:10.5px">已设密码</span>' : ' <span class="badge badge-neutral" style="font-size:10.5px">未设密码</span>')
+        : '';
 
       rowsHtml +=
         '<tr class="clickable-row" data-open-order="' + escapeHtml(oid) + '">' +
@@ -2252,9 +2670,12 @@ export const CONSOLE_HTML = `<!doctype html>
           '</td>' +
           '<td class="num">' +
             '<strong style="font-size:14.5px">¥' + escapeHtml(formatMoney(o.amount)) + '</strong>' +
-            refundedHint +
+            couponHint + refundedHint +
           '</td>' +
-          '<td><div style="max-width:190px;overflow-wrap:anywhere">' + escapeHtml(contact) + '</div></td>' +
+          '<td>' +
+            '<div style="max-width:200px;overflow-wrap:anywhere">' + escapeHtml(buyerContact) + '</div>' +
+            '<div style="margin-top:4px">' + pinBadge + '</div>' +
+          '</td>' +
           '<td>' + (voucher !== '—' ? '<span class="code-chip">' + escapeHtml(voucher) + '</span>' : '<span style="color:var(--subtle)">—</span>') + '</td>' +
           '<td><span class="badge ' + st.cls + '"><span class="badge-dot"></span>' + escapeHtml(st.text) + '</span></td>' +
           '<td><button type="button" class="btn btn-xs" data-open-order="' + escapeHtml(oid) + '">详情</button></td>' +
@@ -2275,7 +2696,9 @@ export const CONSOLE_HTML = `<!doctype html>
             '<button type="button" class="btn btn-xs" data-copy-text="' + escapeHtml(oid) + '" data-copy-label="订单号">复制</button>' +
           '</div>' +
           '<div class="order-meta-line">' +
-            '<span>联系：' + escapeHtml(contact) + '</span>' +
+            '<span>买家：' + escapeHtml(buyerContact) + '</span>' +
+            pinBadge +
+            (o.couponCode ? '<span>优惠码：' + escapeHtml(o.couponCode) + '</span>' : '') +
             (voucher !== '—' ? '<span>凭证：<span class="mono">' + escapeHtml(voucher) + '</span></span>' : '') +
           '</div>' +
           '<div class="order-card-foot">' +
@@ -2290,8 +2713,8 @@ export const CONSOLE_HTML = `<!doctype html>
         '<thead><tr>' +
           '<th>订单号 / 时间</th>' +
           '<th>来源 / 商品</th>' +
-          '<th>金额</th>' +
-          '<th>下单人联系</th>' +
+          '<th>金额 / 优惠</th>' +
+          '<th>买家邮箱 / QQ</th>' +
           '<th>卡密 / 凭证</th>' +
           '<th>状态</th>' +
           '<th>操作</th>' +
@@ -2301,7 +2724,871 @@ export const CONSOLE_HTML = `<!doctype html>
     mobileList.innerHTML = cardsHtml;
   }
 
-  /* ==================== Render: Memberships ==================== */
+  /* ==================== Render: Products ==================== */
+  function renderProductThumbHtml(p) {
+    var img = String(p.imageUrl || '').trim();
+    if (isSafeSameOriginMedia(img)) {
+      return '<div class="prod-thumb"><img src="' + escapeHtml(img) + '" alt="' + escapeHtml(p.name || p.skuId) + '"></div>';
+    }
+    if (/^https:\\/\\//i.test(img)) {
+      return '<div class="prod-thumb" title="外链图片">外链图</div>';
+    }
+    var initials = String(p.skuId || 'SKU').slice(0, 3).toUpperCase();
+    return '<div class="prod-thumb mono">' + escapeHtml(initials) + '</div>';
+  }
+
+  function renderProducts() {
+    var statusBtns = document.querySelectorAll('[data-product-status]');
+    for (var s = 0; s < statusBtns.length; s++) {
+      statusBtns[s].classList.toggle('active', statusBtns[s].getAttribute('data-product-status') === state.productFilter.status);
+    }
+    var clr = $('product-search-clear');
+    if (clr) clr.classList.toggle('hidden', !state.productFilter.search);
+
+    var q = state.productFilter.search.toLowerCase();
+    var list = state.products.filter(function (p) {
+      if (state.productFilter.status === 'active' && !p.active) return false;
+      if (state.productFilter.status === 'inactive' && p.active) return false;
+      if (q) {
+        var hay = [p.skuId, p.name, p.subtitle, p.category, p.promoTag].join(' ').toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    var activeCount = state.products.filter(function (x) { return x.active; }).length;
+    $('products-count-text').textContent = '共 ' + state.products.length + ' 个商品（上架中 ' + activeCount + ' 个，当前显示 ' + list.length + ' 个）';
+
+    var desktopWrap = $('products-desktop-wrap');
+    var mobileList = $('products-mobile-list');
+    if (list.length === 0) {
+      var empty = '<div class="empty-state"><div class="empty-title">暂无匹配商品</div><div>可调整筛选条件或点击右上角新建商品</div></div>';
+      desktopWrap.innerHTML = empty;
+      mobileList.innerHTML = empty;
+      return;
+    }
+
+    var rowsHtml = '';
+    var cardsHtml = '';
+
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      var cm = checkoutModeMeta(p.checkoutMode, p.onlineEnabled);
+      var statusBadge = p.active ? '<span class="badge badge-ok">上架中</span>' : '<span class="badge badge-neutral">已下架</span>';
+      var thumb = renderProductThumbHtml(p);
+      var origHtml = Number(p.originalPrice) > 0 ? '<span class="cell-sub" style="text-decoration:line-through">原价 ¥' + escapeHtml(formatMoney(p.originalPrice)) + '</span>' : '';
+      var stockCls = p.lowStock && !isAutoIssuedSku(p.skuId) ? 'color:var(--warn);font-weight:700' : '';
+
+      rowsHtml +=
+        '<tr>' +
+          '<td>' +
+            '<div class="prod-cell">' +
+              thumb +
+              '<div style="min-width:0">' +
+                '<div style="font-weight:700">' + escapeHtml(p.name) + (p.promoTag ? ' <span class="badge badge-accent">' + escapeHtml(p.promoTag) + '</span>' : '') + '</div>' +
+                '<span class="cell-sub mono">' + escapeHtml(p.skuId) + ' · ' + escapeHtml(categoryLabel(p.category)) + ' · 排序 ' + escapeHtml(p.sortOrder) + '</span>' +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+          '<td class="num">' +
+            '<div>常规 <strong>¥' + escapeHtml(formatMoney(p.price)) + '</strong></div>' +
+            '<span class="cell-sub" style="color:var(--accent)">会员 ¥' + escapeHtml(formatMoney(p.memberPrice)) + '</span>' +
+            origHtml +
+          '</td>' +
+          '<td><span class="badge ' + cm.cls + '">' + escapeHtml(cm.text) + '</span></td>' +
+          '<td class="num">' +
+            '<div style="' + stockCls + '">库存 ' + escapeHtml(p.stockRemaining) + '</div>' +
+            '<span class="cell-sub">已售 ' + escapeHtml(p.soldCount) + '</span>' +
+          '</td>' +
+          '<td>' + statusBadge + '</td>' +
+          '<td>' +
+            '<div class="action-row">' +
+              '<button type="button" class="btn btn-xs" data-edit-product="' + escapeHtml(p.skuId) + '">编辑</button>' +
+              '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
+            '</div>' +
+          '</td>' +
+        '</tr>';
+
+      cardsHtml +=
+        '<article class="order-card static-card">' +
+          '<div class="order-card-head">' +
+            '<div class="order-card-badges">' +
+              statusBadge +
+              '<span class="badge ' + cm.cls + '">' + escapeHtml(cm.text) + '</span>' +
+              (p.promoTag ? '<span class="badge badge-accent">' + escapeHtml(p.promoTag) + '</span>' : '') +
+            '</div>' +
+            '<div class="order-amount num">¥' + escapeHtml(formatMoney(p.price)) + '</div>' +
+          '</div>' +
+          '<div class="prod-cell" style="margin-bottom:8px">' +
+            thumb +
+            '<div style="min-width:0;flex:1">' +
+              '<div class="order-sku" style="margin-bottom:2px">' + escapeHtml(p.name) + '</div>' +
+              '<div class="order-meta-line" style="margin-bottom:0"><span class="mono">' + escapeHtml(p.skuId) + '</span><span>' + escapeHtml(categoryLabel(p.category)) + '</span></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="order-meta-line num">' +
+            '<span>会员价：¥' + escapeHtml(formatMoney(p.memberPrice)) + '</span>' +
+            (Number(p.originalPrice) > 0 ? '<span>划线：¥' + escapeHtml(formatMoney(p.originalPrice)) + '</span>' : '') +
+            '<span>库存：' + escapeHtml(p.stockRemaining) + '</span>' +
+            '<span>已售：' + escapeHtml(p.soldCount) + '</span>' +
+          '</div>' +
+          '<div class="order-card-foot">' +
+            '<span class="num">排序 ' + escapeHtml(p.sortOrder) + '</span>' +
+            '<div class="action-row">' +
+              '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
+              '<button type="button" class="btn btn-xs btn-primary" data-edit-product="' + escapeHtml(p.skuId) + '">编辑商品</button>' +
+            '</div>' +
+          '</div>' +
+        '</article>';
+    }
+
+    desktopWrap.innerHTML =
+      '<table class="data-table">' +
+        '<thead><tr>' +
+          '<th>商品 / SKU</th>' +
+          '<th>价格体系</th>' +
+          '<th>收款模式</th>' +
+          '<th>库存 / 已售</th>' +
+          '<th>状态</th>' +
+          '<th>操作</th>' +
+        '</tr></thead>' +
+        '<tbody>' + rowsHtml + '</tbody>' +
+      '</table>';
+    mobileList.innerHTML = cardsHtml;
+  }
+
+  /* ==================== Product Create / Edit Drawer ==================== */
+  function openProductDrawer(skuId) {
+    var existing = skuId ? state.products.find(function (x) { return x.skuId === skuId; }) : null;
+    state.drawerMode = 'product';
+    state.drawerOrderId = '';
+    state.editingProductSku = existing ? existing.skuId : '';
+
+    $('drawer-backdrop').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    $('drawer-order-heading').textContent = existing ? ('编辑商品 · ' + existing.skuId) : '新建商店商品';
+    $('drawer-badges').innerHTML = existing
+      ? (existing.active ? '<span class="badge badge-ok">上架中</span>' : '<span class="badge badge-neutral">已下架</span>')
+      : '<span class="badge badge-accent">新商品</span>';
+
+    var p = existing || {
+      skuId: '',
+      name: '',
+      subtitle: '',
+      category: 'ai',
+      badge: '',
+      promoTag: '',
+      description: '',
+      features: [],
+      imageUrl: '',
+      price: 99,
+      memberPrice: 79,
+      originalPrice: 0,
+      checkoutMode: 'manual',
+      fulfillmentKind: 'voucher_topup',
+      bundleTargetSku: '',
+      requiresAccountInput: true,
+      accountInputLabel: '代充账号 / 官方链接',
+      stockThreshold: 5,
+      sortOrder: 100,
+      active: true
+    };
+
+    var featuresText = Array.isArray(p.features) ? p.features.join('\\n') : '';
+    var bodyHtml =
+      '<div id="drawer-action-error" class="alert alert-danger hidden" role="alert"></div>' +
+      '<form id="form-product-upsert">' +
+        '<div class="drawer-section">' +
+          '<h3 class="drawer-section-title">基础信息</h3>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-sku">SKU 标识（必填）</label>' +
+              '<input id="pf-sku" class="input mono" type="text" value="' + escapeHtml(p.skuId) + '"' + (existing ? ' readonly' : ' required') + ' placeholder="如：openai-team-1m">' +
+              '<div class="form-hint">2–48 位小写字母、数字或连字符</div>' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-category">商品分类</label>' +
+              '<select id="pf-category" class="select">' +
+                '<option value="ai"' + (p.category === 'ai' ? ' selected' : '') + '>AI 订阅 (ai)</option>' +
+                '<option value="gift"' + (p.category === 'gift' ? ' selected' : '') + '>礼品卡 (gift)</option>' +
+                '<option value="membership"' + (p.category === 'membership' ? ' selected' : '') + '>会员权益 (membership)</option>' +
+                '<option value="bundle"' + (p.category === 'bundle' ? ' selected' : '') + '>组合套餐 (bundle)</option>' +
+                '<option value="other"' + (p.category === 'other' ? ' selected' : '') + '>云与服务 (other)</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="pf-name">商品名称（必填）</label>' +
+            '<input id="pf-name" class="input" type="text" maxlength="120" value="' + escapeHtml(p.name) + '" required placeholder="例如：ChatGPT Plus 官方月度代充">' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="pf-subtitle">商品副标题</label>' +
+            '<input id="pf-subtitle" class="input" type="text" maxlength="160" value="' + escapeHtml(p.subtitle) + '" placeholder="例如：个人自有官方账号 · 15–30 分钟到账">' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-badge">保障/渠道徽标</label>' +
+              '<input id="pf-badge" class="input" type="text" maxlength="60" value="' + escapeHtml(p.badge) + '" placeholder="例如：官方渠道 · 会员专享">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-promo">动销角标</label>' +
+              '<input id="pf-promo" class="input" type="text" maxlength="60" value="' + escapeHtml(p.promoTag) + '" placeholder="例如：热卖 / 限时直降">' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="pf-desc">商品详情说明</label>' +
+            '<textarea id="pf-desc" class="textarea" rows="3" maxlength="5000" placeholder="说明发货时效、使用方式与售后边界">' + escapeHtml(p.description) + '</textarea>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="pf-features">商品卖点列表（每行一条，最多 20 条）</label>' +
+            '<textarea id="pf-features" class="textarea" rows="4" placeholder="个人自有账号正规续费&#10;无需交接主邮箱密码&#10;提供官方账单核对">' + escapeHtml(featuresText) + '</textarea>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row" style="margin-bottom:0">' +
+              '<label class="field-label" for="pf-sort">排序值（越小越靠前）</label>' +
+              '<input id="pf-sort" class="input num" type="number" value="' + escapeHtml(p.sortOrder) + '">' +
+            '</div>' +
+            '<div class="form-row" style="margin-bottom:0;display:flex;align-items:flex-end">' +
+              '<label class="check-row" style="width:100%">' +
+                '<input id="pf-active" type="checkbox"' + (p.active ? ' checked' : '') + '>' +
+                '<span>立即上架对外展示</span>' +
+              '</label>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="drawer-section" style="margin-top:14px">' +
+          '<h3 class="drawer-section-title">商品主图（本地压缩上传 / 外链地址）</h3>' +
+          '<div class="img-upload-box">' +
+            '<div id="pf-img-preview" class="img-preview-box">暂无图片</div>' +
+            '<div class="img-upload-ctrl">' +
+              '<input id="pf-img-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only">' +
+              '<div class="action-row">' +
+                '<button type="button" id="btn-pick-product-img" class="btn btn-sm btn-primary">选择本地图片上传</button>' +
+                '<button type="button" id="btn-clear-product-img" class="btn btn-sm">清空图片</button>' +
+              '</div>' +
+              '<input id="pf-image-url" class="input mono" type="text" value="' + escapeHtml(p.imageUrl) + '" placeholder="/api/store/media/... 或 https://...">' +
+              '<div id="pf-img-status" class="form-hint" style="margin-top:0">支持 PNG / JPEG / WebP / GIF，自动压缩至 ≤ 1.2 MB 后安全上传。</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="drawer-section" style="margin-top:14px">' +
+          '<h3 class="drawer-section-title">定价、收款模式与履约配置</h3>' +
+          '<div class="form-grid-3">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-price">常规价（元，必填）</label>' +
+              '<input id="pf-price" class="input num" type="number" step="0.01" min="0" value="' + escapeHtml(p.price) + '" required>' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-member-price">会员价（元，0=同常规）</label>' +
+              '<input id="pf-member-price" class="input num" type="number" step="0.01" min="0" value="' + escapeHtml(p.memberPrice) + '">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-orig-price">划线原价（元，0=隐藏）</label>' +
+              '<input id="pf-orig-price" class="input num" type="number" step="0.01" min="0" value="' + escapeHtml(p.originalPrice) + '">' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-checkout-mode">收款模式</label>' +
+              '<select id="pf-checkout-mode" class="select">' +
+                '<option value="online"' + (p.checkoutMode === 'online' ? ' selected' : '') + '>支付宝在线直付 (online)</option>' +
+                '<option value="manual"' + (p.checkoutMode === 'manual' ? ' selected' : '') + '>人工核单接单 (manual)</option>' +
+                '<option value="inquiry"' + (p.checkoutMode === 'inquiry' ? ' selected' : '') + '>人工询价不下单 (inquiry)</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-fulfillment-kind">履约类型</label>' +
+              '<select id="pf-fulfillment-kind" class="select">' +
+                '<option value="voucher_topup"' + (p.fulfillmentKind === 'voucher_topup' ? ' selected' : '') + '>代充凭证 (voucher_topup)</option>' +
+                '<option value="membership_annual"' + (p.fulfillmentKind === 'membership_annual' ? ' selected' : '') + '>年度会员权益 (membership_annual)</option>' +
+                '<option value="manual_service"' + (p.fulfillmentKind === 'manual_service' ? ' selected' : '') + '>人工服务 (manual_service)</option>' +
+                '<option value="bundle_pro_plus_sku"' + (p.fulfillmentKind === 'bundle_pro_plus_sku' ? ' selected' : '') + '>会员+商品组合包 (bundle_pro_plus_sku)</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div id="pf-bundle-wrap" class="form-row' + (p.fulfillmentKind === 'bundle_pro_plus_sku' ? '' : ' hidden') + '">' +
+            '<label class="field-label" for="pf-bundle-target">组合包附带目标 SKU</label>' +
+            '<input id="pf-bundle-target" class="input mono" type="text" value="' + escapeHtml(p.bundleTargetSku) + '" placeholder="例如：chatgpt-plus">' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-threshold">低库存预警阈值</label>' +
+              '<input id="pf-threshold" class="input num" type="number" min="0" max="1000000" value="' + escapeHtml(p.stockThreshold) + '">' +
+            '</div>' +
+            '<div class="form-row" style="display:flex;align-items:flex-end">' +
+              '<label class="check-row" style="width:100%">' +
+                '<input id="pf-req-account" type="checkbox"' + (p.requiresAccountInput ? ' checked' : '') + '>' +
+                '<span>下单时要求填写待充账号</span>' +
+              '</label>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-row" style="margin-bottom:0">' +
+            '<label class="field-label" for="pf-account-label">待充账号输入框提示标签</label>' +
+            '<input id="pf-account-label" class="input" type="text" maxlength="120" value="' + escapeHtml(p.accountInputLabel) + '" placeholder="例如：代充账号 / 官方支付链接">' +
+          '</div>' +
+        '</div>' +
+
+        '<div style="margin-top:14px">' +
+          '<button type="submit" id="btn-submit-product" class="btn btn-primary btn-block">' + (existing ? '保存商品修改' : '确认创建商品') + '</button>' +
+        '</div>' +
+      '</form>';
+
+    if (existing) {
+      bodyHtml +=
+        '<details class="danger-box" style="margin-top:14px" id="box-delete-product">' +
+          '<summary class="danger-summary"><span>删除商品（不可撤销）</span><span style="font-size:12px">展开确认 ▾</span></summary>' +
+          '<div class="danger-inner">' +
+            '<div class="alert alert-danger" style="margin-bottom:10px">若该商品已有历史订单引用，系统将自动阻止物理删除并建议改为下架。</div>' +
+            '<button type="button" id="btn-confirm-delete-product" class="btn btn-danger btn-block" data-sku="' + escapeHtml(existing.skuId) + '">确认物理删除商品 ' + escapeHtml(existing.skuId) + '</button>' +
+          '</div>' +
+        '</details>';
+    }
+
+    $('drawer-body').innerHTML = bodyHtml;
+    updateProductImagePreview(p.imageUrl);
+    bindProductDrawerEvents(!!existing);
+  }
+
+  function updateProductImagePreview(url) {
+    var box = $('pf-img-preview');
+    if (!box) return;
+    var clean = String(url || '').trim();
+    box.innerHTML = '';
+    if (!clean) {
+      box.textContent = '暂无图片';
+      return;
+    }
+    if (isSafeSameOriginMedia(clean)) {
+      var img = document.createElement('img');
+      img.src = clean;
+      img.alt = '商品主图预览';
+      box.appendChild(img);
+    } else if (/^https:\\/\\//i.test(clean)) {
+      box.textContent = '外链图片（前台展示）';
+    } else {
+      box.textContent = '地址格式待核对';
+    }
+  }
+
+  function compressImageFileToDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var allowed = { 'image/png': true, 'image/jpeg': true, 'image/webp': true, 'image/gif': true };
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('读取本地图片失败')); };
+      reader.onload = function () {
+        var rawDataUrl = String(reader.result || '');
+        if (allowed[file.type] && file.size > 0 && file.size <= 350 * 1024) {
+          resolve({ dataBase64: rawDataUrl, contentType: file.type });
+          return;
+        }
+        var img = new Image();
+        img.onerror = function () {
+          if (allowed[file.type] && file.size <= 1200 * 1024) {
+            resolve({ dataBase64: rawDataUrl, contentType: file.type });
+          } else {
+            reject(new Error('图片解码失败，请更换 PNG / JPEG / WebP 图片'));
+          }
+        };
+        img.onload = function () {
+          var maxDim = 1280;
+          var w = img.naturalWidth || img.width || 800;
+          var h = img.naturalHeight || img.height || 800;
+          if (w > maxDim || h > maxDim) {
+            var ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.max(1, Math.round(w * ratio));
+            h = Math.max(1, Math.round(h * ratio));
+          }
+          var canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve({ dataBase64: rawDataUrl, contentType: file.type || 'image/png' });
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          var targetMime = 'image/webp';
+          var out = canvas.toDataURL(targetMime, 0.86);
+          if (out.indexOf('data:image/webp') !== 0) {
+            targetMime = 'image/jpeg';
+            out = canvas.toDataURL(targetMime, 0.86);
+          }
+          var maxChars = Math.floor(1.2 * 1024 * 1024 * 1.37);
+          var q = 0.78;
+          while (out.length > maxChars && q >= 0.45) {
+            out = canvas.toDataURL(targetMime, q);
+            q -= 0.12;
+          }
+          resolve({ dataBase64: out, contentType: targetMime });
+        };
+        img.src = rawDataUrl;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function bindProductDrawerEvents(isEdit) {
+    var ffSel = $('pf-fulfillment-kind');
+    if (ffSel) {
+      ffSel.addEventListener('change', function () {
+        var wrap = $('pf-bundle-wrap');
+        if (wrap) wrap.classList.toggle('hidden', ffSel.value !== 'bundle_pro_plus_sku');
+      });
+    }
+
+    var imgUrlInp = $('pf-image-url');
+    if (imgUrlInp) {
+      imgUrlInp.addEventListener('input', function () {
+        updateProductImagePreview(imgUrlInp.value);
+      });
+    }
+
+    var pickBtn = $('btn-pick-product-img');
+    var fileInp = $('pf-img-file');
+    if (pickBtn && fileInp) {
+      pickBtn.addEventListener('click', function () { fileInp.click(); });
+      fileInp.addEventListener('change', function () {
+        var file = fileInp.files && fileInp.files[0];
+        if (!file) return;
+        var statusEl = $('pf-img-status');
+        if (statusEl) statusEl.textContent = '正在压缩并上传图片…';
+        pickBtn.disabled = true;
+        compressImageFileToDataUrl(file).then(function (packed) {
+          return apiCall('/api/admin/media/upload', {
+            dataBase64: packed.dataBase64,
+            contentType: packed.contentType
+          });
+        }).then(function (res) {
+          pickBtn.disabled = false;
+          fileInp.value = '';
+          if (!res.ok || !res.json || !res.json.ok) {
+            var err = (res && res.error) || '图片上传失败';
+            if (statusEl) statusEl.textContent = err;
+            showDrawerActionError(err);
+            return;
+          }
+          var uploadedUrl = res.json.url;
+          if (imgUrlInp) imgUrlInp.value = uploadedUrl;
+          updateProductImagePreview(uploadedUrl);
+          if (statusEl) statusEl.textContent = '上传成功（' + Math.round((Number(res.json.size) || 0) / 1024) + ' KB），点击下方保存商品生效。';
+          showToast('商品图片上传成功', 'ok');
+        }).catch(function (err) {
+          pickBtn.disabled = false;
+          fileInp.value = '';
+          var msg = (err && err.message) || '图片处理失败';
+          if (statusEl) statusEl.textContent = msg;
+          showDrawerActionError(msg);
+        });
+      });
+    }
+
+    var clearImgBtn = $('btn-clear-product-img');
+    if (clearImgBtn && imgUrlInp) {
+      clearImgBtn.addEventListener('click', function () {
+        imgUrlInp.value = '';
+        updateProductImagePreview('');
+        var statusEl = $('pf-img-status');
+        if (statusEl) statusEl.textContent = '图片已清空，保存商品后生效。';
+      });
+    }
+
+    var form = $('form-product-upsert');
+    if (form) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var skuId = ($('pf-sku').value || '').trim();
+        var name = ($('pf-name').value || '').trim();
+        var priceVal = Number($('pf-price').value);
+        var memberVal = Number($('pf-member-price').value || 0);
+        var origVal = Number($('pf-orig-price').value || 0);
+        if (!skuId || !name || !isFinite(priceVal) || priceVal < 0) {
+          showDrawerActionError('请完整填写合法的 SKU、商品名称与常规价');
+          return;
+        }
+        var features = String($('pf-features').value || '')
+          .split(/\\r?\\n/)
+          .map(function (s) { return s.trim(); })
+          .filter(Boolean)
+          .slice(0, 20);
+        var payload = {
+          skuId: skuId,
+          name: name,
+          subtitle: $('pf-subtitle').value.trim(),
+          category: $('pf-category').value,
+          badge: $('pf-badge').value.trim(),
+          promoTag: $('pf-promo').value.trim(),
+          description: $('pf-desc').value.trim(),
+          features: features,
+          imageUrl: $('pf-image-url').value.trim(),
+          price: priceVal,
+          memberPrice: isFinite(memberVal) && memberVal >= 0 ? memberVal : 0,
+          originalPrice: isFinite(origVal) && origVal >= 0 ? origVal : 0,
+          checkoutMode: $('pf-checkout-mode').value,
+          fulfillmentKind: $('pf-fulfillment-kind').value,
+          bundleTargetSku: $('pf-fulfillment-kind').value === 'bundle_pro_plus_sku' ? $('pf-bundle-target').value.trim() : '',
+          requiresAccountInput: $('pf-req-account').checked,
+          accountInputLabel: $('pf-account-label').value.trim(),
+          stockThreshold: Math.max(0, parseInt($('pf-threshold').value, 10) || 0),
+          sortOrder: parseInt($('pf-sort').value, 10) || 100,
+          active: $('pf-active').checked
+        };
+
+        var btn = $('btn-submit-product');
+        btn.disabled = true;
+        btn.textContent = '正在保存商品…';
+        apiCall('/api/admin/products/upsert', payload).then(function (res) {
+          btn.disabled = false;
+          btn.textContent = isEdit ? '保存商品修改' : '确认创建商品';
+          if (!res.ok || !res.json || !res.json.ok) {
+            showDrawerActionError(res.error || '保存商品失败');
+            return;
+          }
+          showToast(isEdit ? '商品已更新' : '新商品已创建', 'ok');
+          closeDrawer();
+          loadProducts();
+          loadSummary();
+        });
+      });
+    }
+
+    var delBtn = $('btn-confirm-delete-product');
+    if (delBtn) {
+      delBtn.addEventListener('click', function () {
+        var sku = delBtn.getAttribute('data-sku');
+        delBtn.disabled = true;
+        delBtn.textContent = '正在删除…';
+        apiCall('/api/admin/products/delete', { skuId: sku }).then(function (res) {
+          delBtn.disabled = false;
+          delBtn.textContent = '确认物理删除商品 ' + sku;
+          if (!res.ok || !res.json || !res.json.ok) {
+            showDrawerActionError(res.error || '删除失败');
+            return;
+          }
+          showToast('商品已删除', 'ok');
+          closeDrawer();
+          loadProducts();
+          loadSummary();
+        });
+      });
+    }
+  }
+
+  /* ==================== Render: Coupons ==================== */
+  function formatCouponDiscount(c) {
+    if (c.discountType === 'percent') {
+      var fold = ((100 - Number(c.discountValue)) / 10).toFixed(1).replace(/\\.0$/, '');
+      return '立减 ' + c.discountValue + '%（' + fold + ' 折）';
+    }
+    return '立减 ¥' + formatMoney((Number(c.discountValue) || 0) / 100);
+  }
+
+  function renderCoupons() {
+    var clr = $('coupon-search-clear');
+    if (clr) clr.classList.toggle('hidden', !state.couponFilter.search);
+    var q = state.couponFilter.search.toLowerCase();
+    var list = state.coupons.filter(function (c) {
+      if (!q) return true;
+      return (String(c.code || '') + ' ' + String(c.title || '')).toLowerCase().indexOf(q) !== -1;
+    });
+    var activeCount = state.coupons.filter(function (c) { return c.active; }).length;
+    $('coupons-count-text').textContent = '共 ' + state.coupons.length + ' 张优惠券（启用中 ' + activeCount + ' 张）';
+
+    var desktopWrap = $('coupons-desktop-wrap');
+    var mobileList = $('coupons-mobile-list');
+    if (list.length === 0) {
+      var empty = '<div class="empty-state"><div class="empty-title">暂无优惠券</div><div>点击「+ 新建优惠券」创建立减或百分比折扣活动</div></div>';
+      desktopWrap.innerHTML = empty;
+      mobileList.innerHTML = empty;
+      return;
+    }
+
+    var rowsHtml = '';
+    var cardsHtml = '';
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      var disc = formatCouponDiscount(c);
+      var minText = Number(c.minAmount) > 0 ? ('满 ¥' + formatMoney(c.minAmount)) : '无门槛';
+      var skuText = Array.isArray(c.applicableSkus) && c.applicableSkus.length > 0 ? c.applicableSkus.join(', ') : '全店商品适用';
+      var usesText = (c.usedCount || 0) + ' / ' + (Number(c.maxUses) > 0 ? c.maxUses : '不限');
+      var timeText = (c.startsAt || c.expiresAt)
+        ? ((c.startsAt ? formatBeijingTime(c.startsAt).slice(0, 16) : '即日起') + ' 至 ' + (c.expiresAt ? formatBeijingTime(c.expiresAt).slice(0, 16) : '长期'))
+        : '长期有效';
+      var stBadge = !c.active
+        ? '<span class="badge badge-neutral">已停用</span>'
+        : (c.exhausted ? '<span class="badge badge-warn">已领完</span>' : '<span class="badge badge-ok">启用中</span>');
+
+      rowsHtml +=
+        '<tr>' +
+          '<td>' +
+            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+              '<span class="code-chip" style="font-weight:700">' + escapeHtml(c.code) + '</span>' +
+              '<button type="button" class="btn btn-xs btn-ghost" data-copy-text="' + escapeHtml(c.code) + '" data-copy-label="优惠码">复制</button>' +
+            '</div>' +
+            '<span class="cell-sub">' + escapeHtml(c.title) + '</span>' +
+          '</td>' +
+          '<td><strong>' + escapeHtml(disc) + '</strong><span class="cell-sub">' + escapeHtml(minText) + '</span></td>' +
+          '<td><span style="font-size:12.5px">' + escapeHtml(skuText) + '</span></td>' +
+          '<td class="num">' + escapeHtml(usesText) + '</td>' +
+          '<td class="num" style="font-size:12px">' + escapeHtml(timeText) + '</td>' +
+          '<td>' + stBadge + '</td>' +
+          '<td>' +
+            '<div class="action-row">' +
+              '<button type="button" class="btn btn-xs" data-edit-coupon="' + escapeHtml(c.code) + '">编辑</button>' +
+              '<button type="button" class="btn btn-xs" data-toggle-coupon="' + escapeHtml(c.code) + '">' + (c.active ? '停用' : '启用') + '</button>' +
+            '</div>' +
+          '</td>' +
+        '</tr>';
+
+      cardsHtml +=
+        '<article class="order-card static-card">' +
+          '<div class="order-card-head">' +
+            '<div class="order-card-badges">' +
+              '<span class="code-chip" style="font-weight:700">' + escapeHtml(c.code) + '</span>' +
+              stBadge +
+            '</div>' +
+            '<strong style="color:var(--accent)">' + escapeHtml(disc) + '</strong>' +
+          '</div>' +
+          '<div class="order-sku">' + escapeHtml(c.title) + '</div>' +
+          '<div class="order-meta-line">' +
+            '<span>门槛：' + escapeHtml(minText) + '</span>' +
+            '<span class="num">已用：' + escapeHtml(usesText) + '</span>' +
+          '</div>' +
+          '<div class="order-meta-line">' +
+            '<span>适用：' + escapeHtml(skuText) + '</span>' +
+          '</div>' +
+          '<div class="order-card-foot">' +
+            '<span class="num">' + escapeHtml(timeText) + '</span>' +
+            '<div class="action-row">' +
+              '<button type="button" class="btn btn-xs" data-toggle-coupon="' + escapeHtml(c.code) + '">' + (c.active ? '停用' : '启用') + '</button>' +
+              '<button type="button" class="btn btn-xs btn-primary" data-edit-coupon="' + escapeHtml(c.code) + '">编辑</button>' +
+            '</div>' +
+          '</div>' +
+        '</article>';
+    }
+
+    desktopWrap.innerHTML =
+      '<table class="data-table">' +
+        '<thead><tr><th>优惠码 / 标题</th><th>折扣与门槛</th><th>适用范围</th><th>已用 / 上限</th><th>有效期</th><th>状态</th><th>操作</th></tr></thead>' +
+        '<tbody>' + rowsHtml + '</tbody>' +
+      '</table>';
+    mobileList.innerHTML = cardsHtml;
+  }
+
+  function openCouponDrawer(code) {
+    var existing = code ? state.coupons.find(function (x) { return x.code === code; }) : null;
+    state.drawerMode = 'coupon';
+    state.drawerOrderId = '';
+    state.editingCouponCode = existing ? existing.code : '';
+
+    $('drawer-backdrop').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    $('drawer-order-heading').textContent = existing ? ('编辑优惠券 · ' + existing.code) : '新建优惠券';
+    $('drawer-badges').innerHTML = existing
+      ? (existing.active ? '<span class="badge badge-ok">启用中</span>' : '<span class="badge badge-neutral">已停用</span>')
+      : '<span class="badge badge-accent">新优惠券</span>';
+
+    var c = existing || {
+      code: '',
+      title: '',
+      discountType: 'fixed_cents',
+      discountValue: 1000,
+      minAmount: 0,
+      applicableSkus: null,
+      maxUses: 0,
+      startsAt: null,
+      expiresAt: null,
+      active: true
+    };
+    var isPercent = c.discountType === 'percent';
+    var displayDiscountInput = isPercent ? String(c.discountValue) : String((Number(c.discountValue) || 0) / 100);
+    var selectedSkuMap = {};
+    if (Array.isArray(c.applicableSkus)) {
+      for (var i = 0; i < c.applicableSkus.length; i++) selectedSkuMap[c.applicableSkus[i]] = true;
+    }
+
+    var skuCheckHtml = '';
+    for (var j = 0; j < state.products.length; j++) {
+      var prod = state.products[j];
+      skuCheckHtml +=
+        '<label class="sku-check-item">' +
+          '<input type="checkbox" class="cf-sku-check" value="' + escapeHtml(prod.skuId) + '"' + (selectedSkuMap[prod.skuId] ? ' checked' : '') + '>' +
+          '<span title="' + escapeHtml(prod.name) + '">' + escapeHtml(prod.name) + ' (' + escapeHtml(prod.skuId) + ')</span>' +
+        '</label>';
+    }
+
+    $('drawer-body').innerHTML =
+      '<div id="drawer-action-error" class="alert alert-danger hidden" role="alert"></div>' +
+      '<form id="form-coupon-upsert">' +
+        '<div class="drawer-section">' +
+          '<h3 class="drawer-section-title">优惠券规则</h3>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="cf-code">优惠码（必填）</label>' +
+              '<input id="cf-code" class="input mono" type="text" value="' + escapeHtml(c.code) + '"' + (existing ? ' readonly' : ' required') + ' placeholder="如：SAVE10">' +
+              '<div class="form-hint">3–32 位大写字母、数字、_ 或 -</div>' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="cf-title">优惠券标题（必填）</label>' +
+              '<input id="cf-title" class="input" type="text" maxlength="120" value="' + escapeHtml(c.title) + '" required placeholder="如：满 100 减 10">' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="cf-type">折扣类型</label>' +
+              '<select id="cf-type" class="select">' +
+                '<option value="fixed_cents"' + (!isPercent ? ' selected' : '') + '>固定金额立减（元）</option>' +
+                '<option value="percent"' + (isPercent ? ' selected' : '') + '>百分比折扣（减免百分比）</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" id="cf-value-label" for="cf-value">' + (isPercent ? '减免百分比（1–95，填 10 = 立减 10% 即 9 折）' : '立减金额（元）') + '</label>' +
+              '<input id="cf-value" class="input num" type="number" step="' + (isPercent ? '1' : '0.01') + '" min="0.01" value="' + escapeHtml(displayDiscountInput) + '" required>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="cf-min">最低使用门槛（元，0=无门槛）</label>' +
+              '<input id="cf-min" class="input num" type="number" step="0.01" min="0" value="' + escapeHtml(c.minAmount || 0) + '">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="cf-max-uses">最大可用次数（0=不限次）</label>' +
+              '<input id="cf-max-uses" class="input num" type="number" min="0" value="' + escapeHtml(c.maxUses || 0) + '">' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="cf-starts">生效时间（可选）</label>' +
+              '<input id="cf-starts" class="input" type="datetime-local" value="' + escapeHtml(isoToLocalDatetime(c.startsAt)) + '">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="cf-expires">过期时间（可选）</label>' +
+              '<input id="cf-expires" class="input" type="datetime-local" value="' + escapeHtml(isoToLocalDatetime(c.expiresAt)) + '">' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label">适用商品（不勾选表示全店商品适用）</label>' +
+            '<div class="sku-check-grid">' + (skuCheckHtml || '<span class="section-sub">暂无商品</span>') + '</div>' +
+          '</div>' +
+          '<div class="form-row" style="margin-bottom:0">' +
+            '<label class="check-row">' +
+              '<input id="cf-active" type="checkbox"' + (c.active ? ' checked' : '') + '>' +
+              '<span>启用该优惠券</span>' +
+            '</label>' +
+          '</div>' +
+        '</div>' +
+        '<div style="margin-top:14px">' +
+          '<button type="submit" id="btn-submit-coupon" class="btn btn-primary btn-block">' + (existing ? '保存优惠券修改' : '确认创建优惠券') + '</button>' +
+        '</div>' +
+      '</form>';
+
+    var typeSel = $('cf-type');
+    var valLabel = $('cf-value-label');
+    var valInp = $('cf-value');
+    if (typeSel && valLabel && valInp) {
+      typeSel.addEventListener('change', function () {
+        var pct = typeSel.value === 'percent';
+        valLabel.textContent = pct ? '减免百分比（1–95，填 10 = 立减 10% 即 9 折）' : '立减金额（元）';
+        valInp.step = pct ? '1' : '0.01';
+      });
+    }
+
+    var form = $('form-coupon-upsert');
+    if (form) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var codeVal = ($('cf-code').value || '').trim().toUpperCase();
+        var titleVal = ($('cf-title').value || '').trim();
+        var dtype = $('cf-type').value;
+        var rawVal = Number($('cf-value').value);
+        if (!codeVal || !titleVal || !isFinite(rawVal) || rawVal <= 0) {
+          showDrawerActionError('请完整填写优惠码、标题与合法的折扣值');
+          return;
+        }
+        var discountValue = dtype === 'percent' ? Math.round(rawVal) : Math.round(rawVal * 100);
+        var minAmt = Number($('cf-min').value || 0);
+        var maxUses = Math.max(0, parseInt($('cf-max-uses').value, 10) || 0);
+        var skuChecks = document.querySelectorAll('.cf-sku-check:checked');
+        var skus = [];
+        for (var k = 0; k < skuChecks.length; k++) skus.push(skuChecks[k].value);
+        var startsIso = localDatetimeToIso($('cf-starts').value);
+        var expiresIso = localDatetimeToIso($('cf-expires').value);
+
+        var payload = {
+          code: codeVal,
+          title: titleVal,
+          discountType: dtype,
+          discountValue: discountValue,
+          minAmount: isFinite(minAmt) && minAmt >= 0 ? minAmt : 0,
+          applicableSkus: skus.length > 0 ? skus : null,
+          maxUses: maxUses,
+          startsAt: startsIso || null,
+          expiresAt: expiresIso || null,
+          active: $('cf-active').checked
+        };
+
+        var btn = $('btn-submit-coupon');
+        btn.disabled = true;
+        btn.textContent = '正在保存…';
+        apiCall('/api/admin/coupons/upsert', payload).then(function (res) {
+          btn.disabled = false;
+          btn.textContent = existing ? '保存优惠券修改' : '确认创建优惠券';
+          if (!res.ok || !res.json || !res.json.ok) {
+            showDrawerActionError(res.error || '保存优惠券失败');
+            return;
+          }
+          showToast(existing ? '优惠券已更新' : '优惠券已创建', 'ok');
+          closeDrawer();
+          loadCoupons();
+        });
+      });
+    }
+  }
+
+  /* ==================== Render: Promo & Terms Settings ==================== */
+  function syncBannerSkuOptions() {
+    var sel = $('set-banner-cta-sku');
+    if (!sel) return;
+    var current = (state.settings && state.settings.promoBanner && state.settings.promoBanner.ctaSku) || sel.value || '';
+    var html = '<option value="">不指定商品</option>';
+    for (var i = 0; i < state.products.length; i++) {
+      var p = state.products[i];
+      html += '<option value="' + escapeHtml(p.skuId) + '">' + escapeHtml(p.name + ' (' + p.skuId + ')') + '</option>';
+    }
+    sel.innerHTML = html;
+    sel.value = current;
+  }
+
+  function updateTermsCharCounter() {
+    var ta = $('set-terms-content');
+    var counter = $('terms-char-counter');
+    if (!ta || !counter) return;
+    var len = ta.value.length;
+    counter.textContent = len + ' / 12000 字';
+    counter.className = 'char-counter' + (len > 11000 ? ' is-warn' : '');
+  }
+
+  function renderSettingsForm() {
+    var st = state.settings;
+    if (!st) return;
+    var banner = st.promoBanner || {};
+    $('set-banner-enabled').checked = !!banner.enabled;
+    $('set-banner-text').value = banner.text || '';
+    $('set-banner-ends').value = isoToLocalDatetime(banner.endsAt);
+    $('set-banner-cta-text').value = banner.ctaText || '';
+    syncBannerSkuOptions();
+    $('set-banner-cta-sku').value = banner.ctaSku || '';
+    $('set-show-sold').checked = !!st.showSoldCount;
+    $('set-show-low-stock').checked = !!st.showLowStockBadge;
+    $('set-contact-wechat').value = st.contactWechat || '';
+    $('set-after-sale').value = st.afterSaleNotice || '';
+    $('set-terms-title').value = st.termsTitle || '';
+    $('set-terms-content').value = st.termsContent || '';
+    updateTermsCharCounter();
+  }
+
+  /* ==================== Render: Memberships & Stock ==================== */
   function renderMemberStatusPills() {
     var pills = state.memberTab === 'site'
       ? [
@@ -2329,17 +3616,30 @@ export const CONSOLE_HTML = `<!doctype html>
     $('member-status-pills').innerHTML = html;
   }
 
-  function renderMemberships() {
+  function renderMembershipsSection() {
     var m = state.memberships;
     $('count-site-codes').textContent = String((m.total && m.total.siteCodes) || m.siteCodes.length);
     $('count-store-members').textContent = String((m.total && m.total.storeMemberships) || m.storeMemberships.length);
+    var lowCount = (state.summary && state.summary.stockTotals && Number(state.summary.stockTotals.lowStockCount)) || 0;
+    $('count-stock-low').textContent = String(lowCount);
 
     var tabBtns = document.querySelectorAll('[data-member-tab]');
     for (var i = 0; i < tabBtns.length; i++) {
       tabBtns[i].classList.toggle('active', tabBtns[i].getAttribute('data-member-tab') === state.memberTab);
     }
-    renderMemberStatusPills();
 
+    var isStock = state.memberTab === 'stock';
+    $('members-subview').classList.toggle('hidden', isStock);
+    $('stock-subview').classList.toggle('hidden', !isStock);
+    $('member-search-wrap').classList.toggle('hidden', isStock);
+    $('member-status-pills').classList.toggle('hidden', isStock);
+
+    if (isStock) {
+      renderStock();
+      return;
+    }
+
+    renderMemberStatusPills();
     var clr = $('member-search-clear');
     if (clr) clr.classList.toggle('hidden', !state.memberFilter.search);
 
@@ -2394,7 +3694,7 @@ export const CONSOLE_HTML = `<!doctype html>
           '</tr>';
 
         cards +=
-          '<article class="order-card" style="cursor:default">' +
+          '<article class="order-card static-card">' +
             '<div class="order-card-head">' +
               '<div class="order-card-badges">' +
                 '<span class="badge ' + st.cls + '"><span class="badge-dot"></span>' + escapeHtml(st.text) + '</span>' +
@@ -2429,9 +3729,9 @@ export const CONSOLE_HTML = `<!doctype html>
       mobileList.innerHTML = cards;
     } else {
       var list = m.storeMemberships || [];
-      $('members-count-text').textContent = '商店 Pro 年卡：共 ' + list.length + ' 条';
+      $('members-count-text').textContent = '商店会员权益：共 ' + list.length + ' 条';
       if (list.length === 0) {
-        var e2 = '<div class="empty-state"><div class="empty-title">暂无匹配的商店 Pro 年卡</div><div>商店 Pro 年卡核款完成后会自动展示在这里</div></div>';
+        var e2 = '<div class="empty-state"><div class="empty-title">暂无匹配的商店会员权益记录</div><div>商店会员权益订单核款完成后会自动展示在这里</div></div>';
         desktopWrap.innerHTML = e2;
         mobileList.innerHTML = e2;
         return;
@@ -2461,7 +3761,7 @@ export const CONSOLE_HTML = `<!doctype html>
           '<article class="order-card" data-open-order="' + escapeHtml(soid) + '">' +
             '<div class="order-card-head">' +
               '<div class="order-card-badges">' +
-                '<span class="badge badge-accent">商店 Pro 年卡</span>' +
+                '<span class="badge badge-accent">商店会员权益</span>' +
                 '<span class="badge ' + sst.cls + '"><span class="badge-dot"></span>' + escapeHtml(sst.text) + '</span>' +
               '</div>' +
               '<div class="order-amount num">' + (sm.amount !== null && sm.amount !== undefined ? '¥' + escapeHtml(formatMoney(sm.amount)) : '') + '</div>' +
@@ -2478,7 +3778,7 @@ export const CONSOLE_HTML = `<!doctype html>
       }
       desktopWrap.innerHTML =
         '<table class="data-table">' +
-          '<thead><tr><th>归属订单与联系</th><th>年卡状态</th><th>生效与到期（北京时间）</th><th>金额</th><th>操作</th></tr></thead>' +
+          '<thead><tr><th>归属订单与联系</th><th>会员状态</th><th>生效与到期（北京时间）</th><th>金额</th><th>操作</th></tr></thead>' +
           '<tbody>' + sRows + '</tbody>' +
         '</table>';
       mobileList.innerHTML = sCards;
@@ -2488,16 +3788,35 @@ export const CONSOLE_HTML = `<!doctype html>
   /* ==================== Render: Stock ==================== */
   function renderStock() {
     var s = state.summary;
-    if (!s || !Array.isArray(s.stock)) return;
-    $('stock-threshold-text').textContent = '低库存预警阈值：≤ ' + s.restockThreshold + ' 条';
+    var baseStock = (s && Array.isArray(s.stock)) ? s.stock.slice() : [];
+    var seen = {};
+    for (var m = 0; m < baseStock.length; m++) seen[baseStock[m].skuId] = true;
+    for (var n = 0; n < state.products.length; n++) {
+      var dp = state.products[n];
+      if (!seen[dp.skuId]) {
+        baseStock.push({
+          skuId: dp.skuId,
+          name: dp.name,
+          type: 'store',
+          active: dp.active,
+          kvRemaining: 0,
+          d1Remaining: dp.stockRemaining,
+          remaining: dp.stockRemaining,
+          lowStock: dp.lowStock
+        });
+      }
+    }
+
+    var thr = s ? s.restockThreshold : 5;
+    $('stock-threshold-text').textContent = '低库存预警阈值：≤ ' + thr + ' 条';
 
     var listHtml = '';
     var selectEl = $('stock-sku-select');
     var prevVal = selectEl ? selectEl.value : '';
     var optsHtml = '';
 
-    for (var i = 0; i < s.stock.length; i++) {
-      var item = s.stock[i];
+    for (var i = 0; i < baseStock.length; i++) {
+      var item = baseStock[i];
       var autoIss = isAutoIssuedSku(item.skuId);
       var rem = Number(item.remaining) || 0;
       var qtyCls = rem === 0 ? (autoIss ? '' : 'zero') : (item.lowStock ? 'low' : 'ok');
@@ -2534,10 +3853,10 @@ export const CONSOLE_HTML = `<!doctype html>
     $('stock-list').innerHTML = listHtml || '<div class="empty-state">暂无 SKU 库存信息</div>';
     if (selectEl) {
       selectEl.innerHTML = optsHtml;
-      if (prevVal && s.stock.some(function (x) { return x.skuId === prevVal; })) {
+      if (prevVal && baseStock.some(function (x) { return x.skuId === prevVal; })) {
         selectEl.value = prevVal;
       } else {
-        var firstManual = s.stock.find(function (x) { return !isAutoIssuedSku(x.skuId); });
+        var firstManual = baseStock.find(function (x) { return !isAutoIssuedSku(x.skuId); });
         if (firstManual) selectEl.value = firstManual.skuId;
       }
     }
@@ -2581,6 +3900,7 @@ export const CONSOLE_HTML = `<!doctype html>
   /* ==================== Order Detail Drawer ==================== */
   function openOrderDrawer(orderId) {
     if (!orderId) return;
+    state.drawerMode = 'order';
     state.drawerOrderId = orderId;
     state.drawerRevealCode = false;
     $('drawer-backdrop').classList.remove('hidden');
@@ -2592,8 +3912,11 @@ export const CONSOLE_HTML = `<!doctype html>
   }
 
   function closeDrawer() {
+    state.drawerMode = '';
     state.drawerOrderId = '';
     state.drawerDetail = null;
+    state.editingProductSku = '';
+    state.editingCouponCode = '';
     var bd = $('drawer-backdrop');
     if (bd) bd.classList.add('hidden');
     document.body.style.overflow = '';
@@ -2601,7 +3924,7 @@ export const CONSOLE_HTML = `<!doctype html>
 
   function loadOrderDetail(orderId) {
     return apiCall('/api/admin/console/order-detail', { orderId: orderId }).then(function (res) {
-      if (state.drawerOrderId !== orderId) return;
+      if (state.drawerMode !== 'order' || state.drawerOrderId !== orderId) return;
       if (!res.ok || !res.json) {
         $('drawer-body').innerHTML = '<div class="alert alert-danger">' + escapeHtml(res.error || '加载订单详情失败') + '</div>';
         return;
@@ -2638,12 +3961,27 @@ export const CONSOLE_HTML = `<!doctype html>
       : voucher;
     var paidAmt = (o.paidAmount !== null && o.paidAmount !== undefined) ? Number(o.paidAmount) : null;
     var refundedAmt = Number(o.refundedAmount) || 0;
+    var buyerContact = o.buyerContact || o.contact || '';
+    var hasCouponInfo = Boolean(o.couponCode || Number(o.discount) > 0);
+    var pinRow = source === 'store'
+      ? '<div class="kv-row"><span class="kv-key">查单密码状态</span><span class="kv-val">' + (o.hasQueryPin ? '<span class="badge badge-ok">已设查单密码</span>' : '<span class="badge badge-neutral">未设查单密码</span>') + '</span></div>'
+      : '';
+
     var infoRows =
       '<div class="kv-row"><span class="kv-key">商品名称</span><span class="kv-val">' + escapeHtml(o.skuName || o.skuId) + ' <span class="mono" style="color:var(--subtle)">(' + escapeHtml(o.skuId) + ')</span></span></div>' +
-      '<div class="kv-row"><span class="kv-key">数量 / 金额</span><span class="kv-val num">' + escapeHtml(o.quantity || 1) + ' 份 · <strong>¥' + escapeHtml(formatMoney(o.amount)) + '</strong>' + (o.memberPriced ? ' <span class="badge badge-accent">会员价</span>' : '') + '</span></div>' +
+      '<div class="kv-row"><span class="kv-key">数量 / 实付</span><span class="kv-val num">' + escapeHtml(o.quantity || 1) + ' 份 · <strong>¥' + escapeHtml(formatMoney(o.amount)) + '</strong>' + (o.memberPriced ? ' <span class="badge badge-accent">会员价</span>' : '') + '</span></div>' +
+      (hasCouponInfo
+        ? '<div class="kv-row"><span class="kv-key">优惠码 / 减免</span><span class="kv-val num">' +
+            (o.subtotal !== undefined ? '小计 ¥' + escapeHtml(formatMoney(o.subtotal)) + ' · ' : '') +
+            (o.couponCode ? '<span class="code-chip">' + escapeHtml(o.couponCode) + '</span> ' : '') +
+            (Number(o.discount) > 0 ? '<strong style="color:var(--accent)">-¥' + escapeHtml(formatMoney(o.discount)) + '</strong>' : '') +
+          '</span></div>'
+        : '') +
       (paidAmt !== null ? '<div class="kv-row"><span class="kv-key">实收金额</span><span class="kv-val num" style="color:var(--ok)">¥' + escapeHtml(formatMoney(paidAmt)) + '</span></div>' : '') +
       (refundedAmt > 0 ? '<div class="kv-row"><span class="kv-key">已退金额</span><span class="kv-val num" style="color:var(--danger)">¥' + escapeHtml(formatMoney(refundedAmt)) + '</span></div>' : '') +
-      '<div class="kv-row"><span class="kv-key">联系方式</span><span class="kv-val">' + escapeHtml(o.contact || '未填写') + (o.contact ? ' <button type="button" class="btn btn-xs btn-ghost" data-copy-text="' + escapeHtml(o.contact) + '" data-copy-label="联系方式">复制</button>' : '') + '</span></div>' +
+      '<div class="kv-row"><span class="kv-key">买家邮箱 / QQ</span><span class="kv-val">' + escapeHtml(buyerContact || '未填写') + (buyerContact ? ' <button type="button" class="btn btn-xs btn-ghost" data-copy-text="' + escapeHtml(buyerContact) + '" data-copy-label="买家联系方式">复制</button>' : '') + '</span></div>' +
+      pinRow +
+      (o.accountInfo ? '<div class="kv-row"><span class="kv-key">待充账号 / 备注</span><span class="kv-val">' + escapeHtml(o.accountInfo) + ' <button type="button" class="btn btn-xs btn-ghost" data-copy-text="' + escapeHtml(o.accountInfo) + '" data-copy-label="待充账号">复制</button></span></div>' : '') +
       (o.paymentChannel ? '<div class="kv-row"><span class="kv-key">收款渠道</span><span class="kv-val">' + escapeHtml(o.paymentChannel) + '</span></div>' : '') +
       ((o.tradeNo || o.paymentReference) ? '<div class="kv-row"><span class="kv-key">交易/流水号</span><span class="kv-val mono">' + escapeHtml(o.paymentReference || o.tradeNo) + '</span></div>' : '') +
       (voucher ? '<div class="kv-row"><span class="kv-key">凭证 / 卡密</span><span class="kv-val"><span class="code-chip">' + escapeHtml(voucherDisplay) + '</span> <button type="button" class="btn btn-xs" data-copy-text="' + escapeHtml(voucher) + '" data-copy-label="卡密凭证">复制</button></span></div>' : '') +
@@ -2682,7 +4020,7 @@ export const CONSOLE_HTML = `<!doctype html>
       } else {
         sections.push(
           '<div class="drawer-section">' +
-            '<h3 class="drawer-section-title">关联商店 Pro 年卡 <span class="badge ' + mst.cls + '">' + escapeHtml(mst.text) + '</span></h3>' +
+            '<h3 class="drawer-section-title">关联商店会员权益 <span class="badge ' + mst.cls + '">' + escapeHtml(mst.text) + '</span></h3>' +
             '<div class="kv-list">' +
               '<div class="kv-row"><span class="kv-key">生效时间</span><span class="kv-val num">' + escapeHtml(formatBeijingTime(m.startsAt)) + '</span></div>' +
               '<div class="kv-row"><span class="kv-key">到期时间</span><span class="kv-val num">' + escapeHtml(formatBeijingTime(m.expiresAt)) + '</span></div>' +
@@ -2732,7 +4070,7 @@ export const CONSOLE_HTML = `<!doctype html>
       );
     }
 
-    /* 3b. Start Fulfillment (store PAID & PENDING_FULFILLMENT / WAIT_RESTOCK / UNFULFILLED) */
+    /* 3b. Start Fulfillment */
     if (source === 'store' && o.status === 'PAID' &&
         (o.fulfillmentStatus === 'PENDING_FULFILLMENT' || o.fulfillmentStatus === 'WAIT_RESTOCK' || o.fulfillmentStatus === 'UNFULFILLED')) {
       var restockTip = o.fulfillmentStatus === 'WAIT_RESTOCK'
@@ -2763,7 +4101,7 @@ export const CONSOLE_HTML = `<!doctype html>
       );
     }
 
-    /* 3c. Complete Delivery (store PAID & IN_PROGRESS) */
+    /* 3c. Complete Delivery */
     if (source === 'store' && o.status === 'PAID' && o.fulfillmentStatus === 'IN_PROGRESS') {
       actionParts.push(
         '<div class="drawer-section" style="border-color:var(--ok-border)">' +
@@ -2779,7 +4117,32 @@ export const CONSOLE_HTML = `<!doctype html>
       );
     }
 
-    /* 3d. After-sale (store PAID & not AFTER_SALE / REVOKED) */
+    /* 3c2. Reset Query PIN (store orders) */
+    if (source === 'store') {
+      actionParts.push(
+        '<details class="collapsible-box" id="box-reset-pin">' +
+          '<summary class="collapsible-summary"><span>重置买家查单密码</span><span style="font-size:12px;color:var(--muted)">展开 ▾</span></summary>' +
+          '<div class="collapsible-inner">' +
+            '<form id="form-reset-pin" data-order-id="' + escapeHtml(oid) + '" autocomplete="off">' +
+              '<div class="form-grid-2">' +
+                '<div class="form-row">' +
+                  '<label class="field-label" for="rp-pin">新查单密码（4–6 位字母或数字）</label>' +
+                  '<input id="rp-pin" class="input mono" type="text" maxlength="6" placeholder="如：Ab12 或 8899" autocomplete="off" required>' +
+                '</div>' +
+                '<div class="form-row">' +
+                  '<label class="field-label" for="rp-contact">买家邮箱或 QQ 号（可选修正）</label>' +
+                  '<input id="rp-contact" class="input" type="text" maxlength="120" value="' + escapeHtml(buyerContact) + '" placeholder="留空则沿用原联系方式">' +
+                '</div>' +
+              '</div>' +
+              '<div class="form-hint" style="margin-bottom:10px">重置后旧密码立即失效，同时清除该买家的查单失败锁定；页面不留存明文密码。</div>' +
+              '<button type="submit" class="btn btn-primary btn-block">确认重置查单密码</button>' +
+            '</form>' +
+          '</div>' +
+        '</details>'
+      );
+    }
+
+    /* 3d. After-sale */
     if (source === 'store' && o.status === 'PAID' && o.fulfillmentStatus !== 'AFTER_SALE' && o.fulfillmentStatus !== 'REVOKED') {
       actionParts.push(
         '<details class="collapsible-box" id="box-after-sale">' +
@@ -2813,7 +4176,7 @@ export const CONSOLE_HTML = `<!doctype html>
       );
     }
 
-    /* 3e. Close Unpaid Order (PENDING: site or store manual) */
+    /* 3e. Close Unpaid Order */
     if (o.status === 'PENDING' && (source === 'site' || o.kind === 'manual')) {
       actionParts.push(
         '<details class="collapsible-box" id="box-close-order">' +
@@ -2832,7 +4195,7 @@ export const CONSOLE_HTML = `<!doctype html>
       );
     }
 
-    /* 3f. Refund & Revoke (PAID / PAID_WAIT_RESTOCK with remaining > 0; both store & site) */
+    /* 3f. Refund & Revoke */
     var refundableBase = paidAmt !== null ? paidAmt : Number(o.amount || 0);
     var remainingRefundable = Math.max(0, Math.round((refundableBase - refundedAmt) * 100) / 100);
     if ((o.status === 'PAID' || o.status === 'PAID_WAIT_RESTOCK') && remainingRefundable > 0) {
@@ -2843,7 +4206,7 @@ export const CONSOLE_HTML = `<!doctype html>
           '<div class="danger-inner">' +
             '<div class="alert alert-danger" style="margin-bottom:12px">' +
               '<strong>重要提示：</strong>全额退款将同步原路退款并自动作废卡密/撤销会员权益' +
-              (source === 'store' && o.kind === 'manual' ? '（商店人工单将登记线下退款并撤销商店 Pro 年卡权益）。' : '。') +
+              (source === 'store' && o.kind === 'manual' ? '（商店人工单将登记线下退款并撤销商店会员权益）。' : '。') +
             '</div>' +
             '<form id="form-refund-order" data-order-id="' + escapeHtml(oid) + '" data-last6="' + escapeHtml(last6) + '" data-max-refund="' + escapeHtml(formatMoney(remainingRefundable)) + '">' +
               '<div class="form-row">' +
@@ -2869,7 +4232,7 @@ export const CONSOLE_HTML = `<!doctype html>
       sections.push(actionErrorBox + actionParts.join(''));
     }
 
-    /* 4. Site Refunds History (if any) */
+    /* 4. Site Refunds History */
     if (source === 'site' && Array.isArray(o.refunds) && o.refunds.length > 0) {
       var rfRows = '';
       for (var r = 0; r < o.refunds.length; r++) {
@@ -2890,16 +4253,12 @@ export const CONSOLE_HTML = `<!doctype html>
       for (var e = events.length - 1; e >= 0; e--) {
         var ev = events[e];
         var dotCls = '';
-        if (ev.action === 'complete' || ev.action === 'confirm_paid' || ev.action === 'membership_granted') dotCls = 'ok';
+        if (ev.action === 'complete' || ev.action === 'confirm_paid' || ev.action === 'membership_granted' || ev.action === 'reset_query_pin') dotCls = 'ok';
         else if (ev.action === 'refund' || ev.action === 'refund_partial' || ev.action === 'after_sale' || ev.action === 'revoke_membership') dotCls = 'danger';
-        else if (ev.action === 'voucher_wait_restock') dotCls = 'warn';
+        else if (ev.action === 'voucher_wait_restock' || ev.action === 'wait_restock') dotCls = 'warn';
         var trans = [];
-        if (ev.fromStatus || ev.toStatus) {
-          trans.push((ev.fromStatus || '—') + ' → ' + (ev.toStatus || '—'));
-        }
-        if (ev.fromFulfillment || ev.toFulfillment) {
-          trans.push((ev.fromFulfillment || '—') + ' → ' + (ev.toFulfillment || '—'));
-        }
+        if (ev.fromStatus || ev.toStatus) trans.push((ev.fromStatus || '—') + ' → ' + (ev.toStatus || '—'));
+        if (ev.fromFulfillment || ev.toFulfillment) trans.push((ev.fromFulfillment || '—') + ' → ' + (ev.toFulfillment || '—'));
         tlHtml +=
           '<div class="tl-item">' +
             '<span class="tl-dot ' + dotCls + '"></span>' +
@@ -3032,6 +4391,36 @@ export const CONSOLE_HTML = `<!doctype html>
             return;
           }
           afterWriteSuccess(orderId, '发货已完成，订单已办结');
+        });
+      });
+    }
+
+    var rpForm = $('form-reset-pin');
+    if (rpForm) {
+      rpForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var orderId = rpForm.getAttribute('data-order-id');
+        var btn = rpForm.querySelector('button[type="submit"]');
+        var pinInput = $('rp-pin');
+        var newPin = (pinInput.value || '').trim();
+        var contactVal = ($('rp-contact').value || '').trim();
+        if (!/^[A-Za-z0-9]{4,6}$/.test(newPin)) {
+          showDrawerActionError('查单密码必须为 4–6 位数字或字母');
+          return;
+        }
+        var payload = { orderId: orderId, newPin: newPin };
+        if (contactVal) payload.contact = contactVal;
+        btn.disabled = true;
+        btn.textContent = '正在重置查单密码…';
+        apiCall('/api/admin/orders/reset-pin', payload).then(function (res) {
+          btn.disabled = false;
+          btn.textContent = '确认重置查单密码';
+          pinInput.value = '';
+          if (!res.ok || !res.json || !res.json.ok) {
+            showDrawerActionError(res.error || '重置查单密码失败');
+            return;
+          }
+          afterWriteSuccess(orderId, '查单密码已重置并立即生效');
         });
       });
     }
@@ -3185,7 +4574,7 @@ export const CONSOLE_HTML = `<!doctype html>
     loadOrders();
   });
 
-  /* Order Search Debounce + Enter */
+  /* Order Search */
   var orderSearchTimer = null;
   $('order-search-input').addEventListener('input', function (ev) {
     state.orderFilter.search = ev.target.value.trim();
@@ -3212,7 +4601,75 @@ export const CONSOLE_HTML = `<!doctype html>
     loadOrders();
   });
 
-  /* Member Search Debounce */
+  /* Product Search & New */
+  $('product-search-input').addEventListener('input', function (ev) {
+    state.productFilter.search = ev.target.value.trim();
+    renderProducts();
+  });
+  $('product-search-clear').addEventListener('click', function () {
+    $('product-search-input').value = '';
+    state.productFilter.search = '';
+    renderProducts();
+  });
+  $('btn-new-product').addEventListener('click', function () {
+    openProductDrawer('');
+  });
+
+  /* Coupon Search & New */
+  $('coupon-search-input').addEventListener('input', function (ev) {
+    state.couponFilter.search = ev.target.value.trim();
+    renderCoupons();
+  });
+  $('coupon-search-clear').addEventListener('click', function () {
+    $('coupon-search-input').value = '';
+    state.couponFilter.search = '';
+    renderCoupons();
+  });
+  $('btn-new-coupon').addEventListener('click', function () {
+    openCouponDrawer('');
+  });
+
+  /* Promo & Terms Settings Form */
+  $('set-terms-content').addEventListener('input', updateTermsCharCounter);
+  $('btn-reload-settings').addEventListener('click', function () {
+    loadSettings().then(function () { showToast('已重新加载最新设置', 'ok'); });
+  });
+  $('settings-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var btn = $('btn-save-settings');
+    var payload = {
+      settings: {
+        promoBanner: {
+          enabled: $('set-banner-enabled').checked,
+          text: $('set-banner-text').value.trim(),
+          endsAt: localDatetimeToIso($('set-banner-ends').value),
+          ctaText: $('set-banner-cta-text').value.trim(),
+          ctaSku: $('set-banner-cta-sku').value.trim()
+        },
+        showSoldCount: $('set-show-sold').checked,
+        showLowStockBadge: $('set-show-low-stock').checked,
+        contactWechat: $('set-contact-wechat').value.trim(),
+        afterSaleNotice: $('set-after-sale').value.trim(),
+        termsTitle: $('set-terms-title').value.trim(),
+        termsContent: $('set-terms-content').value
+      }
+    };
+    btn.disabled = true;
+    btn.textContent = '正在保存…';
+    apiCall('/api/admin/settings/update', payload).then(function (res) {
+      btn.disabled = false;
+      btn.textContent = '保存全部促销与说明设置';
+      if (!res.ok || !res.json || !res.json.ok) {
+        showToast(res.error || '保存设置失败', 'danger');
+        return;
+      }
+      state.settings = res.json.settings;
+      renderSettingsForm();
+      showToast('促销与说明设置已保存生效', 'ok');
+    });
+  });
+
+  /* Member Search */
   var memberSearchTimer = null;
   $('member-search-input').addEventListener('input', function (ev) {
     state.memberFilter.search = ev.target.value.trim();
@@ -3257,6 +4714,7 @@ export const CONSOLE_HTML = `<!doctype html>
       updateStockCounter();
       showToast('导入成功：新增 ' + added + ' 条' + (dups > 0 ? '，跳过重复 ' + dups + ' 条' : '') + '，当前共 ' + total + ' 条', 'ok');
       loadSummary();
+      loadProducts();
     });
   });
 
@@ -3266,7 +4724,7 @@ export const CONSOLE_HTML = `<!doctype html>
     if (ev.target === $('drawer-backdrop')) closeDrawer();
   });
   document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape' && state.drawerOrderId) closeDrawer();
+    if (ev.key === 'Escape' && state.drawerMode) closeDrawer();
   });
 
   /* Global Delegated Click Handler */
@@ -3274,7 +4732,6 @@ export const CONSOLE_HTML = `<!doctype html>
     var target = ev.target;
     if (!target || !target.closest) return;
 
-    /* Copy Button */
     var copyBtn = target.closest('[data-copy-text]');
     if (copyBtn) {
       ev.stopPropagation();
@@ -3282,14 +4739,12 @@ export const CONSOLE_HTML = `<!doctype html>
       return;
     }
 
-    /* Tab Switch */
     var tabBtn = target.closest('[data-tab]');
     if (tabBtn) {
       setActiveTab(tabBtn.getAttribute('data-tab'));
       return;
     }
 
-    /* Overview KPI / Quick Filter Jumps */
     var ovAction = target.closest('[data-overview-action], [data-quick-filter]');
     if (ovAction) {
       var act = ovAction.getAttribute('data-overview-action') || ovAction.getAttribute('data-quick-filter');
@@ -3314,14 +4769,15 @@ export const CONSOLE_HTML = `<!doctype html>
         setActiveTab('orders');
         loadOrders();
       } else if (act === 'memberships') {
+        state.memberTab = 'site';
         setActiveTab('memberships');
       } else if (act === 'stock') {
-        setActiveTab('stock');
+        state.memberTab = 'stock';
+        setActiveTab('memberships');
       }
       return;
     }
 
-    /* Order Source / Status Filters */
     var srcBtn = target.closest('[data-order-source]');
     if (srcBtn) {
       state.orderFilter.source = srcBtn.getAttribute('data-order-source');
@@ -3335,7 +4791,61 @@ export const CONSOLE_HTML = `<!doctype html>
       return;
     }
 
-    /* Member Sub-tab & Status */
+    var prodStatusBtn = target.closest('[data-product-status]');
+    if (prodStatusBtn) {
+      state.productFilter.status = prodStatusBtn.getAttribute('data-product-status');
+      renderProducts();
+      return;
+    }
+
+    var editProdBtn = target.closest('[data-edit-product]');
+    if (editProdBtn) {
+      openProductDrawer(editProdBtn.getAttribute('data-edit-product'));
+      return;
+    }
+
+    var toggleProdBtn = target.closest('[data-toggle-product]');
+    if (toggleProdBtn) {
+      var tSku = toggleProdBtn.getAttribute('data-toggle-product');
+      var targetProd = state.products.find(function (x) { return x.skuId === tSku; });
+      if (!targetProd) return;
+      toggleProdBtn.disabled = true;
+      apiCall('/api/admin/products/upsert', { skuId: tSku, active: !targetProd.active }).then(function (res) {
+        toggleProdBtn.disabled = false;
+        if (!res.ok || !res.json || !res.json.ok) {
+          showToast(res.error || '切换商品状态失败', 'danger');
+          return;
+        }
+        showToast(res.json.product && res.json.product.active ? '商品已上架' : '商品已下架', 'ok');
+        loadProducts();
+      });
+      return;
+    }
+
+    var editCouponBtn = target.closest('[data-edit-coupon]');
+    if (editCouponBtn) {
+      openCouponDrawer(editCouponBtn.getAttribute('data-edit-coupon'));
+      return;
+    }
+
+    var toggleCouponBtn = target.closest('[data-toggle-coupon]');
+    if (toggleCouponBtn) {
+      var cCode = toggleCouponBtn.getAttribute('data-toggle-coupon');
+      var targetCoupon = state.coupons.find(function (x) { return x.code === cCode; });
+      if (!targetCoupon) return;
+      toggleCouponBtn.disabled = true;
+      apiCall('/api/admin/coupons/toggle', { code: cCode, active: !targetCoupon.active }).then(function (res) {
+        toggleCouponBtn.disabled = false;
+        if (!res.ok || !res.json || !res.json.ok) {
+          showToast(res.error || '切换优惠券状态失败', 'danger');
+          return;
+        }
+        showToast(res.json.active ? '优惠券已启用' : '优惠券已停用', 'ok');
+        loadCoupons();
+      });
+      return;
+    }
+
     var memTab = target.closest('[data-member-tab]');
     if (memTab) {
       state.memberTab = memTab.getAttribute('data-member-tab');
@@ -3343,7 +4853,7 @@ export const CONSOLE_HTML = `<!doctype html>
         state.memberFilter.status = '';
         loadMemberships();
       } else {
-        renderMemberships();
+        renderMembershipsSection();
       }
       return;
     }
@@ -3354,17 +4864,15 @@ export const CONSOLE_HTML = `<!doctype html>
       return;
     }
 
-    /* Toggle Reveal Code in Memberships */
     var toggleCode = target.closest('[data-toggle-code]');
     if (toggleCode) {
       ev.stopPropagation();
       var code = toggleCode.getAttribute('data-toggle-code');
       state.revealedCodes[code] = !state.revealedCodes[code];
-      renderMemberships();
+      renderMembershipsSection();
       return;
     }
 
-    /* Toggle Reveal Code in Drawer */
     var drawerToggle = target.closest('[data-drawer-toggle-code]');
     if (drawerToggle) {
       state.drawerRevealCode = !state.drawerRevealCode;
@@ -3372,7 +4880,6 @@ export const CONSOLE_HTML = `<!doctype html>
       return;
     }
 
-    /* Select SKU for Restock */
     var restockBtn = target.closest('[data-select-stock-sku]');
     if (restockBtn) {
       var sku = restockBtn.getAttribute('data-select-stock-sku');
@@ -3385,12 +4892,12 @@ export const CONSOLE_HTML = `<!doctype html>
       return;
     }
 
-    /* Jump to Restock from Drawer */
     var jumpRestock = target.closest('[data-jump-restock]');
     if (jumpRestock) {
       var targetSku = jumpRestock.getAttribute('data-jump-restock');
       closeDrawer();
-      setActiveTab('stock');
+      state.memberTab = 'stock';
+      setActiveTab('memberships');
       var sel2 = $('stock-sku-select');
       if (sel2) sel2.value = targetSku;
       var ta2 = $('stock-codes-input');
@@ -3398,7 +4905,6 @@ export const CONSOLE_HTML = `<!doctype html>
       return;
     }
 
-    /* Open Order Detail Drawer */
     var openOrd = target.closest('[data-open-order]');
     if (openOrd) {
       openOrderDrawer(openOrd.getAttribute('data-open-order'));

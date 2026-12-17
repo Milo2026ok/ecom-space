@@ -190,14 +190,17 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 
           <div class="pro-pay-form-row">
             <div class="pro-pay-field">
-              <label for="pro-pay-contact" class="pro-pay-label">接收凭证 / 售后联系方式（选填）</label>
+              <label for="pro-pay-contact" class="pro-pay-label">
+                接收凭证 / 售后联系方式（必填）<span class="pro-req-mark" aria-hidden="true">*</span>
+              </label>
               <input
                 id="pro-pay-contact"
                 type="text"
                 class="pro-pay-input"
-                placeholder="邮箱或微信号，便于卡密补发与售后核对"
+                placeholder="请输入微信号或常用邮箱，用于订单核对与卡密补发"
                 maxlength="128"
                 autocomplete="email"
+                required
               />
             </div>
             <div class="pro-pay-cta-wrap">
@@ -247,83 +250,97 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
           ))}
         </div>
 
-        <!-- Manual Contact Channel Grid -->
+        <!-- Manual Contact Channel Grid (collapsed by default when online Alipay is enabled) -->
         <div id="pro-manual-wrap" class:list={['pro-manual-wrap', { 'is-highlighted': !hasPaymentApi }]}>
-          <div id="pro-manual-head" class="pro-manual-head">
-            <span id="pro-manual-kicker" class="kicker">
-              {hasPaymentApi ? 'MANUAL CHANNEL · 人工核验通道与备注口令' : 'OFFICIAL CHANNEL · 客服微信核验开通'}
-            </span>
-            <span id="pro-manual-hint" class="pro-manual-hint">
-              {qrSrc
-                ? `微信扫码或复制客服微信号 ${SITE_CONFIG.wechatId} 并备注口令，确认到账后由客服说明领取方式`
-                : `复制客服微信号 ${SITE_CONFIG.wechatId} 并备注口令核验开通，确认到账后由客服说明领取方式`}
-            </span>
-          </div>
+          <button
+            type="button"
+            id="pro-manual-toggle"
+            class="pro-manual-toggle"
+            hidden={!hasPaymentApi}
+            aria-expanded={hasPaymentApi ? 'false' : 'true'}
+            aria-controls="pro-manual-collapsible"
+          >
+            <span>没有支付宝？展开微信人工开通通道</span>
+            <span id="pro-manual-toggle-caret" class="pro-manual-caret" aria-hidden="true">▾</span>
+          </button>
 
-          <div class="pro-connect-grid">
-            <div class="pro-qr-panel">
-              {qrSrc ? (
-                <img src={qrSrc} alt="添加作者微信二维码" class="pro-qr-img" />
-              ) : (
-                <div class="pro-qr-placeholder" aria-label="添加作者微信人工核验开通">
-                  <span class="qr-corner qr-tl" aria-hidden="true"></span>
-                  <span class="qr-corner qr-tr" aria-hidden="true"></span>
-                  <span class="qr-corner qr-bl" aria-hidden="true"></span>
-                  <span class="qr-corner qr-br" aria-hidden="true"></span>
-                  <span class="kicker">CONTACT WECHAT</span>
-                  <strong class="qr-placeholder-title">微信人工核验开通</strong>
-                  <span class="qr-placeholder-sub">添加微信号核对方案和金额</span>
-                </div>
-              )}
-              <div class="pro-qr-caption">
-                <span>微信号：<strong class="mono">{SITE_CONFIG.wechatId}</strong></span>
-                <button
-                  type="button"
-                  class="pro-inline-copy"
-                  data-copy-text={SITE_CONFIG.wechatId}
-                  data-copy-msg={`已复制微信号：${SITE_CONFIG.wechatId}`}
-                >
-                  复制
-                </button>
-              </div>
+          <div id="pro-manual-collapsible" class="pro-manual-collapsible" hidden={hasPaymentApi}>
+            <div id="pro-manual-head" class="pro-manual-head">
+              <span id="pro-manual-kicker" class="kicker">
+                {hasPaymentApi ? 'MANUAL CHANNEL · 人工核验通道与备注口令' : 'OFFICIAL CHANNEL · 客服微信核验开通'}
+              </span>
+              <span id="pro-manual-hint" class="pro-manual-hint">
+                {qrSrc
+                  ? `微信扫码或复制客服微信号 ${SITE_CONFIG.wechatId} 并备注口令，确认到账后由客服说明领取方式`
+                  : `复制客服微信号 ${SITE_CONFIG.wechatId} 并备注口令核验开通，确认到账后由客服说明领取方式`}
+              </span>
             </div>
 
-            <div class="pro-steps-panel">
-              <div class="pro-note-box">
-                <div class="pro-note-head">
-                  <span class="kicker">CONTACT CODE · 当前档位备注口令</span>
-                </div>
-                <div class="pro-note-row">
-                  <code id="pro-note-code" class="mono">{SITE_CONFIG.earlyBirdNoteCode}</code>
+            <div class="pro-connect-grid">
+              <div class="pro-qr-panel">
+                {qrSrc ? (
+                  <img src={qrSrc} alt="添加作者微信二维码" class="pro-qr-img" />
+                ) : (
+                  <div class="pro-qr-placeholder" aria-label="添加作者微信人工核验开通">
+                    <span class="qr-corner qr-tl" aria-hidden="true"></span>
+                    <span class="qr-corner qr-tr" aria-hidden="true"></span>
+                    <span class="qr-corner qr-bl" aria-hidden="true"></span>
+                    <span class="qr-corner qr-br" aria-hidden="true"></span>
+                    <span class="kicker">CONTACT WECHAT</span>
+                    <strong class="qr-placeholder-title">微信人工核验开通</strong>
+                    <span class="qr-placeholder-sub">添加微信号核对方案和金额</span>
+                  </div>
+                )}
+                <div class="pro-qr-caption">
+                  <span>微信号：<strong class="mono">{SITE_CONFIG.wechatId}</strong></span>
                   <button
                     type="button"
-                    id="pro-copy-note-btn"
-                    class="btn btn-sm"
-                    data-copy-text={SITE_CONFIG.earlyBirdNoteCode}
-                    data-copy-msg="已复制联系备注口令"
+                    class="pro-inline-copy"
+                    data-copy-text={SITE_CONFIG.wechatId}
+                    data-copy-msg={`已复制微信号：${SITE_CONFIG.wechatId}`}
                   >
-                    一键复制口令
+                    复制
                   </button>
                 </div>
               </div>
 
-              {hasCardShop && (
-                <div class="pro-shop-bar">
-                  <span class="pro-shop-label">支持自助发卡平台购卡</span>
-                  <a
-                    href={SITE_CONFIG.cardShopUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="btn btn-sm"
-                  >
-                    {SITE_CONFIG.cardShopLabel} ↗
-                  </a>
+              <div class="pro-steps-panel">
+                <div class="pro-note-box">
+                  <div class="pro-note-head">
+                    <span class="kicker">CONTACT CODE · 当前档位备注口令</span>
+                  </div>
+                  <div class="pro-note-row">
+                    <code id="pro-note-code" class="mono">{SITE_CONFIG.earlyBirdNoteCode}</code>
+                    <button
+                      type="button"
+                      id="pro-copy-note-btn"
+                      class="btn btn-sm"
+                      data-copy-text={SITE_CONFIG.earlyBirdNoteCode}
+                      data-copy-msg="已复制联系备注口令"
+                    >
+                      一键复制口令
+                    </button>
+                  </div>
                 </div>
-              )}
 
-              <p id="pro-plan-boundary" class="pro-plan-boundary">
-                仅限电商知识与工具资料；海外账号代充与外区礼品卡请前往独立商店。
-              </p>
+                {hasCardShop && (
+                  <div class="pro-shop-bar">
+                    <span class="pro-shop-label">支持自助发卡平台购卡</span>
+                    <a
+                      href={SITE_CONFIG.cardShopUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="btn btn-sm"
+                    >
+                      {SITE_CONFIG.cardShopLabel} ↗
+                    </a>
+                  </div>
+                )}
+
+                <p id="pro-plan-boundary" class="pro-plan-boundary">
+                  仅限电商知识与工具资料；海外账号代充与外区礼品卡请前往独立商店。
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -764,6 +781,12 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     font-weight: 500;
   }
 
+  .pro-req-mark {
+    color: var(--warn);
+    margin-left: 3px;
+    font-weight: 700;
+  }
+
   .pro-pay-input {
     width: 100%;
     height: 40px;
@@ -778,6 +801,10 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
   .pro-pay-input:focus {
     outline: none;
     border-color: var(--ink);
+  }
+
+  .pro-pay-input.is-invalid {
+    border-color: var(--warn);
   }
 
   .pro-pay-cta-wrap {
@@ -887,6 +914,45 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
   .pro-manual-wrap {
     padding-top: 10px;
     border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .pro-manual-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    text-align: left;
+    transition: border-color var(--t-fast), color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .pro-manual-toggle:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+    background: var(--bg);
+  }
+
+  .pro-manual-caret {
+    font-size: 12px;
+    color: var(--ink-3);
+    transition: transform var(--t-fast);
+  }
+
+  .pro-manual-toggle[aria-expanded="true"] .pro-manual-caret {
+    transform: rotate(180deg);
+  }
+
+  .pro-manual-collapsible {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -1287,6 +1353,8 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     const autoFlowEl = document.getElementById('pro-auto-flow');
     const manualFlowEl = document.getElementById('pro-manual-flow');
     const manualWrapEl = document.getElementById('pro-manual-wrap');
+    const manualToggleBtn = document.getElementById('pro-manual-toggle') as HTMLButtonElement | null;
+    const manualCollapsibleEl = document.getElementById('pro-manual-collapsible');
     const manualHeadEl = document.getElementById('pro-manual-head');
     const manualKickerEl = document.getElementById('pro-manual-kicker');
     const manualHintEl = document.getElementById('pro-manual-hint');
@@ -1379,6 +1447,42 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       }
     }
 
+    let manualExpandedByUser = false;
+
+    function syncManualCollapsible(showOnlinePay: boolean, isService: boolean) {
+      if (!manualToggleBtn || !manualCollapsibleEl) return;
+      if (showOnlinePay && !isService) {
+        manualToggleBtn.hidden = false;
+        manualCollapsibleEl.hidden = !manualExpandedByUser;
+        manualToggleBtn.setAttribute('aria-expanded', String(manualExpandedByUser));
+        const labelSpan = manualToggleBtn.querySelector('span');
+        if (labelSpan) {
+          labelSpan.textContent = manualExpandedByUser
+            ? '收起微信人工开通通道'
+            : '没有支付宝？展开微信人工开通通道';
+        }
+      } else {
+        manualToggleBtn.hidden = true;
+        manualCollapsibleEl.hidden = false;
+        manualToggleBtn.setAttribute('aria-expanded', 'true');
+      }
+    }
+
+    if (manualToggleBtn) {
+      manualToggleBtn.addEventListener('click', () => {
+        manualExpandedByUser = !manualExpandedByUser;
+        const apiBase = resolvePaymentApiBase(PAYMENT_API_BASE);
+        const isService = activePlan === 'service';
+        syncManualCollapsible(Boolean(apiBase) && !isService, isService);
+      });
+    }
+
+    if (payContactInput) {
+      payContactInput.addEventListener('input', () => {
+        payContactInput.classList.remove('is-invalid');
+      });
+    }
+
     function syncPayControls() {
       const expired = isPromoExpired();
       syncLifetimeDisplay(expired);
@@ -1403,6 +1507,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
       if (autoFlowEl) autoFlowEl.hidden = !showOnlinePay;
       if (manualFlowEl) manualFlowEl.hidden = showOnlinePay || isService;
       if (manualWrapEl) manualWrapEl.classList.toggle('is-highlighted', !showOnlinePay && !isService);
+      syncManualCollapsible(showOnlinePay, isService);
 
       if (tabBuyBtn) {
         tabBuyBtn.textContent = showOnlinePay ? '01 · 支付宝在线开通' : '01 · 联系客服开通';
@@ -1498,7 +1603,9 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
     }) {
       const options = opts || {};
       const isService = options.plan === 'service';
+      manualExpandedByUser = false;
       invalidatePendingRequest();
+      if (payContactInput) payContactInput.classList.remove('is-invalid');
 
       // 打开购买弹窗本身也视为一次早鸟触发（与全站共用同一个 24 小时时间戳）
       if (!isService && typeof window.__ecomPromoActivate === 'function') {
@@ -1526,6 +1633,7 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
             '本渠道仅协助官方正规渠道充值与正版外区礼品卡代购，请复制下方对应业务口令添加客服微信核对当日实时报价。';
         }
         setNoteCode(options.noteCode || '海外订阅咨询', 'service');
+        syncManualCollapsible(false, true);
       } else {
         if (titleEl) titleEl.textContent = defaultTitle;
         if (descEl) descEl.innerHTML = defaultDescHtml;
@@ -1607,6 +1715,30 @@ const hasPaymentApi = Boolean(PAYMENT_API_BASE);
         }
 
         const contact = payContactInput ? payContactInput.value.trim() : '';
+        if (!contact) {
+          setPayStatus('err', '请先填写您的微信号或常用邮箱，用于订单核对与卡密补发。');
+          if (payContactInput) {
+            payContactInput.classList.add('is-invalid');
+            payContactInput.focus();
+          }
+          return;
+        }
+        if (contact.length < 3 || !/[A-Za-z0-9]/.test(contact)) {
+          setPayStatus('err', '请填写有效的微信号或邮箱地址（至少 3 位字母或数字）。');
+          if (payContactInput) {
+            payContactInput.classList.add('is-invalid');
+            payContactInput.focus();
+          }
+          return;
+        }
+        if (contact.includes('@') && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact)) {
+          setPayStatus('err', '邮箱格式有误，请核对后重新输入。');
+          if (payContactInput) {
+            payContactInput.classList.add('is-invalid');
+            payContactInput.focus();
+          }
+          return;
+        }
         const returnUrl = buildPayResultReturnUrl(payResultHref);
 
         invalidatePendingRequest();

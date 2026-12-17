@@ -1,25 +1,167 @@
 /**
- * 商店专用订单服务客户端与订单状态文案映射。
- * 与主站支付 API 隔离：新接口统一 POST JSON，无外层包装；非 2xx 读取 error 字段。
+ * 独立商店专用 API 客户端与状态工具（仅由 /store/ 及 /store/terms/ 引用）。
+ * 严格零浏览器本地订单/卡密/凭证存储：所有查单结果与会员态仅保存在页面内存。
  */
 import { SITE_CONFIG } from '../data/site-config';
 import { STORE_API_BASE } from '../data/store-env';
 
-export const STORE_API_OVERRIDE_STORAGE_KEY = 'ecom_space_store_api_base';
+const DEFAULT_CONTACT_WECHAT = SITE_CONFIG.wechatId || 'zhangfacai_ecom';
 
-const CONTACT_WECHAT = SITE_CONFIG.wechatId || 'zhangfacai_ecom';
+export const DEFAULT_STORE_AFTER_SALE_NOTICE =
+  '商店会员权益（¥99/年）：除 Claude 外，正常使用下单 7 天内异常退全款，超过 7 天根据订单时间按剩余使用时间比例退款，具体以 /store/terms/ 说明为准。';
+
+export const DEFAULT_STORE_TERMS_TITLE = '商店会员权益与售后保障说明';
+
+export const DEFAULT_STORE_TERMS_CONTENT =
+  '欢迎使用本商店。为保障您的会员权益与售后体验，请在购买前仔细阅读以下说明：\n' +
+  '1. 商店会员权益（¥99/年）：自付款开通之日起 365 天内有效，享全店商品会员专享价、优先稳妥渠道与专属售后保障；到期前可按年续费。\n' +
+  '2. 会员专属售后保障（除 Claude 外）：仅限有效期内「商店会员权益」会员，在正常使用前提下，除 Claude 相关商品外：下单 7 天内（自下单付款起算 7×24 小时内）出现渠道异常，支持全额退款；超过 7 天出现渠道异常，根据订单下单时间按剩余未使用天数比例折算退款（单笔退款上限不超过该笔订单实付金额）。\n' +
+  '3. Claude 商品特别说明：受上游平台风控策略限制，Claude 相关商品不适用上述 7 天全额退款及超过 7 天按剩余时间比例退款条款，具体售后口径以商品详情及客服人工核对为准。\n' +
+  '4. 正常使用前提与不适用情形：上述保障仅适用于合规个人正常自用引发的渠道端异常；因多人共享账号、违反官方服务条款、滥用/违规脚本或高危节点触发封号，或拒绝配合提供异常截图/录屏核验的情形，不适用本保障。\n' +
+  '5. 订单查询与售后申请方式：本商店不在用户浏览器本地保存订单与卡密，请务必在下单时填写本人常用邮箱或 QQ 号并牢记自设的 4–6 位查单密码；随时可在商店页凭「邮箱/QQ 号 + 查单密码」查询名下订单、卡密与会员到期日。申请售后请携带订单号联系页面公示客服微信处理。';
 
 export interface StoreRequestOptions {
   signal?: AbortSignal;
+}
+
+export interface StoreCatalogProduct {
+  skuId: string;
+  name: string;
+  subtitle: string;
+  category: string;
+  badge: string;
+  promoTag: string;
+  description: string;
+  features: string[];
+  imageUrl: string;
+  price: number;
+  priceCents: number;
+  memberPrice: number;
+  memberPriceCents: number;
+  originalPrice: number;
+  originalPriceCents: number;
+  checkoutMode: 'online' | 'manual' | 'inquiry';
+  onlineEnabled: boolean;
+  fulfillmentKind: string;
+  bundleTargetSku: string;
+  requiresAccountInput: boolean;
+  accountInputLabel: string;
+  sortOrder: number;
+  stockRemaining: number;
+  lowStock: boolean;
+  soldCount: number;
+}
+
+export interface StorePromoBanner {
+  enabled: boolean;
+  text: string;
+  endsAt: string;
+  ctaText: string;
+  ctaSku: string;
+}
+
+export interface StoreCatalogSettings {
+  promoBanner: StorePromoBanner;
+  contactWechat: string;
+  afterSaleNotice: string;
+  showSoldCount: boolean;
+  showLowStockBadge: boolean;
+  termsTitle?: string;
+  termsContent?: string;
+}
+
+export interface StoreCatalogResponse {
+  ok: true;
+  products: StoreCatalogProduct[];
+  settings: StoreCatalogSettings;
+  onlineGlobalEnabled: boolean;
+}
+
+export interface StoreTermsResponse {
+  ok: true;
+  termsTitle: string;
+  termsContent: string;
+  afterSaleNotice: string;
+  contactWechat: string;
+  updatedAt: string;
+}
+
+export interface StoreCouponPreviewRequest {
+  code: string;
+  skuId: string;
+  quantity: number;
+  isMember?: boolean;
+  memberProof?: string;
+  memberContact?: string;
+  memberQueryPin?: string;
+}
+
+export interface StoreCouponPreviewResponse {
+  ok: true;
+  valid: boolean;
+  code: string;
+  title?: string;
+  error?: string;
+  discountType?: 'fixed_cents' | 'percent';
+  discountValue?: number;
+  subtotalCents?: number;
+  discountCents?: number;
+  finalCents?: number;
+  subtotal?: number;
+  discount?: number;
+  finalAmount?: number;
+  skuId?: string;
+  quantity?: number;
+  isMember?: boolean;
+}
+
+export interface StoreAccountOrderItem {
+  orderId: string;
+  skuId: string;
+  skuName: string;
+  quantity: number;
+  amount: number;
+  subtotal: number;
+  discount: number;
+  couponCode: string;
+  status: string;
+  fulfillmentStatus: string;
+  fulfillmentKind: string;
+  accountInfo: string;
+  voucherCode?: string;
+  deliveryCode?: string;
+  createdAt: string;
+  paidAt: string;
+  deliveredAt: string;
+  expiresAt: string;
+}
+
+export interface StoreAccountMembership {
+  active: boolean;
+  expiresAt: string | null;
+  memberOrderId?: string;
+  memberProof?: string;
+}
+
+export interface StoreAccountLookupResponse {
+  ok: true;
+  contact: string;
+  membership: StoreAccountMembership;
+  orders: StoreAccountOrderItem[];
 }
 
 export interface StoreManualOrderRequest {
   skuId: string;
   quantity: number;
   requestId: string;
-  /** 页面展示并由用户核对的应付总额（数字元，例如 168 或 138），用于服务端与前端双重核对，禁止低价展示高价落单。 */
   expectedAmount: number;
+  contact: string;
+  queryPin: string;
+  accountInfo?: string;
+  couponCode?: string;
   memberProof?: string;
+  memberContact?: string;
+  memberQueryPin?: string;
 }
 
 export interface StoreManualOrderResponse {
@@ -30,38 +172,55 @@ export interface StoreManualOrderResponse {
   memberProof?: string;
 }
 
-export interface StoreOrderLookupResponse {
-  orderId: string;
+export interface StoreOnlineOrderRequest {
   skuId: string;
   quantity: number;
-  amount: number;
+  contact: string;
+  queryPin: string;
+  accountInfo?: string;
+  couponCode?: string;
+  expectedAmount: number;
+  memberProof?: string;
+  memberContact?: string;
+  memberQueryPin?: string;
+  returnUrl: string;
+}
+
+export interface StoreOnlineOrderResponse {
+  ok: true;
+  orderNo: string;
+  queryToken: string;
+  skuId: string;
+  skuTitle: string;
+  skuName: string;
+  bizType: string;
+  quantity: number;
+  unitPrice: string;
+  amount: string;
   status: string;
-  fulfillmentStatus: string;
-  expiresAt?: string;
-  memberProof?: string;
-}
-
-export interface StoreMemberCredentials {
-  orderId?: string;
-  queryToken?: string;
-  memberProof?: string;
-}
-
-export interface StoreMemberResponse {
-  active: boolean;
-  expiresAt?: string;
-  memberProof?: string;
+  mode: string;
+  payMethod: string;
+  payRedirectUrl: string;
+  payFormHtml?: string;
+  returnUrl: string;
+  expiresAt: string;
+  isStorePro: boolean;
+  subtotal?: string;
+  discount?: string;
+  couponCode?: string;
 }
 
 export class StoreApiError extends Error {
   code: string;
   httpStatus: number;
+  retryAfter: number;
 
-  constructor(message: string, code: string, httpStatus: number) {
+  constructor(message: string, code: string, httpStatus: number, retryAfter = 0) {
     super(message);
     this.name = 'StoreApiError';
     this.code = code;
     this.httpStatus = httpStatus;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -103,34 +262,53 @@ export function sanitizeStoreApiBase(raw: string): string {
   }
 }
 
-function readDebugOverride(): string {
+function readLocalQueryApiOverride(): string {
   if (typeof window === 'undefined') return '';
   const host = window.location.hostname;
   if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1') return '';
   try {
     const fromQuery = new URLSearchParams(window.location.search).get('storeApi') || '';
-    if (fromQuery) {
-      const clean = sanitizeStoreApiBase(fromQuery);
-      if (clean) {
-        try {
-          window.localStorage.setItem(STORE_API_OVERRIDE_STORAGE_KEY, clean);
-        } catch {
-          /* ignore storage failures */
-        }
-      }
-      return clean;
-    }
-    const stored = window.localStorage.getItem(STORE_API_OVERRIDE_STORAGE_KEY) || '';
-    return sanitizeStoreApiBase(stored);
+    return sanitizeStoreApiBase(fromQuery);
   } catch {
     return '';
   }
 }
 
 export function resolveStoreApiBase(defaultBase: string = STORE_API_BASE): string {
-  const cleanDefault = sanitizeStoreApiBase(defaultBase);
-  const override = readDebugOverride();
-  return override || cleanDefault;
+  const override = readLocalQueryApiOverride();
+  return override || sanitizeStoreApiBase(defaultBase);
+}
+
+export function resolveMediaImageUrl(imageUrl: string, apiBase: string): string {
+  const clean = String(imageUrl || '').trim();
+  if (!clean) return '';
+  if (/^\/api\/store\/media\/[A-Za-z0-9_-]{8,64}$/.test(clean)) {
+    const base = sanitizeStoreApiBase(apiBase);
+    return base ? `${base}${clean}` : clean;
+  }
+  if (/^https:\/\//i.test(clean)) {
+    try {
+      const parsed = new URL(clean);
+      if (parsed.protocol === 'https:' && parsed.hostname) return parsed.toString();
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+const BUYER_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const BUYER_QQ_RE = /^(?:qq\s*[:：]?\s*)?([1-9]\d{4,11})$/i;
+const QUERY_PIN_RE = /^[A-Za-z0-9]{4,6}$/;
+
+export function isValidBuyerContact(raw: string): boolean {
+  const clean = String(raw || '').trim();
+  if (!clean || clean.length > 120) return false;
+  return BUYER_EMAIL_RE.test(clean) || BUYER_QQ_RE.test(clean);
+}
+
+export function isValidQueryPin(raw: string): boolean {
+  return QUERY_PIN_RE.test(String(raw || '').trim());
 }
 
 export function createStoreRequestId(): string {
@@ -139,7 +317,7 @@ export function createStoreRequestId(): string {
       return `req_${crypto.randomUUID()}`;
     }
   } catch {
-    /* fall through to timestamp-based id */
+    /* ignore */
   }
   const rand = Math.random().toString(36).slice(2, 10);
   return `req_${Date.now().toString(36)}_${rand}`;
@@ -155,21 +333,17 @@ function trimmedString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function optionalString(value: unknown): string | undefined {
-  const text = trimmedString(value);
-  return text || undefined;
-}
-
-async function postStoreJson(
+async function requestStoreJson(
   apiBase: string,
+  method: 'GET' | 'POST',
   path: string,
-  payload: Record<string, unknown>,
+  payload?: Record<string, unknown>,
   options?: StoreRequestOptions,
 ): Promise<Record<string, unknown>> {
   const base = sanitizeStoreApiBase(apiBase);
   if (!base) {
     throw new StoreApiError(
-      `订单服务暂不可用，请添加客服微信 ${CONTACT_WECHAT} 人工核对。`,
+      `订单服务暂不可用，请添加客服微信 ${DEFAULT_CONTACT_WECHAT} 人工核对。`,
       'STORE_API_NOT_CONFIGURED',
       0,
     );
@@ -178,17 +352,22 @@ async function postStoreJson(
 
   let response: Response;
   try {
-    response = await fetch(`${base}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(payload),
+    const init: RequestInit = {
+      method,
+      headers: method === 'POST'
+        ? { 'Content-Type': 'application/json', Accept: 'application/json' }
+        : { Accept: 'application/json' },
       signal: options?.signal,
       cache: 'no-store',
-    });
+    };
+    if (method === 'POST' && payload !== undefined) {
+      init.body = JSON.stringify(payload);
+    }
+    response = await fetch(`${base}${path}`, init);
   } catch (error) {
     if (options?.signal?.aborted || isStoreApiAbortError(error)) throw createAbortError();
     throw new StoreApiError(
-      `暂时无法连接订单服务，请稍后重试；如已完成付款请联系客服微信 ${CONTACT_WECHAT} 人工核对。`,
+      `暂时无法连接商店服务，请稍后重试；如急需帮助请联系客服微信 ${DEFAULT_CONTACT_WECHAT}。`,
       'NETWORK_ERROR',
       0,
     );
@@ -200,7 +379,7 @@ async function postStoreJson(
   } catch (error) {
     if (options?.signal?.aborted || isStoreApiAbortError(error)) throw createAbortError();
     throw new StoreApiError(
-      `订单服务返回异常（状态码 ${response.status}），请稍后重试或联系客服微信 ${CONTACT_WECHAT} 核对。`,
+      `服务返回异常（状态码 ${response.status}），请稍后重试。`,
       'INVALID_RESPONSE',
       response.status,
     );
@@ -208,26 +387,80 @@ async function postStoreJson(
   if (options?.signal?.aborted) throw createAbortError();
 
   const record = asRecord(parsed);
+  const retryAfter = Number(response.headers.get('Retry-After')) || 0;
   if (!response.ok) {
     const message =
       (record && trimmedString(record.error)) ||
-      `订单请求失败（状态码 ${response.status}），请稍后重试或联系客服微信 ${CONTACT_WECHAT} 核对。`;
-    const code =
-      (record && trimmedString(record.code)) || `HTTP_${response.status}`;
-    throw new StoreApiError(message, code, response.status);
+      `请求失败（状态码 ${response.status}），请稍后重试。`;
+    const code = (record && trimmedString(record.code)) || `HTTP_${response.status}`;
+    throw new StoreApiError(message, code, response.status, retryAfter);
   }
   if (!record) {
-    throw new StoreApiError(
-      `订单服务返回数据异常，请稍后重试或联系客服微信 ${CONTACT_WECHAT} 核对。`,
-      'INVALID_RESPONSE',
-      response.status,
-    );
+    throw new StoreApiError('服务返回数据格式异常，请稍后重试。', 'INVALID_RESPONSE', response.status);
   }
   return record;
 }
 
-function isFiniteAmount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
+export async function fetchStoreCatalog(
+  apiBase: string,
+  options?: StoreRequestOptions,
+): Promise<StoreCatalogResponse> {
+  const data = await requestStoreJson(apiBase, 'GET', '/api/store/catalog', undefined, options);
+  if (data.ok !== true || !Array.isArray(data.products)) {
+    throw new StoreApiError('商品目录加载失败，请稍后刷新重试。', 'INVALID_RESPONSE', 200);
+  }
+  return data as unknown as StoreCatalogResponse;
+}
+
+export async function fetchStoreTerms(
+  apiBase: string,
+  options?: StoreRequestOptions,
+): Promise<StoreTermsResponse> {
+  const data = await requestStoreJson(apiBase, 'GET', '/api/store/terms', undefined, options);
+  if (data.ok !== true || typeof data.termsContent !== 'string') {
+    throw new StoreApiError('说明内容加载失败，请稍后刷新重试。', 'INVALID_RESPONSE', 200);
+  }
+  return data as unknown as StoreTermsResponse;
+}
+
+export async function previewStoreCoupon(
+  apiBase: string,
+  payload: StoreCouponPreviewRequest,
+  options?: StoreRequestOptions,
+): Promise<StoreCouponPreviewResponse> {
+  const body: Record<string, unknown> = {
+    code: trimmedString(payload.code),
+    skuId: trimmedString(payload.skuId),
+    quantity: payload.quantity,
+  };
+  if (typeof payload.isMember === 'boolean') body.isMember = payload.isMember;
+  if (trimmedString(payload.memberProof)) body.memberProof = trimmedString(payload.memberProof);
+  else if (trimmedString(payload.memberContact) && trimmedString(payload.memberQueryPin)) {
+    body.memberContact = trimmedString(payload.memberContact);
+    body.memberQueryPin = trimmedString(payload.memberQueryPin);
+  }
+  const data = await requestStoreJson(apiBase, 'POST', '/api/store/coupon/preview', body, options);
+  return data as unknown as StoreCouponPreviewResponse;
+}
+
+export async function lookupStoreAccount(
+  apiBase: string,
+  payload: { contact: string; queryPin: string },
+  options?: StoreRequestOptions,
+): Promise<StoreAccountLookupResponse> {
+  const contact = trimmedString(payload.contact);
+  const queryPin = trimmedString(payload.queryPin);
+  const data = await requestStoreJson(
+    apiBase,
+    'POST',
+    '/api/store/account/lookup',
+    { contact, queryPin },
+    options,
+  );
+  if (data.ok !== true || !Array.isArray(data.orders)) {
+    throw new StoreApiError('查单服务返回异常，请稍后重试。', 'INVALID_RESPONSE', 200);
+  }
+  return data as unknown as StoreAccountLookupResponse;
 }
 
 export async function createStoreManualOrder(
@@ -235,157 +468,69 @@ export async function createStoreManualOrder(
   payload: StoreManualOrderRequest,
   options?: StoreRequestOptions,
 ): Promise<StoreManualOrderResponse> {
-  const skuId = trimmedString(payload.skuId);
-  const quantity = Number.isInteger(payload.quantity) ? payload.quantity : 0;
-  const requestId = trimmedString(payload.requestId);
-  const expectedAmount =
-    typeof payload.expectedAmount === 'number' && Number.isFinite(payload.expectedAmount)
-      ? payload.expectedAmount
-      : NaN;
-  if (!skuId || quantity < 1 || !requestId || !Number.isFinite(expectedAmount) || expectedAmount <= 0) {
-    throw new StoreApiError('订单信息不完整，请刷新页面后重试。', 'INVALID_REQUEST', 0);
+  const body: Record<string, unknown> = {
+    skuId: trimmedString(payload.skuId),
+    quantity: payload.quantity,
+    requestId: trimmedString(payload.requestId),
+    expectedAmount: payload.expectedAmount,
+    contact: trimmedString(payload.contact),
+    queryPin: trimmedString(payload.queryPin),
+  };
+  if (trimmedString(payload.accountInfo)) body.accountInfo = trimmedString(payload.accountInfo).slice(0, 200);
+  if (trimmedString(payload.couponCode)) body.couponCode = trimmedString(payload.couponCode);
+  if (payload.skuId !== 'store-pro') {
+    if (trimmedString(payload.memberProof)) {
+      body.memberProof = trimmedString(payload.memberProof);
+    } else if (trimmedString(payload.memberContact) && trimmedString(payload.memberQueryPin)) {
+      body.memberContact = trimmedString(payload.memberContact);
+      body.memberQueryPin = trimmedString(payload.memberQueryPin);
+    }
   }
-  const memberProof = trimmedString(payload.memberProof);
-  if (memberProof && skuId === 'store-pro') {
-    throw new StoreApiError('年卡订单无需会员凭证，请刷新页面后重试。', 'INVALID_REQUEST', 0);
-  }
-  const body: Record<string, unknown> = { skuId, quantity, requestId, expectedAmount };
-  if (memberProof) body.memberProof = memberProof;
-  const data = await postStoreJson(apiBase, '/api/store/manual', body, options);
+  const data = await requestStoreJson(apiBase, 'POST', '/api/store/manual', body, options);
   const orderId = trimmedString(data.orderId);
   const queryToken = trimmedString(data.queryToken);
   const status = trimmedString(data.status);
-  if (!orderId || !queryToken || !status || !isFiniteAmount(data.amount)) {
-    throw new StoreApiError(
-      `订单服务返回数据不完整，请保留当前页面信息并联系客服微信 ${CONTACT_WECHAT} 核对。`,
-      'INVALID_RESPONSE',
-      200,
-    );
+  if (!orderId || !queryToken || !status || typeof data.amount !== 'number') {
+    throw new StoreApiError('订单创建返回不完整，请联系客服核对。', 'INVALID_RESPONSE', 200);
   }
   return {
     orderId,
     queryToken,
     amount: data.amount,
     status,
-    memberProof: optionalString(data.memberProof),
+    memberProof: trimmedString(data.memberProof) || undefined,
   };
 }
 
-export async function lookupStoreOrder(
+export async function createStoreOnlineOrder(
   apiBase: string,
-  credentials: { orderId: string; queryToken: string },
+  payload: StoreOnlineOrderRequest,
   options?: StoreRequestOptions,
-): Promise<StoreOrderLookupResponse> {
-  const orderId = trimmedString(credentials.orderId);
-  const queryToken = trimmedString(credentials.queryToken);
-  if (!orderId || !queryToken) {
-    throw new StoreApiError('请输入订单号和查询凭证。', 'INVALID_REQUEST', 0);
-  }
-  const data = await postStoreJson(
-    apiBase,
-    '/api/store/lookup',
-    { orderId, queryToken },
-    options,
-  );
-  const responseOrderId = trimmedString(data.orderId);
-  const skuId = trimmedString(data.skuId);
-  const status = trimmedString(data.status);
-  const fulfillmentStatus = trimmedString(data.fulfillmentStatus);
-  const quantity = typeof data.quantity === 'number' && Number.isInteger(data.quantity) ? data.quantity : 0;
-  if (
-    !responseOrderId ||
-    !skuId ||
-    !status ||
-    quantity < 1 ||
-    !isFiniteAmount(data.amount)
-  ) {
-    throw new StoreApiError(
-      `订单服务返回数据不完整，请稍后重试或联系客服微信 ${CONTACT_WECHAT} 核对。`,
-      'INVALID_RESPONSE',
-      200,
-    );
-  }
-  return {
-    orderId: responseOrderId,
-    skuId,
-    quantity,
-    amount: data.amount,
-    status,
-    fulfillmentStatus,
-    expiresAt: optionalString(data.expiresAt),
-    memberProof: optionalString(data.memberProof),
+): Promise<StoreOnlineOrderResponse> {
+  const body: Record<string, unknown> = {
+    skuId: trimmedString(payload.skuId),
+    quantity: payload.quantity,
+    bizType: 'store',
+    contact: trimmedString(payload.contact),
+    queryPin: trimmedString(payload.queryPin),
+    expectedAmount: payload.expectedAmount,
+    returnUrl: payload.returnUrl,
   };
-}
-
-export function buildStoreMemberProof(orderId: string, queryToken: string): string {
-  const cleanOrderId = trimmedString(orderId);
-  const cleanToken = trimmedString(queryToken);
-  if (!cleanOrderId || !cleanToken) return '';
-  return `${cleanOrderId}.${cleanToken}`;
-}
-
-export function parseStoreMemberProof(
-  proofRaw: unknown,
-): { orderId: string; queryToken: string } | null {
-  const proof = trimmedString(proofRaw);
-  if (!proof || proof.length > 256) return null;
-  const dot = proof.indexOf('.');
-  const colon = proof.indexOf(':');
-  let index = -1;
-  if (dot > 0 && colon > 0) index = Math.min(dot, colon);
-  else if (dot > 0) index = dot;
-  else if (colon > 0) index = colon;
-  if (index <= 0) return null;
-  const orderId = proof.slice(0, index);
-  const queryToken = proof.slice(index + 1);
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(orderId) || !queryToken || queryToken.length > 128) {
-    return null;
+  if (trimmedString(payload.accountInfo)) body.accountInfo = trimmedString(payload.accountInfo).slice(0, 200);
+  if (trimmedString(payload.couponCode)) body.couponCode = trimmedString(payload.couponCode);
+  if (payload.skuId !== 'store-pro') {
+    if (trimmedString(payload.memberProof)) {
+      body.memberProof = trimmedString(payload.memberProof);
+    } else if (trimmedString(payload.memberContact) && trimmedString(payload.memberQueryPin)) {
+      body.memberContact = trimmedString(payload.memberContact);
+      body.memberQueryPin = trimmedString(payload.memberQueryPin);
+    }
   }
-  return { orderId, queryToken };
-}
-
-export function buildStoreMemberRequestBody(
-  credentials: StoreMemberCredentials,
-): Record<string, string> {
-  const memberProof = trimmedString(credentials.memberProof);
-  if (memberProof) return { memberProof };
-  const orderId = trimmedString(credentials.orderId);
-  const queryToken = trimmedString(credentials.queryToken);
-  if (orderId && queryToken) return { orderId, queryToken };
-  throw new StoreApiError('缺少年卡订单号或查询凭证。', 'INVALID_REQUEST', 0);
-}
-
-export async function queryStoreMember(
-  apiBase: string,
-  credentials: StoreMemberCredentials,
-  options?: StoreRequestOptions,
-): Promise<StoreMemberResponse> {
-  const body = buildStoreMemberRequestBody(credentials);
-  const data = await postStoreJson(apiBase, '/api/store/member', body, options);
-  if (typeof data.active !== 'boolean') {
-    throw new StoreApiError(
-      `年卡状态返回异常，请稍后重试或联系客服微信 ${CONTACT_WECHAT} 核对。`,
-      'INVALID_RESPONSE',
-      200,
-    );
+  const data = await requestStoreJson(apiBase, 'POST', '/api/orders/create', body, options);
+  if (data.ok !== true || !trimmedString(data.orderNo) || !trimmedString(data.payRedirectUrl)) {
+    throw new StoreApiError('收银台创建失败，请稍后重试。', 'INVALID_RESPONSE', 200);
   }
-  return {
-    active: data.active,
-    expiresAt: optionalString(data.expiresAt),
-    memberProof: optionalString(data.memberProof),
-  };
-}
-
-export function isStoreMemberActive(
-  response: Pick<StoreMemberResponse, 'active' | 'expiresAt'>,
-  now: number = Date.now(),
-): boolean {
-  if (response.active !== true) return false;
-  if (response.expiresAt) {
-    const expiry = Date.parse(response.expiresAt);
-    if (Number.isFinite(expiry) && expiry <= now) return false;
-  }
-  return true;
+  return data as unknown as StoreOnlineOrderResponse;
 }
 
 export function formatStoreAmount(value: number | string): string {
@@ -393,6 +538,15 @@ export function formatStoreAmount(value: number | string): string {
   if (!Number.isFinite(numeric)) return String(value ?? '');
   const rounded = Math.round((numeric + Number.EPSILON) * 100) / 100;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
+export function formatStoreDateTime(iso?: string | null): string {
+  if (!iso) return '—';
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return String(iso);
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export type StorePaymentStage = 'submitted' | 'paid' | 'refunded' | 'closed' | 'after_sale' | 'revoked';
@@ -454,25 +608,15 @@ export function describeStoreOrder(
   else if (CLOSED_RE.test(status)) paymentStage = 'closed';
   else if (PAID_RE.test(status)) paymentStage = 'paid';
 
-  // 售后登记（AFTER_SALE）是一种处理中标记，不等同于撤权或退款；是否撤权以退款/关闭/撤权状态为准，
-  // 会员权益是否仍有效由订单服务 /api/store/member 的真实返回决定。
   let fulfillmentStage: StoreFulfillmentStage = 'unknown';
   if (fulfillment) {
-    if (REVOKED_RE.test(fulfillment)) {
-      fulfillmentStage = 'revoked';
-    } else if (AFTER_SALE_RE.test(fulfillment)) {
-      fulfillmentStage = 'after_sale';
-    } else if (REFUND_RE.test(fulfillment) || CLOSED_RE.test(fulfillment)) {
-      fulfillmentStage = 'revoked';
-    } else if (RESTOCK_RE.test(fulfillment)) {
-      fulfillmentStage = 'wait_restock';
-    } else if (COMPLETED_RE.test(fulfillment)) {
-      fulfillmentStage = 'completed';
-    } else if (PROCESSING_RE.test(fulfillment)) {
-      fulfillmentStage = 'processing';
-    } else if (NOT_STARTED_RE.test(fulfillment)) {
-      fulfillmentStage = 'not_started';
-    }
+    if (REVOKED_RE.test(fulfillment)) fulfillmentStage = 'revoked';
+    else if (AFTER_SALE_RE.test(fulfillment)) fulfillmentStage = 'after_sale';
+    else if (REFUND_RE.test(fulfillment) || CLOSED_RE.test(fulfillment)) fulfillmentStage = 'revoked';
+    else if (RESTOCK_RE.test(fulfillment)) fulfillmentStage = 'wait_restock';
+    else if (COMPLETED_RE.test(fulfillment)) fulfillmentStage = 'completed';
+    else if (PROCESSING_RE.test(fulfillment)) fulfillmentStage = 'processing';
+    else if (NOT_STARTED_RE.test(fulfillment)) fulfillmentStage = 'not_started';
   }
 
   const afterSaleRegistered = paymentStage === 'after_sale' || fulfillmentStage === 'after_sale';
@@ -482,65 +626,39 @@ export function describeStoreOrder(
     paymentStage === 'revoked' ||
     fulfillmentStage === 'revoked';
   const paid = paymentStage === 'paid';
-  const effectivePaymentStage: StorePaymentStage = paymentStage;
-  // 售后登记中无法确认原履约是否完成，不宣称“实际完成”；退款/关闭/撤权则明确已撤权不交付。
   const delivered = paid && fulfillmentStage === 'completed' && !revoked && !afterSaleRegistered;
   const needsManualReview = !paid && !revoked && !afterSaleRegistered;
 
-  let paymentLabel: string;
+  let paymentLabel = '待付款 / 待核款';
   if (paymentStage === 'refunded') paymentLabel = '已退款 · 已撤权';
-  else if (paymentStage === 'closed') paymentLabel = '订单已关闭 · 不交付';
+  else if (paymentStage === 'closed') paymentLabel = '已关闭 · 不交付';
   else if (paymentStage === 'revoked') paymentLabel = '已撤权 · 不交付';
-  else if (paymentStage === 'after_sale') paymentLabel = '售后登记中（未撤权，以实际权益与退款为准）';
-  else if (paid) {
-    paymentLabel =
-      fulfillmentStage === 'after_sale'
-        ? '已收款（订单售后登记中）'
-        : fulfillmentStage === 'revoked'
-          ? '已收款（订单已撤权）'
-          : '已收款';
-  } else paymentLabel = '已提交 · 待人工核对（未核款不发货）';
+  else if (paymentStage === 'after_sale') paymentLabel = '售后处理中';
+  else if (paid) paymentLabel = '已收款';
 
-  let fulfillmentLabel: string;
-  if (revoked) {
-    if (fulfillmentStage === 'revoked' || paymentStage === 'revoked') fulfillmentLabel = '已撤权 · 不发货';
-    else if (paymentStage === 'refunded') fulfillmentLabel = '已退款撤权 · 不发货';
-    else if (paymentStage === 'closed') fulfillmentLabel = '订单关闭 · 不发货';
-    else fulfillmentLabel = '已撤权 · 不发货';
-  } else if (fulfillmentStage === 'after_sale' || paymentStage === 'after_sale') {
-    fulfillmentLabel = paid || paymentStage === 'after_sale'
-      ? '售后登记中（不代表撤权，以实际权益与退款为准）'
-      : '售后登记中（以实际权益与退款为准）';
-  } else if (!paid) {
-    fulfillmentLabel = '未开始（未核款不发货）';
-  } else if (fulfillmentStage === 'completed') fulfillmentLabel = '实际完成';
-  else if (fulfillmentStage === 'processing') fulfillmentLabel = '履约中 · 尚未完成';
-  else if (fulfillmentStage === 'wait_restock') fulfillmentLabel = '待补发 · 尚未完成（未交付）';
-  else if (fulfillmentStage === 'not_started') fulfillmentLabel = '待履约 · 尚未完成';
-  else fulfillmentLabel = '履约状态待核对（尚未确认完成）';
+  let fulfillmentLabel = '未开始';
+  if (revoked) fulfillmentLabel = '已撤权 · 无可用卡密';
+  else if (afterSaleRegistered) fulfillmentLabel = '售后登记中';
+  else if (!paid) fulfillmentLabel = '未核款不发货';
+  else if (fulfillmentStage === 'completed') fulfillmentLabel = '已完成交付';
+  else if (fulfillmentStage === 'processing') fulfillmentLabel = '履约处理中';
+  else if (fulfillmentStage === 'wait_restock') fulfillmentLabel = '排队补发中';
+  else if (fulfillmentStage === 'not_started') fulfillmentLabel = '待履约发货';
 
-  let summaryLabel: string;
+  let summaryLabel = '待核款';
   if (paymentStage === 'refunded') summaryLabel = '已退款 · 已撤权';
-  else if (paymentStage === 'closed') summaryLabel = '已关闭 · 不交付';
-  else if (paymentStage === 'revoked') summaryLabel = '已撤权 · 不交付';
-  else if (afterSaleRegistered) {
-    summaryLabel = paid
-      ? '已收款 · 售后登记中（未撤权，以实际权益与退款为准）'
-      : '售后登记中（未撤权，以实际权益与退款为准）';
-  } else if (fulfillmentStage === 'revoked') {
-    summaryLabel = paid ? '已收款 · 已撤权（不交付）' : '已撤权 · 不交付';
-  } else if (paid) {
-    if (fulfillmentStage === 'completed') summaryLabel = '已收款 · 实际完成';
-    else if (fulfillmentStage === 'processing') summaryLabel = '已收款 · 履约中（尚未完成）';
-    else if (fulfillmentStage === 'wait_restock') summaryLabel = '已收款 · 待补发（尚未完成）';
-    else if (fulfillmentStage === 'not_started') summaryLabel = '已收款 · 待履约（尚未完成）';
-    else summaryLabel = '已收款 · 履约状态待核对';
-  } else {
-    summaryLabel = '已提交 · 待人工核对';
+  else if (paymentStage === 'closed') summaryLabel = '已关闭';
+  else if (paymentStage === 'revoked') summaryLabel = '已撤权';
+  else if (afterSaleRegistered) summaryLabel = '售后处理中';
+  else if (paid) {
+    if (fulfillmentStage === 'completed') summaryLabel = '已收款 · 已完成';
+    else if (fulfillmentStage === 'processing') summaryLabel = '已收款 · 履约中';
+    else if (fulfillmentStage === 'wait_restock') summaryLabel = '已收款 · 待补发';
+    else summaryLabel = '已收款 · 待发货';
   }
 
   return {
-    paymentStage: effectivePaymentStage,
+    paymentStage,
     fulfillmentStage,
     paymentLabel,
     fulfillmentLabel,

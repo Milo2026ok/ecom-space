@@ -74,9 +74,9 @@ export const PAYMENT_SKUS: Record<PaymentSkuId, PaymentSkuMeta> = {
   'store-pro': {
     skuId: 'store-pro',
     bizType: 'store',
-    title: '商店 Pro 年度会员',
-    displayPrice: 29,
-    referencePrice: 79,
+    title: '商店会员权益',
+    displayPrice: 99,
+    referencePrice: 199,
   },
   'chatgpt-plus': {
     skuId: 'chatgpt-plus',
@@ -207,15 +207,15 @@ export const SITE_CONFIG = {
   earlyBirdPrice: 99,
   yearlyPrice: 199,
   lifetimeOriginalPrice: 299,
-  /** 商店 Pro 会员（代充与礼品卡商店独立商品，不含电商工具与知识资料卡密） */
-  storeProPrice: 29,
-  /** 周期可在此改为 '季'；改后同步检查首页定价卡与配套服务页文案 */
+  /** 商店会员权益（独立商店年度会员商品，不含电商工具与知识资料卡密） */
+  storeProPrice: 99,
+  /** 周期为按年（365 天有效） */
   storeProPeriod: '年',
-  storeProNoteCode: '电商策库商店Pro29',
+  storeProNoteCode: '电商策库商店会员99',
   earlyBirdNoteCode: '电商策库早鸟99',
   yearlyNoteCode: '电商策库年度199',
   paymentApiBase: PAYMENT_API_BASE,
-  notice: '工具与资料会员不含独立商店的代充、礼品卡或商店 Pro 权益。',
+  notice: '工具与资料会员不含独立商店的代充、礼品卡或商店会员权益。',
   deliverySteps: [
     {
       index: '01',
@@ -378,36 +378,36 @@ export const COMPANION_SERVICES: CompanionServiceItem[] = [
 ];
 
 /**
- * 商店 Pro 会员：海外代充与礼品卡独立商店的商品，
+ * 商店会员权益：海外代充与礼品卡独立商店的商品，
  * 与「工具与资料会员（年度 ¥199 / 早鸟买断 ¥99）」互不包含。
  */
 export const STORE_PRO_MEMBERSHIP = {
-  index: 'STORE PRO',
-  kicker: '会员直供 · 商店 Pro 专享延长质保',
-  name: '商店 Pro 年度会员',
+  index: 'MEMBER PASS',
+  kicker: '会员直供 · 全店会员专享价与专属售后保障',
+  name: '商店会员权益',
   priceLabel: `¥${SITE_CONFIG.storeProPrice} / ${SITE_CONFIG.storeProPeriod}`,
-  originalPrice: 79,
+  originalPrice: 199,
   /** 价格旁的算账锚点 */
-  anchor: `直降 ¥${79 - SITE_CONFIG.storeProPrice} · ${((SITE_CONFIG.storeProPrice / 79) * 10).toFixed(1)} 折`,
+  anchor: `直降 ¥${199 - SITE_CONFIG.storeProPrice} · 365 天有效`,
   tagline:
-    '仅需 ¥29/年，解锁海外 AI 官方账号代充与外区礼品卡会员专享价，商店 Pro 会员享下单延长质保。',
+    '¥99/年（365 天有效），解锁全店会员专享价、会员稳妥渠道与专属售后保障。',
   /** 4 条 ✓ + 1 条 ✕ 权益 */
   benefits: [
     {
       ok: true,
-      text: '解锁会员直供价：ChatGPT / Claude / Cursor 官方代充与外区礼品卡均享会员专享价',
+      text: '解锁会员专享价：ChatGPT / Claude / Cursor 官方代充与外区礼品卡均享全店会员专享价',
     },
     {
       ok: true,
-      text: '商店 Pro 会员享下单延长质保。下单前请联系微信 zhangfacai_ecom 确认适用商品、起算时间和延长时长。会员期限与质保期限分别计算。',
+      text: '会员稳妥渠道 + 专属售后保障：除 Claude 外，正常使用下单 7 天内异常退全款，超过 7 天根据订单时间按剩余使用时间比例退款，具体以 /store/terms/ 说明为准。',
     },
     {
       ok: true,
-      text: '规范履约闭环：付款核验后发放激活凭证或完成代充，订单记录本机可随时回看',
+      text: '跨设备安全查单：下单填写邮箱/QQ 号并自设 4–6 位查单密码，不写浏览器本地存储，随时查单与提取卡密',
     },
     {
       ok: true,
-      text: '透明保障边界：质保覆盖正规渠道支付与订阅异常，不涵盖多人拼车共享及违规内容封号',
+      text: '透明保障边界：保障仅覆盖合规个人正常自用引发的渠道异常，Claude 适用独立售后口径',
     },
     {
       ok: false,
@@ -415,9 +415,9 @@ export const STORE_PRO_MEMBERSHIP = {
     },
   ],
   boundary:
-    '仅限海外账号代充与礼品卡商店权益，不包含电商策库主站知识与工具卡密；虚拟数字商品一经发出或到账即不支持无理由退换。',
+    '仅限海外账号代充与礼品卡商店权益，不包含电商策库主站知识与工具卡密；具体保障范围与不适用情形详见《商店会员权益与售后保障说明》。',
   inquiryCode: SITE_CONFIG.storeProNoteCode,
-  ctaLabel: `立即开通 ¥${SITE_CONFIG.storeProPrice} 商店 Pro（享会员专享价）`,
+  ctaLabel: `立即开通 ¥${SITE_CONFIG.storeProPrice}/年 商店会员权益`,
 } as const;
 
 // Gift denominations are not mapped to individual checkout prices.
@@ -451,23 +451,18 @@ export interface StoreProduct {
 export const STORE_CONFIG = {
   name: '海外 AI 订阅 · 会员直供商店',
   proPrice: SITE_CONFIG.storeProPrice,
-  proOriginalPrice: 79,
-  memberStorageKey: 'ecom_space_store_pro_v2',
-  legacyMemberStorageKey: 'ecom_space_store_pro',
-  ordersStorageKey: 'ecom_space_store_orders_v2',
-  legacyOrdersStorageKey: 'ecom_space_store_orders_v1',
-  legacyOrdersStorageKeys: ['ecom_space_store_orders_v1', 'ecom_space_store_orders'] as const,
+  proOriginalPrice: 199,
   activationNote:
-    '会员码仅适用于本机保留已核验购买记录的在线订单。人工订单、换机或记录已清除，请联系微信 zhangfacai_ecom 核对',
+    '请前往独立商店查单区，凭下单邮箱或 QQ 号与自设 4–6 位查单密码查询订单并恢复会员专享价。',
   footerDisclaimer:
-    '本页为独立第三方协助商店，仅提供海外 AI 自有账号合规代充与外区礼品卡代购协助，与 OpenAI、Anthropic、Cursor、Apple 等品牌官方无隶属或授权关系；商店 Pro 会员享下单延长质保，渠道异常优先补发或按约售后；虚拟数字商品一经发出或到账不支持无理由退换；与主站知识与工具会员互不包含，按需单选。',
+    '本页为独立第三方协助商店，仅提供海外 AI 自有账号合规代充与外区礼品卡代购协助，与 OpenAI、Anthropic、Cursor、Apple 等品牌官方无隶属或授权关系；商店会员权益（¥99/年）售后保障详见《商店会员权益与售后保障说明》；与主站知识与工具会员互不包含，按需单选。',
   products: [
     {
       id: 'chatgpt-plus',
       category: 'AI 订阅',
       name: 'ChatGPT Plus 官方月度代充',
       spec: '个人自有官方账号 · 官方渠道续费',
-      badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
+      badges: ['会员专享价', '官方渠道', '会员售后保障'],
       memberPriceLabel: '¥138',
       memberPriceAmount: 138,
       nonMemberPriceAmount: 168,
@@ -476,9 +471,9 @@ export const STORE_CONFIG = {
       note: '仅协助本人自有账号正规订阅，不接触主邮箱密码。',
       codePrefix: 'ECOM-GPT',
       usageSteps: [
-        '复制下方专属激活凭证码，保留本笔订单号以便售后核验。',
-        '打开官方订阅助手或添加店员微信发送凭证码与待充账号邮箱。',
-        '15–30 分钟内核对官方账单邮件到账，商店 Pro 会员享下单延长质保。',
+        '下单时填好本人常用邮箱或 QQ 号与 4–6 位查单密码。',
+        '填写待充账号或官方支付链接并提交订单。',
+        '15–30 分钟内核对官方账单邮件到账，凭邮箱/QQ 与查单密码随时查单。',
       ],
       ctaUrl: '',
     },
@@ -487,17 +482,17 @@ export const STORE_CONFIG = {
       category: 'AI 订阅',
       name: 'Claude Pro 官方月度代充',
       spec: '个人自有官方账号 · 官方支付链接',
-      badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
+      badges: ['会员专享价', '官方渠道', '适用独立售后口径'],
       memberPriceLabel: '¥148',
       memberPriceAmount: 148,
       nonMemberPriceAmount: 180,
       referencePriceLabel: '常规价 ¥180',
       delivery: '15–30 分钟到账',
-      note: '优先官方支付链接代付，尽量避免密码交接。',
+      note: '优先官方支付链接代付，尽量避免密码交接；适用独立售后口径，详见说明页。',
       codePrefix: 'ECOM-CLD',
       usageSteps: [
-        '复制专属激活凭证码，并在 Claude 账单页复制官方 Checkout 链接。',
-        '提交凭证码与官方支付链接完成代付核验，全程不接触账号密码。',
+        '在 Claude 账单页复制官方 Checkout 链接并填写到下单表单。',
+        '完成付款核验后，由客服协助完成正规代付。',
         '收到官方 Pro 账单确认后即可在 Claude Code / 网页端正常使用。',
       ],
       ctaUrl: '',
@@ -507,7 +502,7 @@ export const STORE_CONFIG = {
       category: 'AI 订阅',
       name: 'Cursor Pro 官方代充',
       spec: '个人自有账号 · 官方订阅续费',
-      badges: ['会员直供', '官方渠道', '商店 Pro 专享延长质保'],
+      badges: ['会员专享价', '官方渠道', '会员售后保障'],
       memberPriceLabel: '¥118',
       memberPriceAmount: 118,
       nonMemberPriceAmount: 140,
@@ -516,8 +511,8 @@ export const STORE_CONFIG = {
       note: '支持独立开发者与小型团队账号，按官方账单核验。',
       codePrefix: 'ECOM-CSR',
       usageSteps: [
-        '复制专属激活凭证码并登录你的 Cursor 账号后台 Billing 页面。',
-        '使用官方支付链接核验或联系客服凭码完成当月正规续费。',
+        '登录 Cursor 账号后台 Billing 页面获取官方支付链接或确认待充账号。',
+        '提交订单并完成核验后处理当月正规续费。',
         '在 Cursor 客户端刷新账户状态，核对 Pro 额度与账单发票。',
       ],
       ctaUrl: '',
@@ -536,7 +531,7 @@ export const STORE_CONFIG = {
       note: '卡密文本一对一交付，附美区 App Store 兑换指引。',
       codePrefix: 'ECOM-USA',
       usageSteps: [
-        '复制下方美区电子兑换卡密。',
+        '联系客服确认所需美区面额与当日报价。',
         '打开美区 App Store → 点击右上角头像 → 选择 Redeem Gift Card or Code。',
         '粘贴卡密立即充入 Apple 账户余额，用于 iOS 端自行订阅 AI 应用。',
       ],
@@ -551,12 +546,12 @@ export const STORE_CONFIG = {
       memberPriceLabel: '¥78',
       memberPriceAmount: 78,
       nonMemberPriceAmount: 92,
-      referencePriceLabel: '常规价 ¥92',
+      referencePriceLabel: '面额与价格请先咨询',
       delivery: '10–20 分钟发码',
       note: '适合港区 App Store 订阅，无需提供 Apple ID 密码。',
       codePrefix: 'ECOM-HKA',
       usageSteps: [
-        '复制下方港区 Apple 电子兑换码，核对账号地区为香港区。',
+        '联系客服确认所需港区面额与当日报价。',
         '在港区 App Store 头像页点击「兑换礼品卡或代码」粘贴提交。',
         '余额到账后即可直接在 App Store 绑定并按月扣费续订。',
       ],
@@ -567,7 +562,7 @@ export const STORE_CONFIG = {
       category: '云与 API',
       name: '海外云与 API 充值协助',
       spec: 'Anthropic / OpenAI / Cloudflare 等',
-      badges: ['会员专享价', '官方渠道', '商店 Pro 专享延长质保'],
+      badges: ['会员专享价', '官方渠道', '会员售后保障'],
       memberPriceLabel: '¥99',
       memberPriceAmount: 99,
       nonMemberPriceAmount: 129,
@@ -576,8 +571,8 @@ export const STORE_CONFIG = {
       note: '协助核对官方账单、额度上限与绑卡流程。',
       codePrefix: 'ECOM-API',
       usageSteps: [
-        '复制专属服务核销码，记录你要充值的平台（Anthropic / OpenAI / Cloudflare）。',
-        '凭核销码预约一对一协助，按官方实时汇率与小额试跑额度完成绑卡与限额设置。',
+        '下单时填写需充值的平台（Anthropic / OpenAI / Cloudflare）与需求说明。',
+        '核验后一对一协助按官方实时汇率与小额试跑额度完成绑卡与限额设置。',
         '核对官方 Console 余额与 Spending Limit 生效后确认收货。',
       ],
       ctaUrl: '',
@@ -753,8 +748,8 @@ export const FAQ_ITEMS: FaqItem[] = [
       '年度会员为 ¥199/年。两种方案在有效期内享相同的工具与资料权益，包括五大岗位后续新增工具与表格更新。如运行 AI Skill 时遇到海外官方账号订阅或支付障碍，可前往独立海外商店单独开通。',
   },
   {
-    question: '买断或年度会员包含 ¥29 商店 Pro 会员吗？',
+    question: '买断或年度会员包含独立商店会员权益吗？',
     answer:
-      '不包含，两者为独立产品线。年度与永久买断会员只解锁电商知识与工具资料包。商店 Pro 会员为 ¥29/年，只在独立商店生效，享会员专享价与下单延长质保，代充与礼品卡需单独购买，礼品卡请先询价，不包含任何电商工具与知识资料卡密。',
+      '不包含，两者为独立产品线。年度与永久买断会员只解锁电商知识与工具资料包；独立商店会员权益仅在独立商店生效，代充与礼品卡需单独购买，不包含主站电商工具与知识资料卡密。',
   },
 ];

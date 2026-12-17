@@ -3,7 +3,6 @@ import {
   isQuoteOnly,
   PAYMENT_API_OVERRIDE_STORAGE_KEY,
   PAYMENT_ORDERS_STORAGE_KEY,
-  STORE_CONFIG,
   type PaymentBizType,
   type PaymentSkuId,
 } from '../data/site-config';
@@ -261,6 +260,7 @@ export function readPayOrders(): StoredPayOrder[] {
     // ignore
   }
   return Array.from(merged.values())
+    .filter((item) => item.bizType !== 'store')
     .map(sanitizeStoredOrderDelivery)
     .sort((a, b) => {
       const ta = Date.parse(a.createdAt || '') || 0;
@@ -288,6 +288,9 @@ export function upsertPayOrder(
   patch: Partial<StoredPayOrder> & { orderNo: string }
 ): StoredPayOrder[] {
   const list = readPayOrders();
+  if (patch.bizType === 'store') {
+    return list;
+  }
   const idx = list.findIndex((item) => item.orderNo === patch.orderNo);
   const nowIso = new Date().toISOString();
   if (idx >= 0) {
@@ -360,131 +363,12 @@ export function clearStorePayOrders(): void {
   persistOrders(remaining);
 }
 
-function removeStoreOrderCopy(orderNo: string): void {
-  const clean = String(orderNo || '').trim();
-  if (!clean) return;
-  const stripOrder = (raw: string | null): string | null => {
-    if (!raw) return null;
-    try {
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return null;
-      const kept = parsed.filter(
-        (item) =>
-          !(
-            item &&
-            typeof item === 'object' &&
-            String((item as { orderId?: unknown }).orderId || '').trim() === clean
-          )
-      );
-      if (kept.length === parsed.length) return null;
-      return JSON.stringify(kept.slice(0, 50));
-    } catch {
-      return null;
-    }
-  };
-  try {
-    const next = stripOrder(window.localStorage.getItem(STORE_CONFIG.ordersStorageKey));
-    if (next !== null) window.localStorage.setItem(STORE_CONFIG.ordersStorageKey, next);
-  } catch {
-    // ignore
-  }
-  for (const legacyKey of STORE_CONFIG.legacyOrdersStorageKeys) {
-    try {
-      const next = stripOrder(window.localStorage.getItem(legacyKey));
-      if (next !== null) window.localStorage.setItem(legacyKey, next);
-    } catch {
-      // ignore
-    }
-  }
+export function syncPaidStoreOrder(_order: StoredPayOrder): void {
+  // 独立商店订单与卡密不在浏览器本地存储留存，统一凭邮箱/QQ 与查单密码在商店页实时查询。
 }
 
-function revokeStoreProMembershipForOrder(orderNo: string): void {
-  const clean = String(orderNo || '').trim();
-  if (!clean) return;
-  try {
-    const raw = window.localStorage.getItem(STORE_CONFIG.memberStorageKey);
-    if (!raw) return;
-    const parsed = JSON.parse(raw) as { orderNo?: unknown };
-    if (
-      parsed &&
-      typeof parsed === 'object' &&
-      String(parsed.orderNo || '').trim() === clean
-    ) {
-      window.localStorage.removeItem(STORE_CONFIG.memberStorageKey);
-    }
-  } catch {
-    // ignore malformed membership cache
-  }
-}
-
-/**
- * 若商店订单已由服务端确认发码，同步写入/更新商店本地记录，方便在 /store/ 直接回看；
- * 查单确认全额退款后，同步清理同单商店副本，并仅撤销归属该退款单的商店 Pro 本机会员状态。
- */
-export function syncPaidStoreOrder(order: StoredPayOrder): void {
-  if (typeof window === 'undefined') return;
-  if (order.bizType !== 'store') return;
-  if (order.status === 'REFUNDED') {
-    if (isFullRefundOrder(order)) {
-      removeStoreOrderCopy(order.orderNo);
-      revokeStoreProMembershipForOrder(order.orderNo);
-    }
-    return;
-  }
-  if (order.status !== 'PAID' || order.mode !== 'production' || !order.activationCode) {
-    return;
-  }
-  try {
-    const raw = window.localStorage.getItem(STORE_CONFIG.ordersStorageKey);
-    const parsed = raw ? JSON.parse(raw) : [];
-    const list: Array<Record<string, unknown>> = Array.isArray(parsed)
-      ? (parsed.filter(
-          (item) => item && typeof item === 'object'
-        ) as Array<Record<string, unknown>>)
-      : [];
-    const idx = list.findIndex(
-      (item) => String(item.orderId || '').trim() === order.orderNo
-    );
-    const existingCreatedAt =
-      idx >= 0 && typeof list[idx].createdAt === 'number' ? list[idx].createdAt : undefined;
-    const copy: Record<string, unknown> = {
-      orderId: order.orderNo,
-      productId: order.skuId,
-      productName: order.skuTitle,
-      amount: order.amount,
-      includedPro: false,
-      code: order.activationCode,
-      contact: order.contact || '',
-      source: 'backend_verified',
-      mode: order.mode,
-      createdAt:
-        existingCreatedAt ?? (Date.parse(order.paidAt || order.createdAt) || Date.now()),
-    };
-    if (idx >= 0) {
-      list[idx] = { ...list[idx], ...copy };
-    } else {
-      list.unshift(copy);
-    }
-    window.localStorage.setItem(
-      STORE_CONFIG.ordersStorageKey,
-      JSON.stringify(list.slice(0, 50))
-    );
-  } catch {
-    // ignore
-  }
-}
-
-/**
- * 在商店启动时核对本机支付历史里已核实的全额退款单：清理同单商店副本，并仅撤销归属该退款单的会员状态。
- * 不触碰其他有效会员，也不因单纯清空记录而撤销会员。
- */
 export function reconcileStoreOrdersFromPayOrders(): void {
-  if (typeof window === 'undefined') return;
-  for (const order of readPayOrders()) {
-    if (order.bizType !== 'store' || !isFullRefundOrder(order)) continue;
-    removeStoreOrderCopy(order.orderNo);
-    revokeStoreProMembershipForOrder(order.orderNo);
-  }
+  // 独立商店订单与会员态不读写本地存储。
 }
 
 /**
