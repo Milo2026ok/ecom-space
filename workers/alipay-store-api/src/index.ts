@@ -1922,7 +1922,10 @@ async function handleAdminClose(request: Request, env: Env): Promise<Response> {
         throw new ApiError(502, 'ALIPAY_CLOSE_FAILED', '支付宝关单响应异常');
       }
       const code = String(node.code ?? '');
-      const notExist = code === '40004' && String(node.sub_code ?? '').includes('ACQ.TRADE_NOT_EXIST');
+      const subCode = String(node.sub_code ?? '');
+      // 买家尚未打开收银台时支付宝侧无交易，按已关单处理，允许关闭本地待支付单；
+      // 真实签名错误（isv.invalid-signature）/网络错误仍走下方 502 fail-closed。
+      const notExist = code === '40004' && subCode === 'ACQ.TRADE_NOT_EXIST';
       if (code !== '10000' && !notExist) {
         const why = sanitizeText(node.sub_msg || node.msg || '支付宝关单失败', 160);
         throw new ApiError(502, 'ALIPAY_CLOSE_FAILED', `支付宝关单失败：${why}`);

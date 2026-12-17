@@ -20,7 +20,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 import worker, { getPaymentMode } from '../src/index.ts';
-import { buildSignContent, signRsa2 } from '../src/alipay.ts';
+import { buildNotifySignContent, signRsa2 } from '../src/alipay.ts';
 
 /* -------------------------------------------------------------------------- */
 /* 测试基础设施                                                                */
@@ -1284,7 +1284,7 @@ await test('在线支付通知（sandbox RSA2）：验签通过落库发凭证�
       buyer_id: '2088100000000001',
       ...overrides,
     };
-    params.sign = await signRsa2(buildSignContent(params), ALIPAY_PRIVATE_KEY);
+    params.sign = await signRsa2(buildNotifySignContent(params), ALIPAY_PRIVATE_KEY);
     if (mutateSign) params.sign = 'bad-sign';
     return call(env, 'POST', '/api/alipay/notify', {
       rawBody: new URLSearchParams(params).toString(),

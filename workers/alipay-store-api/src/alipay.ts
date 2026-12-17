@@ -4,11 +4,14 @@
  * 纯 Web Crypto API（crypto.subtle）实现，零 Node 原生 crypto 依赖，兼容
  * Cloudflare Workers 运行时。
  *
- * 待签名字符串规则（与支付宝开放平台一致）：
- *   1. 剔除 sign 与 sign_type 字段，剔除值为空的参数；
- *   2. 按参数名 ASCII 码升序排序；
- *   3. 以 key=value 用 & 拼接，UTF-8 编码后做 RSASSA-PKCS1-v1_5 + SHA-256；
- *   4. 签名结果 Base64 编码。
+ * 待签名字符串规则（与支付宝开放平台 RSA2 规范一致，出站与入站必须区分）：
+ *   - 出站网关请求签名（page.pay / trade.query / trade.close / trade.refund /
+ *     trade.fastpay.refund.query）：仅剔除 sign 与空值，**必须保留 sign_type 参与签名**；
+ *   - 入站异步通知验签（POST /api/alipay/notify）：剔除 sign、sign_type 与空值；
+ *   其余步骤相同：
+ *   1. 按参数名 ASCII 码升序排序；
+ *   2. 以 key=value 用 & 拼接，UTF-8 编码后做 RSASSA-PKCS1-v1_5 + SHA-256；
+ *   3. 签名结果 Base64 编码。
  */
 
 export const RSA2_SIGN_TYPE = 'RSA2';
@@ -104,19 +107,33 @@ async function importPublicKey(publicKeyPem: string): Promise<CryptoKey> {
   );
 }
 
-/**
- * 构造支付宝待签名字符串。
- * 说明：sign 与 sign_type 均不参与签名（与支付宝开放平台规则一致）。
- */
-export function buildSignContent(params: Record<string, string | number | undefined | null>): string {
+type AlipaySignParams = Record<string, string | number | undefined | null>;
+
+function buildSortedSignContent(params: AlipaySignParams, excludedKeys: readonly string[]): string {
   const keys = Object.keys(params)
-    .filter((key) => key !== 'sign' && key !== 'sign_type')
+    .filter((key) => !excludedKeys.includes(key))
     .filter((key) => {
       const value = params[key];
       return value !== undefined && value !== null && String(value) !== '';
     })
     .sort();
   return keys.map((key) => `${key}=${String(params[key])}`).join('&');
+}
+
+/**
+ * 构造支付宝「出站网关请求」待签名字符串。
+ * 按开放平台 RSA2 规范：仅剔除 sign 与空值，必须保留 sign_type 参与签名。
+ */
+export function buildRequestSignContent(params: AlipaySignParams): string {
+  return buildSortedSignContent(params, ['sign']);
+}
+
+/**
+ * 构造支付宝「入站异步通知」待验签字符串。
+ * 按开放平台规范：同时剔除 sign、sign_type 与空值。
+ */
+export function buildNotifySignContent(params: AlipaySignParams): string {
+  return buildSortedSignContent(params, ['sign', 'sign_type']);
 }
 
 /** 使用应用私钥对参数进行 RSA2 签名，返回 Base64 字符串 */
@@ -156,18 +173,18 @@ export async function verifyRsa2(
   }
 }
 
-/** 给请求参数追加 sign（保留已有 sign_type=RSA2） */
+/** 给请求参数追加 sign（保留 sign_type=RSA2 并纳入出站待签名串） */
 export async function signAlipayParams(
   params: Record<string, string>,
   privateKeyPem: string
 ): Promise<Record<string, string>> {
   const withSignType: Record<string, string> = { ...params, sign_type: RSA2_SIGN_TYPE };
-  const content = buildSignContent(withSignType);
+  const content = buildRequestSignContent(withSignType);
   const sign = await signRsa2(content, privateKeyPem);
   return { ...withSignType, sign };
 }
 
-/** 验证支付宝异步通知参数（要求 sign_type 为 RSA2） */
+/** 验证支付宝异步通知参数（要求 sign_type 为 RSA2；待验签串剔除 sign 与 sign_type） */
 export async function verifyAlipayNotify(
   params: Record<string, string>,
   publicKeyPem: string
@@ -176,7 +193,7 @@ export async function verifyAlipayNotify(
   if (!sign) return false;
   if (!params.sign_type) return false;
   if (params.sign_type !== RSA2_SIGN_TYPE) return false;
-  const content = buildSignContent(params);
+  const content = buildNotifySignContent(params);
   return verifyRsa2(content, sign, publicKeyPem);
 }
 

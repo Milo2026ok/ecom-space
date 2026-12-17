@@ -20,7 +20,8 @@ import {
   buildPagePayParams,
   buildRefundParams,
   buildRefundQueryParams,
-  buildSignContent,
+  buildNotifySignContent,
+  buildRequestSignContent,
   buildTradeQueryParams,
   extractJsonNodeRaw,
   formatAlipayTimestamp,
@@ -28,6 +29,7 @@ import {
   normalizePem,
   parseNotifyForm,
   resolveAlipayGatewayUrl,
+  signAlipayParams,
   signRsa2,
   verifyAlipayNotify,
   verifyAlipayResponseSign,
@@ -235,7 +237,7 @@ function baseNotifyParams(env, order, overrides = {}) {
 async function postNotify(env, params, options = {}) {
   const signed = { ...params };
   if (!options.skipSign) {
-    const content = buildSignContent(signed);
+    const content = buildNotifySignContent(signed);
     signed.sign = await signRsa2(content, options.privateKey || alipayKeys.privateKey);
   }
   if (options.mutate) options.mutate(signed);
@@ -312,8 +314,8 @@ function extractFormAction(html) {
 
 section('1. RSA2 签名 / 协议 / 网关基础');
 
-await test('buildSignContent 剔除 sign、sign_type、空值并按 ASCII 升序拼接', () => {
-  const content = buildSignContent({
+await test('buildRequestSignContent 仅剔除 sign 与空值并保留 sign_type；buildNotifySignContent 同时剔除 sign 与 sign_type', () => {
+  const input = {
     b: '2',
     a: '1',
     sign: 'xxx',
@@ -322,8 +324,17 @@ await test('buildSignContent 剔除 sign、sign_type、空值并按 ASCII 升序
     nil: null,
     undef: undefined,
     app_id: '2021',
-  });
-  assert.equal(content, 'a=1&app_id=2021&b=2');
+  };
+  // 出站网关请求签名：必须包含 sign_type，按 ASCII 升序拼接
+  const requestContent = buildRequestSignContent(input);
+  assert.equal(requestContent, 'a=1&app_id=2021&b=2&sign_type=RSA2');
+  assert.ok(!requestContent.includes('sign=xxx'));
+  assert.ok(!requestContent.includes('empty='));
+  assert.ok(!requestContent.includes('nil='));
+  assert.ok(!requestContent.includes('undef='));
+  // 入站异步通知验签：同时剔除 sign 与 sign_type
+  const notifyContent = buildNotifySignContent(input);
+  assert.equal(notifyContent, 'a=1&app_id=2021&b=2');
 });
 
 await test('normalizePem 支持完整 PEM、引号包裹、转义换行与纯 Base64', () => {
@@ -375,7 +386,7 @@ await test('buildPagePayParams 构造官方 alipay.trade.page.pay 参数并可�
   assert.equal(biz.subject, '电商策库-测试商品');
   assert.equal(biz.product_code, 'FAST_INSTANT_TRADE_PAY');
   assert.equal(biz.timeout_express, '15m');
-  const content = buildSignContent(params);
+  const content = buildRequestSignContent(params);
   assert.equal(await verifyRsa2(content, params.sign, appKeys.publicKey), true);
 });
 
@@ -395,7 +406,7 @@ await test('buildAutoSubmitFormHtml 输出 POST 自动提交表单（action=<gat
   assert.ok(!html.includes('<b>'));
 });
 
-await test('verifyAlipayNotify 要求 sign_type=RSA2 且签名正确', async () => {
+await test('verifyAlipayNotify 要求 sign_type=RSA2 且按「剔除 sign 与 sign_type」的规范串验签', async () => {
   const params = {
     app_id: '2021',
     out_trade_no: 'EC1',
@@ -403,12 +414,59 @@ await test('verifyAlipayNotify 要求 sign_type=RSA2 且签名正确', async () 
     trade_status: 'TRADE_SUCCESS',
     sign_type: 'RSA2',
   };
-  params.sign = await signRsa2(buildSignContent(params), alipayKeys.privateKey);
+  params.sign = await signRsa2(buildNotifySignContent(params), alipayKeys.privateKey);
   assert.equal(await verifyAlipayNotify(params, alipayKeys.publicKey), true);
   assert.equal(await verifyAlipayNotify({ ...params, sign_type: 'RSA' }, alipayKeys.publicKey), false);
   assert.equal(await verifyAlipayNotify({ ...params, sign_type: '' }, alipayKeys.publicKey), false);
   assert.equal(await verifyAlipayNotify({ ...params, sign: '' }, alipayKeys.publicKey), false);
   assert.equal(await verifyAlipayNotify({ ...params, total_amount: '0.01' }, alipayKeys.publicKey), false);
+
+  // 若通知误按出站（含 sign_type）规范串签名，验签必须失败
+  const wronglySigned = { ...params, sign: await signRsa2(buildRequestSignContent(params), alipayKeys.privateKey) };
+  assert.equal(await verifyAlipayNotify(wronglySigned, alipayKeys.publicKey), false);
+});
+
+await test('回归：signAlipayParams 出站签名必须把 sign_type 纳入待签名串（含 sign_type 验签通过、剔除 sign_type 旧串验签失败）', async () => {
+  const signed = await signAlipayParams(
+    {
+      app_id: '2021000000000001',
+      method: 'alipay.trade.close',
+      format: 'JSON',
+      charset: 'utf-8',
+      timestamp: '2026-12-15 10:00:00',
+      version: '1.0',
+      biz_content: '{"out_trade_no":"EC20261215000000ABCDEF12"}',
+    },
+    appKeys.privateKey
+  );
+  assert.equal(signed.sign_type, 'RSA2');
+  assert.ok(signed.sign);
+  // 新规范串：仅剔除 sign 与空值，sign_type 位于排序末尾
+  const canonical = buildRequestSignContent(signed);
+  assert.equal(
+    canonical,
+    'app_id=2021000000000001&biz_content={"out_trade_no":"EC20261215000000ABCDEF12"}&charset=utf-8&format=JSON&method=alipay.trade.close&sign_type=RSA2&timestamp=2026-12-15 10:00:00&version=1.0'
+  );
+  assert.ok(canonical.includes('&sign_type=RSA2'));
+  assert.ok(!canonical.includes('sign='));
+  assert.equal(await verifyRsa2(canonical, signed.sign, appKeys.publicKey), true);
+  // 旧错误串（剔除 sign_type）必须验签失败
+  const legacyWrong = canonical.replace('&sign_type=RSA2', '');
+  assert.equal(legacyWrong.includes('sign_type'), false);
+  assert.equal(await verifyRsa2(legacyWrong, signed.sign, appKeys.publicKey), false);
+  // 四种服务端网关方法的参数都由同一出站规则签名
+  const closeParams = await buildCloseParams({
+    appId: '2021',
+    privateKeyPem: appKeys.privateKey,
+    outTradeNo: 'EC1',
+    timestamp: '2026-12-15 10:00:00',
+  });
+  assert.ok(buildRequestSignContent(closeParams).includes('sign_type=RSA2'));
+  assert.equal(await verifyRsa2(buildRequestSignContent(closeParams), closeParams.sign, appKeys.publicKey), true);
+  assert.equal(
+    await verifyRsa2(buildRequestSignContent(closeParams).replace('&sign_type=RSA2', ''), closeParams.sign, appKeys.publicKey),
+    false
+  );
 });
 
 await test('网关地址：sandbox / production / 自定义 ALIPAY_GATEWAY_URL 解析', () => {
@@ -462,7 +520,7 @@ await test('服务端 API 参数构造：trade.query / refund / refund.query / c
   });
   assert.equal(queryParams.method, 'alipay.trade.query');
   assert.deepEqual(JSON.parse(queryParams.biz_content), { out_trade_no: 'EC1' });
-  assert.equal(await verifyRsa2(buildSignContent(queryParams), queryParams.sign, appKeys.publicKey), true);
+  assert.equal(await verifyRsa2(buildRequestSignContent(queryParams), queryParams.sign, appKeys.publicKey), true);
 
   const refundParams = await buildRefundParams({
     appId: '2021',
@@ -480,7 +538,7 @@ await test('服务端 API 参数构造：trade.query / refund / refund.query / c
     out_request_no: 'RF-001',
     refund_reason: '用户申请',
   });
-  assert.equal(await verifyRsa2(buildSignContent(refundParams), refundParams.sign, appKeys.publicKey), true);
+  assert.equal(await verifyRsa2(buildRequestSignContent(refundParams), refundParams.sign, appKeys.publicKey), true);
 
   const refundQueryParams = await buildRefundQueryParams({
     appId: '2021',
@@ -978,7 +1036,7 @@ await test('sandbox 模式创建订单：payFormHtml 为支付宝沙箱网关 PO
   assert.equal(biz.total_amount, '199.00');
   assert.equal(biz.product_code, 'FAST_INSTANT_TRADE_PAY');
   assert.ok(biz.subject.includes('电商策库'));
-  assert.equal(await verifyRsa2(buildSignContent(params), params.sign, appKeys.publicKey), true);
+  assert.equal(await verifyRsa2(buildRequestSignContent(params), params.sign, appKeys.publicKey), true);
 });
 
 await test('本地请求且未配置公网地址时省略 notify_url；ALIPAY_NOTIFY_URL / WORKER_PUBLIC_URL 可显式配置', async () => {
@@ -1065,7 +1123,7 @@ await test('GET /api/orders/pay：校验 token，返回 text/html 自动提交�
   assert.equal(biz.total_amount, '199.00');
   assert.equal(biz.product_code, 'FAST_INSTANT_TRADE_PAY');
   assert.equal(params.return_url, created.json.returnUrl);
-  assert.equal(await verifyRsa2(buildSignContent(params), params.sign, appKeys.publicKey), true);
+  assert.equal(await verifyRsa2(buildRequestSignContent(params), params.sign, appKeys.publicKey), true);
 });
 
 await test('GET /api/orders/pay（demo）：输出清晰的演示确认页，订单信息正确转义防 XSS', async () => {
@@ -1435,7 +1493,7 @@ await test('status 对 PENDING 的 sandbox 订单主动 trade.query，验签+金
       assert.equal(entry.params.method, 'alipay.trade.query');
       assert.equal(entry.params.app_id, '2021000000000001');
       assert.equal(entry.params.sign_type, 'RSA2');
-      assert.equal(await verifyRsa2(buildSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
+      assert.equal(await verifyRsa2(buildRequestSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
       assert.deepEqual(JSON.parse(entry.params.biz_content), { out_trade_no: orderNo });
       return signedGatewayResponse('alipay_trade_query_response', {
         code: '10000',
@@ -1731,7 +1789,7 @@ await test('refund：调用 alipay.trade.refund（金额/请求号/原因/签名
       assert.equal(entry.url, 'https://openapi-sandbox.dl.alipaydev.com/gateway.do');
       assert.equal(entry.params.method, 'alipay.trade.refund');
       assert.equal(entry.params.app_id, '2021000000000001');
-      assert.equal(await verifyRsa2(buildSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
+      assert.equal(await verifyRsa2(buildRequestSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
       const biz = JSON.parse(entry.params.biz_content);
       assert.equal(biz.out_trade_no, order.orderNo);
       assert.equal(biz.refund_amount, '199.00');
@@ -1991,7 +2049,7 @@ await test('refund-query：fund_change=N 记录 PROCESSING，退款查询 REFUND
   await withFetchStub(
     async (entry) => {
       assert.equal(entry.params.method, 'alipay.trade.fastpay.refund.query');
-      assert.equal(await verifyRsa2(buildSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
+      assert.equal(await verifyRsa2(buildRequestSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
       assert.deepEqual(JSON.parse(entry.params.biz_content), {
         out_trade_no: order.orderNo,
         out_request_no: 'RF-PENDING-1',
@@ -2129,7 +2187,7 @@ await test('close：调用 alipay.trade.close 关单并置 CLOSED；幂等重放
   await withFetchStub(
     async (entry) => {
       assert.equal(entry.params.method, 'alipay.trade.close');
-      assert.equal(await verifyRsa2(buildSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
+      assert.equal(await verifyRsa2(buildRequestSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
       assert.deepEqual(JSON.parse(entry.params.biz_content), { out_trade_no: orderNo });
       return signedGatewayResponse('alipay_trade_close_response', {
         code: '10000',
@@ -2243,6 +2301,83 @@ await test('close 异常分支：支付宝失败 502、响应验签失败 502、
       assert.equal(res.status, 200, res.text);
       assert.equal(res.json.status, 'CLOSED');
       assert.equal((await getOrderFromKv(env, o3.json.orderNo)).status, 'CLOSED');
+    }
+  );
+});
+
+await test('close 回归：出站关单签名含 sign_type；isv.invalid-signature 仍 502 fail-closed；ACQ.TRADE_NOT_EXIST 关闭本地待支付单', async () => {
+  const env = makeEnv();
+  await importStock(env, 'pro-annual', ['PA-1', 'PA-2']);
+  const invalidOrder = await createOrder(env, { skuId: 'pro-annual' });
+  const notExistOrder = await createOrder(env, { skuId: 'pro-annual' });
+
+  // 真实验签失败：必须 502 fail-closed，本地保持 PENDING 不关单
+  await withFetchStub(
+    async (entry) => {
+      assert.equal(entry.params.method, 'alipay.trade.close');
+      assert.equal(entry.params.sign_type, 'RSA2');
+      assert.ok(buildRequestSignContent(entry.params).includes('sign_type=RSA2'));
+      assert.equal(await verifyRsa2(buildRequestSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
+      // 旧错误规范串（剔除 sign_type）验签必须失败
+      const legacyWrong = buildRequestSignContent(entry.params).replace('&sign_type=RSA2', '');
+      assert.equal(await verifyRsa2(legacyWrong, entry.params.sign, appKeys.publicKey), false);
+      return new Response(
+        JSON.stringify({
+          alipay_trade_close_response: {
+            code: '40004',
+            msg: 'Business Failed',
+            sub_code: 'isv.invalid-signature',
+            sub_msg: '验签出错，建议检查签名字符串或签名私钥与应用公钥是否匹配',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    },
+    async (calls) => {
+      const res = await call(env, 'POST', '/api/admin/orders/close', {
+        headers: adminHeaders(),
+        body: { orderNo: invalidOrder.json.orderNo },
+      });
+      assert.equal(res.status, 502);
+      assert.equal(res.json.ok, false);
+      assert.equal(res.json.code, 'ALIPAY_CLOSE_FAILED');
+      assert.match(res.json.error, /验签出错/);
+      assert.equal(calls.length, 1);
+      assert.equal((await getOrderFromKv(env, invalidOrder.json.orderNo)).status, 'PENDING');
+      assert.ok(!(await getOrderFromKv(env, invalidOrder.json.orderNo)).closedAt);
+    }
+  );
+
+  // 支付宝侧尚无交易（买家未打开收银台）：网关验签通过并返回 ACQ.TRADE_NOT_EXIST → 允许关闭本地待支付单
+  await withFetchStub(
+    async (entry) => {
+      assert.equal(entry.params.method, 'alipay.trade.close');
+      assert.ok(buildRequestSignContent(entry.params).includes('sign_type=RSA2'));
+      assert.equal(await verifyRsa2(buildRequestSignContent(entry.params), entry.params.sign, appKeys.publicKey), true);
+      return new Response(
+        JSON.stringify({
+          alipay_trade_close_response: {
+            code: '40004',
+            msg: 'Business Failed',
+            sub_code: 'ACQ.TRADE_NOT_EXIST',
+            sub_msg: '交易不存在',
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    },
+    async (calls) => {
+      const res = await call(env, 'POST', '/api/admin/orders/close', {
+        headers: adminHeaders(),
+        body: { orderNo: notExistOrder.json.orderNo },
+      });
+      assert.equal(res.status, 200, res.text);
+      assert.equal(res.json.ok, true);
+      assert.equal(res.json.status, 'CLOSED');
+      assert.equal(res.json.alreadyClosed, false);
+      assert.equal(calls.length, 1);
+      assert.equal((await getOrderFromKv(env, notExistOrder.json.orderNo)).status, 'CLOSED');
+      assert.ok((await getOrderFromKv(env, notExistOrder.json.orderNo)).closedAt);
     }
   );
 });

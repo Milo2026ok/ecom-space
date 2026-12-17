@@ -23,6 +23,7 @@
 - **异步通知严格验签**：`/api/alipay/notify` 使用**支付宝公钥**做 RSA2 验签，并逐项核对：
   `sign_type=RSA2`、`app_id`、可选 `seller_id`、`out_trade_no`、`total_amount`（精确到分）、`trade_status`（仅接受 `TRADE_SUCCESS` / `TRADE_FINISHED`）；
   校验失败或异常统一返回 **HTTP 400 + 纯文本 `failure`**；成功（含重复通知）返回 **HTTP 200 + `success`**。
+  待验签串同时剔除 `sign` 与 `sign_type` 及空值；而出站网关请求（page.pay / trade.query / trade.close / trade.refund / trade.fastpay.refund.query）签名时**仅剔除 `sign` 与空值，必须保留 `sign_type` 参与 RSA2 签名**，`buildRequestSignContent` 与 `buildNotifySignContent` 严格区分两种规则。
 - **主动查单同样严格**：`alipay.trade.query` 的同步响应按节点原始 JSON 文本（不重新序列化）用支付宝公钥验签；验签失败、单号不一致、网络异常一律保持 `PENDING` 不发卡；金额不一致返回 `502 ALIPAY_AMOUNT_MISMATCH` 并阻止发卡。
 - **发卡幂等**：同一订单重复收到通知、重复查单或重复 demo 确认，直接返回已有结果，**绝不重复扣减库存**。
 - **库存并发兜底**：支付成功但卡密已被并发订单领完时，订单进入 `PAID_WAIT_RESTOCK`，保留 `tradeNo / paidAt / paidAmountCents` 支付凭证且通知仍返回 `success`（避免支付宝持续重试），补货后由管理员补发或自动补发。
@@ -584,7 +585,7 @@ node workers/alipay-store-api/tests/self-test.mjs
 
 覆盖 63 项：
 
-1. RSA2 签名/验签、`buildSignContent`、`normalizePem`、`buildPagePayParams`、`buildAutoSubmitFormHtml`（POST 自动提交表单）、`verifyAlipayNotify`、网关解析、北京时间、同步响应按原始 JSON 节点验签、`parseNotifyForm`、trade.query / refund / refund.query / close 参数构造；
+1. RSA2 签名/验签、`buildRequestSignContent`（出站，含 `sign_type`）/ `buildNotifySignContent`（入站，剔除 `sign` 与 `sign_type`）、`normalizePem`、`buildPagePayParams`、`buildAutoSubmitFormHtml`（POST 自动提交表单）、`verifyAlipayNotify`、网关解析、北京时间、同步响应按原始 JSON 节点验签、`parseNotifyForm`、trade.query / refund / refund.query / close 参数构造；
 2. 统一目录 10 个 SKU 定价与 `site-config.ts` 对齐、主站会员 vs 商店定价隔离、`sanitizeCatalogItem` 白名单脱敏、KV `catalog:default` 覆盖与旧 key 兼容、金额精确到分；
 3. 运行模式判定（demo / sandbox / production / 旧开关注入）、`/api/health` 字段与零密钥泄露、CORS 白名单 / 预检；
 4. `returnUrl` 防开放重定向（默认 `/pay/result/`、子路径、白名单内保留 query、14 种绕过写法拒绝、环境变量覆盖、下单阻尼）；
