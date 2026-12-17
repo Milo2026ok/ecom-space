@@ -16,10 +16,13 @@ export interface KVListResult {
 }
 
 export interface KVNamespace {
-  get(key: string, options?: { type?: 'text' | 'json'; cacheTtl?: number }): Promise<unknown>;
+  get(
+    key: string,
+    options?: { type?: 'text' | 'json' | 'arrayBuffer' | 'stream'; cacheTtl?: number }
+  ): Promise<unknown>;
   put(
     key: string,
-    value: string,
+    value: string | ArrayBuffer | ArrayBufferView,
     options?: { expirationTtl?: number; expiration?: number; metadata?: unknown }
   ): Promise<void>;
   delete(key: string): Promise<void>;

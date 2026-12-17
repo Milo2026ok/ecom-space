@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node tests/self-test.mjs && node tests/store-core-test.mjs && node tests/membership-test.mjs && node tests/console-test.mjs",
+    "test": "node tests/self-test.mjs && node tests/store-core-test.mjs && node tests/membership-test.mjs && node tests/console-test.mjs && node tests/catalog-promo-test.mjs",
     "test:store": "node tests/store-core-test.mjs",
     "test:membership": "node tests/membership-test.mjs",
     "test:console": "node tests/console-test.mjs",
+    "test:catalog": "node tests/catalog-promo-test.mjs",
     "test:integration": "node tests/wrangler-integration-test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

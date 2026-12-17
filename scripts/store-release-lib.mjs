@@ -555,6 +555,7 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
     hasTradeNoUniqueIndex: false,
     hasCoreTablesMigration: false,
     hasMembershipCodesMigration: false,
+    hasCatalogPromoMigration: false,
     safeDefaults: false,
     returnConfigOk: false,
     returnConfig: {
@@ -579,10 +580,11 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
       '0001_store_core.sql',
       '0002_manual_trade_no_unique.sql',
       '0003_membership_codes.sql',
+      '0004_store_catalog_promo.sql',
     ]) {
       if (!sqlFiles.includes(required)) {
         errors.push(
-          `商店 Worker 缺少迁移文件 ${required}（需同时具备 0001 基础表、0002 人工流水唯一索引与 0003 主站会员卡密表）`
+          `商店 Worker 缺少迁移文件 ${required}（需同时具备 0001 基础表、0002 人工流水唯一索引、0003 主站会员卡密表与 0004 动态商品/优惠券/设置表）`
         );
       }
     }
@@ -618,6 +620,27 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
     }
     if (sqlFiles.includes('0003_membership_codes.sql') && !hasMembershipOrderUnique) {
       errors.push('0003_membership_codes.sql 缺少 order_id 唯一索引（一单一码、并发签名幂等兜底）');
+    }
+    const promoSql = sqlFiles.includes('0004_store_catalog_promo.sql')
+      ? fs.readFileSync(path.join(migrationsDir, '0004_store_catalog_promo.sql'), 'utf8')
+      : '';
+    const requiredPromoTables = [
+      'store_products',
+      'store_coupons',
+      'store_settings',
+      'store_order_meta',
+      'store_product_overrides',
+    ];
+    const missingPromoTables = requiredPromoTables.filter(
+      (table) =>
+        !new RegExp(`CREATE\\s+TABLE\\s+IF\\s+NOT\\s+EXISTS\\s+${table}\\b`, 'i').test(promoSql)
+    );
+    stats.hasCatalogPromoMigration =
+      sqlFiles.includes('0004_store_catalog_promo.sql') && missingPromoTables.length === 0;
+    if (sqlFiles.includes('0004_store_catalog_promo.sql') && missingPromoTables.length > 0) {
+      errors.push(
+        `0004_store_catalog_promo.sql 缺少幂等建表（CREATE TABLE IF NOT EXISTS）：${missingPromoTables.join(', ')}`
+      );
     }
   }
 

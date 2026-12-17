@@ -948,8 +948,13 @@ const TRADE_UNIQUE_SQL =
   "CREATE UNIQUE INDEX IF NOT EXISTS idx_store_orders_manual_trade_no ON store_orders(trade_no) WHERE kind = 'manual' AND trade_no IS NOT NULL AND trade_no <> '';";
 const MEMBERSHIP_SQL = `CREATE TABLE IF NOT EXISTS membership_codes (code TEXT PRIMARY KEY, order_id TEXT NOT NULL, sku_id TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_membership_codes_order ON membership_codes(order_id);`;
+const PROMO_SQL = `CREATE TABLE IF NOT EXISTS store_products (sku_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS store_coupons (code TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS store_settings (key TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS store_order_meta (order_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS store_product_overrides (sku_id TEXT PRIMARY KEY);`;
 
-check('后端契约：仓库内迁移 0001+0002+0003、仅人工安全默认与生产回跳配置通过', () => {
+check('后端契约：仓库内迁移 0001+0002+0003+0004、仅人工安全默认与生产回跳配置通过', () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const result = verifyStoreBackendContract({ repoRoot });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
@@ -957,9 +962,11 @@ check('后端契约：仓库内迁移 0001+0002+0003、仅人工安全默认与�
     '0001_store_core.sql',
     '0002_manual_trade_no_unique.sql',
     '0003_membership_codes.sql',
+    '0004_store_catalog_promo.sql',
   ]);
   assert.equal(result.stats.hasTradeNoUniqueIndex, true);
   assert.equal(result.stats.hasMembershipCodesMigration, true);
+  assert.equal(result.stats.hasCatalogPromoMigration, true);
   assert.equal(result.stats.safeDefaults, true);
   assert.equal(result.stats.returnConfigOk, true);
   assert.deepEqual(result.stats.returnConfig, {
@@ -991,6 +998,7 @@ check('后端契约：0002 未限制 manual 部分唯一索引失败', () => {
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql':
         "CREATE UNIQUE INDEX idx_trade ON store_orders(trade_no);",
       'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
       'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
     },
     (repoRoot) => {
@@ -1007,6 +1015,7 @@ check('后端契约：0002 人工流水部分唯一索引通过', () => {
       'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
       'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
       'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
     },
     (repoRoot) => {
@@ -1023,6 +1032,7 @@ check('后端契约：缺少 0003 主站会员卡密迁移失败', () => {
     {
       'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
       'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
     },
     (repoRoot) => {
@@ -1044,6 +1054,7 @@ check('后端契约：0003 缺少 order_id 唯一索引或非幂等建表失败'
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
       'workers/alipay-store-api/migrations/0003_membership_codes.sql':
         'CREATE TABLE membership_codes (code TEXT PRIMARY KEY);',
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
       'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
     },
     (repoRoot) => {
@@ -1056,12 +1067,51 @@ check('后端契约：0003 缺少 order_id 唯一索引或非幂等建表失败'
   );
 });
 
+check('后端契约：缺少 0004 动态目录促销迁移失败', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
+      'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some((e) => e.includes('0004_store_catalog_promo.sql')));
+      assert.equal(result.stats.hasCatalogPromoMigration, false);
+    }
+  );
+});
+
+check('后端契约：0004 非幂等建表或缺表失败', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': `CREATE TABLE store_products (sku_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS store_coupons (code TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS store_settings (key TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS store_order_meta (order_id TEXT PRIMARY KEY);`,
+      'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, false);
+      assert.equal(result.stats.hasCatalogPromoMigration, false);
+      assert.ok(result.errors.some((e) => e.includes('store_products') && e.includes('store_product_overrides')));
+    }
+  );
+});
+
 check('后端契约：生产默认被改成 demo 或放开在线/白名单失败', () => {
   withTempRepo(
     {
       'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
       'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
       'workers/alipay-store-api/wrangler.toml': `[vars]
 ENVIRONMENT = "development"
 PAYMENT_MODE = "demo"
@@ -1088,6 +1138,7 @@ check('后端契约：缺少生产回跳配置或配置被注释失败', () => {
       'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
       'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
       'workers/alipay-store-api/wrangler.toml': `[vars]
 ENVIRONMENT = "production"
 PAYMENT_MODE = "production"
@@ -1130,6 +1181,8 @@ check('后端契约：错误生产回跳配置、额外来源、通配符或非 
         'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
         'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
         'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
+        'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
         'workers/alipay-store-api/wrangler.toml': makeSafeWranglerToml({ [key]: value }),
       },
       (repoRoot) => {
@@ -1151,6 +1204,7 @@ check('后端契约：wrangler.toml [vars] 写入管理员令牌或支付宝密�
       'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
       'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
       'workers/alipay-store-api/wrangler.toml': `${SAFE_WRANGLER_TOML}ADMIN_TOKEN = "not-a-real-token-placeholder"
 ALIPAY_APP_ID = "2021000000000000"
 `,

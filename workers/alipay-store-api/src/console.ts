@@ -17,6 +17,7 @@ import {
   maskMembershipCode,
   type MembershipCodeRow,
 } from './membership.ts';
+import { loadOrderMetaSafe, loadOrderMetasSafe } from './catalog-promo.ts';
 import {
   getConfirmedOnlineSkus,
   getStoreHealthInfo,
@@ -749,12 +750,14 @@ export async function handleConsoleOrders(env: import('./types.ts').Env, body: R
     }
     const membershipByOrder = new Map<string, StoreMembershipRow>();
     for (const membership of memberships) membershipByOrder.set(membership.order_id, membership);
+    const metaByOrder = await loadOrderMetasSafe(env, rows.map((row) => row.order_id));
 
     for (const row of rows) {
       const rowEvents = eventsByOrder.get(row.order_id) ?? [];
       const membership = membershipByOrder.get(row.order_id) ?? null;
+      const orderMeta = metaByOrder.get(row.order_id) ?? null;
       if (statusFilter && row.status !== statusFilter && row.fulfillment_status !== statusFilter) continue;
-      const view = toAdminOrderView(row, rowEvents, membership);
+      const view = toAdminOrderView(row, rowEvents, membership, orderMeta);
       const { events: _fullEvents, ...viewWithoutEvents } = view;
       void _fullEvents;
       const paymentRef = view.paymentReference || view.tradeNo || '';
@@ -783,6 +786,8 @@ export async function handleConsoleOrders(env: import('./types.ts').Env, body: R
           row.delivery_code || '',
           row.request_id || '',
           paymentRef,
+          orderMeta?.accountInfo || '',
+          orderMeta?.couponCode || '',
         ]
           .join(' ')
           .toLowerCase();
@@ -1097,11 +1102,12 @@ export async function handleConsoleOrderDetail(env: import('./types.ts').Env, bo
           })()
         : null;
       const eventViews: StoreAdminEventView[] = events.map(toAdminEventView);
+      const orderMeta = await loadOrderMetaSafe(env, orderId);
       return {
         ok: true,
         source: 'store',
         orderId,
-        order: toAdminOrderView(row, events, membershipRow),
+        order: toAdminOrderView(row, events, membershipRow, orderMeta),
         events: eventViews,
         membership: membershipView,
         generatedAt: nowIso,

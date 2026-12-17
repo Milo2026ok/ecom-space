@@ -32,6 +32,21 @@ import {
 } from './catalog.ts';
 import { ApiError } from './errors.ts';
 import { withKeyLock } from './locks.ts';
+import {
+  buildOrderMetaStmt,
+  findDynamicProduct,
+  isMembershipGrantingKind,
+  legacyKindForStorage,
+  loadOrderMetaSafe,
+  loadOrderMetasSafe,
+  normalizeCouponCode,
+  parseAccountInfoField,
+  releaseCouponRedemption,
+  redeemCouponAtomic,
+  resolveCouponForOrder,
+  resolveDynamicUnitPriceCents,
+  type StoreOrderMeta,
+} from './catalog-promo.ts';
 
 /* -------------------------------------------------------------------------- */
 /* 常量与类型                                                                  */
@@ -55,7 +70,12 @@ export type StoreFulfillmentStatus =
   | 'COMPLETED'
   | 'AFTER_SALE'
   | 'REVOKED';
-export type StoreFulfillmentKind = 'membership_annual' | 'voucher_topup' | 'instant_code';
+export type StoreFulfillmentKind =
+  | 'membership_annual'
+  | 'voucher_topup'
+  | 'instant_code'
+  | 'manual_service'
+  | 'bundle_pro_plus_sku';
 export type StoreOrderKind = 'manual' | 'online';
 export type AdminFulfillAction = 'confirm_paid' | 'start' | 'complete' | 'after_sale';
 
@@ -198,6 +218,13 @@ export interface StoreAdminOrderView {
   memberPriced: boolean;
   memberProofOrderId?: string;
   contact: string;
+  accountInfo?: string;
+  subtotalCents?: number;
+  subtotal?: number;
+  discountCents?: number;
+  discount?: number;
+  couponCode?: string;
+  bundleTargetSku?: string;
   requestId?: string;
   createdAt: string;
   updatedAt: string;
@@ -540,10 +567,16 @@ export function toAdminEventView(row: StoreEventRow): StoreAdminEventView {
   return view;
 }
 
+function effectiveFulfillmentKindOf(row: StoreOrderRow, meta?: StoreOrderMeta | null): string {
+  const fromMeta = meta && typeof meta.fulfillmentKind === 'string' ? meta.fulfillmentKind.trim() : '';
+  return fromMeta || row.fulfillment_kind;
+}
+
 export function toAdminOrderView(
   row: StoreOrderRow,
   events: StoreEventRow[],
-  membership: StoreMembershipRow | null
+  membership: StoreMembershipRow | null,
+  meta?: StoreOrderMeta | null
 ): StoreAdminOrderView {
   const view: StoreAdminOrderView = {
     orderId: row.order_id,
@@ -557,13 +590,22 @@ export function toAdminOrderView(
     mode: row.mode,
     status: row.status,
     fulfillmentStatus: row.fulfillment_status,
-    fulfillmentKind: row.fulfillment_kind,
+    fulfillmentKind: effectiveFulfillmentKindOf(row, meta) as StoreFulfillmentKind,
     memberPriced: Number(row.member_priced) === 1,
     contact: row.contact || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     events: events.map(toAdminEventView),
   };
+  if (meta) {
+    view.subtotalCents = meta.subtotalCents;
+    view.subtotal = centsToYuan(meta.subtotalCents);
+    view.discountCents = meta.discountCents;
+    view.discount = centsToYuan(meta.discountCents);
+    view.couponCode = meta.couponCode || '';
+    if (meta.bundleTargetSku) view.bundleTargetSku = meta.bundleTargetSku;
+    if (meta.accountInfo) view.accountInfo = meta.accountInfo;
+  }
   if (row.member_proof_order_id) view.memberProofOrderId = row.member_proof_order_id;
   if (row.request_id) view.requestId = row.request_id;
   if (row.expires_at) view.expiresAt = row.expires_at;
@@ -783,9 +825,10 @@ async function resolveMemberProof(
   const parsed = parseMemberProof(proof);
   if (!parsed) return null;
   const row = await loadOrderRow(env, parsed.orderId);
-  if (!row || row.sku_id !== 'store-pro') return null;
+  if (!row) return null;
   if (!safeEqual(parsed.token, row.query_token)) return null;
   const membership = await loadMembershipRow(env, row.order_id);
+  if (!membership) return null;
   return { row, membership };
 }
 
@@ -866,7 +909,15 @@ export async function createManualStoreOrder(
   }
 
   let contact = '';
-  if (typeof body.contact === 'string') contact = sanitizeText(body.contact, 128);
+  if (typeof body.contact === 'string') contact = sanitizeText(body.contact, 200);
+  const accountInfo = parseAccountInfoField(body);
+  let couponCodeInput = '';
+  if (body.couponCode !== undefined && body.couponCode !== null && body.couponCode !== '') {
+    if (typeof body.couponCode !== 'string') {
+      throw new ApiError(400, 'INVALID_COUPON_CODE', 'couponCode 必须为字符串');
+    }
+    couponCodeInput = normalizeCouponCode(body.couponCode);
+  }
   let memberProofRaw = '';
   if (body.memberProof !== undefined && body.memberProof !== null && body.memberProof !== '') {
     if (typeof body.memberProof !== 'string') {
@@ -897,64 +948,146 @@ export async function createManualStoreOrder(
 
   const catalog = await getEffectiveCatalog(getKv(env));
   const sku = catalog.find((item) => item.skuId === skuId);
-  if (!sku) throw new ApiError(404, 'SKU_NOT_FOUND', '商品不存在或已下架');
-  if (!sku.active) throw new ApiError(409, 'SKU_INACTIVE', '商品已下架，暂不可购买');
-  if (sku.bizType !== 'store') {
-    throw new ApiError(400, 'STORE_SKU_REQUIRED', '人工接单仅支持商店商品');
-  }
-  assertSkuPurchasable(sku.skuId, quantity);
+  const dynamic = await findDynamicProduct(env, skuId);
+  const explicitDynamic = dynamic && dynamic.explicit ? dynamic : null;
 
-  let memberPriced = false;
-  let memberProofOrderId: string | null = null;
-  if (sku.skuId !== 'store-pro' && memberProofRaw) {
-    const verified = await verifyMemberProofForPricing(env, memberProofRaw);
-    if (!verified.valid || !verified.orderId) {
-      throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+  let skuDisplayName: string;
+  let unitPriceCents: number | null;
+  let effectiveFulfillmentKind: string = 'voucher_topup';
+  let storageFulfillmentKind: StoreFulfillmentKind = 'voucher_topup';
+  let bundleTargetSku = '';
+
+  if (explicitDynamic) {
+    // 管理端显式保存过的商品：D1 记录为唯一权威（上下架 / 收款模式 / 价格 / 履约类型）
+    if (explicitDynamic.active !== 1) {
+      throw new ApiError(400, 'SKU_INACTIVE', '商品已下架，暂不可购买');
     }
-    memberPriced = true;
-    memberProofOrderId = verified.orderId;
+    if (explicitDynamic.checkout_mode === 'inquiry') {
+      throw new ApiError(403, 'SKU_INQUIRY_ONLY', '该商品仅支持询价，暂不支持直接下单');
+    }
+    if (explicitDynamic.checkout_mode === 'online') {
+      throw new ApiError(403, 'ONLINE_SKU_NOT_CONFIRMED', '该商品仅支持在线支付下单，请使用在线支付入口');
+    }
+    if (explicitDynamic.sku_id === 'store-pro' && quantity !== 1) {
+      throw new ApiError(400, 'INVALID_QUANTITY', '年卡会员每单仅限购买 1 份');
+    }
+    skuDisplayName = sanitizeText(explicitDynamic.name, 120) || skuId;
+    effectiveFulfillmentKind = explicitDynamic.fulfillment_kind;
+    storageFulfillmentKind = legacyKindForStorage(effectiveFulfillmentKind, skuId);
+    bundleTargetSku = explicitDynamic.bundle_target_sku || '';
+
+    let memberExplicitPriced = false;
+    let memberExplicitProofOrderId: string | null = null;
+    if (skuId !== 'store-pro' && memberProofRaw) {
+      const verified = await verifyMemberProofForPricing(env, memberProofRaw);
+      if (!verified.valid || !verified.orderId) {
+        throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+      }
+      memberExplicitPriced = true;
+      memberExplicitProofOrderId = verified.orderId;
+    }
+    unitPriceCents = resolveDynamicUnitPriceCents(
+      explicitDynamic,
+      memberExplicitPriced || explicitDynamic.sku_id === 'store-pro'
+    );
+    if (unitPriceCents === null || unitPriceCents <= 0) {
+      throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
+    }
+    var memberPriced = memberExplicitPriced;
+    var memberProofOrderId = memberExplicitProofOrderId;
+  } else {
+    // 未显式保存过的种子商品 / 无 D1 记录：保持旧目录行为 100% 向后兼容
+    if (!sku) throw new ApiError(404, 'SKU_NOT_FOUND', '商品不存在或已下架');
+    if (!sku.active) throw new ApiError(409, 'SKU_INACTIVE', '商品已下架，暂不可购买');
+    if (sku.bizType !== 'store') {
+      throw new ApiError(400, 'STORE_SKU_REQUIRED', '人工接单仅支持商店商品');
+    }
+    assertSkuPurchasable(sku.skuId, quantity);
+    skuDisplayName = sanitizeText(sku.name, 120) || sku.skuId;
+
+    let memberSeedPriced = false;
+    let memberSeedProofOrderId: string | null = null;
+    if (sku.skuId !== 'store-pro' && memberProofRaw) {
+      const verified = await verifyMemberProofForPricing(env, memberProofRaw);
+      if (!verified.valid || !verified.orderId) {
+        throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
+      }
+      memberSeedPriced = true;
+      memberSeedProofOrderId = verified.orderId;
+    }
+    unitPriceCents = resolveUnitPriceCents(sku, memberSeedPriced);
+    if (unitPriceCents === null || unitPriceCents <= 0) {
+      throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
+    }
+    storageFulfillmentKind = resolveFulfillmentKind(sku.skuId);
+    effectiveFulfillmentKind = storageFulfillmentKind;
+    var memberPriced = memberSeedPriced;
+    var memberProofOrderId = memberSeedProofOrderId;
   }
 
-  const unitPriceCents = resolveUnitPriceCents(sku, memberPriced);
-  if (unitPriceCents === null || unitPriceCents <= 0) {
+  const subtotalCents = unitPriceCents * quantity;
+  if (!Number.isSafeInteger(subtotalCents) || subtotalCents <= 0) {
     throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
-  }
-  const amountCents = unitPriceCents * quantity;
-  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
-    throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
-  }
-  if (expectedAmountCents !== null && expectedAmountCents !== amountCents) {
-    throw new ApiError(
-      409,
-      'EXPECTED_AMOUNT_MISMATCH',
-      `订单应付金额 ${formatCents(amountCents)} 元与 expectedAmount ${formatCents(expectedAmountCents)} 元不一致`
-    );
   }
 
   const now = new Date();
   const nowIso = now.toISOString();
+  let discountCents = 0;
+  let finalCents = subtotalCents;
+  let appliedCouponCode = '';
+  if (couponCodeInput) {
+    const resolvedCoupon = await resolveCouponForOrder(env, {
+      code: couponCodeInput,
+      skuId,
+      subtotalCents,
+      nowMs: now.getTime(),
+    });
+    appliedCouponCode = resolvedCoupon.code;
+    discountCents = resolvedCoupon.discountCents;
+    finalCents = resolvedCoupon.finalCents;
+  }
+  if (!Number.isSafeInteger(finalCents) || finalCents <= 0) {
+    throw new ApiError(500, 'INVALID_CATALOG_PRICE', '订单金额计算异常');
+  }
+  if (expectedAmountCents !== null && expectedAmountCents !== finalCents) {
+    throw new ApiError(
+      409,
+      'EXPECTED_AMOUNT_MISMATCH',
+      `订单应付金额 ${formatCents(finalCents)} 元与 expectedAmount ${formatCents(expectedAmountCents)} 元不一致`
+    );
+  }
+
   const orderId = generateStoreOrderId(now);
   const queryToken = randomHex(24);
-  const fulfillmentKind = resolveFulfillmentKind(sku.skuId);
+
+  let couponRedeemed = false;
+  if (appliedCouponCode) {
+    const redeemed = await redeemCouponAtomic(env, appliedCouponCode, nowIso);
+    if (!redeemed) {
+      throw new ApiError(409, 'COUPON_EXHAUSTED', '优惠券使用次数已达上限');
+    }
+    couponRedeemed = true;
+  }
 
   const insertOrder = dbStmt(
     env,
     `INSERT INTO store_orders
       (order_id, query_token, sku_id, sku_name, quantity, unit_price_cents, amount_cents, currency,
        kind, mode, status, fulfillment_status, fulfillment_kind, member_priced, member_proof_order_id,
-       contact, request_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'CNY', 'manual', 'manual', 'PENDING', 'UNFULFILLED', ?, ?, ?, ?, ?, ?, ?)`,
+       contact, fulfillment_note, request_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'CNY', 'manual', 'manual', 'PENDING', 'UNFULFILLED', ?, ?, ?, ?, ?, ?, ?, ?)`,
     orderId,
     queryToken,
-    sku.skuId,
-    sanitizeText(sku.name, 120) || sku.skuId,
+    skuId,
+    skuDisplayName,
     quantity,
     unitPriceCents,
-    amountCents,
-    fulfillmentKind,
+    finalCents,
+    storageFulfillmentKind,
     memberPriced ? 1 : 0,
     memberProofOrderId,
     contact,
+    accountInfo || null,
     requestId,
     nowIso,
     nowIso
@@ -967,13 +1100,36 @@ export async function createManualStoreOrder(
     actor: 'customer',
     toStatus: 'PENDING',
     toFulfillment: 'UNFULFILLED',
-    detail: { requestId, skuId: sku.skuId, quantity, memberPriced },
+    detail: {
+      requestId,
+      skuId,
+      quantity,
+      memberPriced,
+      subtotalCents,
+      discountCents,
+      couponCode: appliedCouponCode,
+    },
     createdAt: nowIso,
   });
+  const metaStmt = await buildOrderMetaStmt(env, {
+    orderId,
+    fulfillmentKind: effectiveFulfillmentKind,
+    bundleTargetSku,
+    subtotalCents,
+    discountCents,
+    couponCode: appliedCouponCode,
+    accountInfo,
+    timestamp: nowIso,
+  });
+  const statements = [insertOrder, insertEventStmt];
+  if (metaStmt) statements.push(metaStmt);
 
   try {
-    await requireStoreDb(env).batch([insertOrder, insertEventStmt]);
+    await requireStoreDb(env).batch(statements);
   } catch (error) {
+    if (couponRedeemed) {
+      await releaseCouponRedemption(env, appliedCouponCode, new Date().toISOString());
+    }
     if (isUniqueConstraintError(error)) {
       const raced = await dbFirst<StoreOrderRow>(
         env,
@@ -997,7 +1153,7 @@ export async function createManualStoreOrder(
     throw error;
   }
 
-  return { orderId, queryToken, amount: centsToYuan(amountCents), status: 'PENDING' };
+  return { orderId, queryToken, amount: centsToYuan(finalCents), status: 'PENDING' };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1037,8 +1193,8 @@ function buildLookupView(
     fulfillmentStatus: row.fulfillment_status,
   };
   let expiresAt: string | null = null;
-  if (row.sku_id === 'store-pro' && (row.status === 'PAID' || row.status === 'REFUNDED')) {
-    if (membership) expiresAt = membership.expires_at;
+  if (membership && (row.status === 'PAID' || row.status === 'REFUNDED')) {
+    expiresAt = membership.expires_at;
   }
   if (!expiresAt && row.kind === 'online' && row.status === 'PENDING' && row.expires_at) {
     expiresAt = row.expires_at;
@@ -1063,7 +1219,7 @@ export async function lookupStoreOrder(env: Env, body: Record<string, unknown>):
     const reconciled = await reconcileStoreOrder(env, orderId);
     if (reconciled) row = reconciled;
   }
-  const membership = row.sku_id === 'store-pro' ? await loadMembershipRow(env, orderId) : null;
+  const membership = await loadMembershipRow(env, orderId);
   return buildLookupView(row, membership);
 }
 
@@ -1087,10 +1243,10 @@ export async function getStoreMember(env: Env, body: Record<string, unknown>): P
   if (!safeEqual(queryToken, row.query_token)) {
     throw new ApiError(403, 'FORBIDDEN', '查询令牌不正确');
   }
-  if (row.sku_id !== 'store-pro') {
+  const membership = await loadMembershipRow(env, orderId);
+  if (row.sku_id !== 'store-pro' && !membership) {
     throw new ApiError(400, 'NOT_MEMBERSHIP_ORDER', '该订单不是年卡会员订单');
   }
-  const membership = await loadMembershipRow(env, orderId);
   return toMemberView(row, membership, Date.now());
 }
 
@@ -1112,17 +1268,36 @@ export async function storeOrderExists(env: Env, orderId: string): Promise<boole
 export async function registerOnlineStoreOrder(
   env: Env,
   order: OrderRecord,
-  options: { memberProofOrderId?: string | null } = {}
+  options: {
+    memberProofOrderId?: string | null;
+    fulfillmentKind?: string;
+    bundleTargetSku?: string;
+    subtotalCents?: number;
+    discountCents?: number;
+    couponCode?: string;
+    accountInfo?: string;
+  } = {}
 ): Promise<void> {
   const db = requireStoreDb(env);
-  const fulfillmentKind = resolveFulfillmentKind(order.skuId);
+  const effectiveKind = options.fulfillmentKind || resolveFulfillmentKind(order.skuId);
+  const fulfillmentKind = legacyKindForStorage(effectiveKind, order.skuId);
+  const subtotalCents =
+    typeof options.subtotalCents === 'number' && Number.isSafeInteger(options.subtotalCents)
+      ? options.subtotalCents
+      : order.amountCents;
+  const discountCents =
+    typeof options.discountCents === 'number' && Number.isSafeInteger(options.discountCents)
+      ? options.discountCents
+      : 0;
+  const couponCode = normalizeCouponCode(options.couponCode || '');
+  const accountInfo = sanitizeText(options.accountInfo || '', 200);
   const insertOrder = dbStmt(
     env,
     `INSERT INTO store_orders
       (order_id, query_token, sku_id, sku_name, quantity, unit_price_cents, amount_cents, currency,
        kind, mode, status, fulfillment_status, fulfillment_kind, member_priced, member_proof_order_id,
-       contact, request_id, created_at, updated_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'CNY', 'online', ?, 'PENDING', 'UNFULFILLED', ?, ?, ?, ?, NULL, ?, ?, ?)`,
+       contact, fulfillment_note, request_id, created_at, updated_at, expires_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'CNY', 'online', ?, 'PENDING', 'UNFULFILLED', ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
     order.orderNo,
     order.queryToken,
     order.skuId,
@@ -1135,6 +1310,7 @@ export async function registerOnlineStoreOrder(
     order.isStorePro === true ? 1 : 0,
     options.memberProofOrderId ?? null,
     order.contact || '',
+    accountInfo || null,
     order.createdAt,
     order.createdAt,
     order.expiresAt
@@ -1146,10 +1322,29 @@ export async function registerOnlineStoreOrder(
     actor: 'system',
     toStatus: 'PENDING',
     toFulfillment: 'UNFULFILLED',
-    detail: { mode: order.mode, amountCents: order.amountCents, memberPriced: order.isStorePro === true },
+    detail: {
+      mode: order.mode,
+      amountCents: order.amountCents,
+      memberPriced: order.isStorePro === true,
+      subtotalCents,
+      discountCents,
+      couponCode,
+    },
     createdAt: order.createdAt,
   });
-  await db.batch([insertOrder, insertEventStmt]);
+  const metaStmt = await buildOrderMetaStmt(env, {
+    orderId: order.orderNo,
+    fulfillmentKind: effectiveKind,
+    bundleTargetSku: options.bundleTargetSku || '',
+    subtotalCents,
+    discountCents,
+    couponCode,
+    accountInfo,
+    timestamp: order.createdAt,
+  });
+  const statements: D1PreparedStatement[] = [insertOrder, insertEventStmt];
+  if (metaStmt) statements.push(metaStmt);
+  await db.batch(statements);
 }
 
 interface PaidFulfillmentResult {
@@ -1199,7 +1394,19 @@ async function revokeMembershipLocked(
   return false;
 }
 
-async function grantMembershipLocked(env: Env, row: StoreOrderRow, nowIso: string): Promise<StoreOrderRow> {
+async function grantMembershipLocked(
+  env: Env,
+  row: StoreOrderRow,
+  nowIso: string,
+  options: {
+    targetFulfillment?: 'COMPLETED' | 'PENDING_FULFILLMENT';
+    bundle?: boolean;
+    bundleTargetSku?: string;
+  } = {}
+): Promise<StoreOrderRow> {
+  const targetFulfillment = options.targetFulfillment || 'COMPLETED';
+  const isBundle = targetFulfillment === 'PENDING_FULFILLMENT';
+  const bundleTargetSku = sanitizeText(options.bundleTargetSku || '', 64);
   const startsAt = row.paid_at || nowIso;
   const expiresAt = addDaysIso(startsAt, getMemberDurationDays(env));
   const voucherCode = row.voucher_code || `SPRO-${row.order_id}`;
@@ -1208,8 +1415,9 @@ async function grantMembershipLocked(env: Env, row: StoreOrderRow, nowIso: strin
     env,
     `INSERT OR IGNORE INTO store_memberships
       (order_id, sku_id, active, starts_at, expires_at, created_at, updated_at)
-     VALUES (?, 'store-pro', 1, ?, ?, ?, ?)`,
+     VALUES (?, ?, 1, ?, ?, ?, ?)`,
     row.order_id,
+    'store-pro',
     startsAt,
     expiresAt,
     nowIso,
@@ -1218,26 +1426,37 @@ async function grantMembershipLocked(env: Env, row: StoreOrderRow, nowIso: strin
   const result = await dbRun(
     env,
     `UPDATE store_orders
-     SET fulfillment_status = 'COMPLETED',
+     SET fulfillment_status = ?,
          voucher_code = COALESCE(voucher_code, ?),
-         delivered_at = COALESCE(delivered_at, ?),
+         delivered_at = CASE WHEN ? = 'COMPLETED' THEN COALESCE(delivered_at, ?) ELSE delivered_at END,
          updated_at = ?
      WHERE order_id = ? AND status = 'PAID'
        AND fulfillment_status IN ('UNFULFILLED', 'WAIT_RESTOCK')`,
+    targetFulfillment,
     voucherCode,
+    targetFulfillment,
     nowIso,
     nowIso,
     row.order_id
   );
   if (changesOf(result) === 1) {
+    const note = isBundle
+      ? `组合包已开通会员权益（到期 ${expiresAt}），附带商品${bundleTargetSku ? ` ${bundleTargetSku} ` : ''}待履约交付`
+      : `年卡权益已生效，到期时间 ${expiresAt}`;
+    const detail: Record<string, unknown> = { startsAt, expiresAt };
+    if (isBundle) {
+      detail.bundle = true;
+      detail.bundleTargetSku = bundleTargetSku;
+      detail.targetFulfillment = targetFulfillment;
+    }
     await insertEvent(env, {
       orderId: row.order_id,
       action: 'membership_granted',
-      note: `年卡权益已生效，到期时间 ${expiresAt}`,
+      note,
       actor: 'system',
       fromFulfillment: row.fulfillment_status,
-      toFulfillment: 'COMPLETED',
-      detail: { startsAt, expiresAt },
+      toFulfillment: targetFulfillment,
+      detail,
       createdAt: nowIso,
     });
   }
@@ -1472,8 +1691,19 @@ async function fulfillAfterPaidLocked(
 ): Promise<StoreOrderRow> {
   if (row.status !== 'PAID') return row;
   if (row.fulfillment_status !== 'UNFULFILLED') return row;
-  if (row.fulfillment_kind === 'membership_annual') {
+  const meta = await loadOrderMetaSafe(env, row.order_id);
+  const effectiveKind = effectiveFulfillmentKindOf(row, meta);
+  if (effectiveKind === 'membership_annual') {
     const updated = await grantMembershipLocked(env, row, new Date().toISOString());
+    await syncKvOrderFromStore(env, row.order_id);
+    return updated;
+  }
+  if (effectiveKind === 'bundle_pro_plus_sku') {
+    const updated = await grantMembershipLocked(env, row, new Date().toISOString(), {
+      targetFulfillment: 'PENDING_FULFILLMENT',
+      bundle: true,
+      bundleTargetSku: meta?.bundleTargetSku || '',
+    });
     await syncKvOrderFromStore(env, row.order_id);
     return updated;
   }
@@ -1622,8 +1852,9 @@ function isKnownStatusFilter(status: string): boolean {
 
 async function buildAdminViewForRow(env: Env, row: StoreOrderRow): Promise<StoreAdminOrderView> {
   const events = await loadEvents(env, row.order_id);
-  const membership = row.sku_id === 'store-pro' ? await loadMembershipRow(env, row.order_id) : null;
-  return toAdminOrderView(row, events, membership);
+  const membership = await loadMembershipRow(env, row.order_id);
+  const meta = await loadOrderMetaSafe(env, row.order_id);
+  return toAdminOrderView(row, events, membership, meta);
 }
 
 /** POST /api/admin/orders：{cursor?, status?, orderId?} -> {orders, nextCursor?} */
@@ -1702,7 +1933,7 @@ export async function listAdminStoreOrders(
     list.push(event);
     eventsByOrder.set(event.order_id, list);
   }
-  const memberIds = pageRows.filter((row) => row.sku_id === 'store-pro').map((row) => row.order_id);
+  const memberIds = pageRows.map((row) => row.order_id);
   const membershipByOrder = new Map<string, StoreMembershipRow>();
   if (memberIds.length > 0) {
     const memberships = await dbAll<StoreMembershipRow>(
@@ -1712,9 +1943,15 @@ export async function listAdminStoreOrders(
     );
     for (const membership of memberships) membershipByOrder.set(membership.order_id, membership);
   }
+  const metaByOrder = await loadOrderMetasSafe(env, memberIds);
 
   const orders = pageRows.map((row) =>
-    toAdminOrderView(row, eventsByOrder.get(row.order_id) ?? [], membershipByOrder.get(row.order_id) ?? null)
+    toAdminOrderView(
+      row,
+      eventsByOrder.get(row.order_id) ?? [],
+      membershipByOrder.get(row.order_id) ?? null,
+      metaByOrder.get(row.order_id) ?? null
+    )
   );
   const result: { orders: StoreAdminOrderView[]; nextCursor?: string } = { orders };
   if (hasMore && pageRows.length > 0) {
@@ -1729,10 +1966,11 @@ function adminViewWithAction(
   membership: StoreMembershipRow | null,
   action: AdminFulfillAction,
   requestId: string,
-  idempotent: boolean
+  idempotent: boolean,
+  meta?: StoreOrderMeta | null
 ): Record<string, unknown> {
   return {
-    ...toAdminOrderView(row, events, membership),
+    ...toAdminOrderView(row, events, membership, meta),
     action,
     requestId,
     idempotent,
@@ -1751,8 +1989,9 @@ async function idempotentFulfillResponse(
   const row = await loadOrderRow(env, orderId);
   if (!row) throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
   const events = await loadEvents(env, orderId);
-  const membership = row.sku_id === 'store-pro' ? await loadMembershipRow(env, orderId) : null;
-  return adminViewWithAction(row, events, membership, action, event.request_id || '', true);
+  const membership = await loadMembershipRow(env, orderId);
+  const meta = await loadOrderMetaSafe(env, orderId);
+  return adminViewWithAction(row, events, membership, action, event.request_id || '', true, meta);
 }
 
 async function reloadAdminView(
@@ -1765,8 +2004,9 @@ async function reloadAdminView(
   const row = await loadOrderRow(env, orderId);
   if (!row) throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
   const events = await loadEvents(env, orderId);
-  const membership = row.sku_id === 'store-pro' ? await loadMembershipRow(env, orderId) : null;
-  return adminViewWithAction(row, events, membership, action, requestId, idempotent);
+  const membership = await loadMembershipRow(env, orderId);
+  const meta = await loadOrderMetaSafe(env, orderId);
+  return adminViewWithAction(row, events, membership, action, requestId, idempotent, meta);
 }
 
 const CONFIRM_AMOUNT_FIELDS = [
@@ -2031,8 +2271,9 @@ export async function adminFulfillStoreOrder(
       row = await fulfillAfterPaidLocked(env, row, 'admin');
       await syncKvOrderFromStore(env, orderId);
       const events = await loadEvents(env, orderId);
-      const membership = row.sku_id === 'store-pro' ? await loadMembershipRow(env, orderId) : null;
-      return adminViewWithAction(row, events, membership, action, requestId, false);
+      const membership = await loadMembershipRow(env, orderId);
+      const meta = await loadOrderMetaSafe(env, orderId);
+      return adminViewWithAction(row, events, membership, action, requestId, false, meta);
     }
 
     if (action === 'start') {
@@ -2043,8 +2284,16 @@ export async function adminFulfillStoreOrder(
       // 缺货补入后重试 start：先尝试用补入的库存重新分配；仍不足则保持 WAIT_RESTOCK 拒绝
       if (row.fulfillment_status === 'WAIT_RESTOCK') {
         const before = row.fulfillment_status;
-        if (row.fulfillment_kind === 'membership_annual') {
+        const restockMeta = await loadOrderMetaSafe(env, row.order_id);
+        const restockKind = effectiveFulfillmentKindOf(row, restockMeta);
+        if (restockKind === 'membership_annual') {
           row = await grantMembershipLocked(env, row, nowIso);
+        } else if (restockKind === 'bundle_pro_plus_sku') {
+          row = await grantMembershipLocked(env, row, nowIso, {
+            targetFulfillment: 'PENDING_FULFILLMENT',
+            bundle: true,
+            bundleTargetSku: restockMeta?.bundleTargetSku || '',
+          });
         } else {
           row = await allocateStockLocked(env, row, 'admin');
         }
@@ -2063,7 +2312,7 @@ export async function adminFulfillStoreOrder(
         }
       }
       // 直发卡密/年卡补发在重新分配时已直接完成，记录 start 幂等回执，避免重复扣减
-      if (row.fulfillment_status === 'COMPLETED') {
+      if (reallocatedFromRestock && row.fulfillment_status === 'COMPLETED') {
         try {
           await insertEvent(env, {
             orderId,
@@ -2147,10 +2396,19 @@ export async function adminFulfillStoreOrder(
       const updateResult = await dbRun(
         env,
         `UPDATE store_orders
-         SET fulfillment_status = 'COMPLETED', delivered_at = ?, fulfillment_note = ?, updated_at = ?
+         SET fulfillment_status = 'COMPLETED',
+             delivered_at = ?,
+             fulfillment_note = CASE
+               WHEN ? = '' THEN fulfillment_note
+               WHEN fulfillment_note IS NULL OR fulfillment_note = '' THEN ?
+               ELSE fulfillment_note || char(10) || ?
+             END,
+             updated_at = ?
          WHERE order_id = ? AND status = 'PAID' AND fulfillment_status = 'IN_PROGRESS'`,
         nowIso,
-        note || null,
+        note || '',
+        note || '',
+        note || '',
         nowIso,
         orderId
       );
@@ -2266,9 +2524,7 @@ async function applyRefundToStoreRowLocked(
       nowIso,
       row.order_id
     );
-    if (row.sku_id === 'store-pro') {
-      await revokeMembershipLocked(env, row.order_id, input.reason || '订单退款，会员权益已撤销', nowIso);
-    }
+    await revokeMembershipLocked(env, row.order_id, input.reason || '订单退款，会员权益已撤销', nowIso);
   } else {
     await dbRun(
       env,
@@ -2329,9 +2585,7 @@ export async function onLegacyStoreOrderRefund(
     if (!row || row.kind !== 'online') return;
     if (input.full && row.status === 'REFUNDED') {
       // 幂等：重复调用只补做撤权（若此前遗漏）
-      if (row.sku_id === 'store-pro') {
-        await revokeMembershipLocked(env, row.order_id, input.reason || '订单退款，会员权益已撤销', new Date().toISOString());
-      }
+      await revokeMembershipLocked(env, row.order_id, input.reason || '订单退款，会员权益已撤销', new Date().toISOString());
       await syncKvOrderFromStore(env, input.orderId);
       return;
     }
@@ -2340,13 +2594,13 @@ export async function onLegacyStoreOrderRefund(
   });
 }
 
-/** 旧在线关单成功后同步 D1（仅 PENDING 在线订单） */
-export async function onLegacyStoreOrderClosed(env: Env, orderId: string): Promise<void> {
+/** 旧在线关单成功后同步 D1（仅 PENDING 在线订单）；closedAt 与 KV 关单时间保持一致 */
+export async function onLegacyStoreOrderClosed(env: Env, orderId: string, closedAt?: string): Promise<void> {
   if (!isStoreDbEnabled(env) || !VALID_ORDER_ID.test(orderId)) return;
   await withKeyLock(`store-order:${orderId}`, async () => {
     const row = await loadOrderRow(env, orderId);
     if (!row || row.kind !== 'online' || row.status !== 'PENDING') return;
-    const nowIso = new Date().toISOString();
+    const nowIso = closedAt || new Date().toISOString();
     const result = await dbRun(
       env,
       `UPDATE store_orders

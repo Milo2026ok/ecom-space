@@ -78,6 +78,7 @@ import {
   getStoreMember,
   isOnlineStoreSkuConfirmed,
   isProductionEnvironment,
+  isPublicStoreOnlineFlagOn,
   isStoreDbEnabled,
   listAdminStoreOrders,
   lookupStoreOrder,
@@ -88,11 +89,33 @@ import {
   refundManualStoreOrder,
   registerOnlineStoreOrder,
   requiresOnlineSkuAllowlist,
+  resolveFulfillmentKind,
   retryStoreFulfillmentForLegacy,
   storeOrderExists,
   syncKvOrderFromStore,
   verifyMemberProofForPricing,
 } from './store.ts';
+import {
+  findDynamicProduct,
+  handleAdminCouponsList,
+  handleAdminCouponsToggle,
+  handleAdminCouponsUpsert,
+  handleAdminMediaUpload,
+  handleAdminProductsDelete,
+  handleAdminProductsList,
+  handleAdminProductsUpsert,
+  handleAdminSettingsGet,
+  handleAdminSettingsUpdate,
+  handleCouponPreview,
+  handlePublicStoreCatalog,
+  handleStoreMediaRequest,
+  normalizeCouponCode,
+  parseAccountInfoField,
+  releaseCouponRedemption,
+  redeemCouponAtomic,
+  resolveCouponForOrder,
+  resolveDynamicUnitPriceCents,
+} from './catalog-promo.ts';
 import {
   getMembershipHealthInfo,
   isMembershipDbEnabled,
@@ -995,8 +1018,26 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
 
   let contact = '';
   if (typeof body.contact === 'string') {
-    contact = sanitizeText(body.contact, 128);
+    contact = sanitizeText(body.contact, 200);
   }
+  const accountInfo = parseAccountInfoField(body);
+
+  let expectedAmountCents: number | null = null;
+  if (body.expectedAmount !== undefined && body.expectedAmount !== null && body.expectedAmount !== '') {
+    const parsed = parseAmountToCents(body.expectedAmount);
+    if (parsed === null || parsed <= 0) {
+      throw new ApiError(400, 'INVALID_EXPECTED_AMOUNT', 'expectedAmount 必须为大于 0 且最多两位小数的金额');
+    }
+    expectedAmountCents = parsed;
+  }
+  let couponCodeInput = '';
+  if (body.couponCode !== undefined && body.couponCode !== null && body.couponCode !== '') {
+    if (typeof body.couponCode !== 'string') {
+      throw new ApiError(400, 'COUPON_INVALID', 'couponCode 必须为字符串');
+    }
+    couponCodeInput = normalizeCouponCode(body.couponCode);
+  }
+
   const isStorePro = body.isStorePro === true;
 
   let requestedBizType: BizType | null = null;
@@ -1012,34 +1053,81 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
   }
 
   const catalog = await getEffectiveCatalog(kv);
-  const sku = catalog.find((item) => item.skuId === skuId);
-  if (!sku) {
-    throw new ApiError(404, 'SKU_NOT_FOUND', '商品不存在或已下架');
-  }
-  if (!sku.active) {
-    throw new ApiError(409, 'SKU_INACTIVE', '商品已下架，暂不可购买');
-  }
-  if (requestedBizType && requestedBizType !== sku.bizType) {
-    throw new ApiError(
-      400,
-      'BIZ_TYPE_MISMATCH',
-      `sku ${sku.skuId} 属于 ${sku.bizType}，与传入 bizType=${requestedBizType} 不一致`
-    );
-  }
-
-  // 商店商品线上支付：按已确认单品显式放行（生产环境始终强制，空清单 = 全部拒绝）
-  const isStoreSku = sku.bizType === 'store';
-  const isMembershipSku = sku.bizType === 'membership';
+  const legacySku = catalog.find((item) => item.skuId === skuId) ?? null;
+  const dynamic = await findDynamicProduct(env, skuId);
+  const explicitDynamic = dynamic && dynamic.explicit ? dynamic : null;
   const storeDbAvailable = isStoreDbEnabled(env);
-  // 主站会员一单一码：每单仅限 1 份
-  if (isMembershipSku && quantity !== 1) {
-    throw new ApiError(400, 'INVALID_QUANTITY', '主站会员每单仅限购买 1 份');
+
+  let skuTitle = '';
+  let bizType: BizType = 'store';
+  let isStoreSku = false;
+  let isMembershipSku = false;
+  let effectiveFulfillmentKind = 'voucher_topup';
+  let bundleTargetSku = '';
+  let legacySkuItem: CatalogItem | null = null;
+
+  if (explicitDynamic) {
+    // 管理端显式保存过的动态商品：D1 为唯一权威（上下架 / 收款模式 / 价格 / 履约类型）
+    if (explicitDynamic.active !== 1) {
+      throw new ApiError(400, 'SKU_INACTIVE', '商品已下架，暂不可购买');
+    }
+    if (requestedBizType && requestedBizType !== 'store') {
+      throw new ApiError(
+        400,
+        'BIZ_TYPE_MISMATCH',
+        `sku ${skuId} 属于 store，与传入 bizType=${requestedBizType} 不一致`
+      );
+    }
+    isStoreSku = true;
+    isMembershipSku = false;
+    bizType = 'store';
+    skuTitle = sanitizeText(explicitDynamic.name, 120) || skuId;
+    if (skuId === 'store-pro' && quantity !== 1) {
+      throw new ApiError(400, 'INVALID_QUANTITY', '年卡会员每单仅限购买 1 份');
+    }
+    if (explicitDynamic.checkout_mode === 'inquiry') {
+      throw new ApiError(403, 'SKU_INQUIRY_ONLY', '该商品仅支持询价，暂不支持直接下单');
+    }
+    if (explicitDynamic.checkout_mode === 'manual') {
+      throw new ApiError(403, 'ONLINE_SKU_NOT_CONFIRMED', '该商品仅支持人工核单，请使用人工接单入口');
+    }
+    // checkout_mode === 'online'：生产环境仍需显式开启线上支付总开关
+    if (isProductionEnvironment(env) && !isPublicStoreOnlineFlagOn(env)) {
+      throw new ApiError(403, 'ONLINE_SKU_NOT_CONFIRMED', '线上支付总开关未开启，暂不可在线下单');
+    }
+    effectiveFulfillmentKind = explicitDynamic.fulfillment_kind;
+    bundleTargetSku = explicitDynamic.bundle_target_sku || '';
+  } else {
+    // 未显式保存的种子商品 / 无 D1 记录：保持旧目录与白名单规则 100% 向后兼容
+    if (!legacySku) {
+      throw new ApiError(404, 'SKU_NOT_FOUND', '商品不存在或已下架');
+    }
+    if (!legacySku.active) {
+      throw new ApiError(409, 'SKU_INACTIVE', '商品已下架，暂不可购买');
+    }
+    if (requestedBizType && requestedBizType !== legacySku.bizType) {
+      throw new ApiError(
+        400,
+        'BIZ_TYPE_MISMATCH',
+        `sku ${legacySku.skuId} 属于 ${legacySku.bizType}，与传入 bizType=${requestedBizType} 不一致`
+      );
+    }
+    isStoreSku = legacySku.bizType === 'store';
+    isMembershipSku = legacySku.bizType === 'membership';
+    bizType = legacySku.bizType;
+    skuTitle = sanitizeText(legacySku.name, 120);
+    if (isMembershipSku && quantity !== 1) {
+      throw new ApiError(400, 'INVALID_QUANTITY', '主站会员每单仅限购买 1 份');
+    }
+    if (isStoreSku && requiresOnlineSkuAllowlist(env) && !isOnlineStoreSkuConfirmed(env, skuId)) {
+      throw new ApiError(403, 'ONLINE_SKU_NOT_CONFIRMED', '该商品尚未确认开放线上支付，请使用人工接单');
+    }
+    // 询价礼卡禁止直接下单；年卡每单仅限 1 份（人工与在线共用同一服务端校验）
+    if (isStoreSku) assertSkuPurchasable(skuId, quantity);
+    effectiveFulfillmentKind = resolveFulfillmentKind(skuId);
+    bundleTargetSku = '';
+    legacySkuItem = legacySku;
   }
-  if (isStoreSku && requiresOnlineSkuAllowlist(env) && !isOnlineStoreSkuConfirmed(env, sku.skuId)) {
-    throw new ApiError(403, 'ONLINE_SKU_NOT_CONFIRMED', '该商品尚未确认开放线上支付，请使用人工接单');
-  }
-  // 询价礼卡禁止直接下单；年卡每单仅限 1 份（人工与在线共用同一服务端校验）
-  if (isStoreSku) assertSkuPurchasable(sku.skuId, quantity);
 
   // 会员价服务端校验：绑定 D1 后只认 memberProof，不信任前端 isStorePro
   let effectiveIsStorePro = isStorePro;
@@ -1052,7 +1140,7 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
       }
       rawMemberProof = sanitizeText(body.memberProof, 256);
     }
-    if (sku.skuId !== 'store-pro') {
+    if (skuId !== 'store-pro') {
       if (rawMemberProof) {
         const verified = await verifyMemberProofForPricing(env, rawMemberProof);
         if (!verified.valid || !verified.orderId) {
@@ -1068,28 +1156,64 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     }
   }
 
-  // 只按服务端目录价计算金额，忽略前端传入的任何 price / amount / total_amount 字段
-  const unitPriceCents = resolveUnitPriceCents(sku, effectiveIsStorePro);
+  // 只按服务端目录 / 动态商品价计算金额，忽略前端传入的任何 price / amount / total_amount 字段
+  let unitPriceCents: number | null;
+  if (explicitDynamic) {
+    unitPriceCents = resolveDynamicUnitPriceCents(
+      explicitDynamic,
+      effectiveIsStorePro || skuId === 'store-pro'
+    );
+  } else {
+    unitPriceCents = resolveUnitPriceCents(legacySkuItem as CatalogItem, effectiveIsStorePro);
+  }
   if (unitPriceCents === null || unitPriceCents <= 0) {
     throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
   }
-  const amountCents = unitPriceCents * quantity;
-  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+  const subtotalCents = unitPriceCents * quantity;
+  if (!Number.isSafeInteger(subtotalCents) || subtotalCents <= 0) {
     throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商品目录价格配置异常');
   }
-  const amount = formatCents(amountCents);
+
+  const now = new Date();
+  let discountCents = 0;
+  let finalCents = subtotalCents;
+  let appliedCouponCode = '';
+  if (couponCodeInput) {
+    if (!isStoreSku) {
+      throw new ApiError(400, 'COUPON_INVALID', '优惠券仅支持商店商品使用');
+    }
+    const resolvedCoupon = await resolveCouponForOrder(env, {
+      code: couponCodeInput,
+      skuId,
+      subtotalCents,
+      nowMs: now.getTime(),
+    });
+    appliedCouponCode = resolvedCoupon.code;
+    discountCents = resolvedCoupon.discountCents;
+    finalCents = resolvedCoupon.finalCents;
+  }
+  if (!Number.isSafeInteger(finalCents) || finalCents <= 0) {
+    throw new ApiError(500, 'INVALID_CATALOG_PRICE', '订单金额计算异常');
+  }
+  if (expectedAmountCents !== null && expectedAmountCents !== finalCents) {
+    throw new ApiError(
+      409,
+      'EXPECTED_AMOUNT_MISMATCH',
+      `订单应付金额 ${formatCents(finalCents)} 元与 expectedAmount ${formatCents(expectedAmountCents)} 元不一致`
+    );
+  }
+  const amount = formatCents(finalCents);
 
   // 商店订单（D1 已绑定）：允许先收款后补发，不在下单前拦截库存；
   // 主站会员订单（D1 已绑定）：支付成功后自动签发卡密，不再因 KV 库存为空返回 409 OUT_OF_STOCK；
   // 未绑定 D1 的旧流程保持原预检。
   if (!(storeDbAvailable && (isStoreSku || isMembershipSku))) {
-    const stock = await readStock(kv, sku.skuId);
+    const stock = await readStock(kv, skuId);
     if (stock.length < quantity) {
       throw new ApiError(409, 'OUT_OF_STOCK', '该商品卡密库存不足，请稍后再试');
     }
   }
 
-  const now = new Date();
   const orderNo = generateOrderNo(now);
   const queryToken = randomHex(24);
   const ttlSeconds = getOrderTtlSeconds(env);
@@ -1101,7 +1225,6 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
   const mode = getPaymentMode(env);
   const workerBase = resolveWorkerBase(env, request);
   const payRedirectUrl = `${workerBase}/api/orders/pay?orderNo=${encodeURIComponent(orderNo)}&token=${encodeURIComponent(queryToken)}`;
-  const skuTitle = sanitizeText(sku.name, 120);
   const notifyUrl = resolveNotifyUrl(env, request);
   const subject = sanitizeText(`电商策库-${skuTitle}`, 200);
 
@@ -1134,16 +1257,16 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     payFormHtml = buildAutoSubmitFormHtml(gateway, params);
   }
 
-  const order: OrderRecord = {
+  const orderIdempotent: OrderRecord = {
     orderNo,
     queryToken,
-    skuId: sku.skuId,
+    skuId,
     skuName: skuTitle,
     skuTitle,
-    bizType: sku.bizType,
+    bizType,
     quantity,
     unitPriceCents,
-    amountCents,
+    amountCents: finalCents,
     amount,
     contact,
     isStorePro: effectiveIsStorePro,
@@ -1155,36 +1278,64 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     returnUrl,
     notifyUrl: notifyUrl || undefined,
     instructions: resolveOrderInstructions({
-      skuId: sku.skuId,
-      bizType: sku.bizType,
+      skuId,
+      bizType,
       isStorePro: effectiveIsStorePro,
-      instructions: sku.instructions || '',
+      instructions: legacySkuItem?.instructions || (explicitDynamic ? explicitDynamic.description : '') || '',
     }),
   };
-  await saveOrder(kv, order, ttlSeconds);
+  const order: OrderRecord = orderIdempotent;
+
+  let couponRedeemed = false;
+  if (appliedCouponCode) {
+    const redeemed = await redeemCouponAtomic(env, appliedCouponCode, now.toISOString());
+    if (!redeemed) {
+      throw new ApiError(409, 'COUPON_EXHAUSTED', '优惠券使用次数已达上限');
+    }
+    couponRedeemed = true;
+  }
+  try {
+    await saveOrder(kv, order, ttlSeconds);
+  } catch (error) {
+    if (couponRedeemed) {
+      await releaseCouponRedemption(env, appliedCouponCode, new Date().toISOString());
+    }
+    throw error;
+  }
 
   if (isStoreSku && storeDbAvailable) {
     try {
-      await registerOnlineStoreOrder(env, order, { memberProofOrderId });
+      await registerOnlineStoreOrder(env, order, {
+        memberProofOrderId,
+        fulfillmentKind: effectiveFulfillmentKind,
+        bundleTargetSku,
+        subtotalCents,
+        discountCents,
+        couponCode: appliedCouponCode,
+        accountInfo,
+      });
     } catch (error) {
       try {
         await kv.delete(orderKey(orderNo));
       } catch {
         // 清理失败不覆盖原始错误
       }
+      if (couponRedeemed) {
+        await releaseCouponRedemption(env, appliedCouponCode, new Date().toISOString());
+      }
       console.error('登记 D1 商店订单失败:', error instanceof Error ? error.message : error);
       throw new ApiError(500, 'STORE_PERSIST_FAILED', '订单保存失败，请稍后重试');
     }
   }
 
-  return jsonResponse({
+  const responseBody: Record<string, unknown> = {
     ok: true,
     orderNo,
     queryToken,
-    skuId: sku.skuId,
+    skuId,
     skuTitle,
     skuName: skuTitle,
-    bizType: sku.bizType,
+    bizType,
     quantity,
     unitPrice: formatCents(unitPriceCents),
     amount,
@@ -1196,7 +1347,15 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     returnUrl,
     expiresAt,
     isStorePro: effectiveIsStorePro,
-  });
+  };
+  if (appliedCouponCode) {
+    responseBody.subtotalCents = subtotalCents;
+    responseBody.subtotal = formatCents(subtotalCents);
+    responseBody.discountCents = discountCents;
+    responseBody.discount = formatCents(discountCents);
+    responseBody.couponCode = appliedCouponCode;
+  }
+  return jsonResponse(responseBody);
 }
 
 /** GET /api/orders/pay：校验 orderNo + queryToken 后输出支付宝收银台自动提交表单（或 demo 演示确认页） */
@@ -1984,7 +2143,7 @@ async function handleAdminClose(request: Request, env: Env): Promise<Response> {
     };
     await saveOrder(kv, updated, DEFAULT_ORDER_RETENTION_SECONDS);
     if (isStoreDbEnabled(env)) {
-      await onLegacyStoreOrderClosed(env, orderNo);
+      await onLegacyStoreOrderClosed(env, orderNo, closedAt);
     }
     return jsonResponse({
       ok: true,
@@ -2401,6 +2560,19 @@ const STORE_CONTRACT_PATHS = new Set([
   '/api/admin/orders/after-sale',
 ]);
 
+/** 管理端商店目录 / 媒体 / 优惠券 / 设置接口（全部需 ADMIN_TOKEN + IP 限流 + 来源校验） */
+const ADMIN_CATALOG_PATHS = new Set([
+  '/api/admin/products/list',
+  '/api/admin/products/upsert',
+  '/api/admin/products/delete',
+  '/api/admin/media/upload',
+  '/api/admin/coupons/list',
+  '/api/admin/coupons/upsert',
+  '/api/admin/coupons/toggle',
+  '/api/admin/settings/get',
+  '/api/admin/settings/update',
+]);
+
 /** 管理端履约动作别名（与 POST /api/admin/fulfill 的 action 等价） */
 const ADMIN_FULFILL_ALIAS_ACTIONS: Record<string, 'confirm_paid' | 'start' | 'complete' | 'after_sale'> = {
   '/api/admin/orders/confirm-paid': 'confirm_paid',
@@ -2438,6 +2610,26 @@ async function routeApi(
   }
   if (pathname === '/api/orders/status' && method === 'GET') {
     return handleOrderStatus(request, env);
+  }
+  if (pathname === '/api/store/catalog') {
+    if (method !== 'GET') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET');
+    }
+    return jsonResponse(await handlePublicStoreCatalog(env));
+  }
+  if (pathname === '/api/store/coupon/preview') {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    const previewBody = asObject(await readJsonBody(request));
+    return jsonResponse(await handleCouponPreview(env, previewBody));
+  }
+  if (pathname.startsWith('/api/store/media/')) {
+    if (method !== 'GET' && method !== 'HEAD') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET / HEAD');
+    }
+    const mediaId = pathname.slice('/api/store/media/'.length);
+    return handleStoreMediaRequest(env, mediaId, method);
   }
   if (pathname === '/api/admin/auth/verify') {
     if (method !== 'POST') {
@@ -2505,6 +2697,38 @@ async function routeApi(
   }
   if (pathname === '/api/admin/orders/fulfill' && method === 'POST') {
     return handleAdminFulfill(request, env);
+  }
+  if (ADMIN_CATALOG_PATHS.has(pathname)) {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    await requireAdminWithRateLimit(request, env);
+    if (pathname === '/api/admin/media/upload') {
+      return jsonResponse(await handleAdminMediaUpload(request, env));
+    }
+    const adminCatalogBody = asObject(await readJsonBody(request));
+    if (pathname === '/api/admin/products/list') {
+      return jsonResponse(await handleAdminProductsList(env, adminCatalogBody));
+    }
+    if (pathname === '/api/admin/products/upsert') {
+      return jsonResponse(await handleAdminProductsUpsert(env, adminCatalogBody));
+    }
+    if (pathname === '/api/admin/products/delete') {
+      return jsonResponse(await handleAdminProductsDelete(env, adminCatalogBody));
+    }
+    if (pathname === '/api/admin/coupons/list') {
+      return jsonResponse(await handleAdminCouponsList(env, adminCatalogBody));
+    }
+    if (pathname === '/api/admin/coupons/upsert') {
+      return jsonResponse(await handleAdminCouponsUpsert(env, adminCatalogBody));
+    }
+    if (pathname === '/api/admin/coupons/toggle') {
+      return jsonResponse(await handleAdminCouponsToggle(env, adminCatalogBody));
+    }
+    if (pathname === '/api/admin/settings/get') {
+      return jsonResponse(await handleAdminSettingsGet(env, adminCatalogBody));
+    }
+    return jsonResponse(await handleAdminSettingsUpdate(env, adminCatalogBody));
   }
   if (STORE_CONTRACT_PATHS.has(pathname)) {
     if (method !== 'POST') {
@@ -2575,9 +2799,11 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     return applyCors(preflight, request, env);
   }
 
-  // 4) 管理端接口与健康检查强制同源 / 白名单来源；跨站非白名单直接 403（不进入业务逻辑）
+  // 4) 管理端接口、健康检查与公开商店敏感读接口强制同源 / 白名单来源；跨站非白名单直接 403（不进入业务逻辑）
   const isAdminPath = pathname === '/api/admin' || pathname.startsWith('/api/admin/');
-  if ((isAdminPath || pathname === '/api/health') && !isOriginAllowed(origin, url, env)) {
+  const isStorePublicProtected =
+    pathname === '/api/store/catalog' || pathname === '/api/store/coupon/preview';
+  if ((isAdminPath || isStorePublicProtected || pathname === '/api/health') && !isOriginAllowed(origin, url, env)) {
     return applyCors(
       jsonResponse({ ok: false, error: '不允许的跨域来源', code: 'CORS_FORBIDDEN' }, 403),
       request,
