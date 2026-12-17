@@ -19,6 +19,7 @@ import {
   STORE_API_BASE_ENV,
   STORE_ONLINE_ENABLED_ENV,
   MAIN_PAYMENT_API_BASE_ENV,
+  UNLOCK_API_BASE_ENV,
   buildRollbackPlan,
   validateStoreReleaseConfig,
   verifyBuiltSite,
@@ -105,6 +106,16 @@ function printConfigSummary(result) {
   console.log(
     `  - 主站 ${MAIN_PAYMENT_API_BASE_ENV}: ${config.hasMainPaymentBase ? '已配置（保持不变）' : '未配置（保持不变）'}`
   );
+  console.log(
+    `  - 主站 ${UNLOCK_API_BASE_ENV}: ${
+      config.unlockBase ? config.unlockBase : '未配置（主站解锁页保持静态演示回退）'
+    }`
+  );
+  if (config.sharedWorkerDomain) {
+    console.log(
+      '  - 部署形态: 同域共享 Worker（主站收款/兑换地址与商店 API 根地址相同，按路径隔离；主站 JS 仍禁止商店专属标记）'
+    );
+  }
   for (const warning of result.warnings) console.log(`  [warn] ${warning}`);
   for (const error of result.errors) console.error(`  [error] ${error}`);
 }
@@ -138,6 +149,17 @@ function runVerify(options) {
   console.log(
     `  - 商店 API 地址出现在商店产物: ${distResult.stats.storeApiBaseInStorePage ? '是' : '否'}`
   );
+  if (distResult.stats.sharedWorkerDomain) {
+    console.log(
+      `  - 同域共享 Worker 校验: 主站引用 /api/orders/ = ${
+        distResult.stats.mainReferencesOrdersApi ? '是' : '否'
+      }；/api/redeem = ${distResult.stats.mainReferencesRedeemApi ? '是' : '否'}；主站商店专属标记 = ${
+        distResult.stats.storeSpecificMarkersInMain.length
+          ? distResult.stats.storeSpecificMarkersInMain.join(', ')
+          : '无'
+      }`
+    );
+  }
   for (const warning of distResult.warnings) console.log(`  [warn] ${warning}`);
   for (const error of distResult.errors) console.error(`  [error] ${error}`);
   if (!result.ok || !distResult.ok) {
@@ -193,6 +215,7 @@ function auditGitHub(repo) {
         [STORE_API_BASE_ENV]: byName.get(STORE_API_BASE_ENV) ?? '',
         [STORE_ONLINE_ENABLED_ENV]: byName.get(STORE_ONLINE_ENABLED_ENV) ?? '',
         [MAIN_PAYMENT_API_BASE_ENV]: byName.get(MAIN_PAYMENT_API_BASE_ENV) ?? '',
+        [UNLOCK_API_BASE_ENV]: byName.get(UNLOCK_API_BASE_ENV) ?? '',
         SITE_URL: 'https://quceku.app',
       },
       { siteUrl: 'https://quceku.app' }
@@ -321,7 +344,7 @@ function runPreflight(options, flags) {
   console.log(
     `  - 0001 基础表: ${backendResult.stats.hasCoreTablesMigration ? '是' : '否'}；0002 人工流水唯一索引: ${
       backendResult.stats.hasTradeNoUniqueIndex ? '是' : '否'
-    }`
+    }；0003 主站会员卡密表: ${backendResult.stats.hasMembershipCodesMigration ? '是' : '否'}`
   );
   console.log(
     `  - 生产/仅人工安全默认: ${backendResult.stats.safeDefaults ? '通过' : '未通过'}；[vars] 敏感项: ${
@@ -409,9 +432,9 @@ function printHelp() {
 
 用法:
   node scripts/store-release.mjs check
-      校验 PUBLIC_STORE_API_BASE / PUBLIC_STORE_ONLINE_ENABLED（默认关闭在线收款）
+      校验 PUBLIC_STORE_API_BASE / PUBLIC_STORE_ONLINE_ENABLED / PUBLIC_UNLOCK_API_BASE（默认关闭在线收款）
   node scripts/store-release.mjs verify --dist dist
-      在 check 基础上校验构建产物：主站页面不得混入商店 API 地址，在线收款开关与产物一致
+      在 check 基础上校验构建产物：跨域隔离时主站页面不得混入商店 API 地址；同域共享 Worker 时主站必须引用 /api/orders/ 与 /api/redeem 且不得出现商店专属路径/配置标记；在线收款开关与产物一致
   node scripts/store-release.mjs preflight [--dist dist] [--no-remote] [--repo owner/repo]
       部署前只读预检：环境变量 + 后端迁移/安全默认/生产回跳配置静态核对 + git 状态 + 构建产物 + GitHub Variables/Pages/环境只读核对
   node scripts/store-release.mjs rollback --to <40位提交SHA> [--repo owner/repo] [--execute]
@@ -421,6 +444,7 @@ function printHelp() {
   ${STORE_API_BASE_ENV}        商店专用 API 根地址（https，无末尾斜杠，可留空）
   ${STORE_ONLINE_ENABLED_ENV}  仅 "true" 开启在线收款；留空或 "false" 关闭
   ${MAIN_PAYMENT_API_BASE_ENV} 主站收款地址（只读对照，保持不变）
+  ${UNLOCK_API_BASE_ENV}       主站卡密兑换 API 根地址（可留空 → 解锁页保持静态演示回退；与商店同址时按同域共享 Worker 校验）
 `);
 }
 

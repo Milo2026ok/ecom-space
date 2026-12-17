@@ -2,12 +2,20 @@
  * 商店发布配置校验 / 构建产物隔离校验 / 回滚计划（无外部依赖，纯函数，便于离线自测）
  *
  * 约定：
- * - 商店发布只读取两个独立构建变量：
- *     PUBLIC_STORE_API_BASE      商店专用 API 根地址（https，无末尾斜杠，可留空）
+ * - 商店发布读取三个独立构建变量：
+ *     PUBLIC_STORE_API_BASE       商店专用 API 根地址（https，无末尾斜杠，可留空）
  *     PUBLIC_STORE_ONLINE_ENABLED 仅当显式为 "true" 时开启在线收款（默认关闭）
+ *     PUBLIC_UNLOCK_API_BASE      主站卡密兑换 API 根地址（可留空 → 主站保持静态演示回退）
  * - 主站收款变量 PUBLIC_PAYMENT_API_BASE 保持不变，不与商店变量混用。
  * - 构建产物中，除 /store/ 外的任何页面及其引用的 JS 都不允许出现商店 API 地址，
  *   防止商店配置串入主站页面。
+ * - 当 PUBLIC_PAYMENT_API_BASE 或 PUBLIC_UNLOCK_API_BASE 故意与 PUBLIC_STORE_API_BASE
+ *   指向同一 Worker 根地址（同域共享 Worker）时，主站产物出现该共享地址本身不再算泄漏；
+ *   但仍严格禁止商店专属路径 / 配置标记（/api/store/、PUBLIC_STORE_API_BASE、
+ *   PUBLIC_STORE_ONLINE_ENABLED、data-store-online-enabled）进入主站 HTML 及其递归 JS 依赖图，
+ *   并要求主站产物引用 /api/orders/ 与 /api/redeem、商店产物引用 PUBLIC_STORE_API_BASE。
+ * - 跨域隔离（主站收款 / 兑换地址与商店地址不同）时，继续严格禁止共享地址以外的
+ *   商店 API 地址出现在主站产物中。
  */
 
 import fs from 'node:fs';
@@ -16,7 +24,22 @@ import path from 'node:path';
 export const STORE_API_BASE_ENV = 'PUBLIC_STORE_API_BASE';
 export const STORE_ONLINE_ENABLED_ENV = 'PUBLIC_STORE_ONLINE_ENABLED';
 export const MAIN_PAYMENT_API_BASE_ENV = 'PUBLIC_PAYMENT_API_BASE';
+export const UNLOCK_API_BASE_ENV = 'PUBLIC_UNLOCK_API_BASE';
 export const DEFAULT_SITE_URL = 'https://quceku.app';
+
+/** 商店专属路径 / 配置标记：即使同域共享 Worker 也绝不允许出现在主站 HTML 或递归 JS 依赖图中 */
+export const STORE_SPECIFIC_MARKERS = [
+  { label: '/api/store/', test: (text) => text.includes('/api/store/') },
+  { label: 'PUBLIC_STORE_API_BASE', test: (text) => text.includes('PUBLIC_STORE_API_BASE') },
+  {
+    label: 'PUBLIC_STORE_ONLINE_ENABLED',
+    test: (text) => text.includes('PUBLIC_STORE_ONLINE_ENABLED'),
+  },
+  {
+    label: 'data-store-online-enabled',
+    test: (text) => /data-store-online-enabled/i.test(text),
+  },
+];
 
 /** 主站静态托管域名：商店 API 地址绝不能指向这些站点 */
 export const PROTECTED_SITE_HOSTS = [
@@ -127,14 +150,73 @@ export function validateStoreReleaseConfig(env = {}, options = {}) {
     }
   }
 
+  // 主站卡密兑换地址（PUBLIC_UNLOCK_API_BASE）：可选，留空则主站保持静态演示回退；配置时按与商店地址同等的安全规则校验
+  let unlockBase = '';
+  const rawUnlock = env[UNLOCK_API_BASE_ENV];
+  if (rawUnlock !== undefined && rawUnlock !== null && typeof rawUnlock !== 'string') {
+    errors.push(`${UNLOCK_API_BASE_ENV} 必须为字符串`);
+  } else if (typeof rawUnlock === 'string' && rawUnlock !== '') {
+    if (rawUnlock !== rawUnlock.trim()) {
+      errors.push(`${UNLOCK_API_BASE_ENV} 不能包含首尾空白`);
+    }
+    if (/\s/.test(rawUnlock)) {
+      errors.push(`${UNLOCK_API_BASE_ENV} 不能包含空白或换行`);
+    }
+    if (rawUnlock.endsWith('/')) {
+      errors.push(`${UNLOCK_API_BASE_ENV} 不能以 "/" 结尾（前端会自行拼接 /api/redeem）`);
+    }
+    const trimmed = rawUnlock.trim();
+    const parsed = parseUrlSafe(trimmed);
+    if (!parsed) {
+      errors.push(`${UNLOCK_API_BASE_ENV} 不是合法 URL：${trimmed}`);
+    } else {
+      if (parsed.protocol !== 'https:') {
+        errors.push(`${UNLOCK_API_BASE_ENV} 必须使用 https://（当前协议 ${parsed.protocol}）`);
+      }
+      if (parsed.username || parsed.password) {
+        errors.push(`${UNLOCK_API_BASE_ENV} 不能内嵌用户名或密码`);
+      }
+      if (parsed.search || parsed.hash) {
+        errors.push(`${UNLOCK_API_BASE_ENV} 不能包含查询参数或锚点`);
+      }
+      const pathname = parsed.pathname === '/' ? '' : parsed.pathname;
+      if (pathname.endsWith('/api/redeem') || pathname.endsWith('/api/orders')) {
+        errors.push(
+          `${UNLOCK_API_BASE_ENV} 应为根地址，不要带 /api/redeem 或 /api/orders 后缀`
+        );
+      }
+      const canonical = `${parsed.origin}${pathname.replace(/\/+$/, '')}`;
+      if (trimmed !== canonical && errors.length === 0) {
+        errors.push(
+          `${UNLOCK_API_BASE_ENV} 需为规范化地址 "${canonical}"（不要带多余斜杠、默认端口或大写主机名）`
+        );
+      }
+      const host = parsed.hostname.toLowerCase();
+      if (isLocalOrPrivateHost(host)) {
+        errors.push(`${UNLOCK_API_BASE_ENV} 不能指向本机 / 内网地址（${host}）`);
+      }
+      if (PROTECTED_SITE_HOSTS.includes(host) || host === site.host || parsed.origin === site.origin) {
+        errors.push(
+          `${UNLOCK_API_BASE_ENV} 不能指向主站静态站点 ${parsed.origin}（兑换接口必须使用独立 Worker 地址）`
+        );
+      }
+      unlockBase = canonical;
+    }
+  }
+
   // 主站收款变量只用于对照告警，绝不改写
   const rawMain = env[MAIN_PAYMENT_API_BASE_ENV];
   const mainBase =
     typeof rawMain === 'string' ? rawMain.trim().replace(/\/+$/, '') : '';
+  // 同域共享 Worker：主站收款地址或主站兑换地址与商店 API 根地址完全一致（后端为同一 Worker，按路径隔离）
+  const sharedWorkerDomain = Boolean(
+    apiBase &&
+      ((mainBase && apiBase === mainBase) || (unlockBase && apiBase === unlockBase))
+  );
   if (apiBase && mainBase) {
     if (apiBase === mainBase) {
       warnings.push(
-        `${STORE_API_BASE_ENV} 与主站 ${MAIN_PAYMENT_API_BASE_ENV} 相同；请确认后端为同一 Worker 且新旧端点按路径隔离，主站变量保持不变`
+        `${STORE_API_BASE_ENV} 与主站 ${MAIN_PAYMENT_API_BASE_ENV} 相同；请确认后端为同一 Worker 且新旧端点按路径隔离，主站变量保持不变（同域共享 Worker 模式将额外核对主站 JS 不含商店专属路径/配置标记与 /api/orders、/api/redeem 引用）`
       );
     } else {
       const mainUrl = parseUrlSafe(mainBase);
@@ -144,6 +226,11 @@ export function validateStoreReleaseConfig(env = {}, options = {}) {
         );
       }
     }
+  }
+  if (apiBase && unlockBase && apiBase === unlockBase) {
+    warnings.push(
+      `${UNLOCK_API_BASE_ENV} 与 ${STORE_API_BASE_ENV} 相同；按同域共享 Worker 模式校验主站产物不含商店专属路径/配置标记`
+    );
   }
 
   let onlineEnabled = false;
@@ -178,6 +265,10 @@ export function validateStoreReleaseConfig(env = {}, options = {}) {
       onlineEnabled,
       siteOrigin: site.origin,
       hasMainPaymentBase: Boolean(mainBase),
+      mainBase,
+      unlockBase,
+      hasUnlockBase: Boolean(unlockBase),
+      sharedWorkerDomain,
     },
   };
 }
@@ -248,11 +339,14 @@ function extractReferencedAssets(html) {
 /**
  * 校验构建产物：
  * - /store/index.html 必须存在；
- * - 主站页面（/store/ 之外）及其引用的 JS 不得包含商店 API 地址；
+ * - 主站页面（/store/ 之外）及其递归引用的 JS 不得包含商店 API 地址（跨域隔离）；
+ * - 同域共享 Worker（mainBase / unlockBase 与 apiBase 相同）时，允许共享根地址出现在主站产物，
+ *   但仍严格禁止商店专属标记进入主站 HTML / 递归 JS 依赖图，且主站产物必须引用
+ *   /api/orders/ 与 /api/redeem；
  * - 在线收款开启时，商店产物必须实际引用 PUBLIC_STORE_API_BASE；
  * - 在线收款关闭（默认）时，商店产物不得出现显式启用标记。
  *
- * @param {{ distDir: string, config: { apiBase: string, onlineEnabled: boolean } }} params
+ * @param {{ distDir: string, config: { apiBase: string, onlineEnabled: boolean, mainBase?: string, unlockBase?: string, sharedWorkerDomain?: boolean } }} params
  */
 export function verifyBuiltSite({ distDir, config }) {
   const errors = [];
@@ -264,6 +358,10 @@ export function verifyBuiltSite({ distDir, config }) {
     mainAssetsChecked: 0,
     storeApiBaseInStorePage: false,
     storeApiBaseLeakedToMain: false,
+    sharedWorkerDomain: false,
+    storeSpecificMarkersInMain: [],
+    mainReferencesOrdersApi: false,
+    mainReferencesRedeemApi: false,
   };
 
   if (!distDir || !fs.existsSync(distDir)) {
@@ -294,7 +392,21 @@ export function verifyBuiltSite({ distDir, config }) {
   stats.mainHtmlFiles = mainHtmlFiles.length;
   stats.storeHtmlFiles = storeHtmlFiles.length;
 
-  const storeApiBase = config.apiBase || '';
+  const normalizeBase = (value) =>
+    typeof value === 'string' ? value.trim().replace(/\/+$/, '') : '';
+  const storeApiBase = normalizeBase(config.apiBase || '');
+  const configMainBase = normalizeBase(config.mainBase);
+  const configUnlockBase = normalizeBase(config.unlockBase);
+  // 同域共享 Worker：显式标记优先，兼容调用方只传 mainBase / unlockBase 的场景
+  const sharedWorkerDomain =
+    config.sharedWorkerDomain !== undefined
+      ? Boolean(config.sharedWorkerDomain)
+      : Boolean(
+          storeApiBase &&
+            ((configMainBase && storeApiBase === configMainBase) ||
+              (configUnlockBase && storeApiBase === configUnlockBase))
+        );
+  stats.sharedWorkerDomain = sharedWorkerDomain;
 
   // 递归展开 JS 的静态/动态 import：共享 chunk 会经由主站脚本间接加载，
   // 只检查 HTML 直接引用的脚本会漏掉这类串主站。
@@ -334,26 +446,51 @@ export function verifyBuiltSite({ distDir, config }) {
   };
 
   const mainAssets = collectJsGraph(mainHtmlFiles);
-  for (const rel of mainHtmlFiles) {
-    const html = readFile(rel);
-    if (storeApiBase && html.includes(storeApiBase)) {
+  const mainCorpusParts = [];
+  // 主站文件（页面 + 递归引用的 JS）公共检查：
+  // 1) 跨域隔离（非同域共享 Worker）时，商店 API 根地址绝不允许出现在主站产物；
+  // 2) 无论是否同域共享，商店专属路径 / 配置标记都绝不允许进入主站产物；
+  // 3) 非 data-store-online-enabled 形式的启用标记（如编译出的 true 开关常量）同样禁止。
+  const checkMainContent = (kind, rel, content) => {
+    mainCorpusParts.push(content);
+    if (!sharedWorkerDomain && storeApiBase && content.includes(storeApiBase)) {
       stats.storeApiBaseLeakedToMain = true;
-      errors.push(`主站页面 ${rel} 出现商店 API 地址 ${storeApiBase}，疑似串主站`);
+      errors.push(`${kind} ${rel} 出现商店 API 地址 ${storeApiBase}，疑似串主站`);
     }
-    if (STORE_ONLINE_ENABLED_MARKER_RE.test(html)) {
-      errors.push(`主站页面 ${rel} 出现商店在线收款启用标记，疑似串主站`);
+    let hasDataAttrMarker = false;
+    for (const marker of STORE_SPECIFIC_MARKERS) {
+      if (marker.test(content)) {
+        if (marker.label === 'data-store-online-enabled') hasDataAttrMarker = true;
+        stats.storeSpecificMarkersInMain.push(`${rel}:${marker.label}`);
+        errors.push(`${kind} ${rel} 出现商店专属标记 ${marker.label}，疑似串主站`);
+      }
     }
+    if (!hasDataAttrMarker && STORE_ONLINE_ENABLED_MARKER_RE.test(content)) {
+      errors.push(`${kind} ${rel} 出现商店在线收款启用标记，疑似串主站`);
+    }
+  };
+
+  for (const rel of mainHtmlFiles) {
+    checkMainContent('主站页面', rel, readFile(rel));
+  }
+  for (const rel of mainAssets) {
+    stats.mainAssetsChecked += 1;
+    checkMainContent('主站页面引用的脚本', rel, readFile(rel));
   }
 
-  for (const rel of mainAssets) {
-    const js = readFile(rel);
-    stats.mainAssetsChecked += 1;
-    if (storeApiBase && js.includes(storeApiBase)) {
-      stats.storeApiBaseLeakedToMain = true;
-      errors.push(`主站页面引用的脚本 ${rel} 出现商店 API 地址 ${storeApiBase}，疑似串主站`);
+  const mainCorpus = mainCorpusParts.join('\n');
+  stats.mainReferencesOrdersApi = mainCorpus.includes('/api/orders/');
+  stats.mainReferencesRedeemApi = mainCorpus.includes('/api/redeem');
+  if (sharedWorkerDomain) {
+    if (!stats.mainReferencesOrdersApi) {
+      errors.push(
+        `同域共享 Worker 模式下主站构建产物未引用 /api/orders/（主站收款接口缺失或 PUBLIC_PAYMENT_API_BASE 未正确注入）`
+      );
     }
-    if (STORE_ONLINE_ENABLED_MARKER_RE.test(js)) {
-      errors.push(`主站页面引用的脚本 ${rel} 出现商店在线收款启用标记，疑似串主站`);
+    if (!stats.mainReferencesRedeemApi) {
+      errors.push(
+        `同域共享 Worker 模式下主站构建产物未引用 /api/redeem（主站兑换接口缺失或 PUBLIC_UNLOCK_API_BASE 未正确注入）`
+      );
     }
   }
 
@@ -417,6 +554,7 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
     migrations: [],
     hasTradeNoUniqueIndex: false,
     hasCoreTablesMigration: false,
+    hasMembershipCodesMigration: false,
     safeDefaults: false,
     returnConfigOk: false,
     returnConfig: {
@@ -437,9 +575,15 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
       .filter((name) => name.endsWith('.sql'))
       .sort();
     stats.migrations = sqlFiles;
-    for (const required of ['0001_store_core.sql', '0002_manual_trade_no_unique.sql']) {
+    for (const required of [
+      '0001_store_core.sql',
+      '0002_manual_trade_no_unique.sql',
+      '0003_membership_codes.sql',
+    ]) {
       if (!sqlFiles.includes(required)) {
-        errors.push(`商店 Worker 缺少迁移文件 ${required}（需同时具备 0001 基础表与 0002 人工流水唯一索引）`);
+        errors.push(
+          `商店 Worker 缺少迁移文件 ${required}（需同时具备 0001 基础表、0002 人工流水唯一索引与 0003 主站会员卡密表）`
+        );
       }
     }
     const coreSql = sqlFiles.includes('0001_store_core.sql')
@@ -458,6 +602,22 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
       );
     if (sqlFiles.includes('0002_manual_trade_no_unique.sql') && !stats.hasTradeNoUniqueIndex) {
       errors.push('0002_manual_trade_no_unique.sql 缺少人工单 trade_no 部分唯一索引（防重复流水跨单核账）');
+    }
+    const membershipSql = sqlFiles.includes('0003_membership_codes.sql')
+      ? fs.readFileSync(path.join(migrationsDir, '0003_membership_codes.sql'), 'utf8')
+      : '';
+    const hasMembershipTable = /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+membership_codes\b/i.test(
+      membershipSql
+    );
+    const hasMembershipOrderUnique = /CREATE\s+UNIQUE\s+INDEX[\s\S]*?\bON\s+membership_codes\s*\(\s*order_id\s*\)/i.test(
+      membershipSql
+    );
+    stats.hasMembershipCodesMigration = hasMembershipTable && hasMembershipOrderUnique;
+    if (sqlFiles.includes('0003_membership_codes.sql') && !hasMembershipTable) {
+      errors.push('0003_membership_codes.sql 缺少 membership_codes 表定义（幂等 IF NOT EXISTS）');
+    }
+    if (sqlFiles.includes('0003_membership_codes.sql') && !hasMembershipOrderUnique) {
+      errors.push('0003_membership_codes.sql 缺少 order_id 唯一索引（一单一码、并发签名幂等兜底）');
     }
   }
 

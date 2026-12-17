@@ -64,12 +64,14 @@ jobs:
         run: npm run check
 
       # Store requests use PUBLIC_STORE_API_BASE only (manual and online); the
-      # main-site PUBLIC_PAYMENT_API_BASE is neither required nor changed.
+      # main-site PUBLIC_PAYMENT_API_BASE and PUBLIC_UNLOCK_API_BASE are neither required nor changed
+      # by the store, and PUBLIC_UNLOCK_API_BASE="" keeps the static demo fallback on /unlock/.
       # Online store payment stays closed unless PUBLIC_STORE_ONLINE_ENABLED is "true".
       - name: Validate store release configuration
         env:
           SITE_URL: https://quceku.app
           PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_UNLOCK_API_BASE: ${{ vars.PUBLIC_UNLOCK_API_BASE }}
           PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
           PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
         run: |
@@ -84,6 +86,7 @@ jobs:
           SITE_URL: https://quceku.app
           ASTRO_BASE: /
           PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_UNLOCK_API_BASE: ${{ vars.PUBLIC_UNLOCK_API_BASE }}
           PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
           PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
         run: npm run build
@@ -92,6 +95,7 @@ jobs:
         env:
           SITE_URL: https://quceku.app
           PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_UNLOCK_API_BASE: ${{ vars.PUBLIC_UNLOCK_API_BASE }}
           PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
           PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
         run: |

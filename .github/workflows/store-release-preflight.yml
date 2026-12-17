@@ -34,10 +34,13 @@ jobs:
       - name: Run store release config self-tests
         run: node scripts/store-release.test.mjs
 
-      # 商店后端契约：0001+0002 迁移、核款凭据与流水唯一、expectedAmount、
-      # 先分派再完工、缺货重分配、退款权益；只使用本地 node:sqlite/模拟网关。
+      # 商店后端契约：0001+0002+0003 迁移、核款凭据与流水唯一、expectedAmount、
+      # 先分派再完工、缺货重分配、退款权益与主站会员卡密自动签发/兑换；只使用本地 node:sqlite/模拟网关。
       - name: Run store Worker core contract tests
         run: node workers/alipay-store-api/tests/store-core-test.mjs
+
+      - name: Run main-site membership auto-issue and redeem tests
+        run: node workers/alipay-store-api/tests/membership-test.mjs
 
       - name: Run merchant CLI self-tests
         run: node tools/merchant-ops/self-test.mjs
@@ -52,6 +55,7 @@ jobs:
         env:
           SITE_URL: https://quceku.app
           PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_UNLOCK_API_BASE: ${{ vars.PUBLIC_UNLOCK_API_BASE }}
           PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
           PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
         run: node scripts/store-release.mjs check
@@ -61,6 +65,7 @@ jobs:
           SITE_URL: https://quceku.app
           ASTRO_BASE: /
           PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_UNLOCK_API_BASE: ${{ vars.PUBLIC_UNLOCK_API_BASE }}
           PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
           PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
         run: npm run build
@@ -69,6 +74,7 @@ jobs:
         env:
           SITE_URL: https://quceku.app
           PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_UNLOCK_API_BASE: ${{ vars.PUBLIC_UNLOCK_API_BASE }}
           PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
           PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
         run: node scripts/store-release.mjs verify --dist dist
@@ -78,6 +84,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SITE_URL: https://quceku.app
           PUBLIC_PAYMENT_API_BASE: ${{ vars.PUBLIC_PAYMENT_API_BASE }}
+          PUBLIC_UNLOCK_API_BASE: ${{ vars.PUBLIC_UNLOCK_API_BASE }}
           PUBLIC_STORE_API_BASE: ${{ vars.PUBLIC_STORE_API_BASE }}
           PUBLIC_STORE_ONLINE_ENABLED: ${{ vars.PUBLIC_STORE_ONLINE_ENABLED || 'false' }}
         run: node scripts/store-release.mjs preflight --dist dist --repo "${{ github.repository }}"

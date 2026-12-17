@@ -92,6 +92,14 @@ import {
   syncKvOrderFromStore,
   verifyMemberProofForPricing,
 } from './store.ts';
+import {
+  getMembershipHealthInfo,
+  isMembershipDbEnabled,
+  isMembershipOrder,
+  issueMembershipCodeForOrder,
+  redeemMembershipCode,
+  revokeMembershipCodeForOrder,
+} from './membership.ts';
 
 export { ApiError };
 
@@ -575,7 +583,29 @@ async function fulfillOrder(
         tradeNo: payment.tradeNo ?? order.tradeNo,
         paidAmountCents: payment.paidAmountCents ?? order.amountCents,
       };
-      if (stock.length >= order.quantity) {
+      // 主站会员订单（D1 已绑定）：优先消费人工预导入 KV 库存并登记 D1；
+      // 库存为空时由 CSPRNG 自动签发唯一卡密，绝不停留在 PAID_WAIT_RESTOCK。
+      // 按 order_id 幂等：重复通知 / 并发查单只返回同一张卡密。
+      if (isMembershipOrder(order) && isMembershipDbEnabled(env)) {
+        const preferredRaw = stock.length > 0 ? stock[0] : '';
+        const row = await issueMembershipCodeForOrder(env, {
+          orderId: order.orderNo,
+          skuId: order.skuId,
+          issuedAt: paidAt,
+          preferredCode: preferredRaw || undefined,
+          source: preferredRaw ? 'kv_stock' : 'auto',
+        });
+        // 占用的库存槽位（含演示码/非法码/已被占用的碰撞码）一律移除，避免后续订单反复碰撞；
+        // 例外：D1 已有 kv_stock 记录且与当前队首不一致（库存后来被人工调整），此时不动库存。
+        const preferredUpper = preferredRaw.trim().toUpperCase();
+        const shouldConsumePreferred =
+          Boolean(preferredRaw) && (row.source !== 'kv_stock' || row.code === preferredUpper);
+        if (shouldConsumePreferred) {
+          await writeStock(kv, order.skuId, stock.slice(1));
+        }
+        updated.status = 'PAID';
+        updated.activationCode = row.code;
+      } else if (stock.length >= order.quantity) {
         const issued = stock.slice(0, order.quantity);
         const remaining = stock.slice(order.quantity);
         await writeStock(kv, order.skuId, remaining);
@@ -969,7 +999,12 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
 
   // 商店商品线上支付：按已确认单品显式放行（生产环境始终强制，空清单 = 全部拒绝）
   const isStoreSku = sku.bizType === 'store';
+  const isMembershipSku = sku.bizType === 'membership';
   const storeDbAvailable = isStoreDbEnabled(env);
+  // 主站会员一单一码：每单仅限 1 份
+  if (isMembershipSku && quantity !== 1) {
+    throw new ApiError(400, 'INVALID_QUANTITY', '主站会员每单仅限购买 1 份');
+  }
   if (isStoreSku && requiresOnlineSkuAllowlist(env) && !isOnlineStoreSkuConfirmed(env, sku.skuId)) {
     throw new ApiError(403, 'ONLINE_SKU_NOT_CONFIRMED', '该商品尚未确认开放线上支付，请使用人工接单');
   }
@@ -1014,8 +1049,10 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
   }
   const amount = formatCents(amountCents);
 
-  // 商店订单（D1 已绑定）：允许先收款后补发，不在下单前拦截库存；旧流程保持原预检
-  if (!(isStoreSku && storeDbAvailable)) {
+  // 商店订单（D1 已绑定）：允许先收款后补发，不在下单前拦截库存；
+  // 主站会员订单（D1 已绑定）：支付成功后自动签发卡密，不再因 KV 库存为空返回 409 OUT_OF_STOCK；
+  // 未绑定 D1 的旧流程保持原预检。
+  if (!(storeDbAvailable && (isStoreSku || isMembershipSku))) {
     const stock = await readStock(kv, sku.skuId);
     if (stock.length < quantity) {
       throw new ApiError(409, 'OUT_OF_STOCK', '该商品卡密库存不足，请稍后再试');
@@ -1463,6 +1500,14 @@ async function handleAdminRefund(request: Request, env: Env): Promise<Response> 
     if (explicitOutRequestNo) {
       const existing = (order.refunds ?? []).find((item) => item.outRequestNo === explicitOutRequestNo);
       if (existing) {
+        // 幂等重放：若此前已全额退款但撤销未完成（异常中断），补做会员卡密撤销（幂等）
+        if (order.status === 'REFUNDED' && isMembershipOrder(order) && isMembershipDbEnabled(env)) {
+          await revokeMembershipCodeForOrder(env, {
+            orderId: orderNo,
+            reason: reason || existing.reason || '订单全额退款，自动撤销激活卡密',
+            revokedAt: existing.updatedAt || undefined,
+          });
+        }
         return jsonResponse({
           ok: true,
           orderNo,
@@ -1594,6 +1639,20 @@ async function handleAdminRefund(request: Request, env: Env): Promise<Response> 
         full: updated.status === 'REFUNDED',
         outRequestNo,
         reason,
+      });
+    }
+
+    // 主站会员订单：仅全额退款时自动撤销 D1 激活码；部分退款不撤销
+    if (
+      refundStatus === 'SUCCESS' &&
+      updated.status === 'REFUNDED' &&
+      isMembershipOrder(updated) &&
+      isMembershipDbEnabled(env)
+    ) {
+      await revokeMembershipCodeForOrder(env, {
+        orderId: orderNo,
+        reason: reason || '订单全额退款，自动撤销激活卡密',
+        revokedAt: nowIso,
       });
     }
 
@@ -1774,6 +1833,20 @@ async function handleAdminRefundQuery(request: Request, env: Env): Promise<Respo
           full: updated.status === 'REFUNDED',
           outRequestNo,
           reason: prev.reason || '',
+        });
+      }
+      // 主站会员订单：退款查询确认全额退款成功时，同步撤销 D1 激活码
+      if (
+        prev.status !== 'SUCCESS' &&
+        nextStatus === 'SUCCESS' &&
+        updated.status === 'REFUNDED' &&
+        isMembershipOrder(updated) &&
+        isMembershipDbEnabled(env)
+      ) {
+        await revokeMembershipCodeForOrder(env, {
+          orderId: orderNo,
+          reason: prev.reason || '订单全额退款，自动撤销激活卡密',
+          revokedAt: nowIso,
         });
       }
       return updated;
@@ -2174,6 +2247,34 @@ async function handleAdminFulfill(request: Request, env: Env): Promise<Response>
     // PAID_WAIT_RESTOCK：补货后补发
     return withKeyLock(`stock:${current.skuId}`, async () => {
       const stock = await readStock(kv, current.skuId);
+      const paidAt = current.paidAt || new Date().toISOString();
+      // 主站会员订单（D1 已绑定）：优先消费 KV 库存并登记 D1，库存为空时自动签发，
+      // 不再返回 STILL_OUT_OF_STOCK。
+      if (isMembershipOrder(current) && isMembershipDbEnabled(env)) {
+        const preferredRaw = stock.length > 0 ? stock[0] : '';
+        const row = await issueMembershipCodeForOrder(env, {
+          orderId: orderNo,
+          skuId: current.skuId,
+          issuedAt: paidAt,
+          preferredCode: preferredRaw || undefined,
+          source: preferredRaw ? 'kv_stock' : 'auto',
+        });
+        // 与 fulfillOrder 一致：占用一个库存槽位（含演示码/非法码/碰撞码）即移除队首
+        const preferredUpper = preferredRaw.trim().toUpperCase();
+        const shouldConsumePreferred =
+          Boolean(preferredRaw) && (row.source !== 'kv_stock' || row.code === preferredUpper);
+        if (shouldConsumePreferred) {
+          await writeStock(kv, current.skuId, stock.slice(1));
+        }
+        const updated: OrderRecord = {
+          ...current,
+          status: 'PAID',
+          activationCode: row.code,
+          paidAt,
+        };
+        await saveOrder(kv, updated, DEFAULT_ORDER_RETENTION_SECONDS);
+        return updated;
+      }
       if (stock.length < current.quantity) {
         throw new ApiError(
           409,
@@ -2188,13 +2289,24 @@ async function handleAdminFulfill(request: Request, env: Env): Promise<Response>
         ...current,
         status: 'PAID',
         activationCode: issued.join('\n'),
-        paidAt: current.paidAt || new Date().toISOString(),
+        paidAt,
       };
       await saveOrder(kv, updated, DEFAULT_ORDER_RETENTION_SECONDS);
       return updated;
     });
   });
   return jsonResponse(buildPublicOrderView(order));
+}
+
+/* -------------------------------------------------------------------------- */
+/* 主站会员激活卡密线上兑换                                                     */
+/* -------------------------------------------------------------------------- */
+
+/** POST /api/redeem：校验主站会员激活卡密并返回解锁页所需权益信息（重复兑换幂等回显） */
+async function handleRedeem(request: Request, env: Env): Promise<Response> {
+  const body = asObject(await readJsonBody(request));
+  const result = await redeemMembershipCode(env, body.code);
+  return jsonResponse(result);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2226,6 +2338,7 @@ async function handleHealth(env: Env): Promise<Response> {
     activeSkuCount,
     notifyUrlConfigured: Boolean(trimEnv(env.ALIPAY_NOTIFY_URL) || trimEnv(env.WORKER_PUBLIC_URL)),
     store: getStoreHealthInfo(env),
+    membership: getMembershipHealthInfo(env),
     cors: {
       configured: Boolean(originConfig),
       allowedOrigins: getAllowedOrigins(env),
@@ -2253,6 +2366,12 @@ async function routeApi(
 ): Promise<Response> {
   if (pathname === '/api/health' && method === 'GET') {
     return handleHealth(env);
+  }
+  if (pathname === '/api/redeem') {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    return handleRedeem(request, env);
   }
   if (pathname === '/api/orders/create' && method === 'POST') {
     return handleCreateOrder(request, env);

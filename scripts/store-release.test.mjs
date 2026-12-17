@@ -14,6 +14,7 @@ import {
   STORE_API_BASE_ENV,
   STORE_ONLINE_ENABLED_ENV,
   MAIN_PAYMENT_API_BASE_ENV,
+  UNLOCK_API_BASE_ENV,
   buildRollbackPlan,
   validateStoreReleaseConfig,
   verifyBuiltSite,
@@ -506,6 +507,407 @@ check('配置校验：在线开启不要求配置主站 PUBLIC_PAYMENT_API_BASE'
   assert.equal(result.config.hasMainPaymentBase, false);
 });
 
+const SHARED_BASE = 'https://api.quceku-worker.example.com';
+const MAIN_ONLY_BASE = 'https://main-api.example.com';
+
+check('配置校验：PUBLIC_UNLOCK_API_BASE 留空时保持静态回退且不报错', () => {
+  const result = validateStoreReleaseConfig({}, {});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(result.config.unlockBase, '');
+  assert.equal(result.config.hasUnlockBase, false);
+  assert.equal(result.config.sharedWorkerDomain, false);
+});
+
+check('配置校验：合法 PUBLIC_UNLOCK_API_BASE 通过并输出规范化地址', () => {
+  const result = validateStoreReleaseConfig({ [UNLOCK_API_BASE_ENV]: SHARED_BASE }, {});
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(result.config.unlockBase, SHARED_BASE);
+  assert.equal(result.config.hasUnlockBase, true);
+});
+
+const invalidUnlockBases = [
+  ['http 协议被拒绝', 'http://api.example.com'],
+  ['末尾斜杠被拒绝', 'https://api.example.com/'],
+  ['localhost 被拒绝', 'https://localhost:8787'],
+  ['127.0.0.1 被拒绝', 'https://127.0.0.1:8787'],
+  ['内网 192.168 被拒绝', 'https://192.168.1.10'],
+  ['主站 quceku.app 被拒绝', 'https://quceku.app'],
+  ['GitHub Pages 主站被拒绝', 'https://milo2026ok.github.io'],
+  ['带 /api/redeem 后缀被拒绝', 'https://api.example.com/api/redeem'],
+  ['带 /api/orders 后缀被拒绝', 'https://api.example.com/api/orders'],
+  ['查询参数被拒绝', 'https://api.example.com?x=1'],
+  ['锚点被拒绝', 'https://api.example.com#x'],
+  ['首尾空白被拒绝', ' https://api.example.com'],
+  ['中间空白被拒绝', 'https://api.example.com /x'],
+  ['非法 URL 被拒绝', 'not-a-url'],
+  ['大写主机名未规范化被拒绝', 'https://API.example.com'],
+  ['多余默认端口未规范化被拒绝', 'https://api.example.com:443'],
+];
+
+for (const [name, value] of invalidUnlockBases) {
+  check(`配置校验：非法 PUBLIC_UNLOCK_API_BASE ${name}`, () => {
+    const result = validateStoreReleaseConfig({ [UNLOCK_API_BASE_ENV]: value }, {});
+    assert.equal(result.ok, false, `Expected invalid: ${value}`);
+    assert.ok(
+      result.errors.some((e) => e.includes(UNLOCK_API_BASE_ENV)),
+      JSON.stringify(result.errors)
+    );
+  });
+}
+
+check('配置校验：三地址同域共享 Worker 判定与告警', () => {
+  const result = validateStoreReleaseConfig(
+    {
+      [STORE_API_BASE_ENV]: SHARED_BASE,
+      [STORE_ONLINE_ENABLED_ENV]: 'true',
+      [MAIN_PAYMENT_API_BASE_ENV]: SHARED_BASE,
+      [UNLOCK_API_BASE_ENV]: SHARED_BASE,
+    },
+    {}
+  );
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(result.config.sharedWorkerDomain, true);
+  assert.equal(result.config.mainBase, SHARED_BASE);
+  assert.equal(result.config.unlockBase, SHARED_BASE);
+  assert.ok(result.warnings.some((w) => w.includes(MAIN_PAYMENT_API_BASE_ENV)));
+  assert.ok(result.warnings.some((w) => w.includes(UNLOCK_API_BASE_ENV)));
+});
+
+check('配置校验：仅 PUBLIC_UNLOCK_API_BASE 与商店同址也判定为同域共享', () => {
+  const result = validateStoreReleaseConfig(
+    {
+      [STORE_API_BASE_ENV]: SHARED_BASE,
+      [STORE_ONLINE_ENABLED_ENV]: 'true',
+      [UNLOCK_API_BASE_ENV]: SHARED_BASE,
+    },
+    {}
+  );
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(result.config.sharedWorkerDomain, true);
+  assert.equal(result.config.hasMainPaymentBase, false);
+});
+
+check('配置校验：主站收款/兑换地址与商店不同域时不是同域共享', () => {
+  const result = validateStoreReleaseConfig(
+    {
+      [STORE_API_BASE_ENV]: SHARED_BASE,
+      [STORE_ONLINE_ENABLED_ENV]: 'true',
+      [MAIN_PAYMENT_API_BASE_ENV]: MAIN_ONLY_BASE,
+      [UNLOCK_API_BASE_ENV]: MAIN_ONLY_BASE,
+    },
+    {}
+  );
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(result.config.sharedWorkerDomain, false);
+  assert.equal(result.config.mainBase, MAIN_ONLY_BASE);
+  assert.equal(result.config.unlockBase, MAIN_ONLY_BASE);
+});
+
+const sharedReleaseConfig = () => {
+  const result = validateStoreReleaseConfig(
+    {
+      [STORE_API_BASE_ENV]: SHARED_BASE,
+      [STORE_ONLINE_ENABLED_ENV]: 'true',
+      [MAIN_PAYMENT_API_BASE_ENV]: SHARED_BASE,
+      [UNLOCK_API_BASE_ENV]: SHARED_BASE,
+    },
+    {}
+  );
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  return result.config;
+};
+
+const SHARED_STORE_HTML = `<html><body data-store-online-enabled="true" data-api="${SHARED_BASE}"><script type="module" src="/_astro/store.js"></script></body></html>`;
+const SHARED_STORE_JS = `const s="${SHARED_BASE}";fetch(s+"/api/store/manual");const v="true".trim().toLowerCase()==="true";`;
+
+check('产物校验：同域共享 Worker 在线开启且主站仅引用共享地址与主站路径时通过（消除误报）', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/orders/create");const u="${SHARED_BASE}";fetch(u+"/api/redeem");`,
+      'store/index.html': SHARED_STORE_HTML,
+      '_astro/store.js': SHARED_STORE_JS,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config: sharedReleaseConfig() });
+      assert.equal(result.ok, true, JSON.stringify(result.errors));
+      assert.equal(result.stats.sharedWorkerDomain, true);
+      assert.equal(result.stats.storeApiBaseLeakedToMain, false);
+      assert.equal(result.stats.mainReferencesOrdersApi, true);
+      assert.equal(result.stats.mainReferencesRedeemApi, true);
+      assert.deepEqual(result.stats.storeSpecificMarkersInMain, []);
+      assert.equal(result.stats.storeApiBaseInStorePage, true);
+      assert.equal(result.warnings.length, 0, JSON.stringify(result.warnings));
+    }
+  );
+});
+
+check('产物校验：同域共享 Worker 下主站 JS 出现 PUBLIC_STORE_API_BASE 失败', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': `const env="PUBLIC_STORE_API_BASE";const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch(p+"/api/redeem");`,
+      'store/index.html': SHARED_STORE_HTML,
+      '_astro/store.js': SHARED_STORE_JS,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config: sharedReleaseConfig() });
+      assert.equal(result.ok, false);
+      assert.ok(
+        result.errors.some((e) => e.includes('_astro/main.js') && e.includes('PUBLIC_STORE_API_BASE')),
+        JSON.stringify(result.errors)
+      );
+      assert.ok(result.stats.storeSpecificMarkersInMain.includes('_astro/main.js:PUBLIC_STORE_API_BASE'));
+    }
+  );
+});
+
+check('产物校验：同域共享 Worker 下主站 JS 出现 PUBLIC_STORE_ONLINE_ENABLED 失败', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': `const env="PUBLIC_STORE_ONLINE_ENABLED";const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch(p+"/api/redeem");`,
+      'store/index.html': SHARED_STORE_HTML,
+      '_astro/store.js': SHARED_STORE_JS,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config: sharedReleaseConfig() });
+      assert.equal(result.ok, false);
+      assert.ok(
+        result.errors.some(
+          (e) => e.includes('_astro/main.js') && e.includes('PUBLIC_STORE_ONLINE_ENABLED')
+        ),
+        JSON.stringify(result.errors)
+      );
+    }
+  );
+});
+
+check('产物校验：同域共享 Worker 下主站间接 import 的 chunk 出现 /api/store/ 失败', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': `import{a}from"./shared.js";const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch(p+"/api/redeem");`,
+      '_astro/shared.js': 'export const a="/api/store/lookup";',
+      'store/index.html': SHARED_STORE_HTML,
+      '_astro/store.js': SHARED_STORE_JS,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config: sharedReleaseConfig() });
+      assert.equal(result.ok, false);
+      assert.ok(
+        result.errors.some((e) => e.includes('_astro/shared.js') && e.includes('/api/store/')),
+        JSON.stringify(result.errors)
+      );
+      assert.ok(result.stats.storeSpecificMarkersInMain.includes('_astro/shared.js:/api/store/'));
+    }
+  );
+});
+
+check('产物校验：同域共享 Worker 下主站页面出现 data-store-online-enabled 失败', () => {
+  withTempDist(
+    {
+      'index.html': `<html><body data-store-online-enabled="true"><script type="module" src="/_astro/main.js"></script></body></html>`,
+      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch(p+"/api/redeem");`,
+      'store/index.html': SHARED_STORE_HTML,
+      '_astro/store.js': SHARED_STORE_JS,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config: sharedReleaseConfig() });
+      assert.equal(result.ok, false);
+      assert.ok(
+        result.errors.some((e) => e.includes('index.html') && e.includes('data-store-online-enabled')),
+        JSON.stringify(result.errors)
+      );
+    }
+  );
+});
+
+check('产物校验：同域共享 Worker 下主站产物未引用 /api/orders/ 失败', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/redeem");`,
+      'store/index.html': SHARED_STORE_HTML,
+      '_astro/store.js': SHARED_STORE_JS,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config: sharedReleaseConfig() });
+      assert.equal(result.ok, false);
+      assert.equal(result.stats.mainReferencesOrdersApi, false);
+      assert.ok(result.errors.some((e) => e.includes('/api/orders/')));
+    }
+  );
+});
+
+check('产物校验：同域共享 Worker 下主站产物未引用 /api/redeem 失败', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/orders/create");`,
+      'store/index.html': SHARED_STORE_HTML,
+      '_astro/store.js': SHARED_STORE_JS,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config: sharedReleaseConfig() });
+      assert.equal(result.ok, false);
+      assert.equal(result.stats.mainReferencesRedeemApi, false);
+      assert.ok(result.errors.some((e) => e.includes('/api/redeem')));
+    }
+  );
+});
+
+check('产物校验：同域共享 Worker 下商店产物未引用 PUBLIC_STORE_API_BASE 仍失败', () => {
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch(p+"/api/redeem");`,
+      'store/index.html': '<html><body data-store-online-enabled="true"></body></html>',
+      '_astro/store.js': 'const v="true".trim().toLowerCase()==="true";',
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config: sharedReleaseConfig() });
+      assert.equal(result.ok, false);
+      assert.equal(result.stats.storeApiBaseInStorePage, false);
+      assert.ok(result.errors.some((e) => e.includes(STORE_API_BASE_ENV)));
+    }
+  );
+});
+
+check('产物校验：跨域隔离模式下主站递归 JS 出现商店 API 地址仍严格失败', () => {
+  const config = validateStoreReleaseConfig(
+    {
+      [STORE_API_BASE_ENV]: SHARED_BASE,
+      [STORE_ONLINE_ENABLED_ENV]: 'true',
+      [MAIN_PAYMENT_API_BASE_ENV]: MAIN_ONLY_BASE,
+      [UNLOCK_API_BASE_ENV]: MAIN_ONLY_BASE,
+    },
+    {}
+  ).config;
+  assert.equal(config.sharedWorkerDomain, false);
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': `import{a}from"./shared.js";const m="${MAIN_ONLY_BASE}";fetch(m+"/api/orders/create");fetch(m+"/api/redeem");`,
+      '_astro/shared.js': `export const a="${SHARED_BASE}";`,
+      'store/index.html': SHARED_STORE_HTML,
+      '_astro/store.js': SHARED_STORE_JS,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config });
+      assert.equal(result.ok, false);
+      assert.equal(result.stats.sharedWorkerDomain, false);
+      assert.equal(result.stats.storeApiBaseLeakedToMain, true);
+      assert.ok(
+        result.errors.some((e) => e.includes('_astro/shared.js') && e.includes(SHARED_BASE)),
+        JSON.stringify(result.errors)
+      );
+    }
+  );
+});
+
+check('产物校验：跨域隔离模式下主站只引用自身地址、商店独立引用商店地址通过', () => {
+  const config = validateStoreReleaseConfig(
+    {
+      [STORE_API_BASE_ENV]: SHARED_BASE,
+      [STORE_ONLINE_ENABLED_ENV]: 'true',
+      [MAIN_PAYMENT_API_BASE_ENV]: MAIN_ONLY_BASE,
+      [UNLOCK_API_BASE_ENV]: MAIN_ONLY_BASE,
+    },
+    {}
+  ).config;
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': `const m="${MAIN_ONLY_BASE}";fetch(m+"/api/orders/create");fetch(m+"/api/redeem");`,
+      'store/index.html': SHARED_STORE_HTML,
+      '_astro/store.js': SHARED_STORE_JS,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config });
+      assert.equal(result.ok, true, JSON.stringify(result.errors));
+      assert.equal(result.stats.sharedWorkerDomain, false);
+      assert.equal(result.stats.storeApiBaseLeakedToMain, false);
+      assert.equal(result.stats.storeApiBaseInStorePage, true);
+      assert.deepEqual(result.stats.storeSpecificMarkersInMain, []);
+    }
+  );
+});
+
+check('产物校验：未配置商店/解锁地址（静态回退）时主站引用 /api/orders/ 与 /api/redeem 通过', () => {
+  const config = validateStoreReleaseConfig({}, {}).config;
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': 'fetch("/api/orders/create");fetch("/api/redeem");',
+      'store/index.html': '<html>store static</html>',
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config });
+      assert.equal(result.ok, true, JSON.stringify(result.errors));
+      assert.equal(result.stats.sharedWorkerDomain, false);
+      assert.equal(result.stats.mainReferencesOrdersApi, true);
+      assert.equal(result.stats.mainReferencesRedeemApi, true);
+      assert.equal(result.stats.storeApiBaseInStorePage, false);
+    }
+  );
+});
+
+check('产物校验：仅人工核单模式（商店在线关闭、主站跨域）通过且不误报', () => {
+  const cfg = validateStoreReleaseConfig(
+    {
+      [STORE_API_BASE_ENV]: SHARED_BASE,
+      [STORE_ONLINE_ENABLED_ENV]: 'false',
+      [MAIN_PAYMENT_API_BASE_ENV]: MAIN_ONLY_BASE,
+      [UNLOCK_API_BASE_ENV]: MAIN_ONLY_BASE,
+    },
+    {}
+  );
+  assert.equal(cfg.ok, true, JSON.stringify(cfg.errors));
+  assert.equal(cfg.config.onlineEnabled, false);
+  assert.equal(cfg.config.sharedWorkerDomain, false);
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': `const m="${MAIN_ONLY_BASE}";fetch(m+"/api/orders/create");fetch(m+"/api/redeem");`,
+      'store/index.html': '<html><script type="module" src="/_astro/store.js"></script></html>',
+      '_astro/store.js': `const s="${SHARED_BASE}";fetch(s+"/api/store/manual");`,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config: cfg.config });
+      assert.equal(result.ok, true, JSON.stringify(result.errors));
+      assert.equal(result.stats.sharedWorkerDomain, false);
+      assert.equal(result.stats.storeApiBaseInStorePage, true);
+      assert.equal(result.stats.mainAssetsChecked, 1);
+    }
+  );
+});
+
+check('产物校验：仅人工核单模式下主站 JS 出现商店专属标记仍失败', () => {
+  const cfg = validateStoreReleaseConfig(
+    {
+      [STORE_API_BASE_ENV]: SHARED_BASE,
+      [STORE_ONLINE_ENABLED_ENV]: 'false',
+      [MAIN_PAYMENT_API_BASE_ENV]: MAIN_ONLY_BASE,
+      [UNLOCK_API_BASE_ENV]: MAIN_ONLY_BASE,
+    },
+    {}
+  ).config;
+  withTempDist(
+    {
+      'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
+      '_astro/main.js': 'const marker="/api/store/";',
+      'store/index.html': `<html>${SHARED_BASE}</html>`,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({ distDir, config: cfg });
+      assert.equal(result.ok, false);
+      assert.ok(result.errors.some((e) => e.includes('/api/store/')));
+    }
+  );
+});
+
+
 function withTempRepo(files, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'store-release-repo-'));
   try {
@@ -544,16 +946,20 @@ const SAFE_WRANGLER_TOML = makeSafeWranglerToml();
 const CORE_SQL = 'CREATE TABLE IF NOT EXISTS store_orders (order_id TEXT PRIMARY KEY);';
 const TRADE_UNIQUE_SQL =
   "CREATE UNIQUE INDEX IF NOT EXISTS idx_store_orders_manual_trade_no ON store_orders(trade_no) WHERE kind = 'manual' AND trade_no IS NOT NULL AND trade_no <> '';";
+const MEMBERSHIP_SQL = `CREATE TABLE IF NOT EXISTS membership_codes (code TEXT PRIMARY KEY, order_id TEXT NOT NULL, sku_id TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_membership_codes_order ON membership_codes(order_id);`;
 
-check('后端契约：仓库内迁移 0001+0002、仅人工安全默认与生产回跳配置通过', () => {
+check('后端契约：仓库内迁移 0001+0002+0003、仅人工安全默认与生产回跳配置通过', () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const result = verifyStoreBackendContract({ repoRoot });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.deepEqual(result.stats.migrations, [
     '0001_store_core.sql',
     '0002_manual_trade_no_unique.sql',
+    '0003_membership_codes.sql',
   ]);
   assert.equal(result.stats.hasTradeNoUniqueIndex, true);
+  assert.equal(result.stats.hasMembershipCodesMigration, true);
   assert.equal(result.stats.safeDefaults, true);
   assert.equal(result.stats.returnConfigOk, true);
   assert.deepEqual(result.stats.returnConfig, {
@@ -584,6 +990,7 @@ check('后端契约：0002 未限制 manual 部分唯一索引失败', () => {
       'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql':
         "CREATE UNIQUE INDEX idx_trade ON store_orders(trade_no);",
+      'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
       'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
     },
     (repoRoot) => {
@@ -599,12 +1006,52 @@ check('后端契约：0002 人工流水部分唯一索引通过', () => {
     {
       'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
       'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
     },
     (repoRoot) => {
       const result = verifyStoreBackendContract({ repoRoot });
       assert.equal(result.ok, true, JSON.stringify(result.errors));
       assert.equal(result.stats.hasTradeNoUniqueIndex, true);
+      assert.equal(result.stats.hasMembershipCodesMigration, true);
+    }
+  );
+});
+
+check('后端契约：缺少 0003 主站会员卡密迁移失败', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, false);
+      assert.ok(
+        result.errors.some((e) => e.includes('0003_membership_codes.sql')),
+        JSON.stringify(result.errors)
+      );
+      assert.equal(result.stats.hasMembershipCodesMigration, false);
+    }
+  );
+});
+
+check('后端契约：0003 缺少 order_id 唯一索引或非幂等建表失败', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/migrations/0003_membership_codes.sql':
+        'CREATE TABLE membership_codes (code TEXT PRIMARY KEY);',
+      'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, false);
+      assert.equal(result.stats.hasMembershipCodesMigration, false);
+      assert.ok(result.errors.some((e) => e.includes('membership_codes 表定义')));
+      assert.ok(result.errors.some((e) => e.includes('order_id 唯一索引')));
     }
   );
 });
@@ -614,6 +1061,7 @@ check('后端契约：生产默认被改成 demo 或放开在线/白名单失败
     {
       'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
       'workers/alipay-store-api/wrangler.toml': `[vars]
 ENVIRONMENT = "development"
 PAYMENT_MODE = "demo"
@@ -639,6 +1087,7 @@ check('后端契约：缺少生产回跳配置或配置被注释失败', () => {
     {
       'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
       'workers/alipay-store-api/wrangler.toml': `[vars]
 ENVIRONMENT = "production"
 PAYMENT_MODE = "production"
@@ -680,6 +1129,7 @@ check('后端契约：错误生产回跳配置、额外来源、通配符或非 
       {
         'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
         'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+        'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
         'workers/alipay-store-api/wrangler.toml': makeSafeWranglerToml({ [key]: value }),
       },
       (repoRoot) => {
@@ -700,6 +1150,7 @@ check('后端契约：wrangler.toml [vars] 写入管理员令牌或支付宝密�
     {
       'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
       'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
       'workers/alipay-store-api/wrangler.toml': `${SAFE_WRANGLER_TOML}ADMIN_TOKEN = "not-a-real-token-placeholder"
 ALIPAY_APP_ID = "2021000000000000"
 `,
