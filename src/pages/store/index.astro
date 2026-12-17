@@ -5,7 +5,12 @@ import {
   STORE_PRO_MEMBERSHIP,
   isQuoteOnly,
 } from '../../data/site-config';
-import { STORE_API_BASE, STORE_ONLINE_ENABLED } from '../../data/store-env';
+import {
+  STORE_API_BASE,
+  STORE_ONLINE_CONFIRMED_SKUS,
+  STORE_ONLINE_ENABLED,
+  isStoreSkuOnlineEnabled,
+} from '../../data/store-env';
 import { withBase } from '../../lib/site';
 
 const productThumb = (category: string) => {
@@ -16,7 +21,15 @@ const productThumb = (category: string) => {
 
 const qrSrc = SITE_CONFIG.qrImageUrl ? withBase(SITE_CONFIG.qrImageUrl) : '';
 const hasStoreApi = Boolean(STORE_API_BASE);
-const hasStoreOnlinePay = STORE_ONLINE_ENABLED && hasStoreApi;
+const isProductOnlinePay = (skuId: string) => hasStoreApi && isStoreSkuOnlineEnabled(skuId);
+const isStoreProOnlinePay = isProductOnlinePay('store-pro');
+const purchasableShelfProducts = STORE_CONFIG.products.filter((p) => !isQuoteOnly(p.id));
+const onlineShelfCount = purchasableShelfProducts.filter((p) => isProductOnlinePay(p.id)).length;
+const allShelfOnlinePay =
+  purchasableShelfProducts.length > 0 && onlineShelfCount === purchasableShelfProducts.length;
+const hasShelfOnlinePay = onlineShelfCount > 0;
+const hasAnyStoreOnlinePay =
+  hasStoreApi && STORE_ONLINE_ENABLED && STORE_ONLINE_CONFIRMED_SKUS.length > 0;
 const hasQrImage = Boolean(qrSrc);
 const payResultHref = withBase('/pay/result/');
 const storeReturnPath = withBase('/store/');
@@ -1774,18 +1787,22 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
       <!-- Products Shelf -->
       <div class="store-section-head">
         <h2 class="store-section-title">
-          {hasStoreOnlinePay
+          {allShelfOnlinePay
             ? '会员直供货架（代充可在线下单，礼品卡请先询价）'
-            : hasStoreApi
-              ? '会员直供货架（代充可提交订单人工核对，礼品卡请先询价）'
-              : '会员直供货架（代充请联系客服核验，礼品卡请先询价）'}
+            : hasShelfOnlinePay
+              ? '会员直供货架（部分代充可在线下单，其余支持人工核对，礼品卡请先询价）'
+              : hasStoreApi
+                ? '会员直供货架（代充可提交订单人工核对，礼品卡请先询价）'
+                : '会员直供货架（代充请联系客服核验，礼品卡请先询价）'}
         </h2>
         <span class="store-section-note">
-          {hasStoreOnlinePay
+          {allShelfOnlinePay
             ? '官方渠道履约 · 商店 Pro 会员享下单延长质保 · 核验到账后查看凭证或补发进度'
-            : hasStoreApi
-              ? '官方渠道履约 · 商店 Pro 会员享下单延长质保 · 未核款不发货 · 人工核对后按进度履约'
-              : '官方渠道履约 · 商店 Pro 会员享下单延长质保 · 付款核验后发放激活凭证 / 完成代充'}
+            : hasShelfOnlinePay
+              ? '官方渠道履约 · 商店 Pro 会员享下单延长质保 · 在线订单核验到账后查看凭证，人工订单未核款不发货'
+              : hasStoreApi
+                ? '官方渠道履约 · 商店 Pro 会员享下单延长质保 · 未核款不发货 · 人工核对后按进度履约'
+                : '官方渠道履约 · 商店 Pro 会员享下单延长质保 · 付款核验后发放激活凭证 / 完成代充'}
         </span>
       </div>
 
@@ -1832,7 +1849,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                     class="store-buy"
                     data-buy-product={product.id}
                   >
-                    {hasStoreOnlinePay
+                    {isProductOnlinePay(product.id)
                       ? '立即下单 · 支付宝付款 →'
                       : hasStoreApi
                         ? '立即下单 · 人工核对付款 →'
@@ -1860,8 +1877,8 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         </div>
 
         <div id="orders-empty" class="orders-empty">
-          {hasStoreOnlinePay
-            ? '本机暂无商店订单。在线订单核验到账后，可查看凭证或补发进度。'
+          {hasAnyStoreOnlinePay
+            ? '本机暂无商店订单。在线订单核验到账后可查看凭证或补发进度；人工订单请保存订单号与查询凭证联系客服微信核对。'
             : hasStoreApi
               ? '本机暂无商店订单。提交订单后会保存订单号与查询凭证；未核款不发货，请将订单号与查询凭证发送给客服微信人工核对。'
               : '本机暂无商店订单。生成订单后请将订单号和备注口令发送给客服微信 zhangfacai_ecom 核对。'}
@@ -1956,7 +1973,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           <div>
             <h2 class="store-modal-title" id="store-pro-modal-title">开通商店 Pro · ¥{STORE_CONFIG.proPrice}/年</h2>
             <p class="store-modal-sub" id="store-pro-modal-sub">
-              {hasStoreOnlinePay
+              {isStoreProOnlinePay
                 ? '在线订单核验到账后，请查看会员码或补发进度。'
                 : hasStoreApi
                   ? `确认提交后请保存订单号与查询凭证，并发送至微信 ${SITE_CONFIG.wechatId}。人工核对收款后由客服说明开通方式，未核款不发货。`
@@ -1988,7 +2005,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               <span>正价 ¥{STORE_CONFIG.proOriginalPrice}/年 · {STORE_PRO_MEMBERSHIP.anchor}</span>
             </div>
 
-            <div id="store-pro-alipay-box" class="store-alipay-box" hidden={!hasStoreOnlinePay} aria-label="支付宝付款方式">
+            <div id="store-pro-alipay-box" class="store-alipay-box" hidden={!isStoreProOnlinePay} aria-label="支付宝付款方式">
               <div class="store-alipay-left">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <rect x="2" y="2" width="20" height="20" rx="5" fill="#1677FF"></rect>
@@ -2026,7 +2043,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
             <div class="store-modal-actions" style="margin-top:8px;">
               <button type="button" id="store-pro-alipay-btn" class="store-btn-primary">
-                {hasStoreOnlinePay
+                {isStoreProOnlinePay
                   ? `前往支付宝付款开通 ¥${STORE_CONFIG.proPrice}/年 →`
                   : hasStoreApi
                     ? `提交商店 Pro 订单 · 人工核对（¥${STORE_CONFIG.proPrice}/年）→`
@@ -2034,7 +2051,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               </button>
             </div>
 
-            <div class="store-modal-actions" id="store-pro-manual-wrap" style="margin-top:8px;" hidden={!(hasStoreOnlinePay && hasStoreApi)}>
+            <div class="store-modal-actions" id="store-pro-manual-wrap" style="margin-top:8px;" hidden={!(isStoreProOnlinePay && hasStoreApi)}>
               <button type="button" id="store-pro-manual-btn" class="store-btn-ghost">
                 改走人工核对下单 · 保存订单号与查询凭证
               </button>
@@ -2074,7 +2091,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         <div class="store-modal-head">
           <div>
             <h2 class="store-modal-title" id="checkout-modal-title">
-              {hasStoreOnlinePay
+              {hasShelfOnlinePay
                 ? '商品下单与支付核验'
                 : hasStoreApi
                   ? '商品下单与人工核对'
@@ -2090,7 +2107,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         <div class="checkout-steps" aria-label="购买步骤">
           <div class="checkout-step is-active" data-step-ind="1">01 核对商品与金额</div>
           <div class="checkout-step" data-step-ind="2" id="co-step2-ind">
-            {hasStoreOnlinePay
+            {hasShelfOnlinePay
               ? '02 付款与发码'
               : hasStoreApi
                 ? '02 提交订单 · 人工核对'
@@ -2179,7 +2196,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               </div>
             </div>
 
-            <div id="co-alipay-box" class="store-alipay-box" hidden={!hasStoreOnlinePay} aria-label="付款方式：支付宝官方收银台">
+            <div id="co-alipay-box" class="store-alipay-box" hidden={!hasShelfOnlinePay} aria-label="付款方式：支付宝官方收银台">
               <div class="store-alipay-left">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <rect x="2" y="2" width="20" height="20" rx="5" fill="#1677FF"></rect>
@@ -2224,7 +2241,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
             <div class="store-modal-actions">
               <button type="button" id="co-go-pay-btn" class="store-btn-primary">
-                {hasStoreOnlinePay
+                {hasShelfOnlinePay
                   ? '确认订单，前往支付宝付款 →'
                   : hasStoreApi
                     ? '提交订单 · 人工核对付款 →'
@@ -2234,7 +2251,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
                 type="button"
                 id="co-manual-submit-btn"
                 class="store-btn-ghost"
-                hidden={!(hasStoreOnlinePay && hasStoreApi)}
+                hidden={!(hasShelfOnlinePay && hasStoreApi)}
               >
                 改走人工核对下单 · 保存订单号与查询凭证
               </button>
@@ -2341,7 +2358,11 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         type PaymentSkuId,
         type StoreProduct,
       } from '../../data/site-config';
-      import { STORE_API_BASE, STORE_ONLINE_ENABLED } from '../../data/store-env';
+      import {
+        STORE_API_BASE,
+        STORE_ONLINE_ENABLED,
+        isStoreSkuOnlineEnabled,
+      } from '../../data/store-env';
       import {
         buildPayResultReturnUrl,
         clearStorePayOrders,
@@ -2498,8 +2519,10 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         let lookupButton: HTMLButtonElement | null = null;
         let lookupButtonLabel = '';
 
-        function isStoreOnlinePayEnabled(): boolean {
-          return STORE_ONLINE_ENABLED && Boolean(resolveStoreApiBase(STORE_API_BASE));
+        function isStoreOnlinePayEnabled(skuId?: string): boolean {
+          if (!Boolean(resolveStoreApiBase(STORE_API_BASE))) return false;
+          if (skuId !== undefined) return isStoreSkuOnlineEnabled(skuId);
+          return STORE_ONLINE_ENABLED;
         }
 
         function isStoreApiConfigured(): boolean {
@@ -2723,7 +2746,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         }
 
         function requiresServerMemberProof(): boolean {
-          return isStoreApiConfigured() || isStoreOnlinePayEnabled();
+          return isStoreApiConfigured() || STORE_ONLINE_ENABLED;
         }
 
         function hasServerMemberProof(state: VerifiedStoreProState | null): boolean {
@@ -2803,20 +2826,22 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             }
           }
 
-          const onlinePay = isStoreOnlinePayEnabled();
+          const storeProOnlinePay = isStoreOnlinePayEnabled('store-pro');
           const storeApiOn = isStoreApiConfigured();
           if (proManualWrap) {
-            proManualWrap.hidden = !(onlinePay && storeApiOn && !effective);
+            proManualWrap.hidden = !(storeProOnlinePay && storeApiOn && !effective);
           }
           document.querySelectorAll<HTMLElement>('[data-buy-product]').forEach((btn) => {
+            const productId = btn.getAttribute('data-buy-product') || '';
+            const skuOnlinePay = isStoreOnlinePayEnabled(productId);
             btn.classList.toggle('is-unlocked', effective);
             btn.textContent = effective
-              ? onlinePay
+              ? skuOnlinePay
                 ? '会员价下单 · 支付宝付款 →'
                 : storeApiOn
                   ? '会员价下单 · 人工核对付款 →'
                   : '会员价下单 · 核验付款 →'
-              : onlinePay
+              : skuOnlinePay
                 ? '立即下单 · 支付宝付款 →'
                 : storeApiOn
                   ? '立即下单 · 人工核对付款 →'
@@ -3306,7 +3331,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             return;
           }
           syncUnlockedUi(verifiedState);
-          const onlinePay = isStoreOnlinePayEnabled();
+          const onlinePay = isStoreOnlinePayEnabled('store-pro');
           const storeApiOn = isStoreApiConfigured();
           const title = document.getElementById('store-pro-modal-title');
           const purchase = document.getElementById('store-pro-purchase');
@@ -3358,7 +3383,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         if (proAlipayBtn) {
           proAlipayBtn.addEventListener('click', async () => {
             const contact = proContactInput ? proContactInput.value.trim() : '';
-            if (isStoreOnlinePayEnabled()) {
+            if (isStoreOnlinePayEnabled('store-pro')) {
               const restoreLabel = proAlipayBtn.textContent || `前往支付宝付款开通 ¥${proPrice}/年 →`;
               await launchBackendOrder({
                 skuId: 'store-pro',
@@ -3400,7 +3425,6 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
 
         function updateStep1Pricing() {
           if (!currentProduct) return;
-          const onlinePay = isStoreOnlinePayEnabled();
           const storeApiOn = isStoreApiConfigured();
           const isProSku = currentProduct.id === 'store-pro';
           const unlocked = isUnlocked();
@@ -3408,7 +3432,16 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             'input[name="co-access-mode"]:checked'
           );
           const accessMode = checkedModeEl ? checkedModeEl.value : 'regular';
+          const targetSkuId =
+            isProSku || (!unlocked && accessMode === 'bundle')
+              ? 'store-pro'
+              : currentProduct.id;
+          const productOnlinePay = isStoreOnlinePayEnabled(currentProduct.id);
+          const proOnlinePay = isStoreOnlinePayEnabled('store-pro');
+          const onlinePay = isStoreOnlinePayEnabled(targetSkuId);
           const fixedSingle = isProSku || (!unlocked && accessMode === 'bundle');
+          const modalTitleEl = document.getElementById('checkout-modal-title');
+          const step2IndEl = document.getElementById('co-step2-ind');
           const priceEl = document.getElementById('co-prod-price');
           const gate = document.getElementById('co-pro-gate');
           const unlockedNote = document.getElementById('co-pro-unlocked-note');
@@ -3428,6 +3461,21 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           const goPayBtn = document.getElementById('co-go-pay-btn') as HTMLButtonElement | null;
           const manualFallbackBtn = document.getElementById('co-manual-submit-btn') as HTMLButtonElement | null;
           const step1Err = document.getElementById('co-step1-error');
+
+          if (modalTitleEl) {
+            modalTitleEl.textContent = onlinePay
+              ? '商品下单与支付核验'
+              : storeApiOn
+                ? '商品下单与人工核对'
+                : '商品下单与客服核验';
+          }
+          if (step2IndEl) {
+            step2IndEl.textContent = onlinePay
+              ? '02 付款与发码'
+              : storeApiOn
+                ? '02 提交订单 · 人工核对'
+                : '02 联系客服核验付款';
+          }
 
           const finishStep1 = () => {
             if (manualFallbackBtn) {
@@ -3540,21 +3588,21 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             regularTitle.textContent = `按常规价直接购买本商品（¥${currentProduct.nonMemberPriceAmount}/份）`;
           }
           if (regularDesc) {
-            regularDesc.textContent = onlinePay
+            regularDesc.textContent = productOnlinePay
               ? `当前合计 ¥${regularTotal}，直接通过支付宝官方收银台下单（常规单不含商店 Pro 下单延长质保）。`
               : storeApiOn
                 ? `当前预估合计 ¥${regularTotal}，提交订单后保存订单号与查询凭证并联系客服人工核对付款；未核款不发货，到账核验后履约（常规单不含商店 Pro 下单延长质保）。`
                 : `当前合计 ¥${regularTotal}，生成订单号与备注口令后联系客服核验付款，确认到账后履约（常规单不含商店 Pro 下单延长质保）。`;
           }
           if (bundleTitle) {
-            bundleTitle.textContent = onlinePay
+            bundleTitle.textContent = proOnlinePay
               ? `先用支付宝开通 ¥${proPrice}/年商店 Pro（本商品常规价 ¥${currentProduct.nonMemberPriceAmount}，开通后享会员价 ¥${currentProduct.memberPriceAmount}）`
               : storeApiOn
                 ? `先用人工核对开通 ¥${proPrice}/年商店 Pro（本商品常规价 ¥${currentProduct.nonMemberPriceAmount}，会员恢复后享会员价 ¥${currentProduct.memberPriceAmount}）`
                 : `开通 ¥${proPrice}/年商店 Pro 并按会员专享价购买（本商品常规价 ¥${currentProduct.nonMemberPriceAmount}，组合开通）`;
           }
           if (bundleDesc) {
-            bundleDesc.textContent = onlinePay
+            bundleDesc.textContent = proOnlinePay
               ? `本单先单独下单 ¥${proPrice} 商店 Pro，付款拿到会员码激活后，本商品立省 ¥${currentProduct.nonMemberPriceAmount - currentProduct.memberPriceAmount}/份。`
               : storeApiOn
                 ? `本单仅提交 ¥${proPrice} 商店 Pro 年卡订单（保存订单号与查询凭证）；人工核对收款并在「查单 / 找回年卡」恢复会员后，再按会员价 ¥${currentProduct.memberPriceAmount}/份下单本商品。商店 Pro 会员享下单延长质保。`
@@ -3583,10 +3631,10 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             }
           } else if (mode === 'bundle') {
             currentIncludePro = true;
-            currentOrderTotal = onlinePay ? proPrice : storeApiOn ? proPrice : memberTotal + proPrice;
+            currentOrderTotal = proOnlinePay ? proPrice : storeApiOn ? proPrice : memberTotal + proPrice;
             setWarrantyNotice(true);
             if (totalLabel) {
-              totalLabel.textContent = onlinePay
+              totalLabel.textContent = proOnlinePay
                 ? '先开通商店 Pro 年度会员'
                 : storeApiOn
                   ? `先开通商店 Pro 年度会员（¥${proPrice}，人工核对）`
@@ -3595,7 +3643,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             if (totalVal) totalVal.textContent = `¥${currentOrderTotal}`;
             if (goPayBtn) {
               goPayBtn.disabled = false;
-              goPayBtn.textContent = onlinePay
+              goPayBtn.textContent = proOnlinePay
                 ? `前往支付宝开通商店 Pro（¥${proPrice}）→`
                 : storeApiOn
                   ? `提交商店 Pro 订单 · 人工核对（¥${proPrice}）→`
@@ -3644,7 +3692,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
           const summaryBtnReset = document.getElementById('co-copy-order-summary-btn');
           if (summaryBtnReset) {
             summaryBtnReset.textContent =
-              isStoreApiConfigured() && !isStoreOnlinePayEnabled()
+              isStoreApiConfigured() && !isStoreOnlinePayEnabled(prod.id)
                 ? '一键复制订单号与查询凭证'
                 : '一键复制订单号与备注口令';
           }
@@ -3797,7 +3845,6 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         function buildCheckoutQuote(): CheckoutQuote | null {
           if (!currentProduct) return null;
           const product = currentProduct;
-          const onlinePay = isStoreOnlinePayEnabled();
           const storeApiOn = isStoreApiConfigured();
           const memberActive = isUnlocked();
           const checked = document.querySelector<HTMLInputElement>(
@@ -3842,7 +3889,7 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
             includedPro = true;
             isProOrder = true;
             itemText = `${proName}（开通后本商品享会员价 ¥${product.memberPriceAmount}/份）`;
-            if (onlinePay || storeApiOn) {
+            if (isStoreOnlinePayEnabled('store-pro') || storeApiOn) {
               skuId = 'store-pro';
               amount = proPrice;
             } else {
@@ -4817,9 +4864,6 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
         if (goPayBtn) {
           goPayBtn.addEventListener('click', async () => {
             if (!currentProduct) return;
-            const apiBase = isStoreOnlinePayEnabled()
-              ? resolveStoreApiBase(STORE_API_BASE)
-              : '';
             const contactEl = document.getElementById('co-contact-input') as HTMLInputElement | null;
             const contact = contactEl ? contactEl.value.trim() : '';
             const step1Err = document.getElementById('co-step1-error');
@@ -4843,17 +4887,21 @@ const serializedProducts = JSON.stringify(STORE_CONFIG.products.filter(p => !isQ
               return;
             }
 
+            const unlocked = isUnlocked();
+            const productId = currentProduct.id;
+            const checked = document.querySelector<HTMLInputElement>(
+              'input[name="co-access-mode"]:checked'
+            );
+            const mode = checked ? checked.value : 'regular';
+            const targetSkuId: PaymentSkuId =
+              currentProduct.id === 'store-pro' || (!unlocked && mode === 'bundle')
+                ? 'store-pro'
+                : (currentProduct.id as PaymentSkuId);
+            const apiBase = isStoreOnlinePayEnabled(targetSkuId)
+              ? resolveStoreApiBase(STORE_API_BASE)
+              : '';
+
             if (apiBase) {
-              const unlocked = isUnlocked();
-              const productId = currentProduct.id;
-              const checked = document.querySelector<HTMLInputElement>(
-                'input[name="co-access-mode"]:checked'
-              );
-              const mode = checked ? checked.value : 'regular';
-              const targetSkuId: PaymentSkuId =
-                currentProduct.id === 'store-pro' || (!unlocked && mode === 'bundle')
-                  ? 'store-pro'
-                  : (currentProduct.id as PaymentSkuId);
               const targetQty = targetSkuId === 'store-pro' ? 1 : currentQuantity;
               const targetIsStorePro = targetSkuId === 'store-pro' ? false : unlocked;
               const restoreLabel = goPayBtn.textContent || '前往支付宝付款 →';

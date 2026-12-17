@@ -26,8 +26,8 @@ PROMO_KEY = 'ecom_space_eb24_start'
 PAY_ORDERS_KEY = 'ecom_space_pay_orders_v1'
 STORE = 'ecom_space_store_orders_v2'
 PRICES = {'pro-lifetime': 99, 'pro-annual': 199, 'pro-lifetime-regular': 299, 'store-pro': 29}
-STORE_AMOUNTS = {'store-pro': 29, 'chatgpt-plus': 168, 'claude-pro': 180, 'cursor-pro': 140}
-STORE_MEMBER_AMOUNTS = {'chatgpt-plus': 138, 'claude-pro': 148, 'cursor-pro': 118}
+STORE_AMOUNTS = {'store-pro': 29, 'chatgpt-plus': 168, 'claude-pro': 180, 'cursor-pro': 140, 'cloud-api': 129}
+STORE_MEMBER_AMOUNTS = {'chatgpt-plus': 138, 'claude-pro': 148, 'cursor-pro': 118, 'cloud-api': 99}
 DEVICES = {'desktop': (1440, 900), 'mobile': (390, 844)}
 MODAL = '#pro-unlock-modal'
 CARD = '#pay-status-card'
@@ -91,6 +91,18 @@ class Journey:
         self.args, self.device, self.browser = args, device, browser
         self.store_api = bool(getattr(args, 'store_api', False) or getattr(args, 'store_online', False))
         self.store_online = bool(getattr(args, 'store_online', False))
+        raw_skus = (getattr(args, 'store_online_skus', '') or '').strip()
+        if not self.store_online:
+            self.store_online_skus = set()
+        elif not raw_skus:
+            self.store_online_skus = {'store-pro'}
+        else:
+            self.store_online_skus = {
+                s.strip() for s in raw_skus.split(',')
+                if s.strip() and s.strip() != '*' and s.strip() not in ('us-apple-gift', 'hk-apple-gift')
+            }
+        self.store_pro_online = self.sku_online('store-pro')
+        self.buy_online = self.sku_online('chatgpt-plus')
         self.payment_api = bool(
             args.online
             or getattr(args, 'payment_only', False)
@@ -264,9 +276,11 @@ class Journey:
             pay_return = self.root + 'pay/result/'
             assert body['returnUrl'] in (store_return, pay_return), body
             if body['returnUrl'] == store_return:
-                # 商店在线下单必须使用商店专用 API 地址
+                # 商店在线下单必须使用商店专用 API 地址，且仅放行白名单内的 SKU
                 assert u.path == self.store_api_prefix + '/api/orders/create', u.path
                 assert body.get('bizType') == 'store', body
+                if self.store_online and sku not in self.store_online_skus:
+                    return route.fulfill(status=403, json=dict(ok=False, error='该商品暂不支持在线支付', code='ONLINE_SKU_NOT_CONFIRMED'))
             else:
                 # 主站下单必须走主站 PUBLIC_PAYMENT_API_BASE
                 assert u.path == self.payment_api_prefix + '/api/orders/create', u.path
@@ -560,8 +574,11 @@ class Journey:
         self.p.fill('#store-lookup-token', token)
         self.click('#store-lookup-submit')
 
-    def submit_manual_checkout(self):
-        if self.store_online:
+    def sku_online(self, sku):
+        return self.store_online and sku in self.store_online_skus
+
+    def submit_manual_checkout(self, target_sku='chatgpt-plus'):
+        if self.sku_online(target_sku):
             self.click('#co-manual-submit-btn')
         else:
             self.click('#co-go-pay-btn')
@@ -809,12 +826,42 @@ class Journey:
         expect(self.l('#store-active-bar')).to_be_hidden()
         expect(self.l('#store-orders-badge')).to_have_text('0')
         self.gifts('regular')
+        for sku in ('chatgpt-plus', 'claude-pro', 'cursor-pro', 'cloud-api'):
+            btn = self.l(f'[data-buy-product="{sku}"]')
+            if self.sku_online(sku):
+                expect(btn).to_contain_text('立即下单 · 支付宝付款')
+            elif self.store_api:
+                expect(btn).to_contain_text('立即下单 · 人工核对付款')
+                assert '支付宝' not in btn.inner_text()
+            else:
+                expect(btn).to_contain_text('立即下单 · 核验付款')
+        if self.store_online:
+            for sku in ('chatgpt-plus', 'claude-pro', 'cursor-pro', 'cloud-api'):
+                if self.sku_online(sku):
+                    continue
+                create_before_card = self.create_count()
+                manual_before_card = len(self.manual_requests())
+                self.click(f'[data-buy-product="{sku}"]')
+                expect(self.l(CHECKOUT)).to_be_visible()
+                expect(self.l('#co-alipay-box')).to_be_hidden()
+                expect(self.l('#co-manual-submit-btn')).to_be_hidden()
+                expect(self.l('#co-go-pay-btn')).to_contain_text('提交订单 · 人工核对付款')
+                assert '支付宝' not in self.l('#co-go-pay-btn').inner_text()
+                self.click('#co-go-pay-btn')
+                expect(self.l('#checkout-step-2')).to_be_visible()
+                expect(self.l('#checkout-step-2')).to_contain_text('待人工核对')
+                assert self.create_count() == create_before_card
+                assert len(self.manual_requests()) == manual_before_card + 1
+                assert self.manual_requests()[-1]['store_manual']['skuId'] == sku
+                self.p.keyboard.press('Escape')
+                expect(self.l(CHECKOUT)).to_be_hidden()
+            self.go('store/', fresh=True)
         self.click(GATE)
         self.p.fill('#store-code-input', 'TEST-MEMBER')
         self.click('#store-activate-form button[type=submit]')
         expect(self.l('#store-code-error')).to_contain_text('本机未找到')
         self.save('code-no-record', '#store-pro-modal')
-        if not self.store_online:
+        if not self.store_pro_online:
             self.click('#store-pro-alipay-btn')
             expect(self.l('#co-warranty-line')).to_contain_text('客服说明开通方式')
             expect(self.l('#co-total-val')).to_have_text('¥29')
@@ -830,12 +877,13 @@ class Journey:
         expect(self.l('#co-total-val')).to_have_text('¥168')
         expect(self.l('#co-prod-price')).to_have_text('¥168')
         expect(self.l('#co-warranty-line')).to_contain_text('常规单不含')
-        if self.store_online:
+        if self.buy_online:
             expect(self.l('#co-go-pay-btn')).to_contain_text('前往支付宝')
             expect(self.l('#co-manual-submit-btn')).to_be_visible()
         elif self.store_api:
             expect(self.l('#co-go-pay-btn')).to_contain_text('提交订单')
             expect(self.l('#co-manual-submit-btn')).to_be_hidden()
+            expect(self.l('#co-alipay-box')).to_be_hidden()
         else:
             expect(self.l('#co-go-pay-btn')).to_contain_text('生成订单号')
         self.save('regular', CHECKOUT)
@@ -849,15 +897,19 @@ class Journey:
         expect(self.l('#co-qty-val')).to_have_text('1')
         expect(self.l('#co-total-val')).to_have_text('¥29' if (self.store_online or self.store_api) else '¥167')
         self.save('bundle', CHECKOUT)
-        if self.store_online:
+        if self.store_pro_online:
             self.create('store-pro', '#co-go-pay-btn')
             self.go('store/')
             self.click(BUY)
+        if self.buy_online:
             self.create('chatgpt-plus', '#co-go-pay-btn')
             assert not self.requests[-1]['create']['isStorePro']
         elif self.store_api:
-            self.click('input[value=regular]')
+            if not self.store_pro_online:
+                self.click('input[value=regular]')
+            create_before_manual = self.create_count()
             self.click('#co-go-pay-btn')
+            assert self.create_count() == create_before_manual
             order = self.last_store_order()
             assert order['skuId'] == 'chatgpt-plus' and order['quantity'] == 1
             expect(self.l('#checkout-step-2')).to_contain_text(order['orderId'])
@@ -930,7 +982,7 @@ class Journey:
         expect(self.l('#store-active-bar')).to_be_visible()
         self.click(BUY)
         expect(self.l('#co-total-val')).to_have_text('¥138')
-        if self.store_online:
+        if self.buy_online:
             self.create('chatgpt-plus', '#co-go-pay-btn')
             assert self.requests[-1]['create']['isStorePro']
             self.go('store/')
@@ -1068,7 +1120,7 @@ class Journey:
         self.click(BUY)
         self.submit_manual_checkout()
         expect(self.l('#co-step1-error')).to_contain_text('订单服务暂时繁忙')
-        if self.store_online:
+        if self.buy_online:
             expect(self.l('#co-manual-submit-btn')).to_be_enabled()
             expect(self.l('#co-manual-submit-btn')).to_contain_text('人工核对')
         else:
@@ -1188,7 +1240,7 @@ class Journey:
         # 7) Annual card: pending does not unlock; paid + active restores membership
         self.go('store/', fresh=True)
         self.click(GATE)
-        if self.store_online:
+        if self.store_pro_online:
             expect(self.l('#store-pro-manual-btn')).to_be_visible()
             self.click('#store-pro-manual-btn')
             expect(self.l('#co-manual-submit-btn')).to_be_visible()
@@ -1398,7 +1450,7 @@ class Journey:
         assert '请勿填写' in placeholder and '不会上传' in placeholder, placeholder
         self.p.fill('#co-contact-input', sentinel)
         manual_before = len(self.manual_requests())
-        self.submit_manual_checkout()
+        self.submit_manual_checkout('store-pro')
         expect(self.l('#checkout-step-2')).to_be_visible()
         calls = self.manual_requests()
         assert len(calls) == manual_before + 1
@@ -1568,7 +1620,7 @@ class Journey:
         assert len(self.create_requests()) == create_before
         assert len(self.p.evaluate('key => JSON.parse(localStorage.getItem(key) || "[]")', STORE)) == stored_before
         # 用户重新核对并显式点击后才发送常规价 168 订单
-        self.click('#co-manual-submit-btn' if self.store_online else '#co-go-pay-btn')
+        self.submit_manual_checkout()
         expect(self.l('#checkout-step-2')).to_be_visible()
         calls = self.manual_requests()
         assert len(calls) == manual_before + 2
@@ -1583,7 +1635,7 @@ class Journey:
         self.save('guard-403-manual-reconfirmed', CHECKOUT)
         self.p.keyboard.press('Escape')
 
-        if self.store_online:
+        if self.buy_online:
             # 在线创建订单遇到 403 同样立即刷新报价并要求重新确认，不跳转、不保存失败单
             self.store_orders[guard_oid]['memberActive'] = True
             self.store_lookup_post(guard_oid, TOKEN)
@@ -1702,8 +1754,8 @@ class Journey:
         self.p.keyboard.press('Escape')
         self.store_orders[after_oid]['fulfillmentStatus'] = 'UNFULFILLED'
 
-        if self.store_online:
-            # 7) 商店在线支付回跳：订单状态、查单与会员恢复全部走商店 API 地址，忽略 payApi 覆盖
+        if self.buy_online:
+            # 7a) 商店在线支付回跳（代充商品）：订单状态与查单走商店 API 地址，忽略 payApi 覆盖
             self.go('store/', fresh=True)
             expect(self.l('#store-active-bar')).to_be_hidden()
             self.click(BUY)
@@ -1727,6 +1779,8 @@ class Journey:
             assert not any('create' in r for r in self.requests[req_start:])
             self.save('online-return-pending', '#store-lookup')
 
+        if self.store_pro_online:
+            # 7b) 商店在线支付回跳（商店 Pro 年卡）：订单状态、查单与会员恢复全部走商店 API 地址
             self.go('store/', fresh=True)
             self.click(GATE)
             expect(self.l('#store-pro-alipay-btn')).to_be_visible()
@@ -1819,7 +1873,7 @@ class Journey:
 
     def store_clock_expiry_checks(self):
         now = datetime.now(timezone.utc).replace(microsecond=0)
-        if self.store_online:
+        if self.buy_online:
             self.clock_expiry_case(now, '#co-go-pay-btn', True, 'online')
             self.clock_expiry_case(now, '#co-manual-submit-btn', False, 'online-fallback')
         else:
@@ -1969,7 +2023,7 @@ class Journey:
 
             # 第三次明确确认后才按最新 138 会员价创建订单，并携带有效会员凭证
             page.locator('#co-go-pay-btn').click()
-            if self.store_online:
+            if self.buy_online:
                 self.wait_page(page, lambda: '/fixture/chatgpt-plus' in page.url, 'online redirect after reconfirm')
                 creates = self.create_requests()
                 assert len(creates) == create_before + 1, creates[-2:]
@@ -2211,7 +2265,7 @@ class Journey:
         self.save('regression-countdown-expired', '.top-strip')
 
         # 2-4) Store online checkout races only exist when store online payment is enabled.
-        if self.store_online:
+        if self.buy_online and self.store_pro_online:
             # 2) Store checkout: delayed ¥168 response after switching to ¥29 bundle must not redirect.
             self.go('store/?payApi=' + HOST, fresh=True)
             self.click(BUY)
@@ -2242,6 +2296,7 @@ class Journey:
             self.create('store-pro', '#co-go-pay-btn')
             assert self.requests[-1]['create']['skuId'] == 'store-pro'
 
+        if self.buy_online:
             # 3) Store checkout: delayed response after changing quantity must not redirect.
             self.go('store/?payApi=' + HOST, fresh=True)
             self.click(BUY)
@@ -2294,6 +2349,29 @@ class Journey:
             expect(self.l('#co-go-pay-btn')).to_be_enabled()
             self.save('regression-reopen', CHECKOUT)
             self.create('chatgpt-plus', '#co-go-pay-btn')
+        elif self.store_pro_online:
+            # Default allowlist (store-pro only): closing and reopening ProModal while pending must not redirect.
+            self.go('store/?payApi=' + HOST, fresh=True)
+            self.click(GATE)
+            count = self.create_count()
+            self.hold_create(ignore_abort=True)
+            self.click('#store-pro-alipay-btn')
+            self.p.wait_for_function('() => window.__heldCreates.length === 1')
+            self.p.wait_for_timeout(120)
+            assert self.create_count() == count + 1, self.requests
+            count += 1
+            self.p.keyboard.press('Escape')
+            expect(self.l('#store-pro-modal')).to_be_hidden()
+            self.p.evaluate('() => window.__heldCreates[0].release()')
+            self.p.wait_for_timeout(300)
+            assert '/fixture/' not in self.p.url, self.p.url
+            assert self.create_count() == count, self.requests
+            assert not any('LOCAL-store-pro' in (v or '') for v in self.p.evaluate('() => Object.values(localStorage)'))
+            self.unhold_create()
+            self.click(GATE)
+            expect(self.l('#store-pro-alipay-btn')).to_be_enabled()
+            self.save('regression-store-pro-reopen', '#store-pro-modal')
+            self.create('store-pro', '#store-pro-alipay-btn')
 
 
         # 5) ProModal: delayed response after switching plan must not redirect.
@@ -2528,7 +2606,7 @@ class Journey:
         member = self.p.evaluate("() => JSON.parse(localStorage.getItem('ecom_space_store_pro_v2') || 'null')")
         assert member and member.get('orderNo') == 'EC-CV-PAID' and member.get('verified') is True, member
         capture('code-verify-success-member', 'verified-member')
-        if self.store_online:
+        if self.buy_online:
             self.create('chatgpt-plus', '#co-go-pay-btn')
             payload = self.requests[-1]['create']
             assert payload['skuId'] == 'chatgpt-plus' and payload['quantity'] == 1, payload
@@ -3230,6 +3308,7 @@ if __name__ == '__main__':
     parser.add_argument('--payment-only', action='store_true', help='payment API configured, unlock API absent')
     parser.add_argument('--store-api', action='store_true', help='store API fixture build (manual/lookup/member)')
     parser.add_argument('--store-online', action='store_true', help='store online enabled fixture build (store API + payment API + online flag)')
+    parser.add_argument('--store-online-skus', default='', help='comma-separated PUBLIC_STORE_ONLINE_SKUS allowlist (defaults to store-pro when --store-online is set)')
     parser.add_argument('--no-main-payment', action='store_true', help='online store build without main PUBLIC_PAYMENT_API_BASE')
     parser.add_argument('--store-api-prefix', default='', help='path prefix of PUBLIC_STORE_API_BASE for isolation assertions')
     parser.add_argument('--payment-api-prefix', default='', help='path prefix of PUBLIC_PAYMENT_API_BASE for isolation assertions')
