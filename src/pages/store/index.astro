@@ -58,7 +58,7 @@ const fallbackProducts = [
       name: p.name,
       subtitle: p.spec,
       category: cat,
-      badge: p.badges.join(' · '),
+      badge: p.badges.join('，'),
       promoTag: '',
       description: p.note,
       features: p.usageSteps,
@@ -110,6 +110,12 @@ const categoryText = (cat: string) => {
   if (cat === 'membership') return '会员权益';
   return 'AI 订阅';
 };
+
+const parseBadgeTags = (raw: string) =>
+  String(raw || '')
+    .split(/[、，,|]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-pro');
 ---
@@ -585,17 +591,6 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         font-size: 11px;
         font-weight: 700;
       }
-      .product-promo-tag {
-        position: absolute;
-        left: 0;
-        bottom: 0;
-        padding: 3px 10px;
-        background: var(--st-clay);
-        color: #fff;
-        font-size: 11px;
-        font-weight: 700;
-        border-top-right-radius: 6px;
-      }
       .product-body {
         display: flex;
         flex-direction: column;
@@ -621,13 +616,20 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         margin-top: 9px;
       }
       .tag-pill {
-        padding: 1px 7px;
+        padding: 2px 7px;
         border-radius: 4px;
         font-size: 11px;
         font-weight: 600;
+        line-height: 1.4;
         border: 1px solid var(--st-clay-border);
         background: var(--st-clay-soft);
         color: var(--st-clay-deep);
+      }
+      .tag-pill.is-promo {
+        border-color: #d97706;
+        background: linear-gradient(135deg, #c85a32 0%, #d97706 100%);
+        color: #fff;
+        font-weight: 700;
       }
       .tag-pill.is-warn {
         border-color: var(--st-warn-border);
@@ -642,26 +644,55 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
       .product-price-row {
         display: flex;
         align-items: baseline;
-        gap: 8px;
+        gap: 6px 9px;
         flex-wrap: wrap;
         margin-top: 12px;
       }
+      .product-price-main {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: nowrap;
+      }
       .product-price {
-        font-size: 24px;
+        font-size: 26px;
         font-weight: 800;
         line-height: 1;
         color: var(--st-clay);
         letter-spacing: -0.02em;
       }
       .product-price.is-member { color: var(--st-ok); }
-      .product-price-sub {
-        font-size: 11.5px;
+      .product-member-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 7px;
+        border-radius: 5px;
+        background: var(--st-clay);
+        border: 1px solid var(--st-clay);
+        color: #fff;
+        font-size: 11px;
         font-weight: 700;
-        color: var(--st-clay);
+        line-height: 1.35;
+        white-space: nowrap;
       }
-      .product-price-sub.is-member { color: var(--st-ok); }
-      .product-price-del {
+      .product-member-badge.is-active {
+        background: var(--st-ok);
+        border-color: var(--st-ok);
+        color: #fff;
+      }
+      .product-price-meta {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+      .product-price-nonmember {
         font-size: 12px;
+        font-weight: 500;
+        color: var(--st-ink-3);
+      }
+      .product-price-del {
+        font-size: 11.5px;
         color: var(--st-ink-3);
         text-decoration: line-through;
       }
@@ -1125,7 +1156,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               <span id="member-card-anchor" class="member-anchor">{STORE_PRO_MEMBERSHIP.anchor}</span>
               <div class="member-actions">
                 <button type="button" id="btn-buy-store-pro" class="btn-primary" data-buy-sku="store-pro">
-                  立即开通 ¥{STORE_CONFIG.proPrice}/年 商店会员权益 →
+                  开通商店会员权益（¥{STORE_CONFIG.proPrice}/年）
                 </button>
                 <a href="#lookup" id="btn-jump-lookup-member" class="btn-ghost">
                   已是会员？凭邮箱/QQ 恢复会员专享价
@@ -1170,42 +1201,74 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           </div>
 
           <div id="store-product-grid" class="product-grid">
-            {shelfInitialProducts.map((p) => (
-              <article class="product-card" data-sku-card={p.skuId}>
-                <div class="product-thumb">
-                  <span class="product-thumb-abbr mono" aria-hidden="true">{thumbAbbr(p.category)}</span>
-                  <span class="product-thumb-cat">{categoryText(p.category)}</span>
-                </div>
-                <div class="product-body">
-                  <h3 class="product-name">{p.name}</h3>
-                  <p class="product-sub">{p.subtitle}</p>
-                  <div class="product-tags">
-                    {p.badge && <span class="tag-pill">{p.badge}</span>}
+            {shelfInitialProducts.map((p) => {
+              const badgeTags = parseBadgeTags(p.badge);
+              const promoText = String(p.promoTag || '').trim();
+              const hasLowerMemberPrice = p.memberPrice > 0 && p.memberPrice < p.price;
+              const hasAnyTag = Boolean(promoText) || badgeTags.length > 0;
+              return (
+                <article class="product-card" data-sku-card={p.skuId}>
+                  <div class="product-thumb">
+                    <span class="product-thumb-abbr mono" aria-hidden="true">{thumbAbbr(p.category)}</span>
+                    <span class="product-thumb-cat">{categoryText(p.category)}</span>
                   </div>
-                  <div class="product-price-row tabular-nums">
-                    <span class="product-price mono">¥{p.price}</span>
-                    {p.memberPrice > 0 && p.memberPrice < p.price && (
-                      <span class="product-price-sub">会员价 ¥{p.memberPrice}</span>
+                  <div class="product-body">
+                    <h3 class="product-name">{p.name}</h3>
+                    <p class="product-sub">{p.subtitle}</p>
+                    {hasAnyTag && (
+                      <div class="product-tags">
+                        {promoText && <span class="tag-pill is-promo">{promoText}</span>}
+                        {badgeTags.map((tag) => (
+                          <span class="tag-pill">{tag}</span>
+                        ))}
+                      </div>
                     )}
+                    <div class="product-price-row tabular-nums">
+                      {hasLowerMemberPrice ? (
+                        <>
+                          <span class="product-price-main">
+                            <span class="product-price mono">¥{p.memberPrice}</span>
+                            <span class="product-member-badge">会员价</span>
+                          </span>
+                          <span class="product-price-meta">
+                            <span class="product-price-nonmember mono">非会员 ¥{p.price}</span>
+                            {p.originalPrice > p.price && (
+                              <del class="product-price-del mono">原价 ¥{p.originalPrice}</del>
+                            )}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span class="product-price-main">
+                            <span class="product-price mono">¥{p.price}</span>
+                          </span>
+                          {p.originalPrice > p.price && (
+                            <span class="product-price-meta">
+                              <del class="product-price-del mono">原价 ¥{p.originalPrice}</del>
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    <p class="product-desc">{p.description}</p>
+                    {p.skuId.includes('claude') && (
+                      <p class="product-claude-note">
+                        适用独立售后口径，详见<a href={termsHref} class="inline-terms-link">说明页</a>
+                      </p>
+                    )}
+                    <div class="product-cta-wrap">
+                      <button type="button" class="btn-primary" data-buy-sku={p.skuId}>
+                        {p.checkoutMode === 'inquiry'
+                          ? '联系客服询价'
+                          : p.onlineEnabled
+                            ? `立即下单（¥${p.price}）`
+                            : `立即预约下单（¥${p.price}）`}
+                      </button>
+                    </div>
                   </div>
-                  <p class="product-desc">{p.description}</p>
-                  {p.skuId.includes('claude') && (
-                    <p class="product-claude-note">
-                      适用独立售后口径，详见<a href={termsHref} class="inline-terms-link">会员权益与售后说明</a>
-                    </p>
-                  )}
-                  <div class="product-cta-wrap">
-                    <button type="button" class="btn-primary" data-buy-sku={p.skuId}>
-                      {p.checkoutMode === 'inquiry'
-                        ? '联系客服询价'
-                        : p.onlineEnabled
-                          ? `在线下单（¥${p.price}）`
-                          : `提交人工核单（¥${p.price}）`}
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </section>
 
@@ -1414,7 +1477,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           <!-- Manual Order Submitted Success View -->
           <div id="co-manual-done" hidden>
             <div class="co-confirm-box">
-              <div style="font-weight:800;font-size:15px;color:var(--st-ok)">人工核单已提交成功</div>
+              <div style="font-weight:800;font-size:15px;color:var(--st-ok)">预约订单已提交成功</div>
               <div class="co-confirm-row">
                 <span>订单编号：<strong id="done-order-id" class="mono"></strong></span>
                 <button type="button" id="btn-copy-done-order" class="btn-ghost btn-sm">复制订单号</button>
@@ -1592,6 +1655,13 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           return 'AI';
         }
 
+        function parseBadgeTags(raw: string): string[] {
+          return String(raw || '')
+            .split(/[、，,|]+/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+        }
+
         function getWechat(): string {
           return (settings.contactWechat || defaultWechat).trim() || defaultWechat;
         }
@@ -1717,8 +1787,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           }
           if (promoEl && pro.promoTag) promoEl.textContent = pro.promoTag;
           if (btnEl) {
-            const modeText = pro.onlineEnabled ? '支付宝开通' : '人工核单开通';
-            btnEl.textContent = `立即${modeText} ¥${formatStoreAmount(pro.price)}/年 ${pro.name || '商店会员权益'} →`;
+            btnEl.textContent = `开通${pro.name || '商店会员权益'}（¥${formatStoreAmount(pro.price)}/年）`;
           }
         }
 
@@ -1778,13 +1847,6 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             catBadge.className = 'product-thumb-cat';
             catBadge.textContent = categoryLabel(p.category);
             thumb.appendChild(catBadge);
-
-            if (p.promoTag) {
-              const pt = document.createElement('span');
-              pt.className = 'product-promo-tag';
-              pt.textContent = p.promoTag;
-              thumb.appendChild(pt);
-            }
             card.appendChild(thumb);
 
             // Body
@@ -1803,74 +1865,90 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               body.appendChild(subEl);
             }
 
-            // Tags
+            // Tags (100% admin-controlled promoTag & badge, plus real low-stock count > 0 only)
             const tagsRow = document.createElement('div');
             tagsRow.className = 'product-tags';
-            if (p.badge) {
+            const promoText = String(p.promoTag || '').trim();
+            if (promoText) {
+              const pt = document.createElement('span');
+              pt.className = 'tag-pill is-promo';
+              pt.textContent = promoText;
+              tagsRow.appendChild(pt);
+            }
+            for (const tagText of parseBadgeTags(p.badge)) {
               const b = document.createElement('span');
               b.className = 'tag-pill';
-              b.textContent = p.badge;
-              tagsRow.appendChild(b);
-            }
-            if (p.onlineEnabled) {
-              const b = document.createElement('span');
-              b.className = 'tag-pill is-neutral';
-              b.textContent = '支持支付宝直付';
-              tagsRow.appendChild(b);
-            } else if (p.checkoutMode === 'inquiry') {
-              const b = document.createElement('span');
-              b.className = 'tag-pill is-neutral';
-              b.textContent = '客服人工询价';
-              tagsRow.appendChild(b);
-            } else {
-              const b = document.createElement('span');
-              b.className = 'tag-pill is-neutral';
-              b.textContent = '人工核单履约';
+              b.textContent = tagText;
               tagsRow.appendChild(b);
             }
             if (
               settings.showLowStockBadge &&
+              p.stockRemaining > 0 &&
               p.lowStock &&
               p.checkoutMode !== 'inquiry' &&
               p.fulfillmentKind !== 'membership_annual'
             ) {
               const b = document.createElement('span');
               b.className = 'tag-pill is-warn';
-              b.textContent = p.stockRemaining > 0 ? `库存紧张（余 ${p.stockRemaining}）` : '紧俏补货中';
+              b.textContent = `仅剩 ${p.stockRemaining} 份`;
               tagsRow.appendChild(b);
             }
             if (tagsRow.childNodes.length > 0) body.appendChild(tagsRow);
 
-            // Price row
+            // Price row (lead with prominent memberPrice when lower than regular price)
             const priceRow = document.createElement('div');
             priceRow.className = 'product-price-row tabular-nums';
+            const hasLowerMemberPrice = p.memberPrice > 0 && p.memberPrice < p.price;
             const displayPrice = getUnitPrice(p);
-            const priceSpan = document.createElement('span');
-            priceSpan.className = `product-price mono${memberSession.active && p.memberPrice > 0 && p.memberPrice < p.price ? ' is-member' : ''}`;
-            priceSpan.textContent = `¥${formatStoreAmount(displayPrice)}`;
-            priceRow.appendChild(priceSpan);
 
-            if (memberSession.active && p.memberPrice > 0 && p.memberPrice < p.price) {
-              const tag = document.createElement('span');
-              tag.className = 'product-price-sub is-member';
-              tag.textContent = '会员专享价';
-              priceRow.appendChild(tag);
-              const del = document.createElement('del');
-              del.className = 'product-price-del mono';
-              del.textContent = `常规价 ¥${formatStoreAmount(p.price)}`;
-              priceRow.appendChild(del);
-            } else {
-              if (p.memberPrice > 0 && p.memberPrice < p.price) {
-                const memSub = document.createElement('span');
-                memSub.className = 'product-price-sub';
-                memSub.textContent = `会员价 ¥${formatStoreAmount(p.memberPrice)}`;
-                priceRow.appendChild(memSub);
-              }
+            if (hasLowerMemberPrice) {
+              const mainWrap = document.createElement('span');
+              mainWrap.className = 'product-price-main';
+
+              const priceSpan = document.createElement('span');
+              priceSpan.className = `product-price mono${memberSession.active ? ' is-member' : ''}`;
+              priceSpan.textContent = `¥${formatStoreAmount(p.memberPrice)}`;
+              mainWrap.appendChild(priceSpan);
+
+              const memBadge = document.createElement('span');
+              memBadge.className = `product-member-badge${memberSession.active ? ' is-active' : ''}`;
+              memBadge.textContent = memberSession.active ? '当前已享会员价' : '会员价';
+              mainWrap.appendChild(memBadge);
+              priceRow.appendChild(mainWrap);
+
+              const metaWrap = document.createElement('span');
+              metaWrap.className = 'product-price-meta';
+
+              const nonMemEl = document.createElement(memberSession.active ? 'del' : 'span');
+              nonMemEl.className = memberSession.active ? 'product-price-del mono' : 'product-price-nonmember mono';
+              nonMemEl.textContent = `非会员 ¥${formatStoreAmount(p.price)}`;
+              metaWrap.appendChild(nonMemEl);
+
               if (p.originalPrice > p.price) {
                 const del = document.createElement('del');
                 del.className = 'product-price-del mono';
                 del.textContent = `原价 ¥${formatStoreAmount(p.originalPrice)}`;
-                priceRow.appendChild(del);
+                metaWrap.appendChild(del);
+              }
+              priceRow.appendChild(metaWrap);
+            } else {
+              const mainWrap = document.createElement('span');
+              mainWrap.className = 'product-price-main';
+
+              const priceSpan = document.createElement('span');
+              priceSpan.className = `product-price mono${memberSession.active && p.skuId !== 'store-pro' ? ' is-member' : ''}`;
+              priceSpan.textContent = `¥${formatStoreAmount(p.price)}`;
+              mainWrap.appendChild(priceSpan);
+              priceRow.appendChild(mainWrap);
+
+              if (p.originalPrice > p.price) {
+                const metaWrap = document.createElement('span');
+                metaWrap.className = 'product-price-meta';
+                const del = document.createElement('del');
+                del.className = 'product-price-del mono';
+                del.textContent = `原价 ¥${formatStoreAmount(p.originalPrice)}`;
+                metaWrap.appendChild(del);
+                priceRow.appendChild(metaWrap);
               }
             }
             body.appendChild(priceRow);
@@ -1916,9 +1994,15 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             if (p.checkoutMode === 'inquiry') {
               btn.textContent = '联系客服询价';
             } else if (p.onlineEnabled) {
-              btn.textContent = `在线下单（¥${formatStoreAmount(displayPrice)}）`;
+              if (p.skuId === 'store-pro') {
+                btn.textContent = `开通商店会员权益（¥${formatStoreAmount(p.price)}/年）`;
+              } else if (memberSession.active) {
+                btn.textContent = `立即支付宝付款（¥${formatStoreAmount(displayPrice)}）`;
+              } else {
+                btn.textContent = `立即下单（¥${formatStoreAmount(p.price)}）`;
+              }
             } else {
-              btn.textContent = `提交人工核单（¥${formatStoreAmount(displayPrice)}）`;
+              btn.textContent = `立即预约下单（¥${formatStoreAmount(displayPrice)}）`;
             }
             ctaWrap.appendChild(btn);
             body.appendChild(ctaWrap);
@@ -2249,8 +2333,9 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           if (unitEl) unitEl.textContent = `¥${formatStoreAmount(unit)}`;
           if (priceBadgeEl) {
             if (p.skuId === 'store-pro') priceBadgeEl.textContent = '365 天年度权益';
-            else if (memberSession.active && p.memberPrice > 0 && p.memberPrice < p.price) priceBadgeEl.textContent = '已享会员专享价';
-            else priceBadgeEl.textContent = '常规价';
+            else if (memberSession.active && p.memberPrice > 0 && p.memberPrice < p.price) priceBadgeEl.textContent = '当前已享会员价';
+            else if (p.memberPrice > 0 && p.memberPrice < p.price) priceBadgeEl.textContent = '非会员价';
+            else priceBadgeEl.textContent = '标准价';
           }
           if (totalAmtEl) totalAmtEl.textContent = `¥${formatStoreAmount(finalAmount)}`;
           if (totalDetailEl) {
@@ -2264,7 +2349,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             if (p.onlineEnabled) {
               coSubmitBtn.textContent = `前往支付宝付款（¥${formatStoreAmount(finalAmount)}）→`;
             } else {
-              coSubmitBtn.textContent = `提交人工核单（¥${formatStoreAmount(finalAmount)}）`;
+              coSubmitBtn.textContent = `立即预约下单（¥${formatStoreAmount(finalAmount)}）`;
             }
           }
         }
@@ -2287,7 +2372,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           const contactInp = document.getElementById('co-contact') as HTMLInputElement | null;
           const pinInp = document.getElementById('co-pin') as HTMLInputElement | null;
 
-          if (titleEl) titleEl.textContent = p.checkoutMode === 'inquiry' ? '客服人工询价' : p.onlineEnabled ? '支付宝在线下单' : '提交人工核单';
+          if (titleEl) titleEl.textContent = p.checkoutMode === 'inquiry' ? '客服人工询价' : p.onlineEnabled ? '支付宝在线下单' : '预约下单';
           if (subEl) subEl.textContent = p.subtitle || p.badge || '核对商品信息后提交订单';
           if (prodNameEl) prodNameEl.textContent = p.name;
           if (prodSpecEl) prodSpecEl.textContent = p.subtitle || p.description || '';
@@ -2467,7 +2552,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
 
             if (coSubmitBtn) {
               coSubmitBtn.disabled = true;
-              coSubmitBtn.textContent = p.onlineEnabled ? '正在前往支付宝收银台…' : '正在提交人工核单…';
+              coSubmitBtn.textContent = p.onlineEnabled ? '正在前往支付宝收银台…' : '正在提交预约订单…';
             }
 
             try {
@@ -2520,7 +2605,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
 
               coForm.hidden = true;
               if (coManualDone) coManualDone.hidden = false;
-              showToast('人工核单已提交成功');
+              showToast('预约订单已提交成功');
             } catch (err) {
               setModalError(isStoreApiError(err) ? err.message : '下单失败，请稍后重试。');
               if (isStoreApiError(err) && (err.code === 'EXPECTED_AMOUNT_MISMATCH' || err.code === 'SKU_INACTIVE')) {

@@ -2750,7 +2750,7 @@ export const CONSOLE_HTML = `<!doctype html>
       if (state.productFilter.status === 'active' && !p.active) return false;
       if (state.productFilter.status === 'inactive' && p.active) return false;
       if (q) {
-        var hay = [p.skuId, p.name, p.subtitle, p.category, p.promoTag].join(' ').toLowerCase();
+        var hay = [p.skuId, p.name, p.subtitle, p.category, p.badge, p.promoTag].join(' ').toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
@@ -2774,7 +2774,13 @@ export const CONSOLE_HTML = `<!doctype html>
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var cm = checkoutModeMeta(p.checkoutMode, p.onlineEnabled);
-      var statusBadge = p.active ? '<span class="badge badge-ok">上架中</span>' : '<span class="badge badge-neutral">已下架</span>';
+      var statusBadge = p.active
+        ? '<span class="badge badge-ok">上架中</span>'
+        : '<span class="badge badge-neutral">已下架（链接停用）</span>';
+      var directUrl = 'https://quceku.app/store/?sku=' + encodeURIComponent(p.skuId);
+      var directLinkBtn = p.active
+        ? '<button type="button" class="btn btn-xs" data-copy-text="' + escapeHtml(directUrl) + '" data-copy-label="商品直达链接">复制直达链接</button>'
+        : '<button type="button" class="btn btn-xs" disabled title="商品已下架，直达链接已停用">链接已停用</button>';
       var thumb = renderProductThumbHtml(p);
       var origHtml = Number(p.originalPrice) > 0 ? '<span class="cell-sub" style="text-decoration:line-through">原价 ¥' + escapeHtml(formatMoney(p.originalPrice)) + '</span>' : '';
       var stockCls = p.lowStock && !isAutoIssuedSku(p.skuId) ? 'color:var(--warn);font-weight:700' : '';
@@ -2803,6 +2809,7 @@ export const CONSOLE_HTML = `<!doctype html>
           '<td>' + statusBadge + '</td>' +
           '<td>' +
             '<div class="action-row">' +
+              directLinkBtn +
               '<button type="button" class="btn btn-xs" data-edit-product="' + escapeHtml(p.skuId) + '">编辑</button>' +
               '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
             '</div>' +
@@ -2835,6 +2842,7 @@ export const CONSOLE_HTML = `<!doctype html>
           '<div class="order-card-foot">' +
             '<span class="num">排序 ' + escapeHtml(p.sortOrder) + '</span>' +
             '<div class="action-row">' +
+              directLinkBtn +
               '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
               '<button type="button" class="btn btn-xs btn-primary" data-edit-product="' + escapeHtml(p.skuId) + '">编辑商品</button>' +
             '</div>' +
@@ -2927,12 +2935,14 @@ export const CONSOLE_HTML = `<!doctype html>
           '</div>' +
           '<div class="form-grid-2">' +
             '<div class="form-row">' +
-              '<label class="field-label" for="pf-badge">保障/渠道徽标</label>' +
-              '<input id="pf-badge" class="input" type="text" maxlength="60" value="' + escapeHtml(p.badge) + '" placeholder="例如：官方渠道 · 会员专享">' +
+              '<label class="field-label" for="pf-badge">标签（badge）</label>' +
+              '<input id="pf-badge" class="input" type="text" maxlength="60" value="' + escapeHtml(p.badge) + '" placeholder="如：官方渠道，秒发">' +
+              '<div class="form-hint">前台自定义标签，多个可用逗号分隔，留空则不显示</div>' +
             '</div>' +
             '<div class="form-row">' +
-              '<label class="field-label" for="pf-promo">动销角标</label>' +
-              '<input id="pf-promo" class="input" type="text" maxlength="60" value="' + escapeHtml(p.promoTag) + '" placeholder="例如：热卖 / 限时直降">' +
+              '<label class="field-label" for="pf-promo">动销角标（promoTag）</label>' +
+              '<input id="pf-promo" class="input" type="text" maxlength="60" value="' + escapeHtml(p.promoTag) + '" placeholder="如：热卖、限时直降">' +
+              '<div class="form-hint">前台高亮动销角标（如：热卖、限时直降），留空则不显示</div>' +
             '</div>' +
           '</div>' +
           '<div class="form-row">' +
