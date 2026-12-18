@@ -441,6 +441,17 @@ async function postFeishuWebhook(
     } catch {
       data = null;
     }
+    // 响应体读取阶段也可能触发 5s 超时中止；此时绝不能把中止吞掉并误判为发送成功
+    if (controller.signal.aborted) {
+      return {
+        ok: false,
+        httpStatus,
+        latencyMs: Date.now() - startedAt,
+        feishuCode: null,
+        feishuMsg: '',
+        error: `飞书推送超时（${FEISHU_REQUEST_TIMEOUT_MS / 1000}s）`,
+      };
+    }
     const feishuCode =
       data && typeof data.code === 'number'
         ? data.code

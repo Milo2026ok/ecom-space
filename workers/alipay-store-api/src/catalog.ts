@@ -176,6 +176,7 @@ export function parseAmountToCents(raw: unknown): number | null {
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw) || raw < 0) return null;
     const cents = Math.round(raw * 100);
+    if (!Number.isSafeInteger(cents)) return null;
     if (Math.abs(raw * 100 - cents) > 1e-6) return null;
     return cents;
   }

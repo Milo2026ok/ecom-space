@@ -393,19 +393,58 @@ function extractCardText(cardPayload) {
 
 section('1. 0008 幂等迁移、存量 15 表无损与旧库降级');
 
-await test('0008 迁移幂等执行两次且存量 15 张应用表与数据 100% 无损', async () => {
+await test('0008 迁移幂等执行两次且存量 15 表（14 应用表 + D1 d1_migrations）结构与数据 100% 无损', async () => {
   const db = new SqliteD1(PRE_0008_SQL);
   const preTables = db
     .rows("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
     .map((r) => r.name);
   assert.equal(preTables.length, 14, `期望 0001~0007 共 14 张应用表（线上另含 d1_migrations 共 15 表），实际 ${preTables.length}: ${preTables.join(', ')}`);
 
-  // 写入存量订单与设置数据，验证 0008 不破坏任何既有行
+  // 写入存量商品、人工订单、履约元数据与设置数据，验证 0008 不破坏任何既有行
   const env = makeEnv({ STORE_DB: db });
   const seedList = await call(env, 'GET', '/api/admin/products', { headers: adminHeaders() });
   assert.equal(seedList.status, 200);
+  const preManual = await call(env, 'POST', '/api/store/manual', {
+    body: {
+      skuId: 'claude-pro',
+      quantity: 1,
+      requestId: 'req-pre0008-snapshot-1',
+      contact: 'snapshot-before-0008@example.com',
+      queryPassword: '1234',
+      accountInfo: 'snapshot-account',
+    },
+  });
+  assert.equal(preManual.status, 200, preManual.text);
+  await flushFeishuNotifications();
+  const preUpdate = await call(env, 'PUT', '/api/admin/products/chatgpt-plus', {
+    headers: adminHeaders(),
+    body: { subtitle: '0008 迁移前存量副标题', sortOrder: 7 },
+  });
+  assert.equal(preUpdate.status, 200, preUpdate.text);
   const beforeProductCount = db.row('SELECT COUNT(*) AS c FROM store_products').c;
   assert.ok(beforeProductCount >= 7);
+
+  const snapshotAllPreTables = () => {
+    const snap = new Map();
+    for (const table of preTables) {
+      const schema = db.row(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+        table
+      )?.sql;
+      const rows = db
+        .rows(`SELECT * FROM "${table}"`)
+        .map((row) => JSON.stringify(row))
+        .sort();
+      snap.set(table, { schema, rows });
+    }
+    return snap;
+  };
+  const beforeSnap = snapshotAllPreTables();
+  assert.ok(beforeSnap.get('store_products').rows.length >= 7);
+  assert.equal(beforeSnap.get('store_orders').rows.length, 1);
+  assert.equal(beforeSnap.get('store_order_meta').rows.length, 1);
+  assert.ok(beforeSnap.get('store_order_access').rows.length >= 1);
+  assert.ok(beforeSnap.get('store_settings').rows.length >= 1);
 
   // 幂等应用 0008 两次
   await db.exec(MIGRATION_0008_SQL);
@@ -426,6 +465,20 @@ await test('0008 迁移幂等执行两次且存量 15 张应用表与数据 100%
     .map((r) => r.name);
   assert.ok(indexes.includes('idx_store_notify_logs_created'));
 
+  // 全部存量 14 张应用表（线上另含 D1 自带 d1_migrations，共 15 表）：表结构 SQL 与所有行逐表逐行完全一致
+  const afterSnap = snapshotAllPreTables();
+  for (const table of preTables) {
+    assert.equal(
+      afterSnap.get(table).schema,
+      beforeSnap.get(table).schema,
+      `存量表 ${table} 结构被 0008 改动`
+    );
+    assert.deepEqual(
+      afterSnap.get(table).rows,
+      beforeSnap.get(table).rows,
+      `存量表 ${table} 数据被 0008 改动`
+    );
+  }
   const afterProductCount = db.row('SELECT COUNT(*) AS c FROM store_products').c;
   assert.equal(afterProductCount, beforeProductCount);
 });
@@ -663,10 +716,13 @@ await test('sourcing 字段校验：非法 upstreamUrl / costCents / costYuan / 
     { costCents: -1 },
     { costCents: 12.5 },
     { costCents: '100' },
+    { costCents: 1e20 },
     { costYuan: -5 },
     { costYuan: '12.345' },
     { costYuan: 'abc' },
     { costYuan: '' },
+    { costYuan: 1e300 },
+    { costYuan: Number.MAX_SAFE_INTEGER },
   ];
   for (const body of badCosts) {
     const res = await call(env, 'PUT', '/api/admin/products/chatgpt-plus', {
@@ -1650,6 +1706,62 @@ await test('关闭总开关或对应事件开关时跳过外部请求并记录 s
       assert.equal(logRow.http_status, 0);
     }
   );
+});
+
+await test('飞书响应体读取阶段触发 5s 超时：绝不误判成功，返回 502 并记录超时失败日志', async () => {
+  const env = makeEnv();
+  await call(env, 'GET', '/api/admin/products', { headers: adminHeaders() });
+  const saveCfg = await call(env, 'PUT', '/api/admin/notify/config', {
+    headers: adminHeaders(),
+    body: { webhookUrl: VALID_FEISHU_WEBHOOK, signingSecret: VALID_SIGNING_SECRET, enabled: true },
+  });
+  assert.equal(saveCfg.status, 200, saveCfg.text);
+
+  const originalFetch = globalThis.fetch;
+  const originalSetTimeout = globalThis.setTimeout;
+  try {
+    // 将 5s 超时定时器压缩到 0ms，模拟 fetch 已返回 200 响应头但读取响应体时被 AbortController 中止
+    globalThis.setTimeout = (fn, ms, ...args) =>
+      ms === 5000 ? originalSetTimeout(fn, 0, ...args) : originalSetTimeout(fn, ms, ...args);
+    globalThis.fetch = async (_input, init = {}) => {
+      const signal = init.signal;
+      return {
+        status: 200,
+        ok: true,
+        json: () =>
+          new Promise((_resolve, reject) => {
+            const abort = () => {
+              const err = new Error('The operation was aborted');
+              err.name = 'AbortError';
+              reject(err);
+            };
+            if (signal?.aborted) abort();
+            else signal?.addEventListener('abort', abort, { once: true });
+          }),
+      };
+    };
+    const res = await call(env, 'POST', '/api/admin/notify/test', {
+      headers: adminHeaders(),
+      body: {},
+    });
+    assert.equal(res.status, 502, res.text);
+    assert.equal(res.json.code, 'FEISHU_SEND_FAILED');
+    assert.equal(res.json.sent, false);
+    assert.equal(res.json.httpStatus, 200);
+    assert.ok(String(res.json.error || '').includes('超时'), `期望超时错误，实际：${res.text}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.setTimeout = originalSetTimeout;
+  }
+
+  await flushFeishuNotifications();
+  const log = env.STORE_DB.row(
+    "SELECT status, http_status, error_message FROM store_notify_logs WHERE event_type = 'test' ORDER BY id DESC LIMIT 1"
+  );
+  assert.ok(log);
+  assert.equal(log.status, 'failed');
+  assert.equal(log.http_status, 200);
+  assert.ok(String(log.error_message || '').includes('超时'));
 });
 
 /* -------------------------------------------------------------------------- */

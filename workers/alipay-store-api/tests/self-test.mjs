@@ -576,6 +576,8 @@ await test('parseAmountToCents / formatCents 严格两位小数', () => {
   assert.equal(parseAmountToCents('99.9'), 9990);
   assert.equal(parseAmountToCents('¥1,299.50'), 129950);
   assert.equal(parseAmountToCents(199), 19900);
+  assert.equal(parseAmountToCents(1e300), null);
+  assert.equal(parseAmountToCents(Number.MAX_SAFE_INTEGER), null);
   assert.equal(parseAmountToCents('199.001'), null);
   assert.equal(parseAmountToCents('-1'), null);
   assert.equal(parseAmountToCents('abc'), null);
