@@ -557,6 +557,7 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
     hasMembershipCodesMigration: false,
     hasCatalogPromoMigration: false,
     hasContactLookupMigration: false,
+    hasSpuMultiSkuMigration: false,
     safeDefaults: false,
     returnConfigOk: false,
     returnConfig: {
@@ -669,6 +670,45 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
       errors.push(
         '0005_store_contact_lookup_and_terms.sql 缺少 buyer_contact_norm 幂等索引（CREATE INDEX IF NOT EXISTS ... ON store_order_access(buyer_contact_norm, ...)）'
       );
+    }
+    const spuSql = sqlFiles.includes('0007_spu_multi_sku.sql')
+      ? fs.readFileSync(path.join(migrationsDir, '0007_spu_multi_sku.sql'), 'utf8')
+      : '';
+    const spuSqlNoComments = spuSql.replace(/--[^\n]*/g, '');
+    const hasSpuGroupsTable = /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+store_spu_groups\b/i.test(
+      spuSqlNoComments
+    );
+    const hasSkuSpuMapTable = /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+store_sku_spu_map\b/i.test(
+      spuSqlNoComments
+    );
+    const hasSkuSpuMapIndex =
+      /CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+idx_store_sku_spu_map_spu\b[\s\S]*?\bON\s+store_sku_spu_map\s*\(\s*spu_id\s*,\s*spec_sort_order\s*,\s*sku_id\s*\)/i.test(
+        spuSqlNoComments
+      );
+    const hasSpuDestructiveSql =
+      /\bALTER\s+TABLE\b|\bDROP\s+TABLE\b|\bDROP\s+INDEX\b|\bDELETE\s+FROM\b|\bTRUNCATE\b/i.test(
+        spuSqlNoComments
+      );
+    stats.hasSpuMultiSkuMigration =
+      sqlFiles.includes('0007_spu_multi_sku.sql') &&
+      hasSpuGroupsTable &&
+      hasSkuSpuMapTable &&
+      hasSkuSpuMapIndex &&
+      !hasSpuDestructiveSql;
+    if (sqlFiles.includes('0007_spu_multi_sku.sql')) {
+      if (!hasSpuGroupsTable || !hasSkuSpuMapTable) {
+        errors.push(
+          '0007_spu_multi_sku.sql 缺少幂等建表（CREATE TABLE IF NOT EXISTS）：store_spu_groups / store_sku_spu_map'
+        );
+      }
+      if (!hasSkuSpuMapIndex) {
+        errors.push(
+          '0007_spu_multi_sku.sql 缺少幂等索引 idx_store_sku_spu_map_spu（CREATE INDEX IF NOT EXISTS ... ON store_sku_spu_map(spu_id, spec_sort_order, sku_id)）'
+        );
+      }
+      if (hasSpuDestructiveSql) {
+        errors.push('0007_spu_multi_sku.sql 不允许包含 ALTER TABLE / DROP / DELETE 等破坏性或非幂等语句');
+      }
     }
   }
 

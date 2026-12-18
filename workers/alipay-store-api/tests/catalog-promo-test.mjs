@@ -239,6 +239,7 @@ const PUBLIC_PRODUCT_KEYS = [
   'features',
   'fulfillmentKind',
   'imageUrl',
+  'isDefaultSpec',
   'lowStock',
   'memberPrice',
   'memberPriceCents',
@@ -253,6 +254,9 @@ const PUBLIC_PRODUCT_KEYS = [
   'skuId',
   'soldCount',
   'sortOrder',
+  'specLabel',
+  'specSortOrder',
+  'spuId',
   'stockRemaining',
   'subtitle',
 ].sort();
@@ -823,6 +827,7 @@ await test('首次读取自动种子 7 个商品、公开视图精确 25 键、�
     'onlineGlobalEnabled',
     'products',
     'settings',
+    'spuGroups',
   ]);
   assert.equal(res.json.onlineGlobalEnabled, false);
   assert.equal(res.json.products.length, 7);

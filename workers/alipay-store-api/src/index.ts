@@ -111,6 +111,8 @@ import {
   handleAdminProductsDelete,
   handleAdminProductsList,
   handleAdminProductsUpsert,
+  handleAdminSpuCreateSku,
+  handleAdminSpuUpdate,
   handleAdminSettingsGet,
   handleAdminSettingsUpdate,
   handleCouponPreview,
@@ -2899,6 +2901,72 @@ async function routeApi(
   }
   if (pathname === '/api/admin/orders/fulfill' && method === 'POST') {
     return handleAdminFulfill(request, env);
+  }
+  // 管理端商品 REST 兼容与 SPU 多规格接口（与 /api/admin/products/list|upsert 等 POST 别名等价）
+  if (pathname === '/api/admin/products') {
+    if (method === 'GET') {
+      await requireAdminWithRateLimit(request, env);
+      return jsonResponse(await handleAdminProductsList(env, {}));
+    }
+    if (method === 'POST') {
+      await requireAdminWithRateLimit(request, env);
+      const productBody = asObject(await readJsonBody(request));
+      return jsonResponse(await handleAdminProductsUpsert(env, productBody));
+    }
+    throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET / POST');
+  }
+  const adminProductPutMatch = /^\/api\/admin\/products\/([^/]+)$/.exec(pathname);
+  if (adminProductPutMatch && !ADMIN_CATALOG_PATHS.has(pathname)) {
+    if (method !== 'PUT') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 PUT');
+    }
+    await requireAdminWithRateLimit(request, env);
+    const putBody = asObject(await readJsonBody(request));
+    let skuId: string;
+    try {
+      skuId = decodeURIComponent(adminProductPutMatch[1]);
+    } catch {
+      throw new ApiError(400, 'INVALID_SKU_ID', 'skuId 编码不合法');
+    }
+    return jsonResponse(await handleAdminProductsUpsert(env, { ...putBody, skuId }));
+  }
+  if (pathname === '/api/admin/spus/update') {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    await requireAdminWithRateLimit(request, env);
+    const spuBody = asObject(await readJsonBody(request));
+    return jsonResponse(await handleAdminSpuUpdate(env, '', spuBody));
+  }
+  const adminSpuCreateSkuMatch = /^\/api\/admin\/spus\/([^/]+)\/skus$/.exec(pathname);
+  if (adminSpuCreateSkuMatch) {
+    if (method !== 'POST') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    }
+    await requireAdminWithRateLimit(request, env);
+    const skuBody = asObject(await readJsonBody(request));
+    let spuId: string;
+    try {
+      spuId = decodeURIComponent(adminSpuCreateSkuMatch[1]);
+    } catch {
+      throw new ApiError(400, 'INVALID_SPU_ID', 'spuId 编码不合法');
+    }
+    return jsonResponse(await handleAdminSpuCreateSku(env, spuId, skuBody));
+  }
+  const adminSpuUpdateMatch = /^\/api\/admin\/spus\/([^/]+)$/.exec(pathname);
+  if (adminSpuUpdateMatch) {
+    if (method !== 'PUT') {
+      throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 PUT');
+    }
+    await requireAdminWithRateLimit(request, env);
+    const spuBody = asObject(await readJsonBody(request));
+    let spuId: string;
+    try {
+      spuId = decodeURIComponent(adminSpuUpdateMatch[1]);
+    } catch {
+      throw new ApiError(400, 'INVALID_SPU_ID', 'spuId 编码不合法');
+    }
+    return jsonResponse(await handleAdminSpuUpdate(env, spuId, spuBody));
   }
   if (ADMIN_CATALOG_PATHS.has(pathname)) {
     if (method !== 'POST') {

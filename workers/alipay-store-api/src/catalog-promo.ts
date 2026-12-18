@@ -77,6 +77,40 @@ export interface DynamicProduct extends StoreProductRow {
   explicit: boolean;
 }
 
+/** 0007 store_spu_groups：SPU 公共展示信息（空字段由接口回退到默认 SKU） */
+export interface StoreSpuGroupRow {
+  spu_id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  category: string;
+  image_url: string;
+  badge: string;
+  promo_tag: string;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 0007 store_sku_spu_map：SKU 归属的 SPU / 规格名 / 规格排序 / 默认规格标记 */
+export interface StoreSkuSpuMapRow {
+  sku_id: string;
+  spu_id: string;
+  spec_label: string;
+  spec_sort_order: number;
+  is_default_spec: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 单个 SKU 的有效 SPU 归属（无映射表的存量商品按独立单规格 SPU 处理） */
+export interface EffectiveSpuInfo {
+  spuId: string;
+  specLabel: string;
+  specSortOrder: number;
+  isDefaultSpec: boolean;
+}
+
 export interface StoreCouponRow {
   code: string;
   title: string;
@@ -124,8 +158,13 @@ export interface StoreSettings {
 }
 
 export const PRODUCT_SKU_PATTERN = /^[a-z0-9][a-z0-9-]{1,47}$/;
+export const SPU_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const COUPON_CODE_PATTERN = /^[A-Z0-9][A-Z0-9_-]{2,31}$/;
 export const MEDIA_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+export const STORE_PRO_SKU_ID = 'store-pro';
+export const MAX_SPEC_LABEL_LENGTH = 32;
+export const MAX_SPEC_SORT_ORDER = 99999;
+const DEFAULT_SPEC_SORT_ORDER = 100;
 export const MAX_MEDIA_BYTES = 1.5 * 1024 * 1024;
 const MAX_MEDIA_JSON_CHARS = 3 * 1024 * 1024;
 const MAX_FEATURES_ITEMS = 20;
@@ -409,6 +448,45 @@ export async function requireCatalogSchema(env: Env): Promise<void> {
       503,
       'STORE_SCHEMA_NOT_READY',
       '商店目录数据库尚未迁移（请先应用 0004_store_catalog_promo.sql）'
+    );
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 0007 SPU 多规格表结构就绪检测（兼容只跑 0001–0006 的旧库/测试库）              */
+/* -------------------------------------------------------------------------- */
+
+const spuSchemaReadyCache = new WeakMap<object, boolean>();
+
+export async function isSpuSchemaReady(env: Env): Promise<boolean> {
+  const db = env && env.STORE_DB;
+  if (!db || typeof db.prepare !== 'function') return false;
+  if (spuSchemaReadyCache.get(db as unknown as object)) return true;
+  try {
+    const row = await db
+      .prepare(
+        `SELECT COUNT(*) AS total FROM sqlite_master
+         WHERE type = 'table' AND name IN ('store_spu_groups','store_sku_spu_map')`
+      )
+      .bind()
+      .first<{ total: number }>();
+    const ok = Number(row?.total ?? 0) >= 2;
+    if (ok) spuSchemaReadyCache.set(db as unknown as object, true);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function requireSpuSchema(env: Env): Promise<void> {
+  if (!isStoreDbEnabledLocal(env)) {
+    throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
+  }
+  if (!(await isSpuSchemaReady(env))) {
+    throw new ApiError(
+      503,
+      'SPU_SCHEMA_NOT_READY',
+      '商店多规格数据库尚未迁移（请先应用 0007_spu_multi_sku.sql）'
     );
   }
 }
@@ -997,7 +1075,8 @@ function soldCountOf(stats: ProductStats, skuId: string): number {
 function toPublicProductView(
   env: Env,
   row: StoreProductRow,
-  stats: ProductStats
+  stats: ProductStats,
+  spu?: EffectiveSpuInfo
 ): Record<string, unknown> {
   const priceCents = Number(row.price_cents) || 0;
   const memberPriceCentsRaw = Number(row.member_price_cents) || 0;
@@ -1006,6 +1085,12 @@ function toPublicProductView(
   const stockRemaining = stockRemainingOf(stats, row.sku_id);
   const lowStock = stockRemaining <= Number(row.stock_threshold ?? 5);
   const onlineGlobalEnabled = isPublicOnlineFlagOn(env);
+  const eff: EffectiveSpuInfo = spu ?? {
+    spuId: String(row.sku_id),
+    specLabel: '',
+    specSortOrder: Number(row.sort_order) || 0,
+    isDefaultSpec: true,
+  };
   return {
     skuId: row.sku_id,
     name: row.name,
@@ -1029,6 +1114,10 @@ function toPublicProductView(
     requiresAccountInput: Number(row.requires_account_input) === 1,
     accountInputLabel: row.account_input_label || '',
     sortOrder: Number(row.sort_order) || 0,
+    spuId: eff.spuId,
+    specLabel: eff.specLabel,
+    specSortOrder: eff.specSortOrder,
+    isDefaultSpec: eff.isDefaultSpec,
     stockRemaining,
     lowStock,
     soldCount: soldCountOf(stats, row.sku_id),
@@ -1038,9 +1127,10 @@ function toPublicProductView(
 function toAdminProductView(
   env: Env,
   row: StoreProductRow,
-  stats: ProductStats
+  stats: ProductStats,
+  spu?: EffectiveSpuInfo
 ): Record<string, unknown> {
-  const pub = toPublicProductView(env, row, stats);
+  const pub = toPublicProductView(env, row, stats, spu);
   return {
     ...pub,
     active: Number(row.active) === 1,
@@ -1048,6 +1138,185 @@ function toAdminProductView(
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* SPU 多规格聚合（0007；旧库无表时全部降级为独立单规格 SPU）                     */
+/* -------------------------------------------------------------------------- */
+
+function effectiveSpuFor(
+  row: StoreProductRow,
+  mapBySku: Map<string, StoreSkuSpuMapRow>
+): EffectiveSpuInfo {
+  const skuId = String(row.sku_id);
+  const sortOrder = Number(row.sort_order) || 0;
+  // store-pro 永远保持独立单规格，防御性忽略任何误写映射
+  if (skuId === STORE_PRO_SKU_ID) {
+    return { spuId: skuId, specLabel: '', specSortOrder: sortOrder, isDefaultSpec: true };
+  }
+  const map = mapBySku.get(skuId);
+  const mappedSpuId = map ? String(map.spu_id ?? '').trim() : '';
+  if (!map || !mappedSpuId || mappedSpuId === STORE_PRO_SKU_ID) {
+    return { spuId: skuId, specLabel: '', specSortOrder: sortOrder, isDefaultSpec: true };
+  }
+  const rawSpecSort = Number(map.spec_sort_order);
+  return {
+    spuId: mappedSpuId,
+    specLabel: String(map.spec_label ?? ''),
+    specSortOrder: Number.isFinite(rawSpecSort) ? rawSpecSort : sortOrder,
+    isDefaultSpec: Number(map.is_default_spec) === 1,
+  };
+}
+
+interface SpuContext {
+  spuSchemaReady: boolean;
+  mapBySku: Map<string, StoreSkuSpuMapRow>;
+  groupBySpuId: Map<string, StoreSpuGroupRow>;
+}
+
+async function loadSpuContext(env: Env): Promise<SpuContext> {
+  const mapBySku = new Map<string, StoreSkuSpuMapRow>();
+  const groupBySpuId = new Map<string, StoreSpuGroupRow>();
+  const ready = await isSpuSchemaReady(env);
+  if (!ready) return { spuSchemaReady: false, mapBySku, groupBySpuId };
+  try {
+    const mapRows = await dbAllLocal<StoreSkuSpuMapRow>(env, 'SELECT * FROM store_sku_spu_map');
+    for (const row of mapRows) mapBySku.set(String(row.sku_id), row);
+  } catch {
+    // 忽略读取异常，降级为独立单规格 SPU
+  }
+  try {
+    const groupRows = await dbAllLocal<StoreSpuGroupRow>(env, 'SELECT * FROM store_spu_groups');
+    for (const row of groupRows) groupBySpuId.set(String(row.spu_id), row);
+  } catch {
+    // 忽略读取异常
+  }
+  return { spuSchemaReady: true, mapBySku, groupBySpuId };
+}
+
+async function listEffectiveMembers(
+  env: Env
+): Promise<{ row: StoreProductRow; spu: EffectiveSpuInfo }[]> {
+  const ctx = await loadSpuContext(env);
+  const rows = await dbAllLocal<StoreProductRow>(env, 'SELECT * FROM store_products');
+  return rows.map((row) => ({ row, spu: effectiveSpuFor(row, ctx.mapBySku) }));
+}
+
+interface SpuMember {
+  row: StoreProductRow;
+  spu: EffectiveSpuInfo;
+  view: Record<string, unknown>;
+}
+
+function compareSpuMembers(
+  a: { row: StoreProductRow; spu: EffectiveSpuInfo },
+  b: { row: StoreProductRow; spu: EffectiveSpuInfo }
+): number {
+  if (a.spu.specSortOrder !== b.spu.specSortOrder) return a.spu.specSortOrder - b.spu.specSortOrder;
+  const aSort = Number(a.row.sort_order) || 0;
+  const bSort = Number(b.row.sort_order) || 0;
+  if (aSort !== bSort) return aSort - bSort;
+  const aId = String(a.row.sku_id);
+  const bId = String(b.row.sku_id);
+  return aId < bId ? -1 : aId > bId ? 1 : 0;
+}
+
+function toSpuGroupMetaView(meta: StoreSpuGroupRow): Record<string, unknown> {
+  return {
+    spuId: String(meta.spu_id),
+    title: String(meta.title ?? ''),
+    subtitle: String(meta.subtitle ?? ''),
+    description: String(meta.description ?? ''),
+    category: String(meta.category ?? ''),
+    imageUrl: String(meta.image_url ?? ''),
+    badge: String(meta.badge ?? ''),
+    promoTag: String(meta.promo_tag ?? ''),
+    sortOrder: Number(meta.sort_order) || 0,
+    createdAt: String(meta.created_at ?? ''),
+    updatedAt: String(meta.updated_at ?? ''),
+  };
+}
+
+function pickMetaText(metaValue: string | undefined, fallback: unknown): string {
+  if (typeof metaValue === 'string' && metaValue.trim()) return metaValue;
+  return typeof fallback === 'string' ? fallback : '';
+}
+
+function buildSpuGroups(
+  env: Env,
+  rows: StoreProductRow[],
+  stats: ProductStats,
+  ctx: SpuContext,
+  options: { includeInactive: boolean }
+): Record<string, unknown>[] {
+  const buckets = new Map<string, SpuMember[]>();
+  for (const row of rows) {
+    const active = Number(row.active) === 1;
+    if (!options.includeInactive && !active) continue;
+    const spu = effectiveSpuFor(row, ctx.mapBySku);
+    // 公开目录与前台货架过滤一致：排除 store-pro（其由会员权益区块单独展示）
+    if (!options.includeInactive && spu.spuId === STORE_PRO_SKU_ID) continue;
+    const view = options.includeInactive
+      ? toAdminProductView(env, row, stats, spu)
+      : toPublicProductView(env, row, stats, spu);
+    const member: SpuMember = { row, spu, view };
+    const bucket = buckets.get(spu.spuId);
+    if (bucket) bucket.push(member);
+    else buckets.set(spu.spuId, [member]);
+  }
+
+  const groups: { sortOrder: number; spuId: string; group: Record<string, unknown> }[] = [];
+  for (const [spuId, rawMembers] of buckets.entries()) {
+    const members = rawMembers.slice().sort(compareSpuMembers);
+    if (!members.length) continue;
+    const defaultMember = options.includeInactive
+      ? members.find((m) => m.spu.isDefaultSpec && Number(m.row.active) === 1) ??
+        members.find((m) => m.spu.isDefaultSpec) ??
+        members.find((m) => Number(m.row.active) === 1) ??
+        members[0]
+      : members.find((m) => m.spu.isDefaultSpec) ?? members[0];
+    const defaultSku = defaultMember.row;
+    const meta = ctx.groupBySpuId.get(spuId);
+    const defaultSort = Number(defaultSku.sort_order) || 0;
+    const metaSort = meta ? Number(meta.sort_order) : NaN;
+    const sortOrder = meta && Number.isFinite(metaSort) ? metaSort : defaultSort;
+    const priceList = members.map((m) => Number(m.row.price_cents) || 0);
+    const memberPriceList = members.map((m) => {
+      const regular = Number(m.row.price_cents) || 0;
+      const memberRaw = Number(m.row.member_price_cents) || 0;
+      return memberRaw > 0 ? memberRaw : regular;
+    });
+    const group: Record<string, unknown> = {
+      spuId,
+      title: pickMetaText(meta?.title, defaultSku.name),
+      subtitle: pickMetaText(meta?.subtitle, defaultSku.subtitle),
+      description: pickMetaText(meta?.description, defaultSku.description),
+      category: pickMetaText(meta?.category, defaultSku.category),
+      imageUrl: pickMetaText(meta?.image_url, defaultSku.image_url),
+      badge: pickMetaText(meta?.badge, defaultSku.badge),
+      promoTag: pickMetaText(meta?.promo_tag, defaultSku.promo_tag),
+      sortOrder,
+      defaultSkuId: defaultSku.sku_id,
+      hasMultipleSpecs: members.length > 1,
+      specCount: members.length,
+      minPriceCents: priceList.length ? Math.min(...priceList) : 0,
+      minMemberPriceCents: memberPriceList.length ? Math.min(...memberPriceList) : 0,
+      skus: members.map((m) => m.view),
+    };
+    if (options.includeInactive) {
+      const activeCount = members.filter((m) => Number(m.row.active) === 1).length;
+      group.activeSpecCount = activeCount;
+      group.inactiveSpecCount = members.length - activeCount;
+      group.groupMeta = meta ? toSpuGroupMetaView(meta) : null;
+      group.hasCustomMeta = Boolean(meta);
+    }
+    groups.push({ sortOrder, spuId, group });
+  }
+  groups.sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return a.spuId < b.spuId ? -1 : a.spuId > b.spuId ? 1 : 0;
+  });
+  return groups.map((g) => g.group);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1142,9 +1411,15 @@ export async function handlePublicStoreCatalog(env: Env): Promise<Record<string,
   );
   const stats = await loadProductStats(env);
   const settings = await getStoreSettings(env);
+  const spuCtx = await loadSpuContext(env);
+  const products = rows.map((row) =>
+    toPublicProductView(env, row, stats, effectiveSpuFor(row, spuCtx.mapBySku))
+  );
+  const spuGroups = buildSpuGroups(env, rows, stats, spuCtx, { includeInactive: false });
   return {
     ok: true,
-    products: rows.map((row) => toPublicProductView(env, row, stats)),
+    products,
+    spuGroups,
     settings,
     memberQuotaPolicy: {
       monthlyLimit: settings.memberMonthlyOrderLimit,
@@ -1490,6 +1765,104 @@ function parsePriceCentsField(
   return undefined;
 }
 
+/** 支持 priceCents / priceYuan / price（元）多种金额入参（新多规格接口同时兼容 priceYuan） */
+function parsePriceCentsFlexible(
+  body: Record<string, unknown>,
+  centsKey: string,
+  yuanKeys: string[],
+  code: string,
+  label: string,
+  required: boolean
+): number | undefined {
+  if (hasOwn(body, centsKey) && body[centsKey] !== undefined && body[centsKey] !== null) {
+    return parseNonNegativeInt(body[centsKey], code, `${label} 必须为非负整数（单位：分）`);
+  }
+  for (const yuanKey of yuanKeys) {
+    if (hasOwn(body, yuanKey) && body[yuanKey] !== undefined && body[yuanKey] !== null) {
+      const cents = parseAmountToCents(body[yuanKey]);
+      if (cents === null) {
+        throw new ApiError(400, code, `${label} 必须为大于等于 0 且最多两位小数的金额（元）`);
+      }
+      return cents;
+    }
+  }
+  if (required) {
+    throw new ApiError(400, code, `缺少 ${label}`);
+  }
+  return undefined;
+}
+
+function parseSpuIdValue(raw: unknown): string {
+  if (typeof raw !== 'string') {
+    throw new ApiError(400, 'INVALID_SPU_ID', 'spuId 必须为字符串');
+  }
+  const spuId = raw.trim();
+  if (!spuId || !SPU_ID_PATTERN.test(spuId)) {
+    throw new ApiError(
+      400,
+      'INVALID_SPU_ID',
+      'spuId 必须为 1–64 位字母、数字、点、下划线或连字符，且以字母或数字开头'
+    );
+  }
+  if (spuId === STORE_PRO_SKU_ID) {
+    throw new ApiError(400, 'STORE_PRO_SPU_FORBIDDEN', 'store-pro 必须保持独立单规格，不能加入普通多规格 SPU');
+  }
+  return spuId;
+}
+
+function parseSpecLabelValue(raw: unknown): string {
+  if (typeof raw !== 'string') {
+    throw new ApiError(400, 'INVALID_SPEC_LABEL', 'specLabel 必须为字符串');
+  }
+  const cleaned = sanitizeText(raw, 256);
+  if (Array.from(cleaned).length > MAX_SPEC_LABEL_LENGTH) {
+    throw new ApiError(400, 'INVALID_SPEC_LABEL', `specLabel 最多 ${MAX_SPEC_LABEL_LENGTH} 个字符`);
+  }
+  return cleaned;
+}
+
+function parseSpecSortOrderValue(raw: unknown): number {
+  if (
+    typeof raw !== 'number' ||
+    !Number.isInteger(raw) ||
+    raw < 0 ||
+    raw > MAX_SPEC_SORT_ORDER
+  ) {
+    throw new ApiError(
+      400,
+      'INVALID_SPEC_SORT_ORDER',
+      `specSortOrder 必须为 0–${MAX_SPEC_SORT_ORDER} 的整数`
+    );
+  }
+  return raw;
+}
+
+function parseStatusField(body: Record<string, unknown>, fallback: number): number {
+  if (hasOwn(body, 'active') && body.active !== undefined && body.active !== null) {
+    return parseBoolField(body.active, 'INVALID_ACTIVE', 'active 必须为布尔值') ? 1 : 0;
+  }
+  if (hasOwn(body, 'status') && body.status !== undefined && body.status !== null) {
+    if (typeof body.status === 'boolean') return body.status ? 1 : 0;
+    if (typeof body.status === 'string') {
+      const normalized = body.status.trim().toLowerCase();
+      if (normalized === 'active') return 1;
+      if (normalized === 'inactive') return 0;
+    }
+    throw new ApiError(400, 'INVALID_STATUS', 'status 仅支持 active / inactive');
+  }
+  return fallback;
+}
+
+function inheritSpuText(
+  baseValue: string | undefined,
+  metaValue: string | undefined,
+  fallback = ''
+): string {
+  if (typeof baseValue === 'string' && baseValue.trim()) return baseValue;
+  if (typeof metaValue === 'string' && metaValue.trim()) return metaValue;
+  return fallback;
+}
+
 async function loadSingleAdminProduct(
   env: Env,
   skuId: string
@@ -1501,7 +1874,8 @@ async function loadSingleAdminProduct(
   );
   if (!row) throw new ApiError(404, 'SKU_NOT_FOUND', '商品不存在');
   const stats = await loadProductStats(env);
-  return toAdminProductView(env, row, stats);
+  const spuCtx = await loadSpuContext(env);
+  return toAdminProductView(env, row, stats, effectiveSpuFor(row, spuCtx.mapBySku));
 }
 
 export async function handleAdminProductsList(
@@ -1515,8 +1889,12 @@ export async function handleAdminProductsList(
     'SELECT * FROM store_products ORDER BY sort_order ASC, created_at ASC, sku_id ASC'
   );
   const stats = await loadProductStats(env);
-  const products = rows.map((row) => toAdminProductView(env, row, stats));
-  return { ok: true, products, total: products.length };
+  const spuCtx = await loadSpuContext(env);
+  const products = rows.map((row) =>
+    toAdminProductView(env, row, stats, effectiveSpuFor(row, spuCtx.mapBySku))
+  );
+  const spuGroups = buildSpuGroups(env, rows, stats, spuCtx, { includeInactive: true });
+  return { ok: true, products, total: products.length, spuGroups };
 }
 
 export async function handleAdminProductsUpsert(
@@ -1718,82 +2096,270 @@ export async function handleAdminProductsUpsert(
     active = parseBoolField(body.active, 'INVALID_ACTIVE', 'active 必须为布尔值') ? 1 : 0;
   }
 
+  // ---- 0007 SPU 多规格字段（spuId / specLabel / specSortOrder / isDefaultSpec） ----
+  const spuSchemaReady = await isSpuSchemaReady(env);
+  const spuFieldsProvided =
+    (hasOwn(body, 'spuId') && body.spuId !== undefined && body.spuId !== null) ||
+    (hasOwn(body, 'specLabel') && body.specLabel !== undefined && body.specLabel !== null) ||
+    (hasOwn(body, 'specSortOrder') && body.specSortOrder !== undefined && body.specSortOrder !== null) ||
+    (hasOwn(body, 'isDefaultSpec') && body.isDefaultSpec !== undefined && body.isDefaultSpec !== null);
+  if (spuFieldsProvided && !spuSchemaReady) {
+    await requireSpuSchema(env);
+  }
+  const existingMap = spuSchemaReady
+    ? await dbFirstLocal<StoreSkuSpuMapRow>(
+        env,
+        'SELECT * FROM store_sku_spu_map WHERE sku_id = ?',
+        skuId
+      )
+    : null;
+
+  let restoreStandalone = false;
+  let explicitSpuProvided = false;
+  let targetSpuId: string | null = existingMap ? String(existingMap.spu_id ?? '').trim() || null : null;
+  if (hasOwn(body, 'spuId') && body.spuId !== undefined && body.spuId !== null) {
+    if (typeof body.spuId !== 'string') {
+      throw new ApiError(400, 'INVALID_SPU_ID', 'spuId 必须为字符串');
+    }
+    const rawSpuId = body.spuId.trim();
+    if (rawSpuId === '') {
+      restoreStandalone = true;
+    } else {
+      if (!SPU_ID_PATTERN.test(rawSpuId)) {
+        throw new ApiError(
+          400,
+          'INVALID_SPU_ID',
+          'spuId 必须为 1–64 位字母、数字、点、下划线或连字符，且以字母或数字开头'
+        );
+      }
+      if (rawSpuId === STORE_PRO_SKU_ID || skuId === STORE_PRO_SKU_ID) {
+        throw new ApiError(
+          400,
+          'STORE_PRO_SPU_FORBIDDEN',
+          'store-pro 必须保持独立单规格，不能加入普通多规格 SPU'
+        );
+      }
+      explicitSpuProvided = true;
+      targetSpuId = rawSpuId;
+    }
+  }
+
+  let specLabelPatch: string | undefined;
+  if (hasOwn(body, 'specLabel') && body.specLabel !== undefined && body.specLabel !== null) {
+    specLabelPatch = parseSpecLabelValue(body.specLabel);
+  }
+  let specSortOrderPatch: number | undefined;
+  if (hasOwn(body, 'specSortOrder') && body.specSortOrder !== undefined && body.specSortOrder !== null) {
+    specSortOrderPatch = parseSpecSortOrderValue(body.specSortOrder);
+  }
+  let isDefaultSpecPatch: boolean | undefined;
+  if (hasOwn(body, 'isDefaultSpec') && body.isDefaultSpec !== undefined && body.isDefaultSpec !== null) {
+    isDefaultSpecPatch = parseBoolField(
+      body.isDefaultSpec,
+      'INVALID_IS_DEFAULT_SPEC',
+      'isDefaultSpec 必须为布尔值'
+    );
+  }
+
+  if (skuId === STORE_PRO_SKU_ID) {
+    if (specLabelPatch && specLabelPatch.length > 0) {
+      throw new ApiError(
+        400,
+        'STORE_PRO_SPU_FORBIDDEN',
+        'store-pro 必须保持独立单规格，specLabel 必须为空'
+      );
+    }
+    if (isDefaultSpecPatch === false) {
+      throw new ApiError(400, 'INVALID_IS_DEFAULT_SPEC', 'store-pro 始终为默认规格');
+    }
+    if (spuSchemaReady && existingMap) restoreStandalone = true;
+  }
+
+  if (restoreStandalone) {
+    if (specLabelPatch && specLabelPatch.length > 0) {
+      throw new ApiError(400, 'INVALID_SPEC_LABEL', '恢复独立商品时 specLabel 必须为空');
+    }
+    if (isDefaultSpecPatch === false) {
+      throw new ApiError(400, 'INVALID_IS_DEFAULT_SPEC', '独立商品始终为默认规格');
+    }
+  }
+
+  const wantsMapWrite =
+    spuSchemaReady &&
+    !restoreStandalone &&
+    skuId !== STORE_PRO_SKU_ID &&
+    (explicitSpuProvided ||
+      specLabelPatch !== undefined ||
+      specSortOrderPatch !== undefined ||
+      isDefaultSpecPatch !== undefined);
+
+  const mapStatements: D1PreparedStatement[] = [];
+  if (spuSchemaReady && restoreStandalone && existingMap) {
+    mapStatements.push(prepareLocal(env, 'DELETE FROM store_sku_spu_map WHERE sku_id = ?', skuId));
+  } else if (wantsMapWrite) {
+    const mapSpuId = targetSpuId ?? skuId;
+    let finalIsDefault = isDefaultSpecPatch;
+    if (finalIsDefault === undefined) {
+      const members = await listEffectiveMembers(env);
+      const otherDefaults = members.some(
+        (m) => String(m.row.sku_id) !== skuId && m.spu.spuId === mapSpuId && m.spu.isDefaultSpec
+      );
+      const stayingInSameGroup = Boolean(existingMap) && String(existingMap?.spu_id) === mapSpuId;
+      finalIsDefault = stayingInSameGroup ? Number(existingMap?.is_default_spec) === 1 : !otherDefaults;
+    }
+    const finalSpecLabel =
+      specLabelPatch !== undefined ? specLabelPatch : String(existingMap?.spec_label ?? '');
+    const finalSpecSortOrder =
+      specSortOrderPatch !== undefined
+        ? specSortOrderPatch
+        : existingMap
+          ? Number(existingMap.spec_sort_order)
+          : DEFAULT_SPEC_SORT_ORDER;
+    if (finalIsDefault) {
+      mapStatements.push(
+        prepareLocal(
+          env,
+          'UPDATE store_sku_spu_map SET is_default_spec = 0, updated_at = ? WHERE spu_id = ? AND sku_id <> ? AND is_default_spec = 1',
+          nowIso,
+          mapSpuId,
+          skuId
+        )
+      );
+      // 隐式默认锚点（sku_id === spuId 且尚无映射行）显式落一行非默认，避免同组双默认
+      const anchorRow = await dbFirstLocal<StoreProductRow>(
+        env,
+        'SELECT * FROM store_products WHERE sku_id = ?',
+        mapSpuId
+      );
+      if (anchorRow && mapSpuId !== skuId && mapSpuId !== STORE_PRO_SKU_ID) {
+        const anchorMap = await dbFirstLocal<StoreSkuSpuMapRow>(
+          env,
+          'SELECT * FROM store_sku_spu_map WHERE sku_id = ?',
+          mapSpuId
+        );
+        if (!anchorMap) {
+          mapStatements.push(
+            prepareLocal(
+              env,
+              `INSERT INTO store_sku_spu_map
+                 (sku_id, spu_id, spec_label, spec_sort_order, is_default_spec, created_at, updated_at)
+               VALUES (?, ?, '', ?, 0, ?, ?)
+               ON CONFLICT(sku_id) DO UPDATE SET is_default_spec = 0, updated_at = excluded.updated_at`,
+              mapSpuId,
+              mapSpuId,
+              Number(anchorRow.sort_order) || 0,
+              nowIso,
+              nowIso
+            )
+          );
+        }
+      }
+    }
+    mapStatements.push(
+      prepareLocal(
+        env,
+        `INSERT INTO store_sku_spu_map
+           (sku_id, spu_id, spec_label, spec_sort_order, is_default_spec, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(sku_id) DO UPDATE SET
+           spu_id = excluded.spu_id,
+           spec_label = excluded.spec_label,
+           spec_sort_order = excluded.spec_sort_order,
+           is_default_spec = excluded.is_default_spec,
+           updated_at = excluded.updated_at`,
+        skuId,
+        mapSpuId,
+        finalSpecLabel,
+        finalSpecSortOrder,
+        finalIsDefault ? 1 : 0,
+        existingMap?.created_at ?? nowIso,
+        nowIso
+      )
+    );
+  }
+
   const featuresJson = JSON.stringify(features);
   const createdAt = existing?.created_at ?? nowIso;
 
-  if (creating) {
-    await dbRunLocal(
-      env,
-      `INSERT INTO store_products
-        (sku_id, name, subtitle, category, badge, promo_tag, description, features_json, image_url,
-         price_cents, member_price_cents, original_price_cents, checkout_mode, fulfillment_kind,
-         bundle_target_sku, requires_account_input, account_input_label, stock_threshold,
-         sort_order, active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      skuId,
-      name,
-      subtitle,
-      category,
-      badge,
-      promoTag,
-      description,
-      featuresJson,
-      imageUrl,
-      priceCents,
-      memberPriceCents,
-      originalPriceCents,
-      checkoutMode,
-      fulfillmentKind,
-      bundleTargetSku,
-      requiresAccountInput,
-      accountInputLabel,
-      stockThreshold,
-      sortOrder,
-      active,
-      createdAt,
-      nowIso
-    );
-  } else {
-    await dbRunLocal(
-      env,
-      `UPDATE store_products SET
-         name = ?, subtitle = ?, category = ?, badge = ?, promo_tag = ?, description = ?,
-         features_json = ?, image_url = ?, price_cents = ?, member_price_cents = ?,
-         original_price_cents = ?, checkout_mode = ?, fulfillment_kind = ?, bundle_target_sku = ?,
-         requires_account_input = ?, account_input_label = ?, stock_threshold = ?, sort_order = ?,
-         active = ?, updated_at = ?
-       WHERE sku_id = ?`,
-      name,
-      subtitle,
-      category,
-      badge,
-      promoTag,
-      description,
-      featuresJson,
-      imageUrl,
-      priceCents,
-      memberPriceCents,
-      originalPriceCents,
-      checkoutMode,
-      fulfillmentKind,
-      bundleTargetSku,
-      requiresAccountInput,
-      accountInputLabel,
-      stockThreshold,
-      sortOrder,
-      active,
-      nowIso,
-      skuId
-    );
-  }
+  const productStatement = creating
+    ? prepareLocal(
+        env,
+        `INSERT INTO store_products
+          (sku_id, name, subtitle, category, badge, promo_tag, description, features_json, image_url,
+           price_cents, member_price_cents, original_price_cents, checkout_mode, fulfillment_kind,
+           bundle_target_sku, requires_account_input, account_input_label, stock_threshold,
+           sort_order, active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        skuId,
+        name,
+        subtitle,
+        category,
+        badge,
+        promoTag,
+        description,
+        featuresJson,
+        imageUrl,
+        priceCents,
+        memberPriceCents,
+        originalPriceCents,
+        checkoutMode,
+        fulfillmentKind,
+        bundleTargetSku,
+        requiresAccountInput,
+        accountInputLabel,
+        stockThreshold,
+        sortOrder,
+        active,
+        createdAt,
+        nowIso
+      )
+    : prepareLocal(
+        env,
+        `UPDATE store_products SET
+           name = ?, subtitle = ?, category = ?, badge = ?, promo_tag = ?, description = ?,
+           features_json = ?, image_url = ?, price_cents = ?, member_price_cents = ?,
+           original_price_cents = ?, checkout_mode = ?, fulfillment_kind = ?, bundle_target_sku = ?,
+           requires_account_input = ?, account_input_label = ?, stock_threshold = ?, sort_order = ?,
+           active = ?, updated_at = ?
+         WHERE sku_id = ?`,
+        name,
+        subtitle,
+        category,
+        badge,
+        promoTag,
+        description,
+        featuresJson,
+        imageUrl,
+        priceCents,
+        memberPriceCents,
+        originalPriceCents,
+        checkoutMode,
+        fulfillmentKind,
+        bundleTargetSku,
+        requiresAccountInput,
+        accountInputLabel,
+        stockThreshold,
+        sortOrder,
+        active,
+        nowIso,
+        skuId
+      );
   // 显式保存标记：此后该 SKU 的 checkout_mode 以 D1 为权威，不再受旧白名单环境兼容分支影响
-  await dbRunLocal(
+  const overrideStatement = prepareLocal(
     env,
     `INSERT INTO store_product_overrides (sku_id, updated_at) VALUES (?, ?)
      ON CONFLICT(sku_id) DO UPDATE SET updated_at = excluded.updated_at`,
     skuId,
     nowIso
   );
+  if (mapStatements.length > 0) {
+    const db = env.STORE_DB;
+    if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
+    await db.batch([productStatement, overrideStatement, ...mapStatements]);
+  } else {
+    await productStatement.run();
+    await overrideStatement.run();
+  }
 
   const product = await loadSingleAdminProduct(env, skuId);
   return { ok: true, created: creating, product };
@@ -1829,9 +2395,486 @@ export async function handleAdminProductsDelete(
       '该商品已有历史订单引用，不能物理删除，请改为下架（active=0）'
     );
   }
-  await dbRunLocal(env, 'DELETE FROM store_products WHERE sku_id = ?', skuId);
-  await dbRunLocal(env, 'DELETE FROM store_product_overrides WHERE sku_id = ?', skuId);
+  const spuSchemaReady = await isSpuSchemaReady(env);
+  if (spuSchemaReady) {
+    const db = env.STORE_DB;
+    if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
+    await db.batch([
+      prepareLocal(env, 'DELETE FROM store_products WHERE sku_id = ?', skuId),
+      prepareLocal(env, 'DELETE FROM store_product_overrides WHERE sku_id = ?', skuId),
+      prepareLocal(env, 'DELETE FROM store_sku_spu_map WHERE sku_id = ?', skuId),
+    ]);
+  } else {
+    await dbRunLocal(env, 'DELETE FROM store_products WHERE sku_id = ?', skuId);
+    await dbRunLocal(env, 'DELETE FROM store_product_overrides WHERE sku_id = ?', skuId);
+  }
   return { ok: true, skuId, deleted: true };
+}
+
+/* -------------------------------------------------------------------------- */
+/* 管理端：SPU 多规格（0007）                                                   */
+/* -------------------------------------------------------------------------- */
+
+export async function handleAdminSpuCreateSku(
+  env: Env,
+  spuIdRaw: unknown,
+  body: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  await requireCatalogSchema(env);
+  await ensureCatalogSeeded(env);
+  await requireSpuSchema(env);
+  const spuId = parseSpuIdValue(spuIdRaw);
+
+  if (typeof body.skuId !== 'string' || !body.skuId.trim()) {
+    throw new ApiError(400, 'MISSING_SKU', '缺少 skuId');
+  }
+  const skuId = body.skuId.trim();
+  if (!PRODUCT_SKU_PATTERN.test(skuId)) {
+    throw new ApiError(400, 'INVALID_SKU_ID', 'skuId 必须为 2–48 位小写字母、数字或连字符');
+  }
+  if (skuId === STORE_PRO_SKU_ID) {
+    throw new ApiError(400, 'STORE_PRO_SPU_FORBIDDEN', 'store-pro 必须保持独立单规格，不能加入普通多规格 SPU');
+  }
+  const existing = await dbFirstLocal<StoreProductRow>(
+    env,
+    'SELECT * FROM store_products WHERE sku_id = ?',
+    skuId
+  );
+  if (existing) {
+    throw new ApiError(409, 'SKU_ALREADY_EXISTS', 'SKU 已存在，请改用商品更新接口');
+  }
+
+  const spuCtx = await loadSpuContext(env);
+  const allRows = await dbAllLocal<StoreProductRow>(env, 'SELECT * FROM store_products');
+  const groupMembers = allRows
+    .map((row) => ({ row, spu: effectiveSpuFor(row, spuCtx.mapBySku) }))
+    .filter((m) => m.spu.spuId === spuId)
+    .sort(compareSpuMembers);
+  const meta = spuCtx.groupBySpuId.get(spuId) ?? null;
+  if (groupMembers.length === 0 && !meta) {
+    throw new ApiError(
+      404,
+      'SPU_NOT_FOUND',
+      'SPU 不存在，请先保存归属该 SPU 的商品或先更新 SPU 信息'
+    );
+  }
+  const baseMember =
+    groupMembers.find((m) => m.spu.isDefaultSpec && Number(m.row.active) === 1) ??
+    groupMembers.find((m) => m.spu.isDefaultSpec) ??
+    groupMembers.find((m) => Number(m.row.active) === 1) ??
+    groupMembers[0];
+  const base = baseMember ? baseMember.row : null;
+
+  if (!hasOwn(body, 'specLabel') || body.specLabel === undefined || body.specLabel === null) {
+    throw new ApiError(400, 'MISSING_SPEC_LABEL', '缺少规格名 specLabel');
+  }
+  const specLabel = parseSpecLabelValue(body.specLabel);
+  if (!specLabel) {
+    throw new ApiError(400, 'MISSING_SPEC_LABEL', '缺少规格名 specLabel');
+  }
+
+  const priceCents = parsePriceCentsFlexible(
+    body,
+    'priceCents',
+    ['priceYuan', 'price'],
+    'INVALID_PRICE',
+    'priceCents',
+    true
+  ) as number;
+  if (!Number.isSafeInteger(priceCents) || priceCents < 0) {
+    throw new ApiError(400, 'INVALID_PRICE', 'priceCents 必须为非负整数（单位：分）');
+  }
+  const memberPriceCents =
+    parsePriceCentsFlexible(
+      body,
+      'memberPriceCents',
+      ['memberPriceYuan', 'memberPrice'],
+      'INVALID_MEMBER_PRICE',
+      'memberPriceCents',
+      false
+    ) ?? 0;
+  if (!Number.isSafeInteger(memberPriceCents) || memberPriceCents < 0) {
+    throw new ApiError(400, 'INVALID_MEMBER_PRICE', 'memberPriceCents 必须为非负整数（单位：分）');
+  }
+  const originalPriceCents =
+    parsePriceCentsFlexible(
+      body,
+      'originalPriceCents',
+      ['originalPriceYuan', 'originalPrice'],
+      'INVALID_ORIGINAL_PRICE',
+      'originalPriceCents',
+      false
+    ) ?? 0;
+  if (!Number.isSafeInteger(originalPriceCents) || originalPriceCents < 0) {
+    throw new ApiError(400, 'INVALID_ORIGINAL_PRICE', 'originalPriceCents 必须为非负整数（单位：分）');
+  }
+
+  let checkoutMode: DynamicCheckoutMode = base?.checkout_mode ?? 'manual';
+  if (hasOwn(body, 'checkoutMode') && body.checkoutMode !== undefined && body.checkoutMode !== null) {
+    if (
+      typeof body.checkoutMode !== 'string' ||
+      !(VALID_CHECKOUT_MODES as string[]).includes(body.checkoutMode.trim())
+    ) {
+      throw new ApiError(400, 'INVALID_CHECKOUT_MODE', 'checkoutMode 仅支持 online / manual / inquiry');
+    }
+    checkoutMode = body.checkoutMode.trim() as DynamicCheckoutMode;
+  }
+
+  let fulfillmentKind: DynamicFulfillmentKind = base?.fulfillment_kind ?? 'voucher_topup';
+  if (
+    hasOwn(body, 'fulfillmentKind') &&
+    body.fulfillmentKind !== undefined &&
+    body.fulfillmentKind !== null
+  ) {
+    if (
+      typeof body.fulfillmentKind !== 'string' ||
+      !(VALID_FULFILLMENT_KINDS as string[]).includes(body.fulfillmentKind.trim())
+    ) {
+      throw new ApiError(
+        400,
+        'INVALID_FULFILLMENT_KIND',
+        'fulfillmentKind 仅支持 voucher_topup / membership_annual / manual_service / bundle_pro_plus_sku'
+      );
+    }
+    fulfillmentKind = body.fulfillmentKind.trim() as DynamicFulfillmentKind;
+  }
+
+  let bundleTargetSku = base?.bundle_target_sku ?? '';
+  if (hasOwn(body, 'bundleTargetSku') && body.bundleTargetSku !== undefined && body.bundleTargetSku !== null) {
+    if (typeof body.bundleTargetSku !== 'string') {
+      throw new ApiError(400, 'INVALID_BUNDLE_TARGET_SKU', 'bundleTargetSku 必须为字符串');
+    }
+    const trimmed = body.bundleTargetSku.trim();
+    if (trimmed && !PRODUCT_SKU_PATTERN.test(trimmed)) {
+      throw new ApiError(400, 'INVALID_BUNDLE_TARGET_SKU', 'bundleTargetSku 必须为空或合法 SKU');
+    }
+    bundleTargetSku = trimmed;
+  }
+
+  let requiresAccountInput = base ? Number(base.requires_account_input) : 0;
+  if (hasOwn(body, 'requiresAccountInput') && body.requiresAccountInput !== undefined && body.requiresAccountInput !== null) {
+    requiresAccountInput = parseBoolField(
+      body.requiresAccountInput,
+      'INVALID_REQUIRES_ACCOUNT_INPUT',
+      'requiresAccountInput 必须为布尔值'
+    )
+      ? 1
+      : 0;
+  }
+  const accountInputLabel = hasOwn(body, 'accountInputLabel')
+    ? parseStringField(
+        body.accountInputLabel,
+        'INVALID_ACCOUNT_INPUT_LABEL',
+        'accountInputLabel 必须为字符串',
+        120
+      )
+    : base?.account_input_label ?? '';
+
+  let stockThreshold = base ? Number(base.stock_threshold) : 5;
+  if (hasOwn(body, 'stockThreshold') && body.stockThreshold !== undefined && body.stockThreshold !== null) {
+    const value = parseNonNegativeInt(
+      body.stockThreshold,
+      'INVALID_STOCK_THRESHOLD',
+      'stockThreshold 必须为非负整数'
+    );
+    if (value > 1000000) {
+      throw new ApiError(400, 'INVALID_STOCK_THRESHOLD', 'stockThreshold 过大');
+    }
+    stockThreshold = value;
+  }
+
+  let sortOrder = base ? Number(base.sort_order) : 100;
+  if (hasOwn(body, 'sortOrder') && body.sortOrder !== undefined && body.sortOrder !== null) {
+    if (
+      typeof body.sortOrder !== 'number' ||
+      !Number.isInteger(body.sortOrder) ||
+      Math.abs(body.sortOrder) > 1000000
+    ) {
+      throw new ApiError(400, 'INVALID_SORT_ORDER', 'sortOrder 必须为整数');
+    }
+    sortOrder = body.sortOrder;
+  }
+
+  const active = parseStatusField(body, 1);
+  const specSortOrder =
+    hasOwn(body, 'specSortOrder') && body.specSortOrder !== undefined && body.specSortOrder !== null
+      ? parseSpecSortOrderValue(body.specSortOrder)
+      : DEFAULT_SPEC_SORT_ORDER;
+  const otherDefaults = groupMembers.some((m) => m.spu.isDefaultSpec);
+  let isDefaultSpec = !otherDefaults;
+  if (hasOwn(body, 'isDefaultSpec') && body.isDefaultSpec !== undefined && body.isDefaultSpec !== null) {
+    isDefaultSpec = parseBoolField(
+      body.isDefaultSpec,
+      'INVALID_IS_DEFAULT_SPEC',
+      'isDefaultSpec 必须为布尔值'
+    );
+  }
+
+  const baseTitle = base?.name?.trim() ? base.name : '';
+  const metaTitle = meta?.title?.trim() ? meta.title : '';
+  let name = sanitizeText(`${baseTitle || metaTitle || spuId}（${specLabel}）`, 120);
+  if (hasOwn(body, 'name') && body.name !== undefined && body.name !== null) {
+    if (typeof body.name !== 'string') {
+      throw new ApiError(400, 'INVALID_NAME', '商品名称 name 必须为非空字符串');
+    }
+    const parsedName = sanitizeText(body.name, 120);
+    if (parsedName) name = parsedName;
+  }
+  const subtitle = hasOwn(body, 'subtitle')
+    ? parseStringField(body.subtitle, 'INVALID_SUBTITLE', 'subtitle 必须为字符串', 160)
+    : inheritSpuText(base?.subtitle, meta?.subtitle);
+  const category = hasOwn(body, 'category')
+    ? parseStringField(body.category, 'INVALID_CATEGORY', 'category 必须为字符串', 40) ||
+      inheritSpuText(base?.category, meta?.category, 'ai')
+    : inheritSpuText(base?.category, meta?.category, 'ai');
+  const badge = hasOwn(body, 'badge')
+    ? parseStringField(body.badge, 'INVALID_BADGE', 'badge 必须为字符串', 60)
+    : inheritSpuText(base?.badge, meta?.badge);
+  const promoTag = hasOwn(body, 'promoTag')
+    ? parseStringField(body.promoTag, 'INVALID_PROMO_TAG', 'promoTag 必须为字符串', 60)
+    : inheritSpuText(base?.promo_tag, meta?.promo_tag);
+  const description = hasOwn(body, 'description')
+    ? parseStringField(body.description, 'INVALID_DESCRIPTION', 'description 必须为字符串', 5000)
+    : inheritSpuText(base?.description, meta?.description);
+  const features = hasOwn(body, 'features') || hasOwn(body, 'featuresJson')
+    ? parseFeaturesField(hasOwn(body, 'features') ? body.features : body.featuresJson)
+    : base
+      ? parseFeatures(base.features_json)
+      : [];
+  const imageUrl = hasOwn(body, 'imageUrl')
+    ? validateImageUrl(body.imageUrl)
+    : inheritSpuText(base?.image_url, meta?.image_url);
+
+  const nowIso = new Date().toISOString();
+  const featuresJson = JSON.stringify(features);
+  const statements: D1PreparedStatement[] = [
+    prepareLocal(
+      env,
+      `INSERT INTO store_products
+        (sku_id, name, subtitle, category, badge, promo_tag, description, features_json, image_url,
+         price_cents, member_price_cents, original_price_cents, checkout_mode, fulfillment_kind,
+         bundle_target_sku, requires_account_input, account_input_label, stock_threshold,
+         sort_order, active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      skuId,
+      name,
+      subtitle,
+      category,
+      badge,
+      promoTag,
+      description,
+      featuresJson,
+      imageUrl,
+      priceCents,
+      memberPriceCents,
+      originalPriceCents,
+      checkoutMode,
+      fulfillmentKind,
+      bundleTargetSku,
+      requiresAccountInput,
+      accountInputLabel,
+      stockThreshold,
+      sortOrder,
+      active,
+      nowIso,
+      nowIso
+    ),
+    prepareLocal(
+      env,
+      `INSERT INTO store_product_overrides (sku_id, updated_at) VALUES (?, ?)
+       ON CONFLICT(sku_id) DO UPDATE SET updated_at = excluded.updated_at`,
+      skuId,
+      nowIso
+    ),
+  ];
+  if (isDefaultSpec) {
+    statements.push(
+      prepareLocal(
+        env,
+        'UPDATE store_sku_spu_map SET is_default_spec = 0, updated_at = ? WHERE spu_id = ? AND sku_id <> ? AND is_default_spec = 1',
+        nowIso,
+        spuId,
+        skuId
+      )
+    );
+    const anchorRow = await dbFirstLocal<StoreProductRow>(
+      env,
+      'SELECT * FROM store_products WHERE sku_id = ?',
+      spuId
+    );
+    if (anchorRow && spuId !== skuId && !spuCtx.mapBySku.has(spuId)) {
+      statements.push(
+        prepareLocal(
+          env,
+          `INSERT INTO store_sku_spu_map
+             (sku_id, spu_id, spec_label, spec_sort_order, is_default_spec, created_at, updated_at)
+           VALUES (?, ?, '', ?, 0, ?, ?)
+           ON CONFLICT(sku_id) DO UPDATE SET is_default_spec = 0, updated_at = excluded.updated_at`,
+          spuId,
+          spuId,
+          Number(anchorRow.sort_order) || 0,
+          nowIso,
+          nowIso
+        )
+      );
+    }
+  }
+  statements.push(
+    prepareLocal(
+      env,
+      `INSERT INTO store_sku_spu_map
+         (sku_id, spu_id, spec_label, spec_sort_order, is_default_spec, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      skuId,
+      spuId,
+      specLabel,
+      specSortOrder,
+      isDefaultSpec ? 1 : 0,
+      nowIso,
+      nowIso
+    )
+  );
+  const db = env.STORE_DB;
+  if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
+  await db.batch(statements);
+
+  const product = await loadSingleAdminProduct(env, skuId);
+  return { ok: true, created: true, spuId, product };
+}
+
+export async function handleAdminSpuUpdate(
+  env: Env,
+  spuIdRaw: unknown,
+  body: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  await requireCatalogSchema(env);
+  await ensureCatalogSeeded(env);
+  await requireSpuSchema(env);
+  const pathSpuId = typeof spuIdRaw === 'string' ? spuIdRaw.trim() : '';
+  const spuId = parseSpuIdValue(pathSpuId || body.spuId);
+
+  const spuCtx = await loadSpuContext(env);
+  const allRows = await dbAllLocal<StoreProductRow>(env, 'SELECT * FROM store_products');
+  const groupMembers = allRows
+    .map((row) => ({ row, spu: effectiveSpuFor(row, spuCtx.mapBySku) }))
+    .filter((m) => m.spu.spuId === spuId)
+    .sort(compareSpuMembers);
+  const existingMeta = spuCtx.groupBySpuId.get(spuId) ?? null;
+  if (groupMembers.length === 0 && !existingMeta) {
+    throw new ApiError(404, 'SPU_NOT_FOUND', 'SPU 不存在');
+  }
+  const defaultMember =
+    groupMembers.find((m) => m.spu.isDefaultSpec && Number(m.row.active) === 1) ??
+    groupMembers.find((m) => m.spu.isDefaultSpec) ??
+    groupMembers.find((m) => Number(m.row.active) === 1) ??
+    groupMembers[0];
+  const defaultSku = defaultMember ? defaultMember.row : null;
+
+  const readAlias = (camel: string, snake: string): { present: boolean; value: unknown } => {
+    if (hasOwn(body, camel)) return { present: true, value: body[camel] };
+    if (hasOwn(body, snake)) return { present: true, value: body[snake] };
+    return { present: false, value: undefined };
+  };
+
+  const next = {
+    title: existingMeta ? String(existingMeta.title ?? '') : '',
+    subtitle: existingMeta ? String(existingMeta.subtitle ?? '') : '',
+    description: existingMeta ? String(existingMeta.description ?? '') : '',
+    category: existingMeta ? String(existingMeta.category ?? '') : '',
+    imageUrl: existingMeta ? String(existingMeta.image_url ?? '') : '',
+    badge: existingMeta ? String(existingMeta.badge ?? '') : '',
+    promoTag: existingMeta ? String(existingMeta.promo_tag ?? '') : '',
+    sortOrder: existingMeta
+      ? Number(existingMeta.sort_order) || 0
+      : Number(defaultSku?.sort_order ?? 100) || 0,
+  };
+
+  const titleField = readAlias('title', 'title');
+  if (titleField.present && titleField.value !== undefined) {
+    next.title = parseStringField(titleField.value, 'INVALID_TITLE', 'title 必须为字符串', 120);
+  }
+  const subtitleField = readAlias('subtitle', 'subtitle');
+  if (subtitleField.present && subtitleField.value !== undefined) {
+    next.subtitle = parseStringField(subtitleField.value, 'INVALID_SUBTITLE', 'subtitle 必须为字符串', 160);
+  }
+  const descriptionField = readAlias('description', 'description');
+  if (descriptionField.present && descriptionField.value !== undefined) {
+    next.description = parseStringField(
+      descriptionField.value,
+      'INVALID_DESCRIPTION',
+      'description 必须为字符串',
+      5000
+    );
+  }
+  const categoryField = readAlias('category', 'category');
+  if (categoryField.present && categoryField.value !== undefined) {
+    next.category = parseStringField(categoryField.value, 'INVALID_CATEGORY', 'category 必须为字符串', 40);
+  }
+  const imageUrlField = readAlias('imageUrl', 'image_url');
+  if (imageUrlField.present && imageUrlField.value !== undefined) {
+    next.imageUrl = validateImageUrl(imageUrlField.value);
+  }
+  const badgeField = readAlias('badge', 'badge');
+  if (badgeField.present && badgeField.value !== undefined) {
+    next.badge = parseStringField(badgeField.value, 'INVALID_BADGE', 'badge 必须为字符串', 60);
+  }
+  const promoTagField = readAlias('promoTag', 'promo_tag');
+  if (promoTagField.present && promoTagField.value !== undefined) {
+    next.promoTag = parseStringField(promoTagField.value, 'INVALID_PROMO_TAG', 'promoTag 必须为字符串', 60);
+  }
+  const sortOrderField = readAlias('sortOrder', 'sort_order');
+  if (sortOrderField.present && sortOrderField.value !== undefined && sortOrderField.value !== null) {
+    if (
+      typeof sortOrderField.value !== 'number' ||
+      !Number.isInteger(sortOrderField.value) ||
+      Math.abs(sortOrderField.value) > 1000000
+    ) {
+      throw new ApiError(400, 'INVALID_SORT_ORDER', 'sortOrder 必须为整数');
+    }
+    next.sortOrder = sortOrderField.value;
+  }
+
+  const nowIso = new Date().toISOString();
+  await dbRunLocal(
+    env,
+    `INSERT INTO store_spu_groups
+       (spu_id, title, subtitle, description, category, image_url, badge, promo_tag, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(spu_id) DO UPDATE SET
+       title = excluded.title,
+       subtitle = excluded.subtitle,
+       description = excluded.description,
+       category = excluded.category,
+       image_url = excluded.image_url,
+       badge = excluded.badge,
+       promo_tag = excluded.promo_tag,
+       sort_order = excluded.sort_order,
+       updated_at = excluded.updated_at`,
+    spuId,
+    next.title,
+    next.subtitle,
+    next.description,
+    next.category,
+    next.imageUrl,
+    next.badge,
+    next.promoTag,
+    next.sortOrder,
+    existingMeta?.created_at ?? nowIso,
+    nowIso
+  );
+
+  const savedMeta = await dbFirstLocal<StoreSpuGroupRow>(
+    env,
+    'SELECT * FROM store_spu_groups WHERE spu_id = ?',
+    spuId
+  );
+  const groupMeta = savedMeta ? toSpuGroupMetaView(savedMeta) : null;
+  const ctxAfter = await loadSpuContext(env);
+  const rowsAfter = await dbAllLocal<StoreProductRow>(env, 'SELECT * FROM store_products');
+  const stats = await loadProductStats(env);
+  const spuGroups = buildSpuGroups(env, rowsAfter, stats, ctxAfter, { includeInactive: true });
+  const spuGroup = spuGroups.find((g) => g.spuId === spuId) ?? null;
+  return { ok: true, spuId, groupMeta, spuGroup };
 }
 
 /* -------------------------------------------------------------------------- */

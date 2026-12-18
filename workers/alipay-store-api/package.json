@@ -6,13 +6,14 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node tests/self-test.mjs && node tests/store-core-test.mjs && node tests/membership-test.mjs && node tests/console-test.mjs && node tests/catalog-promo-test.mjs && node tests/account-lookup-terms-test.mjs && node tests/member-quota-checkout-test.mjs",
+    "test": "node tests/self-test.mjs && node tests/store-core-test.mjs && node tests/membership-test.mjs && node tests/console-test.mjs && node tests/catalog-promo-test.mjs && node tests/account-lookup-terms-test.mjs && node tests/member-quota-checkout-test.mjs && node tests/spu-multi-sku-test.mjs",
     "test:store": "node tests/store-core-test.mjs",
     "test:membership": "node tests/membership-test.mjs",
     "test:console": "node tests/console-test.mjs",
     "test:catalog": "node tests/catalog-promo-test.mjs",
     "test:account-lookup": "node tests/account-lookup-terms-test.mjs",
     "test:member-quota": "node tests/member-quota-checkout-test.mjs",
+    "test:spu": "node tests/spu-multi-sku-test.mjs",
     "test:integration": "node tests/wrangler-integration-test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
