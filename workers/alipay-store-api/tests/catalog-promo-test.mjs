@@ -260,7 +260,7 @@ const PUBLIC_PRODUCT_KEYS = [
   'stockRemaining',
   'subtitle',
 ].sort();
-const ADMIN_PRODUCT_KEYS = [...PUBLIC_PRODUCT_KEYS, 'active', 'createdAt', 'stockThreshold', 'updatedAt'].sort();
+const ADMIN_PRODUCT_KEYS = [...PUBLIC_PRODUCT_KEYS, 'active', 'createdAt', 'stockThreshold', 'updatedAt', 'sourcing', 'regularProfitCents', 'regularMarginPct', 'memberProfitCents', 'memberMarginPct'].sort();
 const COUPON_KEYS = [
   'active',
   'applicableSkus',

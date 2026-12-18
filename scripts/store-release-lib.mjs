@@ -558,6 +558,7 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
     hasCatalogPromoMigration: false,
     hasContactLookupMigration: false,
     hasSpuMultiSkuMigration: false,
+    hasUpstreamNotifyMigration: false,
     safeDefaults: false,
     returnConfigOk: false,
     returnConfig: {
@@ -708,6 +709,46 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
       }
       if (hasSpuDestructiveSql) {
         errors.push('0007_spu_multi_sku.sql 不允许包含 ALTER TABLE / DROP / DELETE 等破坏性或非幂等语句');
+      }
+    }
+    const upstreamSql = sqlFiles.includes('0008_upstream_sourcing_and_feishu_notify.sql')
+      ? fs.readFileSync(
+          path.join(migrationsDir, '0008_upstream_sourcing_and_feishu_notify.sql'),
+          'utf8'
+        )
+      : '';
+    const upstreamSqlNoComments = upstreamSql.replace(/--[^\n]*/g, '');
+    const hasSkuSourcingTable =
+      /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+store_sku_sourcing\b/i.test(upstreamSqlNoComments);
+    const hasNotifyLogsTable =
+      /CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+store_notify_logs\b/i.test(upstreamSqlNoComments);
+    const hasNotifyLogsIndex =
+      /CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+idx_store_notify_logs_created\b[\s\S]*?\bON\s+store_notify_logs\s*\(\s*created_at\s+DESC\s*\)/i.test(
+        upstreamSqlNoComments
+      );
+    const hasUpstreamDestructiveSql =
+      /\bALTER\s+TABLE\b|\bDROP\s+TABLE\b|\bDROP\s+INDEX\b|\bDELETE\s+FROM\b|\bTRUNCATE\b/i.test(
+        upstreamSqlNoComments
+      );
+    stats.hasUpstreamNotifyMigration =
+      sqlFiles.includes('0008_upstream_sourcing_and_feishu_notify.sql') &&
+      hasSkuSourcingTable &&
+      hasNotifyLogsTable &&
+      hasNotifyLogsIndex &&
+      !hasUpstreamDestructiveSql;
+    if (sqlFiles.includes('0008_upstream_sourcing_and_feishu_notify.sql')) {
+      if (!hasSkuSourcingTable || !hasNotifyLogsTable) {
+        errors.push(
+          '0008_upstream_sourcing_and_feishu_notify.sql 缺少幂等建表（CREATE TABLE IF NOT EXISTS）：store_sku_sourcing / store_notify_logs'
+        );
+      }
+      if (!hasNotifyLogsIndex) {
+        errors.push(
+          '0008_upstream_sourcing_and_feishu_notify.sql 缺少幂等索引 idx_store_notify_logs_created（CREATE INDEX IF NOT EXISTS ... ON store_notify_logs(created_at DESC)）'
+        );
+      }
+      if (hasUpstreamDestructiveSql) {
+        errors.push('0008_upstream_sourcing_and_feishu_notify.sql 不允许包含 ALTER TABLE / DROP / DELETE 等破坏性或非幂等语句');
       }
     }
   }

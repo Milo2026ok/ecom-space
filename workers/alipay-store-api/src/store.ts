@@ -86,6 +86,18 @@ import {
   type OrderAccessWrite,
   type StoreOrderAccessRow,
 } from './store-access.ts';
+import {
+  computeOrderSourcingMetrics,
+  getSourcingForSku,
+  loadSourcingMap,
+  type SkuSourcing,
+} from './sourcing.ts';
+import {
+  scheduleLowStockNotify,
+  scheduleStoreManualOrderNotify,
+  scheduleStoreOrderPaidNotify,
+  type WaitUntilLike,
+} from './feishu-notify.ts';
 
 /* -------------------------------------------------------------------------- */
 /* 常量与类型                                                                  */
@@ -296,6 +308,14 @@ export interface StoreAdminOrderView {
   refundedAt?: string;
   closedAt?: string;
   member?: { active: boolean; startsAt: string; expiresAt: string; revokedAt?: string; revokeReason?: string };
+  /** 上游采购信息（仅管理端可见；未配置时为 null） */
+  sourcing: { upstreamUrl: string; upstreamName: string; costCents: number; sourcingNote: string } | null;
+  /** 预估成本（分）：costCents > 0 ? costCents * quantity : null */
+  estimatedCostCents: number | null;
+  /** 预估毛利（分）：商品实付 - 预估成本；未配置成本时为 null */
+  estimatedProfitCents: number | null;
+  /** 预估毛利口径：'order' = 整单实付；'product' = 含加购年度会员组合单剔除会员费后的商品部分 */
+  estimatedProfitBasis: 'order' | 'product';
   events: StoreAdminEventView[];
 }
 
@@ -670,13 +690,31 @@ export function toAdminOrderView(
   membership: StoreMembershipRow | null,
   meta?: StoreOrderMeta | null,
   access?: StoreOrderAccessRow | null,
-  memberPricing?: StoreOrderMemberPricingRow | null
+  memberPricing?: StoreOrderMemberPricingRow | null,
+  sourcing?: SkuSourcing | null
 ): StoreAdminOrderView {
+  const quantity = Number(row.quantity);
+  const effectiveKind = effectiveFulfillmentKindOf(row, meta);
+  const bundleMembershipIncluded =
+    Number(memberPricing?.bundle_membership_included ?? 0) === 1 ||
+    effectiveKind === 'bundle_pro_plus_sku';
+  const orderPaidCents =
+    typeof row.paid_amount_cents === 'number' && Number.isFinite(row.paid_amount_cents)
+      ? Number(row.paid_amount_cents)
+      : Number(row.amount_cents);
+  const sourcingMetrics = computeOrderSourcingMetrics({
+    sourcing: sourcing ?? null,
+    quantity,
+    orderPaidCents,
+    unitPriceCents: Number(row.unit_price_cents),
+    discountCents: meta ? Number(meta.discountCents) || 0 : 0,
+    bundleMembershipIncluded,
+  });
   const view: StoreAdminOrderView = {
     orderId: row.order_id,
     skuId: row.sku_id,
     skuName: row.sku_name,
-    quantity: Number(row.quantity),
+    quantity,
     unitPrice: centsToYuan(Number(row.unit_price_cents)),
     amount: centsToYuan(Number(row.amount_cents)),
     currency: row.currency || 'CNY',
@@ -684,13 +722,17 @@ export function toAdminOrderView(
     mode: row.mode,
     status: row.status,
     fulfillmentStatus: row.fulfillment_status,
-    fulfillmentKind: effectiveFulfillmentKindOf(row, meta) as StoreFulfillmentKind,
+    fulfillmentKind: effectiveKind as StoreFulfillmentKind,
     memberPriced: Number(row.member_priced) === 1,
     contact: row.contact || '',
     buyerContact: (access && access.buyer_contact_raw) || row.contact || '',
     hasQueryPin: Boolean(access),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    sourcing: sourcingMetrics.sourcing,
+    estimatedCostCents: sourcingMetrics.estimatedCostCents,
+    estimatedProfitCents: sourcingMetrics.estimatedProfitCents,
+    estimatedProfitBasis: sourcingMetrics.estimatedProfitBasis,
     events: events.map(toAdminEventView),
   };
   if (memberPricing) {
@@ -1113,7 +1155,8 @@ function manualViewFromRow(
 /** POST /api/store/manual：创建人工接单（PENDING，待人工核款；未核款绝不发货） */
 export async function createManualStoreOrder(
   env: Env,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  ctx?: WaitUntilLike
 ): Promise<ManualOrderView> {
   requireStoreDb(env);
   const rawSkuId = typeof body.skuId === 'string' ? sanitizeText(body.skuId, 64) : '';
@@ -1505,6 +1548,8 @@ export async function createManualStoreOrder(
     };
     if (membershipPriceCents > 0) result.membershipPriceCents = membershipPriceCents;
     if (quotaAfter) result.quota = quotaAfter;
+    // 人工接单创建成功后推送飞书（非阻塞；未配置/关闭时仅记 skipped 日志）
+    scheduleStoreManualOrderNotify(env, ctx, orderId);
     return result;
   };
 
@@ -1562,7 +1607,11 @@ function buildLookupView(
 }
 
 /** POST /api/store/lookup */
-export async function lookupStoreOrder(env: Env, body: Record<string, unknown>): Promise<StoreLookupView> {
+export async function lookupStoreOrder(
+  env: Env,
+  body: Record<string, unknown>,
+  ctx?: WaitUntilLike
+): Promise<StoreLookupView> {
   requireStoreDb(env);
   const orderId = parseOrderIdField(body.orderId);
   const queryToken = parseTokenField(body.queryToken);
@@ -1574,7 +1623,7 @@ export async function lookupStoreOrder(env: Env, body: Record<string, unknown>):
   }
   // 支付成功但尚未完成发码（例如上次发码中途异常）：查询时顺带对账补偿
   if (row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
-    const reconciled = await reconcileStoreOrder(env, orderId);
+    const reconciled = await reconcileStoreOrder(env, orderId, ctx);
     if (reconciled) row = reconciled;
   }
   const membership = await loadMembershipRow(env, orderId);
@@ -1626,7 +1675,8 @@ interface AccessJoinOrderRow extends StoreOrderRow {
 export async function lookupAccountOrders(
   env: Env,
   body: Record<string, unknown>,
-  clientIp: string
+  clientIp: string,
+  ctx?: WaitUntilLike
 ): Promise<Record<string, unknown>> {
   await requireOrderAccessSchema(env);
   const contact = requireBuyerContact(body.contact);
@@ -1684,7 +1734,7 @@ export async function lookupAccountOrders(
   for (const row of matchedRows) {
     if (row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
       try {
-        const reconciled = await reconcileStoreOrder(env, row.order_id);
+        const reconciled = await reconcileStoreOrder(env, row.order_id, ctx);
         if (reconciled) {
           currentRows.push(reconciled);
           continue;
@@ -2381,12 +2431,33 @@ async function releaseAllocationToken(env: Env, token: string, orderId: string):
   );
 }
 
+/** 低库存预警阈值：动态商品取 store_products.stock_threshold，否则回退 RESTOCK_THRESHOLD / 5 */
+async function resolveStockThreshold(env: Env, skuId: string): Promise<number> {
+  try {
+    const row = await dbFirst<{ stock_threshold?: number | null }>(
+      env,
+      'SELECT stock_threshold FROM store_products WHERE sku_id = ? LIMIT 1',
+      skuId
+    );
+    if (row && row.stock_threshold !== null && row.stock_threshold !== undefined) {
+      const n = Number(row.stock_threshold);
+      if (Number.isFinite(n) && n >= 0) return Math.trunc(n);
+    }
+  } catch {
+    // store_products 表可能尚未迁移：回退环境阈值
+  }
+  const parsed = Number.parseInt(String(env.RESTOCK_THRESHOLD ?? ''), 10);
+  if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100000) return parsed;
+  return 5;
+}
+
 async function markWaitRestockLocked(
   env: Env,
   row: StoreOrderRow,
   actor: string,
   nowIso: string,
-  available: number
+  available: number,
+  ctx?: WaitUntilLike
 ): Promise<StoreOrderRow> {
   const result = await dbRun(
     env,
@@ -2409,6 +2480,16 @@ async function markWaitRestockLocked(
       createdAt: nowIso,
     });
   }
+  if (changesOf(result) === 1) {
+    // 缺货触发低库存预警（非阻塞；dedup: low_stock:<skuId>:<remaining>:<yyyyMMddHH>）
+    const threshold = await resolveStockThreshold(env, row.sku_id);
+    scheduleLowStockNotify(env, ctx, {
+      skuId: row.sku_id,
+      stockRemaining: Math.max(0, Math.trunc(Number(available) || 0)),
+      stockThreshold: threshold,
+      shortage: true,
+    });
+  }
   const fresh = await loadOrderRow(env, row.order_id);
   return fresh ?? row;
 }
@@ -2423,7 +2504,8 @@ async function markWaitRestockLocked(
 async function allocateStockLocked(
   env: Env,
   initialRow: StoreOrderRow,
-  actor: string
+  actor: string,
+  ctx?: WaitUntilLike
 ): Promise<StoreOrderRow> {
   let row = initialRow;
   if (row.status !== 'PAID') return row;
@@ -2519,7 +2601,7 @@ async function allocateStockLocked(
         `SELECT COUNT(*) AS total FROM store_stock_codes WHERE sku_id = ? AND status = 'AVAILABLE'`,
         skuId
       );
-      return markWaitRestockLocked(env, row, actor, nowIso, Number(availableRow?.total ?? 0));
+      return markWaitRestockLocked(env, row, actor, nowIso, Number(availableRow?.total ?? 0), ctx);
     }
 
     const codes = claimedRows.map((item) => item.code);
@@ -2580,6 +2662,27 @@ async function allocateStockLocked(
     }
     await syncKvOrderFromStore(env, row.order_id);
 
+    // 自动发卡扣减后检查剩余库存：<= 阈值触发低库存预警（非阻塞）
+    try {
+      const remainRow = await dbFirst<{ total: number }>(
+        env,
+        `SELECT COUNT(*) AS total FROM store_stock_codes WHERE sku_id = ? AND status = 'AVAILABLE'`,
+        skuId
+      );
+      const remaining = Math.max(0, Math.trunc(Number(remainRow?.total ?? 0)));
+      const threshold = await resolveStockThreshold(env, skuId);
+      if (remaining <= threshold) {
+        scheduleLowStockNotify(env, ctx, {
+          skuId,
+          stockRemaining: remaining,
+          stockThreshold: threshold,
+          shortage: false,
+        });
+      }
+    } catch (error) {
+      console.error('低库存检查失败:', error instanceof Error ? error.message : error);
+    }
+
     const fresh = await loadOrderRow(env, row.order_id);
     return fresh ?? row;
   });
@@ -2589,7 +2692,8 @@ async function allocateStockLocked(
 async function fulfillAfterPaidLocked(
   env: Env,
   row: StoreOrderRow,
-  actor: string
+  actor: string,
+  ctx?: WaitUntilLike
 ): Promise<StoreOrderRow> {
   if (row.status !== 'PAID') return row;
   if (row.fulfillment_status !== 'UNFULFILLED') return row;
@@ -2609,7 +2713,7 @@ async function fulfillAfterPaidLocked(
     await syncKvOrderFromStore(env, row.order_id);
     return updated;
   }
-  return allocateStockLocked(env, row, actor);
+  return allocateStockLocked(env, row, actor, ctx);
 }
 
 /**
@@ -2624,15 +2728,16 @@ export async function markStoreOrderPaid(
     paidAmountCents?: number;
     source?: string;
     paidAt?: string;
-  }
+  },
+  ctx?: WaitUntilLike
 ): Promise<StoreOrderRow | null> {
   if (!isStoreDbEnabled(env) || !VALID_ORDER_ID.test(orderId)) return null;
-  return withKeyLock(`store-order:${orderId}`, async () => {
+  const paidRow = await withKeyLock(`store-order:${orderId}`, async () => {
     let row = await loadOrderRow(env, orderId);
     if (!row) return null;
     if (row.status === 'PAID') {
       if (row.fulfillment_status === 'UNFULFILLED') {
-        row = await fulfillAfterPaidLocked(env, row, 'system');
+        row = await fulfillAfterPaidLocked(env, row, 'system', ctx);
       }
       return row;
     }
@@ -2658,7 +2763,7 @@ export async function markStoreOrderPaid(
     if (changesOf(result) !== 1) {
       row = await loadOrderRow(env, orderId);
       if (row && row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
-        row = await fulfillAfterPaidLocked(env, row, 'system');
+        row = await fulfillAfterPaidLocked(env, row, 'system', ctx);
       }
       return row;
     }
@@ -2676,34 +2781,47 @@ export async function markStoreOrderPaid(
     });
     row = await loadOrderRow(env, orderId);
     if (row) {
-      row = await fulfillAfterPaidLocked(env, row, 'system');
+      row = await fulfillAfterPaidLocked(env, row, 'system', ctx);
       await syncKvOrderFromStore(env, orderId);
     }
     return row;
   });
+  if (paidRow && paidRow.status === 'PAID') {
+    // 新订单已付款推送（非阻塞；dedup_key = paid:<orderId>，重放回调不重复推送）
+    scheduleStoreOrderPaidNotify(env, ctx, orderId);
+  }
+  return paidRow;
 }
 
 /** 对账补偿：支付已确认但仍 UNFULFILLED 时补发（幂等） */
-export async function reconcileStoreOrder(env: Env, orderId: string): Promise<StoreOrderRow | null> {
+export async function reconcileStoreOrder(
+  env: Env,
+  orderId: string,
+  ctx?: WaitUntilLike
+): Promise<StoreOrderRow | null> {
   if (!isStoreDbEnabled(env)) return null;
   return withKeyLock(`store-order:${orderId}`, async () => {
     const row = await loadOrderRow(env, orderId);
     if (!row) return null;
     if (row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
-      return fulfillAfterPaidLocked(env, row, 'system');
+      return fulfillAfterPaidLocked(env, row, 'system', ctx);
     }
     return row;
   });
 }
 
 /** 旧版 /api/admin/orders/fulfill 对 D1 商店订单的补发入口（PAID_WAIT_RESTOCK） */
-export async function retryStoreFulfillmentForLegacy(env: Env, orderId: string): Promise<StoreOrderRow | null> {
+export async function retryStoreFulfillmentForLegacy(
+  env: Env,
+  orderId: string,
+  ctx?: WaitUntilLike
+): Promise<StoreOrderRow | null> {
   if (!isStoreDbEnabled(env)) return null;
   return withKeyLock(`store-order:${orderId}`, async () => {
     let row = await loadOrderRow(env, orderId);
     if (!row) return null;
     if (row.status === 'PAID' && row.fulfillment_status === 'WAIT_RESTOCK') {
-      row = await allocateStockLocked(env, row, 'admin');
+      row = await allocateStockLocked(env, row, 'admin', ctx);
       if (row.fulfillment_status === 'WAIT_RESTOCK') {
         const availableRow = await dbFirst<{ total: number }>(
           env,
@@ -2758,7 +2876,8 @@ async function buildAdminViewForRow(env: Env, row: StoreOrderRow): Promise<Store
   const meta = await loadOrderMetaSafe(env, row.order_id);
   const access = await loadOrderAccessSafe(env, row.order_id);
   const memberPricing = await loadOrderMemberPricingSafe(env, row.order_id);
-  return toAdminOrderView(row, events, membership, meta, access, memberPricing);
+  const sourcing = await getSourcingForSku(env, row.sku_id);
+  return toAdminOrderView(row, events, membership, meta, access, memberPricing, sourcing);
 }
 
 /** POST /api/admin/orders：{cursor?, status?, orderId?} -> {orders, nextCursor?} */
@@ -2850,6 +2969,10 @@ export async function listAdminStoreOrders(
   const metaByOrder = await loadOrderMetasSafe(env, memberIds);
   const accessByOrder = await loadOrderAccessMapSafe(env, memberIds);
   const memberPricingByOrder = await loadOrderMemberPricingMapSafe(env, memberIds);
+  const sourcingBySku = await loadSourcingMap(
+    env,
+    pageRows.map((row) => row.sku_id)
+  );
 
   const orders = pageRows.map((row) =>
     toAdminOrderView(
@@ -2858,7 +2981,8 @@ export async function listAdminStoreOrders(
       membershipByOrder.get(row.order_id) ?? null,
       metaByOrder.get(row.order_id) ?? null,
       accessByOrder.get(row.order_id) ?? null,
-      memberPricingByOrder.get(row.order_id) ?? null
+      memberPricingByOrder.get(row.order_id) ?? null,
+      sourcingBySku.get(row.sku_id) ?? null
     )
   );
   const result: { orders: StoreAdminOrderView[]; nextCursor?: string } = { orders };
@@ -2877,10 +3001,11 @@ function adminViewWithAction(
   idempotent: boolean,
   meta?: StoreOrderMeta | null,
   access?: StoreOrderAccessRow | null,
-  memberPricing?: StoreOrderMemberPricingRow | null
+  memberPricing?: StoreOrderMemberPricingRow | null,
+  sourcing?: SkuSourcing | null
 ): Record<string, unknown> {
   return {
-    ...toAdminOrderView(row, events, membership, meta, access, memberPricing),
+    ...toAdminOrderView(row, events, membership, meta, access, memberPricing, sourcing),
     action,
     requestId,
     idempotent,
@@ -2903,6 +3028,7 @@ async function idempotentFulfillResponse(
   const meta = await loadOrderMetaSafe(env, orderId);
   const access = await loadOrderAccessSafe(env, orderId);
   const memberPricing = await loadOrderMemberPricingSafe(env, orderId);
+  const sourcing = await getSourcingForSku(env, row.sku_id);
   return adminViewWithAction(
     row,
     events,
@@ -2912,7 +3038,8 @@ async function idempotentFulfillResponse(
     true,
     meta,
     access,
-    memberPricing
+    memberPricing,
+    sourcing
   );
 }
 
@@ -2930,6 +3057,7 @@ async function reloadAdminView(
   const meta = await loadOrderMetaSafe(env, orderId);
   const access = await loadOrderAccessSafe(env, orderId);
   const memberPricing = await loadOrderMemberPricingSafe(env, orderId);
+  const sourcing = await getSourcingForSku(env, row.sku_id);
   return adminViewWithAction(
     row,
     events,
@@ -2939,7 +3067,8 @@ async function reloadAdminView(
     idempotent,
     meta,
     access,
-    memberPricing
+    memberPricing,
+    sourcing
   );
 }
 
@@ -3127,7 +3256,8 @@ function resolveConfirmPaidEvidence(
  */
 export async function adminFulfillStoreOrder(
   env: Env,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  ctx?: WaitUntilLike
 ): Promise<Record<string, unknown>> {
   requireStoreDb(env);
   const orderId = parseOrderIdField(body.orderId);
@@ -3160,7 +3290,7 @@ export async function adminFulfillStoreOrder(
     // 已支付但尚未发码：先做幂等补偿，再执行管理动作。
     // complete 必须先校验已分派（IN_PROGRESS），不得借补偿跳过 start。
     if (action !== 'complete' && row.status === 'PAID' && row.fulfillment_status === 'UNFULFILLED') {
-      row = await fulfillAfterPaidLocked(env, row, 'system');
+      row = await fulfillAfterPaidLocked(env, row, 'system', ctx);
     }
 
     if (action === 'confirm_paid') {
@@ -3249,13 +3379,16 @@ export async function adminFulfillStoreOrder(
       }
       row = (await loadOrderRow(env, orderId)) ?? row;
       // 核款后按商品类型发会员/凭证/卡密；库存不足转 WAIT_RESTOCK
-      row = await fulfillAfterPaidLocked(env, row, 'admin');
+      row = await fulfillAfterPaidLocked(env, row, 'admin', ctx);
       await syncKvOrderFromStore(env, orderId);
       const events = await loadEvents(env, orderId);
       const membership = await loadMembershipRow(env, orderId);
       const meta = await loadOrderMetaSafe(env, orderId);
       const access = await loadOrderAccessSafe(env, orderId);
       const memberPricing = await loadOrderMemberPricingSafe(env, orderId);
+      const sourcing = await getSourcingForSku(env, row.sku_id);
+      // 人工核款成功同样触发「新订单已付款」推送（dedup_key = paid:<orderId>，与在线回调互斥去重）
+      scheduleStoreOrderPaidNotify(env, ctx, orderId);
       return adminViewWithAction(
         row,
         events,
@@ -3265,7 +3398,8 @@ export async function adminFulfillStoreOrder(
         false,
         meta,
         access,
-        memberPricing
+        memberPricing,
+        sourcing
       );
     }
 
@@ -3288,7 +3422,7 @@ export async function adminFulfillStoreOrder(
             bundleTargetSku: restockMeta?.bundleTargetSku || '',
           });
         } else {
-          row = await allocateStockLocked(env, row, 'admin');
+          row = await allocateStockLocked(env, row, 'admin', ctx);
         }
         reallocatedFromRestock = row.fulfillment_status !== before;
         if (row.fulfillment_status === 'WAIT_RESTOCK') {

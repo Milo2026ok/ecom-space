@@ -17,6 +17,17 @@ import type { D1PreparedStatement, Env, KVNamespace } from './types.ts';
 import { DEFAULT_CATALOG, formatCents, parseAmountToCents, sanitizeText } from './catalog.ts';
 import { ApiError } from './errors.ts';
 import {
+  buildSourcingUpsertStmt,
+  computeProductMargin,
+  getSourcingForSku,
+  isSourcingSchemaReady,
+  loadSourcingMap,
+  parseSourcingPatch,
+  requireSourcingSchema,
+  sourcingView,
+  type SkuSourcing,
+} from './sourcing.ts';
+import {
   hasMemberContactCredential,
   requireOrderAccessSchema,
   resolveMembershipByContactPin,
@@ -1128,15 +1139,25 @@ function toAdminProductView(
   env: Env,
   row: StoreProductRow,
   stats: ProductStats,
-  spu?: EffectiveSpuInfo
+  spu?: EffectiveSpuInfo,
+  sourcing?: SkuSourcing | null
 ): Record<string, unknown> {
   const pub = toPublicProductView(env, row, stats, spu);
+  const sourcingOut = sourcingView(sourcing);
+  const priceCents = Number(row.price_cents) || 0;
+  const memberPriceCentsRaw = Number(row.member_price_cents) || 0;
+  const margin = computeProductMargin(priceCents, memberPriceCentsRaw, sourcingOut.costCents);
   return {
     ...pub,
     active: Number(row.active) === 1,
     stockThreshold: Number(row.stock_threshold ?? 5),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    sourcing: sourcingOut,
+    regularProfitCents: margin.regularProfitCents,
+    regularMarginPct: margin.regularMarginPct,
+    memberProfitCents: margin.memberProfitCents,
+    memberMarginPct: margin.memberMarginPct,
   };
 }
 
@@ -1247,7 +1268,8 @@ function buildSpuGroups(
   rows: StoreProductRow[],
   stats: ProductStats,
   ctx: SpuContext,
-  options: { includeInactive: boolean }
+  options: { includeInactive: boolean },
+  sourcingMap?: Map<string, SkuSourcing>
 ): Record<string, unknown>[] {
   const buckets = new Map<string, SpuMember[]>();
   for (const row of rows) {
@@ -1257,7 +1279,7 @@ function buildSpuGroups(
     // 公开目录与前台货架过滤一致：排除 store-pro（其由会员权益区块单独展示）
     if (!options.includeInactive && spu.spuId === STORE_PRO_SKU_ID) continue;
     const view = options.includeInactive
-      ? toAdminProductView(env, row, stats, spu)
+      ? toAdminProductView(env, row, stats, spu, sourcingMap?.get(String(row.sku_id)) ?? null)
       : toPublicProductView(env, row, stats, spu);
     const member: SpuMember = { row, spu, view };
     const bucket = buckets.get(spu.spuId);
@@ -1875,7 +1897,8 @@ async function loadSingleAdminProduct(
   if (!row) throw new ApiError(404, 'SKU_NOT_FOUND', '商品不存在');
   const stats = await loadProductStats(env);
   const spuCtx = await loadSpuContext(env);
-  return toAdminProductView(env, row, stats, effectiveSpuFor(row, spuCtx.mapBySku));
+  const sourcing = await getSourcingForSku(env, skuId);
+  return toAdminProductView(env, row, stats, effectiveSpuFor(row, spuCtx.mapBySku), sourcing);
 }
 
 export async function handleAdminProductsList(
@@ -1890,10 +1913,24 @@ export async function handleAdminProductsList(
   );
   const stats = await loadProductStats(env);
   const spuCtx = await loadSpuContext(env);
+  const sourcingMap = await loadSourcingMap(env);
   const products = rows.map((row) =>
-    toAdminProductView(env, row, stats, effectiveSpuFor(row, spuCtx.mapBySku))
+    toAdminProductView(
+      env,
+      row,
+      stats,
+      effectiveSpuFor(row, spuCtx.mapBySku),
+      sourcingMap.get(String(row.sku_id)) ?? null
+    )
   );
-  const spuGroups = buildSpuGroups(env, rows, stats, spuCtx, { includeInactive: true });
+  const spuGroups = buildSpuGroups(
+    env,
+    rows,
+    stats,
+    spuCtx,
+    { includeInactive: true },
+    sourcingMap
+  );
   return { ok: true, products, total: products.length, spuGroups };
 }
 
@@ -1920,6 +1957,10 @@ export async function handleAdminProductsUpsert(
   );
   const creating = !existing;
   const nowIso = new Date().toISOString();
+  const sourcingPatchResult = parseSourcingPatch(body);
+  if (sourcingPatchResult.provided) {
+    await requireSourcingSchema(env);
+  }
 
   const pick = <T>(value: T | undefined, fallback: T): T =>
     value === undefined ? fallback : value;
@@ -2352,10 +2393,23 @@ export async function handleAdminProductsUpsert(
     skuId,
     nowIso
   );
-  if (mapStatements.length > 0) {
+  let sourcingStatement: D1PreparedStatement | null = null;
+  if (sourcingPatchResult.provided) {
+    const existingSourcing = await getSourcingForSku(env, skuId);
+    sourcingStatement = buildSourcingUpsertStmt(
+      env,
+      skuId,
+      existingSourcing,
+      sourcingPatchResult.patch,
+      nowIso
+    );
+  }
+  const extraStatements: D1PreparedStatement[] = [...mapStatements];
+  if (sourcingStatement) extraStatements.push(sourcingStatement);
+  if (extraStatements.length > 0) {
     const db = env.STORE_DB;
     if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
-    await db.batch([productStatement, overrideStatement, ...mapStatements]);
+    await db.batch([productStatement, overrideStatement, ...extraStatements]);
   } else {
     await productStatement.run();
     await overrideStatement.run();
@@ -2396,17 +2450,25 @@ export async function handleAdminProductsDelete(
     );
   }
   const spuSchemaReady = await isSpuSchemaReady(env);
+  const sourcingReady = await isSourcingSchemaReady(env);
   if (spuSchemaReady) {
     const db = env.STORE_DB;
     if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
-    await db.batch([
+    const statements = [
       prepareLocal(env, 'DELETE FROM store_products WHERE sku_id = ?', skuId),
       prepareLocal(env, 'DELETE FROM store_product_overrides WHERE sku_id = ?', skuId),
       prepareLocal(env, 'DELETE FROM store_sku_spu_map WHERE sku_id = ?', skuId),
-    ]);
+    ];
+    if (sourcingReady) {
+      statements.push(prepareLocal(env, 'DELETE FROM store_sku_sourcing WHERE sku_id = ?', skuId));
+    }
+    await db.batch(statements);
   } else {
     await dbRunLocal(env, 'DELETE FROM store_products WHERE sku_id = ?', skuId);
     await dbRunLocal(env, 'DELETE FROM store_product_overrides WHERE sku_id = ?', skuId);
+    if (sourcingReady) {
+      await dbRunLocal(env, 'DELETE FROM store_sku_sourcing WHERE sku_id = ?', skuId);
+    }
   }
   return { ok: true, skuId, deleted: true };
 }
@@ -2442,6 +2504,10 @@ export async function handleAdminSpuCreateSku(
   );
   if (existing) {
     throw new ApiError(409, 'SKU_ALREADY_EXISTS', 'SKU 已存在，请改用商品更新接口');
+  }
+  const sourcingPatchResult = parseSourcingPatch(body);
+  if (sourcingPatchResult.provided) {
+    await requireSourcingSchema(env);
   }
 
   const spuCtx = await loadSpuContext(env);
@@ -2734,6 +2800,9 @@ export async function handleAdminSpuCreateSku(
       nowIso
     )
   );
+  if (sourcingPatchResult.provided) {
+    statements.push(buildSourcingUpsertStmt(env, skuId, null, sourcingPatchResult.patch, nowIso));
+  }
   const db = env.STORE_DB;
   if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
   await db.batch(statements);
@@ -2872,7 +2941,15 @@ export async function handleAdminSpuUpdate(
   const ctxAfter = await loadSpuContext(env);
   const rowsAfter = await dbAllLocal<StoreProductRow>(env, 'SELECT * FROM store_products');
   const stats = await loadProductStats(env);
-  const spuGroups = buildSpuGroups(env, rowsAfter, stats, ctxAfter, { includeInactive: true });
+  const sourcingMap = await loadSourcingMap(env);
+  const spuGroups = buildSpuGroups(
+    env,
+    rowsAfter,
+    stats,
+    ctxAfter,
+    { includeInactive: true },
+    sourcingMap
+  );
   const spuGroup = spuGroups.find((g) => g.spuId === spuId) ?? null;
   return { ok: true, spuId, groupMeta, spuGroup };
 }

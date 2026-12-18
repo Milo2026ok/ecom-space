@@ -39,6 +39,7 @@ import {
   type StoreMembershipRow,
   type StoreOrderRow,
 } from './store.ts';
+import { getSourcingForSku, loadSourcingMap } from './sourcing.ts';
 
 /* -------------------------------------------------------------------------- */
 /* 常量                                                                        */
@@ -766,6 +767,7 @@ export async function handleConsoleOrders(env: import('./types.ts').Env, body: R
     const metaByOrder = await loadOrderMetasSafe(env, rows.map((row) => row.order_id));
     const accessByOrder = await loadOrderAccessMapSafe(env, rows.map((row) => row.order_id));
     const memberPricingByOrder = await loadOrderMemberPricingMapSafe(env, rows.map((row) => row.order_id));
+    const sourcingBySku = await loadSourcingMap(env, rows.map((row) => row.sku_id));
 
     for (const row of rows) {
       const rowEvents = eventsByOrder.get(row.order_id) ?? [];
@@ -774,7 +776,15 @@ export async function handleConsoleOrders(env: import('./types.ts').Env, body: R
       const access = accessByOrder.get(row.order_id) ?? null;
       const memberPricing = memberPricingByOrder.get(row.order_id) ?? null;
       if (statusFilter && row.status !== statusFilter && row.fulfillment_status !== statusFilter) continue;
-      const view = toAdminOrderView(row, rowEvents, membership, orderMeta, access, memberPricing);
+      const view = toAdminOrderView(
+        row,
+        rowEvents,
+        membership,
+        orderMeta,
+        access,
+        memberPricing,
+        sourcingBySku.get(row.sku_id) ?? null
+      );
       const { events: _fullEvents, ...viewWithoutEvents } = view;
       void _fullEvents;
       const paymentRef = view.paymentReference || view.tradeNo || '';
@@ -1151,11 +1161,12 @@ export async function handleConsoleOrderDetail(env: import('./types.ts').Env, bo
       const orderMeta = await loadOrderMetaSafe(env, orderId);
       const access = await loadOrderAccessSafe(env, orderId);
       const memberPricing = await loadOrderMemberPricingSafe(env, orderId);
+      const sourcing = await getSourcingForSku(env, row.sku_id);
       return {
         ok: true,
         source: 'store',
         orderId,
-        order: toAdminOrderView(row, events, membershipRow, orderMeta, access, memberPricing),
+        order: toAdminOrderView(row, events, membershipRow, orderMeta, access, memberPricing, sourcing),
         events: eventViews,
         membership: membershipView,
         generatedAt: nowIso,

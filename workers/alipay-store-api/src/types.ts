@@ -121,6 +121,14 @@ export interface Env {
    * 去除首尾空白后长度须 ≥ 16 且仅允许 [A-Za-z0-9_-]；未配置或非法时隐藏路径一律 404。
    */
   CONSOLE_PATH?: string;
+  /**
+   * 可选：飞书自定义机器人 Webhook 兜底地址（wrangler secret 注入）。
+   * 仅允许 https://open.feishu.cn/open-apis/bot/v2/hook/... 或
+   * https://open.larksuite.com/open-apis/bot/v2/hook/...；当 store_settings 未配置 webhookUrl 时生效。
+   */
+  FEISHU_BOT_WEBHOOK_URL?: string;
+  /** 可选：飞书机器人签名密钥兜底值（与 FEISHU_BOT_WEBHOOK_URL 配套使用） */
+  FEISHU_BOT_SIGNING_SECRET?: string;
 }
 
 export interface CatalogItem {

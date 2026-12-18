@@ -956,7 +956,7 @@ CREATE TABLE IF NOT EXISTS store_product_overrides (sku_id TEXT PRIMARY KEY);`;
 const CONTACT_SQL = `CREATE TABLE IF NOT EXISTS store_order_access (order_id TEXT PRIMARY KEY, buyer_contact_norm TEXT NOT NULL, buyer_contact_raw TEXT NOT NULL, pin_salt TEXT NOT NULL, pin_hash TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_store_order_access_contact ON store_order_access(buyer_contact_norm, created_at DESC);`;
 
-check('后端契约：仓库内迁移 0001+0002+0003+0004+0005+0006+0007、仅人工安全默认与生产回跳配置通过', () => {
+check('后端契约：仓库内迁移 0001+0002+0003+0004+0005+0006+0007+0008、仅人工安全默认与生产回跳配置通过', () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const result = verifyStoreBackendContract({ repoRoot });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
@@ -968,12 +968,14 @@ check('后端契约：仓库内迁移 0001+0002+0003+0004+0005+0006+0007、仅�
     '0005_store_contact_lookup_and_terms.sql',
     '0006_member_quota_and_checkout.sql',
     '0007_spu_multi_sku.sql',
+    '0008_upstream_sourcing_and_feishu_notify.sql',
   ]);
   assert.equal(result.stats.hasTradeNoUniqueIndex, true);
   assert.equal(result.stats.hasMembershipCodesMigration, true);
   assert.equal(result.stats.hasCatalogPromoMigration, true);
   assert.equal(result.stats.hasContactLookupMigration, true);
   assert.equal(result.stats.hasSpuMultiSkuMigration, true);
+  assert.equal(result.stats.hasUpstreamNotifyMigration, true);
   assert.equal(result.stats.safeDefaults, true);
   assert.equal(result.stats.returnConfigOk, true);
   assert.deepEqual(result.stats.returnConfig, {
@@ -1002,6 +1004,28 @@ ALTER TABLE store_products ADD COLUMN spu_id TEXT;`,
       assert.equal(result.ok, false);
       assert.equal(result.stats.hasSpuMultiSkuMigration, false);
       assert.ok(result.errors.some((e) => e.includes('0007_spu_multi_sku.sql')));
+    }
+  );
+});
+
+check('后端契约：0008 上游采购/飞书推送迁移含 ALTER TABLE 或缺少幂等索引失败', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
+      'workers/alipay-store-api/migrations/0005_store_contact_lookup_and_terms.sql': CONTACT_SQL,
+      'workers/alipay-store-api/migrations/0008_upstream_sourcing_and_feishu_notify.sql': `CREATE TABLE IF NOT EXISTS store_sku_sourcing (sku_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS store_notify_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, dedup_key TEXT NOT NULL UNIQUE);
+ALTER TABLE store_products ADD COLUMN cost_cents INTEGER;`,
+      'workers/alipay-store-api/wrangler.toml': SAFE_WRANGLER_TOML,
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, false);
+      assert.equal(result.stats.hasUpstreamNotifyMigration, false);
+      assert.ok(result.errors.some((e) => e.includes('0008_upstream_sourcing_and_feishu_notify.sql')));
     }
   );
 });
