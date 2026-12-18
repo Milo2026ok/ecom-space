@@ -1104,6 +1104,235 @@ export const CONSOLE_HTML = `<!doctype html>
     font-weight: 600;
   }
 
+  /* ==================== Sourcing, Margin & Feishu Notify ==================== */
+  a.btn, a.btn:hover {
+    text-decoration: none;
+  }
+  .btn-upstream {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    text-decoration: none !important;
+  }
+  .btn-upstream:hover:not(:disabled) {
+    background: rgba(200, 90, 50, 0.16);
+    border-color: var(--accent);
+    color: var(--accent-hover);
+    text-decoration: none !important;
+  }
+  .margin-strip {
+    margin-top: 6px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: #FBF8F3;
+    border: 1px solid var(--line);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+  }
+  .margin-strip-sep {
+    color: var(--line-strong);
+  }
+  .margin-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--ok-border);
+    background: var(--ok-bg);
+    color: var(--ok);
+    white-space: nowrap;
+  }
+  .margin-chip.is-warn {
+    border-color: var(--warn-border);
+    background: var(--warn-bg);
+    color: var(--warn);
+  }
+  .margin-chip.is-negative {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+  }
+  .margin-preview-box {
+    margin-top: 6px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: #FBF8F3;
+    border: 1px dashed var(--line-strong);
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+  .margin-preview-box.is-warn {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+    color: #92400E;
+  }
+  .margin-preview-box.is-ok {
+    background: var(--ok-bg);
+    border-color: var(--ok-border);
+    color: #166534;
+  }
+  .order-amount-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    flex: none;
+  }
+  .order-profit-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.45;
+    border: 1px solid var(--ok-border);
+    background: var(--ok-bg);
+    color: var(--ok);
+    white-space: nowrap;
+  }
+  .order-profit-badge.is-warn {
+    border-color: var(--warn-border);
+    background: var(--warn-bg);
+    color: var(--warn);
+  }
+  .order-profit-badge.is-danger {
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+    color: var(--danger);
+  }
+  .sourcing-order-card {
+    border-color: var(--accent-border);
+    background: linear-gradient(180deg, #FFFDF9 0%, #FFFFFF 100%);
+  }
+  .order-profit-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .order-profit-tile {
+    padding: 9px 11px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    min-width: 0;
+  }
+  .order-profit-tile-label {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .order-profit-tile-val {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .order-profit-tile-val.is-ok { color: var(--ok); }
+  .order-profit-tile-val.is-warn { color: var(--warn); }
+  .order-profit-tile-val.is-danger { color: var(--danger); }
+  .feishu-card {
+    margin-bottom: 16px;
+    border-color: var(--line-strong);
+  }
+  .feishu-status-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    margin-bottom: 14px;
+  }
+  .feishu-status-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .feishu-webhook-preview {
+    font-size: 12px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  .feishu-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .feishu-input-row .input {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+  .feishu-guide-line {
+    padding: 9px 11px;
+    border-radius: var(--radius-sm);
+    background: #FBF8F3;
+    border: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.55;
+    margin-bottom: 12px;
+  }
+  .feishu-logs-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .feishu-log-item {
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    min-width: 0;
+  }
+  .feishu-log-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 5px;
+  }
+  .feishu-log-summary {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .feishu-log-meta {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    overflow-wrap: anywhere;
+  }
+  .feishu-log-error {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--danger);
+    overflow-wrap: anywhere;
+  }
+  .feishu-log-error.is-muted {
+    color: var(--muted);
+  }
+
   /* ==================== Settings Layout ==================== */
   .settings-grid {
     display: grid;
@@ -1888,6 +2117,88 @@ export const CONSOLE_HTML = `<!doctype html>
         </div>
       </div>
 
+      <div id="feishu-notify-card" class="card card-pad feishu-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">飞书机器人 1 秒手机推送</h2>
+            <span class="section-sub">支付成单、人工预约与低库存预警 1 秒直推飞书群，附带毛利与一键上游采购</span>
+          </div>
+          <div id="feishu-status-badges" class="feishu-status-badges">
+            <span class="badge badge-neutral">加载中…</span>
+          </div>
+        </div>
+
+        <div class="feishu-status-strip">
+          <div class="feishu-webhook-preview">
+            <span>当前 Webhook：</span>
+            <span id="feishu-webhook-masked" class="mono">读取中…</span>
+          </div>
+          <div id="feishu-source-note" class="section-sub hidden"></div>
+        </div>
+
+        <div id="feishu-feedback" class="alert hidden" role="status"></div>
+
+        <form id="feishu-notify-form" autocomplete="off">
+          <div class="form-row">
+            <label class="check-row">
+              <input id="fn-enabled" type="checkbox">
+              <span>启用飞书机器人推送</span>
+            </label>
+          </div>
+          <div class="form-grid-3" style="margin-bottom:12px">
+            <label class="check-row">
+              <input id="fn-notify-paid" type="checkbox" checked>
+              <span>新订单支付成功推送（推荐）</span>
+            </label>
+            <label class="check-row">
+              <input id="fn-notify-manual" type="checkbox" checked>
+              <span>人工预约单提醒</span>
+            </label>
+            <label class="check-row">
+              <input id="fn-notify-low-stock" type="checkbox" checked>
+              <span>卡密低库存 / 缺货预警</span>
+            </label>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label class="field-label" for="fn-webhook-url">飞书自定义机器人 Webhook 地址</label>
+              <div class="feishu-input-row">
+                <input id="fn-webhook-url" class="input mono" type="text" maxlength="500" autocomplete="off" placeholder="粘贴 https://open.feishu.cn/open-apis/bot/v2/hook/...（留空保持原配置）">
+                <button type="button" id="btn-feishu-clear-webhook" class="btn btn-sm btn-danger-outline hidden">清除地址</button>
+              </div>
+              <div class="form-hint">仅支持飞书 / Lark 官方机器人地址，服务端脱敏保存，页面绝不回显明文。</div>
+            </div>
+            <div class="form-row">
+              <label class="field-label" for="fn-signing-secret">安全加签密钥（选填）</label>
+              <div class="feishu-input-row">
+                <input id="fn-signing-secret" class="input mono" type="password" maxlength="256" autocomplete="new-password" placeholder="留空保持原密钥不变">
+                <button type="button" id="btn-feishu-clear-secret" class="btn btn-sm btn-danger-outline hidden">清除密钥</button>
+              </div>
+              <div class="form-hint">如飞书群机器人开启了“签名校验”，请将密钥粘贴于此。</div>
+            </div>
+          </div>
+
+          <div class="feishu-guide-line">
+            飞书群 → 设置 → 群机器人 → 添加自定义机器人 → 复制 Webhook 地址粘贴保存，点击“发送测试推送”即刻手机响铃。
+          </div>
+
+          <div class="action-row" style="justify-content:flex-end">
+            <button type="button" id="btn-feishu-test" class="btn">发送测试推送</button>
+            <button type="submit" id="btn-feishu-save" class="btn btn-primary">保存推送配置</button>
+          </div>
+        </form>
+
+        <div class="feishu-logs-section">
+          <div class="section-head" style="margin-bottom:10px">
+            <h3 class="section-title" style="font-size:14px">最近 20 条推送记录</h3>
+            <button type="button" id="btn-feishu-refresh-logs" class="btn btn-xs">刷新记录</button>
+          </div>
+          <div id="feishu-logs-desktop" class="desktop-table-wrap"></div>
+          <div id="feishu-logs-mobile" class="mobile-card-list"></div>
+        </div>
+      </div>
+
       <form id="settings-form" class="settings-grid">
         <div class="card card-pad">
           <div class="section-head">
@@ -2141,6 +2452,8 @@ export const CONSOLE_HTML = `<!doctype html>
     coupons: [],
     couponFilter: { search: '' },
     settings: null,
+    feishuConfig: null,
+    feishuLogs: [],
     memberTab: 'site',
     memberFilter: { status: '', search: '' },
     memberships: { siteCodes: [], storeMemberships: [], total: { siteCodes: 0, storeMemberships: 0 } },
@@ -2176,6 +2489,137 @@ export const CONSOLE_HTML = `<!doctype html>
     var n = Number(yuan);
     if (!isFinite(n)) return '0.00';
     return n.toFixed(2);
+  }
+
+  function formatYuanFromCents(cents) {
+    var n = Number(cents);
+    if (!isFinite(n)) return '¥0';
+    var trunc = Math.round(n);
+    var neg = trunc < 0;
+    var abs = Math.abs(trunc);
+    var text = (abs % 100 === 0) ? String(abs / 100) : (abs / 100).toFixed(2);
+    return (neg ? '-¥' : '¥') + text;
+  }
+
+  function formatMarginPct(pct) {
+    if (pct === null || pct === undefined) return '';
+    var n = Number(pct);
+    if (!isFinite(n)) return '';
+    return n.toFixed(1) + '%';
+  }
+
+  function isSafeHttpUrl(url) {
+    var u = String(url || '').trim();
+    if (!u || u.length > 500) return false;
+    if (/[\\s\\u0000-\\u001f\\u007f]/.test(u)) return false;
+    return /^https?:\\/\\//i.test(u);
+  }
+
+  function computeLocalMargin(priceYuan, memberYuan, costYuan) {
+    var priceCents = isFinite(Number(priceYuan)) ? Math.max(0, Math.round(Number(priceYuan) * 100)) : 0;
+    var memRaw = isFinite(Number(memberYuan)) ? Math.max(0, Math.round(Number(memberYuan) * 100)) : 0;
+    var memberCents = memRaw > 0 ? memRaw : priceCents;
+    var costCents = isFinite(Number(costYuan)) ? Math.max(0, Math.round(Number(costYuan) * 100)) : 0;
+    if (costCents <= 0) {
+      return { hasCost: false, costCents: 0, regularProfitCents: null, regularMarginPct: null, memberProfitCents: null, memberMarginPct: null };
+    }
+    var calcPct = function (p) {
+      if (p <= 0) return null;
+      return Math.round(((p - costCents) / p) * 1000) / 10;
+    };
+    return {
+      hasCost: true,
+      costCents: costCents,
+      regularProfitCents: priceCents - costCents,
+      regularMarginPct: calcPct(priceCents),
+      memberProfitCents: memberCents - costCents,
+      memberMarginPct: calcPct(memberCents)
+    };
+  }
+
+  function updateMarginPreviewBox(previewId, priceId, memberId, costId) {
+    var box = $(previewId);
+    if (!box) return;
+    var costRaw = $(costId) ? String($(costId).value || '').trim() : '';
+    var costVal = costRaw === '' ? 0 : Number(costRaw);
+    if (!costRaw || !isFinite(costVal) || costVal <= 0) {
+      box.className = 'margin-preview-box';
+      box.textContent = '填写拿货成本后，实时核算常规价与会员价毛利及毛利率（仅后台可见）。';
+      return;
+    }
+    var priceVal = $(priceId) ? Number($(priceId).value || 0) : 0;
+    var memberVal = $(memberId) ? Number($(memberId).value || 0) : 0;
+    var m = computeLocalMargin(priceVal, memberVal, costVal);
+    var memWarn = m.memberMarginPct !== null ? m.memberMarginPct < 15 : (m.memberProfitCents !== null && m.memberProfitCents < 0);
+    var memPctText = m.memberMarginPct !== null ? (' (' + formatMarginPct(m.memberMarginPct) + ')') : '';
+    var regPctText = m.regularMarginPct !== null ? (' (' + formatMarginPct(m.regularMarginPct) + ')') : '';
+    var summary = '实时毛利预览：拿货 ' + formatYuanFromCents(m.costCents) +
+      ' · 会员毛利 ' + formatYuanFromCents(m.memberProfitCents) + memPctText +
+      ' · 常规毛利 ' + formatYuanFromCents(m.regularProfitCents) + regPctText;
+    if (memWarn) {
+      box.className = 'margin-preview-box is-warn num';
+      box.textContent = summary + ' · ⚠ 会员毛利率低于 15%，建议核对售价或成本';
+    } else {
+      box.className = 'margin-preview-box is-ok num';
+      box.textContent = summary;
+    }
+  }
+
+  function renderProductMarginStripHtml(p) {
+    var s = p && p.sourcing ? p.sourcing : null;
+    var costCents = s ? Math.max(0, Math.round(Number(s.costCents) || 0)) : 0;
+    if (costCents <= 0) return '';
+    var memProfit = p.memberProfitCents !== undefined && p.memberProfitCents !== null ? Number(p.memberProfitCents) : null;
+    var memPct = p.memberMarginPct !== undefined && p.memberMarginPct !== null ? Number(p.memberMarginPct) : null;
+    var regProfit = p.regularProfitCents !== undefined && p.regularProfitCents !== null ? Number(p.regularProfitCents) : null;
+    var regPct = p.regularMarginPct !== undefined && p.regularMarginPct !== null ? Number(p.regularMarginPct) : null;
+    var isNeg = (memProfit !== null && memProfit < 0) || (memPct !== null && memPct < 0);
+    var isLow = !isNeg && memPct !== null && memPct < 15;
+    var chipCls = isNeg ? 'margin-chip is-negative' : (isLow ? 'margin-chip is-warn' : 'margin-chip');
+    var memPart = memProfit !== null
+      ? '<span class="' + chipCls + '">会员毛利 ' + escapeHtml(formatYuanFromCents(memProfit)) + (memPct !== null ? ' (' + escapeHtml(formatMarginPct(memPct)) + ')' : '') + '</span>'
+      : '';
+    var regPart = regProfit !== null
+      ? '<span>常规毛利 ' + escapeHtml(formatYuanFromCents(regProfit)) + (regPct !== null ? ' (' + escapeHtml(formatMarginPct(regPct)) + ')' : '') + '</span>'
+      : '';
+    return '<div class="margin-strip num">' +
+      '<span>拿货 <strong>' + escapeHtml(formatYuanFromCents(costCents)) + '</strong></span>' +
+      (memPart ? '<span class="margin-strip-sep">·</span>' + memPart : '') +
+      (regPart ? '<span class="margin-strip-sep">·</span>' + regPart : '') +
+    '</div>';
+  }
+
+  function renderProductUpstreamLinkHtml(p) {
+    var s = p && p.sourcing ? p.sourcing : null;
+    if (!s || !isSafeHttpUrl(s.upstreamUrl)) return '';
+    var name = String(s.upstreamName || '').trim();
+    var label = name ? ('去上游（' + name + '）↗') : '去上游拿货 ↗';
+    return '<a class="btn btn-xs btn-upstream" href="' + escapeHtml(s.upstreamUrl.trim()) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(label) + '</a>';
+  }
+
+  function renderOrderProfitBadgeHtml(o) {
+    if (!o || o.estimatedProfitCents === null || o.estimatedProfitCents === undefined) return '';
+    var profit = Number(o.estimatedProfitCents);
+    if (!isFinite(profit)) return '';
+    var cls = 'order-profit-badge num';
+    if (profit < 0) cls += ' is-danger';
+    else if (profit === 0) cls += ' is-warn';
+    return '<span class="' + cls + '" title="单笔预估毛利">估利 ' + escapeHtml(formatYuanFromCents(profit)) + '</span>';
+  }
+
+  function feishuEventMeta(eventType) {
+    if (eventType === 'order_paid') return { text: '支付成功', cls: 'badge-ok' };
+    if (eventType === 'order_manual') return { text: '预约单', cls: 'badge-info' };
+    if (eventType === 'low_stock') return { text: '低库存', cls: 'badge-warn' };
+    if (eventType === 'test') return { text: '连通测试', cls: 'badge-accent' };
+    return { text: eventType || '通知', cls: 'badge-neutral' };
+  }
+
+  function feishuStatusMeta(status) {
+    if (status === 'sent') return { text: '已发送', cls: 'badge-ok' };
+    if (status === 'failed') return { text: '失败', cls: 'badge-danger' };
+    if (status === 'skipped') return { text: '跳过', cls: 'badge-neutral' };
+    return { text: status || '未知', cls: 'badge-neutral' };
   }
 
   function formatBeijingTime(iso) {
@@ -2313,6 +2757,8 @@ export const CONSOLE_HTML = `<!doctype html>
     state.spuGroups = [];
     state.coupons = [];
     state.settings = null;
+    state.feishuConfig = null;
+    state.feishuLogs = [];
     state.memberships = { siteCodes: [], storeMemberships: [], total: { siteCodes: 0, storeMemberships: 0 } };
     state.revealedCodes = {};
     state.drawerMode = '';
@@ -2635,6 +3081,7 @@ export const CONSOLE_HTML = `<!doctype html>
     if (tab === 'promo') {
       if (state.products.length === 0) loadProducts();
       loadSettings();
+      loadFeishuConfig();
     }
     if (tab === 'memberships') renderMembershipsSection();
   }
@@ -2657,7 +3104,8 @@ export const CONSOLE_HTML = `<!doctype html>
       loadMemberships(),
       loadProducts(),
       loadCoupons(),
-      loadSettings()
+      loadSettings(),
+      loadFeishuConfig()
     ]).then(function () {
       setRefreshing(false);
       var el = $('last-sync-time');
@@ -2802,6 +3250,21 @@ export const CONSOLE_HTML = `<!doctype html>
       }
       state.settings = res.json.settings;
       renderSettingsForm();
+    });
+  }
+
+  function loadFeishuConfig() {
+    return apiCall('/api/admin/notify/config', undefined, { method: 'GET' }).then(function (res) {
+      if (!res.ok || !res.json || !res.json.config) {
+        if (res.status !== 401 && res.status !== 429) {
+          var badges = $('feishu-status-badges');
+          if (badges) badges.innerHTML = '<span class="badge badge-danger">加载失败</span>';
+        }
+        return;
+      }
+      state.feishuConfig = res.json.config;
+      state.feishuLogs = Array.isArray(res.json.recentLogs) ? res.json.recentLogs : [];
+      renderFeishuSection();
     });
   }
 
@@ -2964,6 +3427,7 @@ export const CONSOLE_HTML = `<!doctype html>
       var pinBadge = o.source === 'store'
         ? (o.hasQueryPin ? ' <span class="badge badge-ok" style="font-size:10.5px">已设密码</span>' : ' <span class="badge badge-neutral" style="font-size:10.5px">未设密码</span>')
         : '';
+      var profitBadge = renderOrderProfitBadgeHtml(o);
 
       rowsHtml +=
         '<tr class="clickable-row" data-open-order="' + escapeHtml(oid) + '">' +
@@ -2980,7 +3444,10 @@ export const CONSOLE_HTML = `<!doctype html>
             '<span class="cell-sub mono">' + escapeHtml(o.skuId) + '</span>' +
           '</td>' +
           '<td class="num">' +
-            '<strong style="font-size:14.5px">¥' + escapeHtml(formatMoney(o.amount)) + '</strong>' +
+            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+              '<strong style="font-size:14.5px">¥' + escapeHtml(formatMoney(o.amount)) + '</strong>' +
+              profitBadge +
+            '</div>' +
             couponHint + refundedHint +
           '</td>' +
           '<td>' +
@@ -2999,7 +3466,10 @@ export const CONSOLE_HTML = `<!doctype html>
               '<span class="badge ' + src.cls + '">' + escapeHtml(src.text) + '</span>' +
               '<span class="badge ' + st.cls + '"><span class="badge-dot"></span>' + escapeHtml(st.text) + '</span>' +
             '</div>' +
-            '<div class="order-amount num">¥' + escapeHtml(formatMoney(o.amount)) + '</div>' +
+            '<div class="order-amount-stack">' +
+              '<div class="order-amount num">¥' + escapeHtml(formatMoney(o.amount)) + '</div>' +
+              profitBadge +
+            '</div>' +
           '</div>' +
           '<div class="order-sku">' + escapeHtml(o.skuName || o.skuId) + qtyTag + '</div>' +
           '<div class="order-id-line">' +
@@ -3085,7 +3555,8 @@ export const CONSOLE_HTML = `<!doctype html>
         if (state.productFilter.status === 'active' && !p.active) return false;
         if (state.productFilter.status === 'inactive' && p.active) return false;
         if (q && !grpMatchesQuery) {
-          var hay = [p.skuId, p.spuId, p.specLabel, p.name, p.subtitle, p.category, p.badge, p.promoTag].join(' ').toLowerCase();
+          var sName = p.sourcing && p.sourcing.upstreamName ? p.sourcing.upstreamName : '';
+          var hay = [p.skuId, p.spuId, p.specLabel, p.name, p.subtitle, p.category, p.badge, p.promoTag, sName].join(' ').toLowerCase();
           if (hay.indexOf(q) === -1) return false;
         }
         return true;
@@ -3187,6 +3658,8 @@ export const CONSOLE_HTML = `<!doctype html>
         var defaultBadgeHtml = (!isPro && p.isDefaultSpec && (isMulti || specText))
           ? ' <span class="badge badge-ok">默认</span>'
           : '';
+        var marginStripHtml = isPro ? '' : renderProductMarginStripHtml(p);
+        var upstreamLinkHtml = isPro ? '' : renderProductUpstreamLinkHtml(p);
 
         deskRows +=
           '<tr data-admin-sku-row="' + escapeHtml(p.skuId) + '">' +
@@ -3202,6 +3675,7 @@ export const CONSOLE_HTML = `<!doctype html>
               '<div>常规 <strong>¥' + escapeHtml(formatMoney(p.price)) + '</strong></div>' +
               '<span class="cell-sub" style="color:var(--accent)">会员 ¥' + escapeHtml(formatMoney(p.memberPrice)) + '</span>' +
               origHtml +
+              marginStripHtml +
             '</td>' +
             '<td><span class="badge ' + cm.cls + '">' + escapeHtml(cm.text) + '</span></td>' +
             '<td class="num">' +
@@ -3211,6 +3685,7 @@ export const CONSOLE_HTML = `<!doctype html>
             '<td>' + statusBadge + '</td>' +
             '<td>' +
               '<div class="action-row">' +
+                upstreamLinkHtml +
                 directLinkBtn +
                 '<button type="button" class="btn btn-xs" data-edit-product="' + escapeHtml(p.skuId) + '">编辑</button>' +
                 '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
@@ -3237,8 +3712,10 @@ export const CONSOLE_HTML = `<!doctype html>
               '<span>库存 ' + escapeHtml(p.stockRemaining) + '</span>' +
               '<span>已售 ' + escapeHtml(p.soldCount) + '</span>' +
             '</div>' +
+            marginStripHtml +
             '<div class="order-card-foot" style="margin-top:6px;padding-top:6px">' +
               '<div class="action-row">' +
+                upstreamLinkHtml +
                 directLinkBtn +
                 '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
                 '<button type="button" class="btn btn-xs btn-primary" data-edit-product="' + escapeHtml(p.skuId) + '">编辑</button>' +
@@ -3366,6 +3843,35 @@ export const CONSOLE_HTML = `<!doctype html>
         '</div>';
 
     var featuresText = Array.isArray(p.features) ? p.features.join('\\n') : '';
+    var pSourcing = p.sourcing && typeof p.sourcing === 'object' ? p.sourcing : {};
+    var initCostCents = Number(pSourcing.costCents) > 0 ? Math.round(Number(pSourcing.costCents)) : 0;
+    var initCostYuan = initCostCents > 0 ? String(initCostCents / 100) : '';
+    var sourcingSectionHtml = isStorePro
+      ? ''
+      : '<div id="pf-sourcing-section" class="drawer-section" style="margin-top:14px">' +
+          '<h3 class="drawer-section-title">上游采购与成本核算（仅后台可见，绝不展示给顾客）<span class="badge badge-neutral">内部</span></h3>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-cost-yuan">拿货成本价（元）</label>' +
+              '<input id="pf-cost-yuan" class="input num" type="number" step="0.01" min="0" value="' + escapeHtml(initCostYuan) + '" placeholder="如：92（0 或留空不核算）">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-upstream-name">上游渠道 / 卖家</label>' +
+              '<input id="pf-upstream-name" class="input" type="text" maxlength="64" value="' + escapeHtml(pSourcing.upstreamName || '') + '" placeholder="如：水塔 / 推特卖家">' +
+            '</div>' +
+          '</div>' +
+          '<div id="pf-margin-preview" class="margin-preview-box" style="margin-top:0;margin-bottom:12px">填写拿货成本后，实时核算常规价与会员价毛利及毛利率（仅后台可见）。</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="pf-upstream-url">上游采购链接</label>' +
+            '<input id="pf-upstream-url" class="input mono" type="text" maxlength="500" value="' + escapeHtml(pSourcing.upstreamUrl || '') + '" placeholder="如：https://shuita.xyz/sku/cursor_otp">' +
+            '<div class="form-hint">仅支持 http:// 或 https:// 链接，保存后在商品列表和订单详情中可 1 秒直达上游。</div>' +
+          '</div>' +
+          '<div class="form-row" style="margin-bottom:0">' +
+            '<label class="field-label" for="pf-sourcing-note">采购备注（最多 300 字）</label>' +
+            '<textarea id="pf-sourcing-note" class="textarea" style="min-height:68px" rows="2" maxlength="300" placeholder="如：拿货口令、换汇汇率提醒或渠道注意事项">' + escapeHtml(pSourcing.sourcingNote || '') + '</textarea>' +
+          '</div>' +
+        '</div>';
+
     var bodyHtml =
       '<div id="drawer-action-error" class="alert alert-danger hidden" role="alert"></div>' +
       '<form id="form-product-upsert">' +
@@ -3504,6 +4010,8 @@ export const CONSOLE_HTML = `<!doctype html>
             '<input id="pf-account-label" class="input" type="text" maxlength="120" value="' + escapeHtml(p.accountInputLabel) + '" placeholder="例如：代充账号 / 官方支付链接">' +
           '</div>' +
         '</div>' +
+
+        sourcingSectionHtml +
 
         '<div style="margin-top:14px">' +
           '<button type="submit" id="btn-submit-product" class="btn btn-primary btn-block">' + (existing ? '保存商品修改' : '确认创建商品') + '</button>' +
@@ -3671,11 +4179,23 @@ export const CONSOLE_HTML = `<!doctype html>
 
     var skuInp = $('pf-sku');
     var spuSec = $('pf-spu-section');
-    if (skuInp && spuSec && !isEdit) {
+    var srcSec = $('pf-sourcing-section');
+    if (skuInp && !isEdit) {
       skuInp.addEventListener('input', function () {
-        spuSec.classList.toggle('hidden', skuInp.value.trim() === 'store-pro');
+        var isProTyped = skuInp.value.trim() === 'store-pro';
+        if (spuSec) spuSec.classList.toggle('hidden', isProTyped);
+        if (srcSec) srcSec.classList.toggle('hidden', isProTyped);
       });
     }
+
+    var syncPfMargin = function () {
+      updateMarginPreviewBox('pf-margin-preview', 'pf-price', 'pf-member-price', 'pf-cost-yuan');
+    };
+    ['pf-price', 'pf-member-price', 'pf-cost-yuan'].forEach(function (fid) {
+      var el = $(fid);
+      if (el) el.addEventListener('input', syncPfMargin);
+    });
+    syncPfMargin();
 
     bindImageUploaderControls({
       urlInputId: 'pf-image-url',
@@ -3748,6 +4268,34 @@ export const CONSOLE_HTML = `<!doctype html>
           } else if (existing && ((existing.spuId && existing.spuId !== existing.skuId) || (existing.specLabel && String(existing.specLabel).trim()))) {
             // Explicitly restore standalone single-spec product
             payload.spuId = '';
+          }
+        }
+
+        if (skuId !== 'store-pro' && $('pf-sourcing-section')) {
+          var pfCostRaw = ($('pf-cost-yuan').value || '').trim();
+          var pfCostNum = pfCostRaw === '' ? 0 : Number(pfCostRaw);
+          if (pfCostRaw !== '' && (!isFinite(pfCostNum) || pfCostNum < 0)) {
+            showDrawerActionError('拿货成本价必须为大于等于 0 的数字');
+            return;
+          }
+          var pfCostCents = Math.round(pfCostNum * 100);
+          var pfUpstreamUrl = ($('pf-upstream-url').value || '').trim();
+          if (pfUpstreamUrl && !isSafeHttpUrl(pfUpstreamUrl)) {
+            showDrawerActionError('上游采购链接必须为合法的 http:// 或 https:// 地址（不含空白）');
+            return;
+          }
+          var pfUpstreamName = ($('pf-upstream-name').value || '').trim();
+          var pfSourcingNote = ($('pf-sourcing-note').value || '').trim();
+          var prevS = existing && existing.sourcing ? existing.sourcing : null;
+          var hadPrevSourcing = Boolean(
+            prevS && (prevS.upstreamUrl || prevS.upstreamName || Number(prevS.costCents) > 0 || prevS.sourcingNote)
+          );
+          var hasNewSourcing = Boolean(pfUpstreamUrl || pfUpstreamName || pfCostCents > 0 || pfSourcingNote);
+          if (hadPrevSourcing || hasNewSourcing) {
+            payload.upstreamUrl = pfUpstreamUrl;
+            payload.upstreamName = pfUpstreamName;
+            payload.costCents = pfCostCents;
+            payload.sourcingNote = pfSourcingNote;
           }
         }
 
@@ -3891,10 +4439,41 @@ export const CONSOLE_HTML = `<!doctype html>
             '<input id="as-custom-name" class="input" type="text" maxlength="120" placeholder="留空自动生成「' + escapeHtml(grp.title || spuId) + '（规格名）」">' +
           '</div>' +
         '</div>' +
+        '<div class="drawer-section" style="margin-top:14px">' +
+          '<h3 class="drawer-section-title">上游采购与成本核算（仅后台可见，绝不展示给顾客）<span class="badge badge-neutral">内部</span></h3>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="as-cost-yuan">拿货成本价（元）</label>' +
+              '<input id="as-cost-yuan" class="input num" type="number" step="0.01" min="0" placeholder="如：92（0 或留空不核算）">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="as-upstream-name">上游渠道 / 卖家</label>' +
+              '<input id="as-upstream-name" class="input" type="text" maxlength="64" placeholder="如：水塔 / 推特卖家">' +
+            '</div>' +
+          '</div>' +
+          '<div id="as-margin-preview" class="margin-preview-box" style="margin-top:0;margin-bottom:12px">填写拿货成本后，实时核算常规价与会员价毛利及毛利率（仅后台可见）。</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="as-upstream-url">上游采购链接</label>' +
+            '<input id="as-upstream-url" class="input mono" type="text" maxlength="500" placeholder="如：https://shuita.xyz/sku/cursor_otp">' +
+          '</div>' +
+          '<div class="form-row" style="margin-bottom:0">' +
+            '<label class="field-label" for="as-sourcing-note">采购备注（最多 300 字）</label>' +
+            '<textarea id="as-sourcing-note" class="textarea" style="min-height:68px" rows="2" maxlength="300" placeholder="如：拿货口令、换汇汇率提醒或渠道注意事项"></textarea>' +
+          '</div>' +
+        '</div>' +
         '<div style="margin-top:14px">' +
           '<button type="submit" id="btn-submit-spu-sku" class="btn btn-primary btn-block">确认新增规格（SKU）</button>' +
         '</div>' +
       '</form>';
+
+    var syncAsMargin = function () {
+      updateMarginPreviewBox('as-margin-preview', 'as-price', 'as-member-price', 'as-cost-yuan');
+    };
+    ['as-price', 'as-member-price', 'as-cost-yuan'].forEach(function (fid) {
+      var el = $(fid);
+      if (el) el.addEventListener('input', syncAsMargin);
+    });
+    syncAsMargin();
 
     var form = $('form-spu-add-sku');
     if (form) {
@@ -3910,6 +4489,20 @@ export const CONSOLE_HTML = `<!doctype html>
           showDrawerActionError('请完整填写合法的新 SKU 标识、规格名称与常规价');
           return;
         }
+        var asCostRaw = ($('as-cost-yuan').value || '').trim();
+        var asCostNum = asCostRaw === '' ? 0 : Number(asCostRaw);
+        if (asCostRaw !== '' && (!isFinite(asCostNum) || asCostNum < 0)) {
+          showDrawerActionError('拿货成本价必须为大于等于 0 的数字');
+          return;
+        }
+        var asCostCents = Math.round(asCostNum * 100);
+        var asUpstreamUrl = ($('as-upstream-url').value || '').trim();
+        if (asUpstreamUrl && !isSafeHttpUrl(asUpstreamUrl)) {
+          showDrawerActionError('上游采购链接必须为合法的 http:// 或 https:// 地址（不含空白）');
+          return;
+        }
+        var asUpstreamName = ($('as-upstream-name').value || '').trim();
+        var asSourcingNote = ($('as-sourcing-note').value || '').trim();
         var payload = {
           skuId: newSkuId,
           specLabel: specLabel,
@@ -3921,6 +4514,12 @@ export const CONSOLE_HTML = `<!doctype html>
           specSortOrder: isFinite(specSort) ? Math.max(0, Math.min(99999, specSort)) : 100,
           isDefaultSpec: $('as-is-default').checked
         };
+        if (asUpstreamUrl || asUpstreamName || asCostCents > 0 || asSourcingNote) {
+          payload.upstreamUrl = asUpstreamUrl;
+          payload.upstreamName = asUpstreamName;
+          payload.costCents = asCostCents;
+          payload.sourcingNote = asSourcingNote;
+        }
         var customName = ($('as-custom-name').value || '').trim();
         if (customName) payload.name = customName;
 
@@ -4403,6 +5002,152 @@ export const CONSOLE_HTML = `<!doctype html>
     updateTermsCharCounter();
   }
 
+  /* ==================== Render: Feishu Notify Config & Logs ==================== */
+  function showFeishuFeedback(message, type) {
+    var box = $('feishu-feedback');
+    if (!box) return;
+    if (!message) {
+      box.classList.add('hidden');
+      box.textContent = '';
+      return;
+    }
+    var cls = type === 'ok' ? 'alert-ok' : (type === 'warn' ? 'alert-warn' : 'alert-danger');
+    box.className = 'alert ' + cls;
+    box.textContent = message;
+  }
+
+  function renderFeishuSection() {
+    var cfg = state.feishuConfig;
+    if (!cfg) return;
+    var badgesEl = $('feishu-status-badges');
+    if (badgesEl) {
+      var statusBadge = '';
+      if (!cfg.webhookConfigured) {
+        statusBadge = '<span class="badge badge-neutral">未配置</span>';
+      } else if (!cfg.enabled) {
+        statusBadge = '<span class="badge badge-warn">未启用</span>';
+      } else if (cfg.source === 'settings') {
+        statusBadge = '<span class="badge badge-ok"><span class="badge-dot"></span>已启用 · 后台配置</span>';
+      } else if (cfg.source === 'env') {
+        statusBadge = '<span class="badge badge-info"><span class="badge-dot"></span>已启用 · 环境变量</span>';
+      } else {
+        statusBadge = '<span class="badge badge-neutral">未配置</span>';
+      }
+      var signBadge = cfg.hasSigningSecret
+        ? '<span class="badge badge-ok">已开启加签</span>'
+        : '<span class="badge badge-neutral">未加签</span>';
+      badgesEl.innerHTML = statusBadge + signBadge;
+    }
+
+    var maskedEl = $('feishu-webhook-masked');
+    if (maskedEl) {
+      maskedEl.textContent = (cfg.webhookConfigured && cfg.webhookMasked)
+        ? cfg.webhookMasked
+        : '尚未配置 Webhook 地址';
+    }
+
+    var sourceNoteEl = $('feishu-source-note');
+    if (sourceNoteEl) {
+      if (cfg.source === 'env') {
+        sourceNoteEl.textContent = '当前回退使用 Worker 环境变量；保存后台地址后将优先使用后台配置';
+        sourceNoteEl.classList.remove('hidden');
+      } else {
+        sourceNoteEl.textContent = '';
+        sourceNoteEl.classList.add('hidden');
+      }
+    }
+
+    if ($('fn-enabled')) $('fn-enabled').checked = !!cfg.enabled;
+    if ($('fn-notify-paid')) $('fn-notify-paid').checked = !!cfg.notifyOnPaid;
+    if ($('fn-notify-manual')) $('fn-notify-manual').checked = !!cfg.notifyOnManualOrder;
+    if ($('fn-notify-low-stock')) $('fn-notify-low-stock').checked = !!cfg.notifyOnLowStock;
+
+    var clearWebhookBtn = $('btn-feishu-clear-webhook');
+    if (clearWebhookBtn) {
+      clearWebhookBtn.classList.toggle('hidden', !(cfg.webhookConfigured && cfg.source === 'settings'));
+    }
+    var clearSecretBtn = $('btn-feishu-clear-secret');
+    if (clearSecretBtn) {
+      clearSecretBtn.classList.toggle('hidden', !(cfg.hasSigningSecret && cfg.source === 'settings'));
+    }
+
+    renderFeishuLogs();
+  }
+
+  function renderFeishuLogs() {
+    var desktopWrap = $('feishu-logs-desktop');
+    var mobileWrap = $('feishu-logs-mobile');
+    if (!desktopWrap || !mobileWrap) return;
+    var logs = Array.isArray(state.feishuLogs) ? state.feishuLogs : [];
+    if (logs.length === 0) {
+      var emptyHtml = '<div class="empty-state" style="padding:22px 14px"><div class="empty-title" style="font-size:13.5px">暂无推送记录</div><div style="font-size:12.5px">保存 Webhook 后点击「发送测试推送」，或等待新订单自动触发推送。</div></div>';
+      desktopWrap.innerHTML = emptyHtml;
+      mobileWrap.innerHTML = emptyHtml;
+      return;
+    }
+
+    var rowsHtml = '';
+    var cardsHtml = '';
+    for (var i = 0; i < logs.length; i++) {
+      var lg = logs[i];
+      var evMeta = feishuEventMeta(lg.eventType);
+      var stMeta = feishuStatusMeta(lg.status);
+      var timeStr = formatBeijingTime(lg.createdAt);
+      var httpTag = Number(lg.httpStatus) > 0 ? ('HTTP ' + lg.httpStatus) : '';
+      var refHtml = '';
+      if (lg.orderId) {
+        refHtml += '<button type="button" class="btn btn-xs btn-ghost mono" style="padding:0;min-height:auto;color:var(--accent)" data-open-order="' + escapeHtml(lg.orderId) + '">' + escapeHtml(lg.orderId) + '</button>';
+      }
+      if (lg.skuId) {
+        refHtml += (refHtml ? ' ' : '') + '<span class="code-chip">' + escapeHtml(lg.skuId) + '</span>';
+      }
+      if (!refHtml) refHtml = '<span style="color:var(--subtle)">—</span>';
+
+      var logErrCls = lg.status === 'skipped' ? 'feishu-log-error is-muted' : 'feishu-log-error';
+      rowsHtml +=
+        '<tr>' +
+          '<td class="num" style="white-space:nowrap;font-size:12px">' + escapeHtml(timeStr) + '</td>' +
+          '<td><span class="badge ' + evMeta.cls + '">' + escapeHtml(evMeta.text) + '</span></td>' +
+          '<td>' +
+            '<span class="badge ' + stMeta.cls + '"><span class="badge-dot"></span>' + escapeHtml(stMeta.text) + '</span>' +
+            (httpTag ? '<span class="cell-sub mono">' + escapeHtml(httpTag) + '</span>' : '') +
+          '</td>' +
+          '<td>' + refHtml + '</td>' +
+          '<td>' +
+            '<div style="font-weight:500;overflow-wrap:anywhere">' + escapeHtml(lg.summary || '—') + '</div>' +
+            (lg.errorMessage ? '<div class="' + logErrCls + '">' + escapeHtml(lg.errorMessage) + '</div>' : '') +
+          '</td>' +
+        '</tr>';
+
+      cardsHtml +=
+        '<div class="feishu-log-item">' +
+          '<div class="feishu-log-head">' +
+            '<div class="feishu-status-badges">' +
+              '<span class="badge ' + evMeta.cls + '">' + escapeHtml(evMeta.text) + '</span>' +
+              '<span class="badge ' + stMeta.cls + '"><span class="badge-dot"></span>' + escapeHtml(stMeta.text) + '</span>' +
+              (httpTag ? '<span class="badge badge-neutral mono">' + escapeHtml(httpTag) + '</span>' : '') +
+            '</div>' +
+            '<span class="num" style="font-size:11.5px;color:var(--subtle)">' + escapeHtml(timeStr) + '</span>' +
+          '</div>' +
+          '<div class="feishu-log-summary">' + escapeHtml(lg.summary || '—') + '</div>' +
+          ((lg.orderId || lg.skuId)
+            ? '<div class="feishu-log-meta">' +
+                (lg.orderId ? '<span>订单：<button type="button" class="btn btn-xs btn-ghost mono" style="padding:0;min-height:auto;color:var(--accent)" data-open-order="' + escapeHtml(lg.orderId) + '">' + escapeHtml(lg.orderId) + '</button></span>' : '') +
+                (lg.skuId ? '<span>SKU：<span class="mono">' + escapeHtml(lg.skuId) + '</span></span>' : '') +
+              '</div>'
+            : '') +
+          (lg.errorMessage ? '<div class="' + logErrCls + '">' + escapeHtml(lg.errorMessage) + '</div>' : '') +
+        '</div>';
+    }
+
+    desktopWrap.innerHTML =
+      '<table class="data-table">' +
+        '<thead><tr><th>时间（北京时间）</th><th>事件</th><th>状态</th><th>订单号 / SKU</th><th>摘要与错误信息</th></tr></thead>' +
+        '<tbody>' + rowsHtml + '</tbody>' +
+      '</table>';
+    mobileWrap.innerHTML = cardsHtml;
+  }
+
   /* ==================== Render: Memberships & Stock ==================== */
   function renderMemberStatusPills() {
     var pills = state.memberTab === 'site'
@@ -4827,6 +5572,57 @@ export const CONSOLE_HTML = `<!doctype html>
       (o.fulfillmentNote ? '<div class="kv-row"><span class="kv-key">发货备注</span><span class="kv-val">' + escapeHtml(o.fulfillmentNote) + '</span></div>' : '');
 
     sections.push('<div class="drawer-section"><h3 class="drawer-section-title">订单基础信息</h3><div class="kv-list">' + infoRows + '</div></div>');
+
+    /* 1b. Sourcing & Estimated Profit (store orders, admin only) */
+    if (source === 'store') {
+      var oSourcing = o.sourcing && typeof o.sourcing === 'object' ? o.sourcing : null;
+      var hasOrderUpstream = Boolean(oSourcing && isSafeHttpUrl(oSourcing.upstreamUrl));
+      var hasOrderCost = o.estimatedCostCents !== null && o.estimatedCostCents !== undefined && isFinite(Number(o.estimatedCostCents));
+      var hasOrderProfit = o.estimatedProfitCents !== null && o.estimatedProfitCents !== undefined && isFinite(Number(o.estimatedProfitCents));
+      var hasOrderSourcingMeta = Boolean(
+        oSourcing && (hasOrderUpstream || oSourcing.upstreamName || Number(oSourcing.costCents) > 0 || oSourcing.sourcingNote)
+      );
+      if (hasOrderSourcingMeta || hasOrderCost || hasOrderProfit) {
+        var profitNum = hasOrderProfit ? Number(o.estimatedProfitCents) : null;
+        var profitCls = profitNum === null ? '' : (profitNum < 0 ? ' is-danger' : (profitNum === 0 ? ' is-warn' : ' is-ok'));
+        var tilesHtml = (hasOrderCost || hasOrderProfit)
+          ? '<div class="order-profit-grid num">' +
+              '<div class="order-profit-tile">' +
+                '<div class="order-profit-tile-label">预估成本</div>' +
+                '<div class="order-profit-tile-val">' + (hasOrderCost ? escapeHtml(formatYuanFromCents(o.estimatedCostCents)) : '—') + '</div>' +
+              '</div>' +
+              '<div class="order-profit-tile">' +
+                '<div class="order-profit-tile-label">预估毛利</div>' +
+                '<div class="order-profit-tile-val' + profitCls + '">' + (hasOrderProfit ? escapeHtml(formatYuanFromCents(o.estimatedProfitCents)) : '—') + '</div>' +
+              '</div>' +
+            '</div>'
+          : '';
+        var basisNoteHtml = o.estimatedProfitBasis === 'product'
+          ? '<div class="form-hint" style="margin-top:0;margin-bottom:8px">按商品实付估算，不含年卡费</div>'
+          : '';
+        var sRows = '';
+        if (oSourcing && oSourcing.upstreamName) {
+          sRows += '<div class="kv-row"><span class="kv-key">上游渠道</span><span class="kv-val">' + escapeHtml(oSourcing.upstreamName) + '</span></div>';
+        }
+        if (oSourcing && oSourcing.sourcingNote) {
+          sRows += '<div class="kv-row"><span class="kv-key">采购备注</span><span class="kv-val">' + escapeHtml(oSourcing.sourcingNote) + '</span></div>';
+        }
+        var upstreamCtaHtml = hasOrderUpstream
+          ? '<div style="margin-top:10px">' +
+              '<a class="btn btn-primary btn-block" href="' + escapeHtml(oSourcing.upstreamUrl.trim()) + '" target="_blank" rel="noopener noreferrer">前往上游采购 ↗</a>' +
+            '</div>'
+          : '';
+        sections.push(
+          '<div class="drawer-section sourcing-order-card" id="order-sourcing-card">' +
+            '<h3 class="drawer-section-title">采购与毛利 <span class="badge badge-neutral">仅后台可见</span></h3>' +
+            tilesHtml +
+            basisNoteHtml +
+            (sRows ? '<div class="kv-list">' + sRows + '</div>' : '') +
+            upstreamCtaHtml +
+          '</div>'
+        );
+      }
+    }
 
     /* 2. Linked Membership / Code */
     if (d.membership) {
@@ -5527,6 +6323,115 @@ export const CONSOLE_HTML = `<!doctype html>
       renderSettingsForm();
       loadMemberships();
       showToast('促销与说明设置已保存生效', 'ok');
+    });
+  });
+
+  /* Feishu Notify Config & Test Form */
+  $('feishu-notify-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    showFeishuFeedback('', '');
+    var btn = $('btn-feishu-save');
+    var payload = {
+      enabled: $('fn-enabled').checked,
+      notifyOnPaid: $('fn-notify-paid').checked,
+      notifyOnManualOrder: $('fn-notify-manual').checked,
+      notifyOnLowStock: $('fn-notify-low-stock').checked
+    };
+    var rawUrl = ($('fn-webhook-url').value || '').trim();
+    if (rawUrl) payload.webhookUrl = rawUrl;
+    var rawSecret = ($('fn-signing-secret').value || '').trim();
+    if (rawSecret) payload.signingSecret = rawSecret;
+
+    btn.disabled = true;
+    btn.textContent = '正在保存…';
+    apiCall('/api/admin/notify/config', payload, { method: 'PUT' }).then(function (res) {
+      btn.disabled = false;
+      btn.textContent = '保存推送配置';
+      if (!res.ok || !res.json || !res.json.ok) {
+        var msg = res.error || '保存飞书推送配置失败';
+        showFeishuFeedback(msg, 'danger');
+        showToast(msg, 'danger');
+        return;
+      }
+      $('fn-webhook-url').value = '';
+      $('fn-signing-secret').value = '';
+      state.feishuConfig = res.json.config;
+      renderFeishuSection();
+      showFeishuFeedback('飞书推送配置已保存生效。', 'ok');
+      showToast('飞书推送配置已保存', 'ok');
+      loadFeishuConfig();
+    });
+  });
+
+  $('btn-feishu-test').addEventListener('click', function () {
+    showFeishuFeedback('', '');
+    var btn = $('btn-feishu-test');
+    btn.disabled = true;
+    btn.textContent = '正在发送测试推送…';
+    apiCall('/api/admin/notify/test', {}, { method: 'POST' }).then(function (res) {
+      btn.disabled = false;
+      btn.textContent = '发送测试推送';
+      if (res.ok && res.json && res.json.ok) {
+        var statusTxt = res.json.httpStatus ? ('HTTP ' + res.json.httpStatus) : 'HTTP 200';
+        var msTxt = res.json.latencyMs !== undefined ? (' · 耗时 ' + res.json.latencyMs + ' ms') : '';
+        var okMsg = '测试推送已发送成功（' + statusTxt + msTxt + '），请查看飞书群通知。';
+        showFeishuFeedback(okMsg, 'ok');
+        showToast('飞书测试推送发送成功', 'ok');
+      } else {
+        var failMsg = res.error || '测试推送发送失败';
+        showFeishuFeedback(failMsg, 'danger');
+        showToast(failMsg, 'danger');
+      }
+      loadFeishuConfig();
+    });
+  });
+
+  $('btn-feishu-clear-webhook').addEventListener('click', function () {
+    showFeishuFeedback('', '');
+    var btn = $('btn-feishu-clear-webhook');
+    btn.disabled = true;
+    apiCall('/api/admin/notify/config', { clearWebhook: true }, { method: 'PUT' }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok || !res.json || !res.json.ok) {
+        var msg = res.error || '清除 Webhook 地址失败';
+        showFeishuFeedback(msg, 'danger');
+        showToast(msg, 'danger');
+        return;
+      }
+      $('fn-webhook-url').value = '';
+      state.feishuConfig = res.json.config;
+      renderFeishuSection();
+      showFeishuFeedback('已清除后台保存的飞书 Webhook 地址。', 'warn');
+      showToast('已清除 Webhook 地址', 'ok');
+    });
+  });
+
+  $('btn-feishu-clear-secret').addEventListener('click', function () {
+    showFeishuFeedback('', '');
+    var btn = $('btn-feishu-clear-secret');
+    btn.disabled = true;
+    apiCall('/api/admin/notify/config', { clearSigningSecret: true }, { method: 'PUT' }).then(function (res) {
+      btn.disabled = false;
+      if (!res.ok || !res.json || !res.json.ok) {
+        var msg = res.error || '清除加签密钥失败';
+        showFeishuFeedback(msg, 'danger');
+        showToast(msg, 'danger');
+        return;
+      }
+      $('fn-signing-secret').value = '';
+      state.feishuConfig = res.json.config;
+      renderFeishuSection();
+      showFeishuFeedback('已清除安全加签密钥。', 'warn');
+      showToast('已清除加签密钥', 'ok');
+    });
+  });
+
+  $('btn-feishu-refresh-logs').addEventListener('click', function () {
+    var btn = $('btn-feishu-refresh-logs');
+    btn.disabled = true;
+    loadFeishuConfig().then(function () {
+      btn.disabled = false;
+      showToast('推送记录已刷新', 'ok');
     });
   });
 
