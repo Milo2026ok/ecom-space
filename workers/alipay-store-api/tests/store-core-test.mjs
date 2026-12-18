@@ -302,7 +302,16 @@ await test('manual：下单返回裸对象、服务端定价、requestId 幂等�
   const res = await manualOrder(env, { skuId: 'chatgpt-plus', quantity: 1, requestId: 'req-manual-001' });
   assert.equal(res.status, 200, res.text);
   assert.equal(res.json.ok, undefined);
-  assert.deepEqual(Object.keys(res.json).sort(), ['amount', 'orderId', 'queryToken', 'status']);
+  assert.deepEqual(Object.keys(res.json).sort(), [
+    'amount',
+    'amountCents',
+    'bundleMembershipIncluded',
+    'orderId',
+    'pricingTier',
+    'queryToken',
+    'quotaFallbackReason',
+    'status',
+  ]);
   assert.match(res.json.orderId, /^SO[A-Z0-9]+$/);
   assert.equal(res.json.amount, 168);
   assert.equal(typeof res.json.amount, 'number');

@@ -101,9 +101,13 @@ function isProvidedValue(value: unknown): boolean {
   return value !== undefined && value !== null && value !== '';
 }
 
-/** 请求体是否携带 memberContact / memberQueryPin（任一非空即视为尝试使用联系人会员凭证） */
+/** 请求体是否携带 memberContact / memberQueryPin / memberQueryPassword（任一非空即视为尝试使用联系人会员凭证） */
 export function hasMemberContactCredential(body: Record<string, unknown>): boolean {
-  return isProvidedValue(body.memberContact) || isProvidedValue(body.memberQueryPin);
+  return (
+    isProvidedValue(body.memberContact) ||
+    isProvidedValue(body.memberQueryPin) ||
+    isProvidedValue(body.memberQueryPassword)
+  );
 }
 
 /* -------------------------------------------------------------------------- */

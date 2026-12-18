@@ -21,6 +21,17 @@ import {
   requireOrderAccessSchema,
   resolveMembershipByContactPin,
 } from './store-access.ts';
+import {
+  computeMemberQuota,
+  DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
+  DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
+  MAX_MEMBER_ORDER_LIMIT,
+  quotaFallbackReasonFromQuota,
+  SETTING_KEY_MEMBER_ANNUAL_LIMIT,
+  SETTING_KEY_MEMBER_MONTHLY_LIMIT,
+  type MemberQuotaSummary,
+  type QuotaFallbackReason,
+} from './member-quota.ts';
 
 /* -------------------------------------------------------------------------- */
 /* 常量与类型                                                                  */
@@ -108,6 +119,8 @@ export interface StoreSettings {
   showLowStockBadge: boolean;
   termsTitle: string;
   termsContent: string;
+  memberMonthlyOrderLimit: number;
+  memberAnnualOrderLimit: number;
 }
 
 export const PRODUCT_SKU_PATTERN = /^[a-z0-9][a-z0-9-]{1,47}$/;
@@ -136,13 +149,15 @@ const SETTINGS_KEYS = {
   showLowStockBadge: 'show_low_stock_badge',
   termsTitle: 'terms_title',
   termsContent: 'terms_content',
+  memberMonthlyOrderLimit: SETTING_KEY_MEMBER_MONTHLY_LIMIT,
+  memberAnnualOrderLimit: SETTING_KEY_MEMBER_ANNUAL_LIMIT,
 } as const;
 
 export const DEFAULT_TERMS_TITLE = '商店会员权益与售后保障说明';
 
 export const DEFAULT_TERMS_CONTENT =
   '欢迎使用本商店。为保障您的会员权益与售后体验，请在购买前仔细阅读以下说明：\n' +
-  '1. 商店会员权益（¥99/年）：自付款开通之日起 365 天内有效，享全店商品会员专享价、优先稳妥渠道与专属售后保障；到期前可按年续费。\n' +
+  '1. 商店会员权益（¥99/年）：自付款开通之日起 365 天内有效，享全店商品会员专享价、优先稳妥渠道与专属售后保障；到期前可按年续费。每个年度会员每月限享会员权益订单 3 单，全年上限 18 单，超限后仍可正常下单并自动按非会员价结算；商店会员权益仅限本人合理自用，禁止共享或用于商业代购，违规平台有权收回权益。\n' +
   '2. 会员专属售后保障（除 Claude 外）：仅限有效期内「商店会员权益」会员，在正常使用前提下，除 Claude 相关商品外：下单 7 天内（自下单付款起算 7×24 小时内）出现渠道异常，支持全额退款；超过 7 天出现渠道异常，根据订单下单时间按剩余未使用天数比例折算退款（单笔退款上限不超过该笔订单实付金额）。\n' +
   '3. Claude 商品特别说明：受上游平台风控策略限制，Claude 相关商品不适用上述 7 天全额退款及超过 7 天按剩余时间比例退款条款，具体售后口径以商品详情及客服人工核对为准。\n' +
   '4. 正常使用前提与不适用情形：上述保障仅适用于合规个人正常自用引发的渠道端异常；因多人共享账号、违反官方服务条款、滥用/违规脚本或高危节点触发封号，或拒绝配合提供异常截图/录屏核验的情形，不适用本保障。\n' +
@@ -157,6 +172,8 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   showLowStockBadge: true,
   termsTitle: DEFAULT_TERMS_TITLE,
   termsContent: DEFAULT_TERMS_CONTENT,
+  memberMonthlyOrderLimit: DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
+  memberAnnualOrderLimit: DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
 };
 
 interface SeedProductDef {
@@ -486,6 +503,18 @@ export async function ensureCatalogSeeded(env: Env): Promise<void> {
     await insertSettingDefault(env, SETTINGS_KEYS.showLowStockBadge, DEFAULT_SETTINGS.showLowStockBadge, nowIso);
     await insertSettingDefault(env, SETTINGS_KEYS.termsTitle, DEFAULT_SETTINGS.termsTitle, nowIso);
     await insertSettingDefault(env, SETTINGS_KEYS.termsContent, DEFAULT_SETTINGS.termsContent, nowIso);
+    await insertSettingDefault(
+      env,
+      SETTINGS_KEYS.memberMonthlyOrderLimit,
+      DEFAULT_SETTINGS.memberMonthlyOrderLimit,
+      nowIso
+    );
+    await insertSettingDefault(
+      env,
+      SETTINGS_KEYS.memberAnnualOrderLimit,
+      DEFAULT_SETTINGS.memberAnnualOrderLimit,
+      nowIso
+    );
   } catch (error) {
     console.error('商店目录种子写入失败:', error instanceof Error ? error.message : error);
   }
@@ -582,6 +611,28 @@ export function resolveDynamicUnitPriceCents(product: {
   const picked = useMember ? member : regular;
   if (!Number.isSafeInteger(picked) || picked <= 0) return null;
   return picked;
+}
+
+/**
+ * 读取商店年度会员（store-pro）当前权威售价（单位：分），供「顺手加购年度会员」组合单与试算使用。
+ * - 若 D1 已配置 store-pro 且被管理端显式下架（active=0），抛 409 MEMBERSHIP_UNAVAILABLE；
+ * - 否则优先取 D1 store-pro 售价，未初始化时回退内置目录（¥99 = 9900 分）。
+ */
+export async function resolveStoreProMembershipPriceCents(env: Env): Promise<number> {
+  const dynamicPro = await findDynamicProduct(env, 'store-pro');
+  if (dynamicPro) {
+    if (dynamicPro.active !== 1) {
+      throw new ApiError(409, 'MEMBERSHIP_UNAVAILABLE', '商店年度会员暂未开放购买');
+    }
+    const price = resolveDynamicUnitPriceCents(dynamicPro, true);
+    if (price !== null && price > 0) return price;
+  }
+  const fallback = DEFAULT_CATALOG.find((item) => item.skuId === 'store-pro');
+  const fallbackCents = fallback ? parseAmountToCents(fallback.memberPrice) : 9900;
+  if (fallbackCents === null || fallbackCents <= 0) {
+    throw new ApiError(500, 'INVALID_CATALOG_PRICE', '商店年度会员价格配置异常');
+  }
+  return fallbackCents;
 }
 
 export function normalizeDynamicFulfillmentKind(raw: unknown): DynamicFulfillmentKind {
@@ -1023,19 +1074,17 @@ export async function getStoreSettings(env: Env): Promise<StoreSettings> {
     showLowStockBadge: DEFAULT_SETTINGS.showLowStockBadge,
     termsTitle: DEFAULT_SETTINGS.termsTitle,
     termsContent: DEFAULT_SETTINGS.termsContent,
+    memberMonthlyOrderLimit: DEFAULT_SETTINGS.memberMonthlyOrderLimit,
+    memberAnnualOrderLimit: DEFAULT_SETTINGS.memberAnnualOrderLimit,
   };
   if (!(await isCatalogSchemaReady(env))) return settings;
   try {
+    const allKeys = Object.values(SETTINGS_KEYS);
+    const placeholders = allKeys.map(() => '?').join(', ');
     const rows = await dbAllLocal<{ key: string; value_json: string }>(
       env,
-      'SELECT key, value_json FROM store_settings WHERE key IN (?, ?, ?, ?, ?, ?, ?)',
-      SETTINGS_KEYS.promoBanner,
-      SETTINGS_KEYS.contactWechat,
-      SETTINGS_KEYS.afterSaleNotice,
-      SETTINGS_KEYS.showSoldCount,
-      SETTINGS_KEYS.showLowStockBadge,
-      SETTINGS_KEYS.termsTitle,
-      SETTINGS_KEYS.termsContent
+      `SELECT key, value_json FROM store_settings WHERE key IN (${placeholders})`,
+      ...allKeys
     );
     for (const row of rows) {
       const value = parseJsonSafe(row.value_json, undefined);
@@ -1053,6 +1102,24 @@ export async function getStoreSettings(env: Env): Promise<StoreSettings> {
         if (typeof value === 'string') settings.termsTitle = sanitizeText(value, 120);
       } else if (row.key === SETTINGS_KEYS.termsContent) {
         if (typeof value === 'string') settings.termsContent = sanitizeText(value, 12000);
+      } else if (row.key === SETTINGS_KEYS.memberMonthlyOrderLimit) {
+        if (
+          typeof value === 'number' &&
+          Number.isSafeInteger(value) &&
+          value >= 0 &&
+          value <= MAX_MEMBER_ORDER_LIMIT
+        ) {
+          settings.memberMonthlyOrderLimit = value;
+        }
+      } else if (row.key === SETTINGS_KEYS.memberAnnualOrderLimit) {
+        if (
+          typeof value === 'number' &&
+          Number.isSafeInteger(value) &&
+          value >= 0 &&
+          value <= MAX_MEMBER_ORDER_LIMIT
+        ) {
+          settings.memberAnnualOrderLimit = value;
+        }
       }
     }
   } catch {
@@ -1079,6 +1146,10 @@ export async function handlePublicStoreCatalog(env: Env): Promise<Record<string,
     ok: true,
     products: rows.map((row) => toPublicProductView(env, row, stats)),
     settings,
+    memberQuotaPolicy: {
+      monthlyLimit: settings.memberMonthlyOrderLimit,
+      annualLimit: settings.memberAnnualOrderLimit,
+    },
     onlineGlobalEnabled: isPublicOnlineFlagOn(env),
   };
 }
@@ -1093,10 +1164,12 @@ export async function handlePublicStoreTerms(env: Env): Promise<Record<string, u
   const settings = await getStoreSettings(env);
   let updatedAt = '';
   try {
+    const allKeys = Object.values(SETTINGS_KEYS);
+    const placeholders = allKeys.map(() => '?').join(', ');
     const row = await dbFirstLocal<{ updated_at: string | null }>(
       env,
-      'SELECT MAX(updated_at) AS updated_at FROM store_settings WHERE key IN (?, ?, ?, ?, ?, ?, ?)',
-      ...Object.values(SETTINGS_KEYS)
+      `SELECT MAX(updated_at) AS updated_at FROM store_settings WHERE key IN (${placeholders})`,
+      ...allKeys
     );
     updatedAt = typeof row?.updated_at === 'string' ? row.updated_at : '';
   } catch {
@@ -1109,6 +1182,10 @@ export async function handlePublicStoreTerms(env: Env): Promise<Record<string, u
     termsContent: settings.termsContent,
     afterSaleNotice: settings.afterSaleNotice,
     contactWechat: settings.contactWechat,
+    memberQuotaPolicy: {
+      monthlyLimit: settings.memberMonthlyOrderLimit,
+      annualLimit: settings.memberAnnualOrderLimit,
+    },
     updatedAt,
   };
 }
@@ -1144,19 +1221,21 @@ function parseMemberProofLocal(proof: string): { orderId: string; token: string 
   return { orderId, token };
 }
 
-async function verifyMemberProofForPreview(env: Env, proof: string): Promise<boolean> {
+async function verifyMemberProofForPreview(
+  env: Env,
+  proof: string
+): Promise<{ valid: boolean; orderId?: string }> {
   const parsed = parseMemberProofLocal(proof);
-  if (!parsed) return false;
+  if (!parsed) return { valid: false };
   const order = await dbFirstLocal<{
     order_id: string;
     sku_id: string;
     query_token: string;
     status: string;
   }>(env, 'SELECT order_id, sku_id, query_token, status FROM store_orders WHERE order_id = ?', parsed.orderId);
-  if (!order) return false;
-  if (!constantTimeEqual(parsed.token, String(order.query_token ?? ''))) return false;
-  if (order.status !== 'PAID') return false;
-  if (order.sku_id === 'store-pro') return true;
+  if (!order) return { valid: false };
+  if (!constantTimeEqual(parsed.token, String(order.query_token ?? ''))) return { valid: false };
+  if (order.status !== 'PAID') return { valid: false };
   const membership = await dbFirstLocal<{
     active: number;
     expires_at: string;
@@ -1166,11 +1245,12 @@ async function verifyMemberProofForPreview(env: Env, proof: string): Promise<boo
     'SELECT active, expires_at, revoked_at FROM store_memberships WHERE order_id = ?',
     order.order_id
   );
-  if (!membership) return false;
-  if (Number(membership.active) !== 1) return false;
-  if (membership.revoked_at) return false;
+  if (!membership) return { valid: false };
+  if (Number(membership.active) !== 1) return { valid: false };
+  if (membership.revoked_at) return { valid: false };
   const expiresMs = Date.parse(membership.expires_at);
-  return Number.isFinite(expiresMs) && Date.now() < expiresMs;
+  if (!Number.isFinite(expiresMs) || Date.now() >= expiresMs) return { valid: false };
+  return { valid: true, orderId: order.order_id };
 }
 
 export async function handleCouponPreview(
@@ -1230,10 +1310,17 @@ export async function handleCouponPreview(
   }
 
   let isMember = body.isMember === true;
+  let verifiedMembershipId: string | null = null;
+  let quotaSummary: MemberQuotaSummary | null = null;
+  let quotaFallbackReason: QuotaFallbackReason = null;
   if (typeof body.memberProof === 'string' && body.memberProof.trim()) {
     const validProof = await verifyMemberProofForPreview(env, body.memberProof);
-    if (validProof) isMember = true;
-    else if (body.isMember === undefined) isMember = false;
+    if (validProof.valid && validProof.orderId) {
+      isMember = true;
+      verifiedMembershipId = validProof.orderId;
+    } else if (body.isMember === undefined) {
+      isMember = false;
+    }
   }
   if (hasMemberContactCredential(body)) {
     const resolved = await resolveMembershipByContactPin(
@@ -1242,10 +1329,18 @@ export async function handleCouponPreview(
       body.memberQueryPin,
       Date.now()
     );
-    if (!resolved.valid) {
+    if (!resolved.valid || !resolved.orderId) {
       throw new ApiError(403, 'INVALID_MEMBER_PROOF', '会员凭证无效或已过期');
     }
     isMember = true;
+    verifiedMembershipId = resolved.orderId;
+  }
+  if (verifiedMembershipId && skuId !== 'store-pro') {
+    quotaSummary = await computeMemberQuota(env, verifiedMembershipId, Date.now());
+    if (!quotaSummary.eligible) {
+      isMember = false;
+      quotaFallbackReason = quotaFallbackReasonFromQuota(quotaSummary);
+    }
   }
   const unitPriceCents = resolveDynamicUnitPriceCents(product, isMember);
   if (unitPriceCents === null || unitPriceCents <= 0) {
@@ -1264,7 +1359,7 @@ export async function handleCouponPreview(
   }
   const discountCents = evaluation.discountCents ?? 0;
   const finalCents = evaluation.finalCents ?? subtotalCents - discountCents;
-  return {
+  const response: Record<string, unknown> = {
     ok: true,
     valid: true,
     code,
@@ -1281,6 +1376,11 @@ export async function handleCouponPreview(
     quantity,
     isMember,
   };
+  if (quotaFallbackReason) {
+    response.quotaFallbackReason = quotaFallbackReason;
+    response.quota = quotaSummary;
+  }
+  return response;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2074,6 +2174,8 @@ export async function handleAdminSettingsUpdate(
     showLowStockBadge: current.showLowStockBadge,
     termsTitle: current.termsTitle,
     termsContent: current.termsContent,
+    memberMonthlyOrderLimit: current.memberMonthlyOrderLimit,
+    memberAnnualOrderLimit: current.memberAnnualOrderLimit,
   };
 
   if (hasOwn(patch, 'promoBanner') && patch.promoBanner !== undefined && patch.promoBanner !== null) {
@@ -2160,6 +2262,55 @@ export async function handleAdminSettingsUpdate(
     next.termsContent = sanitizeText(patch.termsContent, 12000);
   }
 
+  const parseQuotaLimitPatch = (
+    camelKey: 'memberMonthlyOrderLimit' | 'memberAnnualOrderLimit',
+    snakeKey: 'member_monthly_order_limit' | 'member_annual_order_limit'
+  ): number | undefined => {
+    const hasCamel = hasOwn(patch, camelKey);
+    const hasSnake = hasOwn(patch, snakeKey);
+    if (!hasCamel && !hasSnake) return undefined;
+    const validate = (raw: unknown, label: string): number => {
+      if (
+        typeof raw !== 'number' ||
+        !Number.isSafeInteger(raw) ||
+        raw < 0 ||
+        raw > MAX_MEMBER_ORDER_LIMIT
+      ) {
+        throw new ApiError(
+          400,
+          'INVALID_MEMBER_ORDER_LIMIT',
+          `${label} 必须为 0–${MAX_MEMBER_ORDER_LIMIT} 的整数（0 表示不限）`
+        );
+      }
+      return raw;
+    };
+    const camelVal = hasCamel ? validate(patch[camelKey], camelKey) : undefined;
+    const snakeVal = hasSnake ? validate(patch[snakeKey], snakeKey) : undefined;
+    if (camelVal !== undefined && snakeVal !== undefined && camelVal !== snakeVal) {
+      throw new ApiError(
+        400,
+        'INVALID_MEMBER_ORDER_LIMIT',
+        `${camelKey} 与 ${snakeKey} 数值不一致`
+      );
+    }
+    return camelVal ?? snakeVal;
+  };
+
+  const nextMonthlyLimit = parseQuotaLimitPatch(
+    'memberMonthlyOrderLimit',
+    'member_monthly_order_limit'
+  );
+  if (nextMonthlyLimit !== undefined) {
+    next.memberMonthlyOrderLimit = nextMonthlyLimit;
+  }
+  const nextAnnualLimit = parseQuotaLimitPatch(
+    'memberAnnualOrderLimit',
+    'member_annual_order_limit'
+  );
+  if (nextAnnualLimit !== undefined) {
+    next.memberAnnualOrderLimit = nextAnnualLimit;
+  }
+
   const nowIso = new Date().toISOString();
   const kvMap = new Map<string, unknown>([
     [SETTINGS_KEYS.promoBanner, next.promoBanner],
@@ -2169,6 +2320,8 @@ export async function handleAdminSettingsUpdate(
     [SETTINGS_KEYS.showLowStockBadge, next.showLowStockBadge],
     [SETTINGS_KEYS.termsTitle, next.termsTitle],
     [SETTINGS_KEYS.termsContent, next.termsContent],
+    [SETTINGS_KEYS.memberMonthlyOrderLimit, next.memberMonthlyOrderLimit],
+    [SETTINGS_KEYS.memberAnnualOrderLimit, next.memberAnnualOrderLimit],
   ]);
   const db = env.STORE_DB;
   if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');

@@ -19,6 +19,14 @@ import {
 } from './membership.ts';
 import { loadOrderMetaSafe, loadOrderMetasSafe } from './catalog-promo.ts';
 import {
+  buildQuotaSummary,
+  computeMemberQuota,
+  computeMemberQuotasBatch,
+  getMemberQuotaLimits,
+  loadOrderMemberPricingMapSafe,
+  loadOrderMemberPricingSafe,
+} from './member-quota.ts';
+import {
   getConfirmedOnlineSkus,
   getStoreHealthInfo,
   isStoreDbEnabled,
@@ -757,14 +765,16 @@ export async function handleConsoleOrders(env: import('./types.ts').Env, body: R
     for (const membership of memberships) membershipByOrder.set(membership.order_id, membership);
     const metaByOrder = await loadOrderMetasSafe(env, rows.map((row) => row.order_id));
     const accessByOrder = await loadOrderAccessMapSafe(env, rows.map((row) => row.order_id));
+    const memberPricingByOrder = await loadOrderMemberPricingMapSafe(env, rows.map((row) => row.order_id));
 
     for (const row of rows) {
       const rowEvents = eventsByOrder.get(row.order_id) ?? [];
       const membership = membershipByOrder.get(row.order_id) ?? null;
       const orderMeta = metaByOrder.get(row.order_id) ?? null;
       const access = accessByOrder.get(row.order_id) ?? null;
+      const memberPricing = memberPricingByOrder.get(row.order_id) ?? null;
       if (statusFilter && row.status !== statusFilter && row.fulfillment_status !== statusFilter) continue;
-      const view = toAdminOrderView(row, rowEvents, membership, orderMeta, access);
+      const view = toAdminOrderView(row, rowEvents, membership, orderMeta, access, memberPricing);
       const { events: _fullEvents, ...viewWithoutEvents } = view;
       void _fullEvents;
       const paymentRef = view.paymentReference || view.tradeNo || '';
@@ -974,6 +984,13 @@ export async function handleConsoleMemberships(env: import('./types.ts').Env, bo
          LEFT JOIN store_orders o ON o.order_id = m.order_id
         ORDER BY m.created_at DESC, m.order_id DESC`
     );
+    const quotaLimits = await getMemberQuotaLimits(env);
+    const quotaByMembership = await computeMemberQuotasBatch(
+      env,
+      rows.map((row) => row.order_id),
+      nowMs,
+      quotaLimits
+    );
     for (const row of rows) {
       const effective = effectiveStoreMembershipStatus(row, row.o_status, nowMs);
       if (statusFilter) {
@@ -988,16 +1005,26 @@ export async function handleConsoleMemberships(env: import('./types.ts').Env, bo
           : typeof row.o_paid_amount_cents === 'number'
             ? Number(row.o_paid_amount_cents)
             : Number(row.o_amount_cents) || 0;
+      const quota = quotaByMembership.get(row.order_id) ?? buildQuotaSummary(0, 0, quotaLimits);
       const item: Record<string, unknown> = {
+        membershipId: row.order_id,
         orderId: row.order_id,
         skuId: row.sku_id,
         active: effective.active,
         status: effective.status,
+        membershipStatus: effective.status.toLowerCase(),
         rawActive: Number(row.active) === 1,
         startsAt: row.starts_at,
         expiresAt: row.expires_at,
         revokedAt: row.revoked_at ?? null,
         revokeReason: row.revoke_reason ?? null,
+        monthlyUsed: quota.monthlyUsed,
+        monthlyLimit: quota.monthlyLimit,
+        monthlyRemaining: quota.monthlyRemaining,
+        annualUsed: quota.annualUsed,
+        annualLimit: quota.annualLimit,
+        annualRemaining: quota.annualRemaining,
+        quota,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
         contact,
@@ -1093,18 +1120,28 @@ export async function handleConsoleOrderDetail(env: import('./types.ts').Env, bo
           )
         )[0] ?? null;
       const membershipView = membershipRow
-        ? (() => {
+        ? await (async () => {
             const effective = effectiveStoreMembershipStatus(membershipRow, row.status, nowMs);
+            const quota = await computeMemberQuota(env, membershipRow.order_id, nowMs);
             return {
+              membershipId: membershipRow.order_id,
               orderId: membershipRow.order_id,
               skuId: membershipRow.sku_id,
               active: effective.active,
               status: effective.status,
+              membershipStatus: effective.status.toLowerCase(),
               rawActive: Number(membershipRow.active) === 1,
               startsAt: membershipRow.starts_at,
               expiresAt: membershipRow.expires_at,
               revokedAt: membershipRow.revoked_at ?? null,
               revokeReason: membershipRow.revoke_reason ?? null,
+              monthlyUsed: quota.monthlyUsed,
+              monthlyLimit: quota.monthlyLimit,
+              monthlyRemaining: quota.monthlyRemaining,
+              annualUsed: quota.annualUsed,
+              annualLimit: quota.annualLimit,
+              annualRemaining: quota.annualRemaining,
+              quota,
               createdAt: membershipRow.created_at,
               updatedAt: membershipRow.updated_at,
             };
@@ -1113,11 +1150,12 @@ export async function handleConsoleOrderDetail(env: import('./types.ts').Env, bo
       const eventViews: StoreAdminEventView[] = events.map(toAdminEventView);
       const orderMeta = await loadOrderMetaSafe(env, orderId);
       const access = await loadOrderAccessSafe(env, orderId);
+      const memberPricing = await loadOrderMemberPricingSafe(env, orderId);
       return {
         ok: true,
         source: 'store',
         orderId,
-        order: toAdminOrderView(row, events, membershipRow, orderMeta, access),
+        order: toAdminOrderView(row, events, membershipRow, orderMeta, access, memberPricing),
         events: eventViews,
         membership: membershipView,
         generatedAt: nowIso,

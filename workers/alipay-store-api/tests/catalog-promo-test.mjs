@@ -278,6 +278,8 @@ const COUPON_KEYS = [
 const SETTINGS_KEYS = [
   'afterSaleNotice',
   'contactWechat',
+  'memberAnnualOrderLimit',
+  'memberMonthlyOrderLimit',
   'promoBanner',
   'showLowStockBadge',
   'showSoldCount',
@@ -695,7 +697,16 @@ await test('旧库下目录/券/设置/媒体接口 503 STORE_SCHEMA_NOT_READY�
     requestId: 'req-old-schema-001',
   });
   assert.equal(manual.status, 200, manual.text);
-  assert.deepEqual(Object.keys(manual.json).sort(), ['amount', 'orderId', 'queryToken', 'status']);
+  assert.deepEqual(Object.keys(manual.json).sort(), [
+    'amount',
+    'amountCents',
+    'bundleMembershipIncluded',
+    'orderId',
+    'pricingTier',
+    'queryToken',
+    'quotaFallbackReason',
+    'status',
+  ]);
   assert.equal(manual.json.amount, 168);
   assert.equal(manual.json.status, 'PENDING');
   const orderId = manual.json.orderId;
@@ -806,7 +817,13 @@ await test('首次读取自动种子 7 个商品、公开视图精确 25 键、�
   const res = await call(env, 'GET', '/api/store/catalog');
   assert.equal(res.status, 200, res.text);
   assert.equal(res.json.ok, true);
-  assert.deepEqual(Object.keys(res.json).sort(), ['ok', 'onlineGlobalEnabled', 'products', 'settings']);
+  assert.deepEqual(Object.keys(res.json).sort(), [
+    'memberQuotaPolicy',
+    'ok',
+    'onlineGlobalEnabled',
+    'products',
+    'settings',
+  ]);
   assert.equal(res.json.onlineGlobalEnabled, false);
   assert.equal(res.json.products.length, 7);
   assert.deepEqual(
@@ -2972,7 +2989,16 @@ await test('优惠券核销：人工/在线金额与元数据、门槛/范围/�
   });
   assert.equal(manual.status, 200, manual.text);
   assert.equal(manual.json.ok, undefined, '人工下单为裸契约对象');
-  assert.deepEqual(Object.keys(manual.json).sort(), ['amount', 'orderId', 'queryToken', 'status']);
+  assert.deepEqual(Object.keys(manual.json).sort(), [
+    'amount',
+    'amountCents',
+    'bundleMembershipIncluded',
+    'orderId',
+    'pricingTier',
+    'queryToken',
+    'quotaFallbackReason',
+    'status',
+  ]);
   assert.equal(manual.json.amount, 85);
   assert.equal(manual.json.status, 'PENDING');
   assert.equal(usedOf('FIX-15'), 1);
@@ -5115,6 +5141,8 @@ await test('运营设置：默认值、扁平/嵌套局部更新、持久化回�
     showLowStockBadge: true,
     termsTitle: DEFAULT_SETTINGS.termsTitle,
     termsContent: DEFAULT_SETTINGS.termsContent,
+    memberMonthlyOrderLimit: 3,
+    memberAnnualOrderLimit: 18,
   });
 
   // 扁平局部更新：未提供字段保持原值
@@ -5145,6 +5173,8 @@ await test('运营设置：默认值、扁平/嵌套局部更新、持久化回�
     showLowStockBadge: true,
     termsTitle: DEFAULT_SETTINGS.termsTitle,
     termsContent: DEFAULT_SETTINGS.termsContent,
+    memberMonthlyOrderLimit: 3,
+    memberAnnualOrderLimit: 18,
   });
 
   // 嵌套 settings 局部更新：promoBanner 保留此前值
@@ -5167,6 +5197,8 @@ await test('运营设置：默认值、扁平/嵌套局部更新、持久化回�
     showLowStockBadge: false,
     termsTitle: DEFAULT_SETTINGS.termsTitle,
     termsContent: DEFAULT_SETTINGS.termsContent,
+    memberMonthlyOrderLimit: 3,
+    memberAnnualOrderLimit: 18,
   });
 
   const reread = await adminCall(env, '/api/admin/settings/get', {});

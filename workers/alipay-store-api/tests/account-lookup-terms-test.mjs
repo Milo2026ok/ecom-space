@@ -282,6 +282,8 @@ const PAID_ORDER_KEYS = [...BASE_ORDER_KEYS, 'voucherCode', 'deliveryCode'].sort
 const SETTINGS_KEYS = [
   'afterSaleNotice',
   'contactWechat',
+  'memberAnnualOrderLimit',
+  'memberMonthlyOrderLimit',
   'promoBanner',
   'showLowStockBadge',
   'showSoldCount',
@@ -296,6 +298,8 @@ const DB_SETTING_KEY_MAP = {
   showLowStockBadge: 'show_low_stock_badge',
   termsTitle: 'terms_title',
   termsContent: 'terms_content',
+  memberMonthlyOrderLimit: 'member_monthly_order_limit',
+  memberAnnualOrderLimit: 'member_annual_order_limit',
 };
 const DB_SETTING_KEYS = Object.values(DB_SETTING_KEY_MAP).sort();
 
@@ -543,7 +547,16 @@ async function createPaidOnlineOrder(env, payload) {
 async function createManualOrderOk(env, payload) {
   const res = await manualOrder(env, payload);
   assert.equal(res.status, 200, res.text);
-  assert.deepEqual(Object.keys(res.json).sort(), ['amount', 'orderId', 'queryToken', 'status']);
+  assert.deepEqual(Object.keys(res.json).sort(), [
+    'amount',
+    'amountCents',
+    'bundleMembershipIncluded',
+    'orderId',
+    'pricingTier',
+    'queryToken',
+    'quotaFallbackReason',
+    'status',
+  ]);
   assert.equal(res.json.status, 'PENDING');
   return res.json;
 }
@@ -773,7 +786,7 @@ section('2. 「商店会员权益」默认价格/目录/设置与正式条款默
 
 const EXPECTED_TERMS_CONTENT =
   '欢迎使用本商店。为保障您的会员权益与售后体验，请在购买前仔细阅读以下说明：\n' +
-  '1. 商店会员权益（¥99/年）：自付款开通之日起 365 天内有效，享全店商品会员专享价、优先稳妥渠道与专属售后保障；到期前可按年续费。\n' +
+  '1. 商店会员权益（¥99/年）：自付款开通之日起 365 天内有效，享全店商品会员专享价、优先稳妥渠道与专属售后保障；到期前可按年续费。每个年度会员每月限享会员权益订单 3 单，全年上限 18 单，超限后仍可正常下单并自动按非会员价结算；商店会员权益仅限本人合理自用，禁止共享或用于商业代购，违规平台有权收回权益。\n' +
   '2. 会员专属售后保障（除 Claude 外）：仅限有效期内「商店会员权益」会员，在正常使用前提下，除 Claude 相关商品外：下单 7 天内（自下单付款起算 7×24 小时内）出现渠道异常，支持全额退款；超过 7 天出现渠道异常，根据订单下单时间按剩余未使用天数比例折算退款（单笔退款上限不超过该笔订单实付金额）。\n' +
   '3. Claude 商品特别说明：受上游平台风控策略限制，Claude 相关商品不适用上述 7 天全额退款及超过 7 天按剩余时间比例退款条款，具体售后口径以商品详情及客服人工核对为准。\n' +
   '4. 正常使用前提与不适用情形：上述保障仅适用于合规个人正常自用引发的渠道端异常；因多人共享账号、违反官方服务条款、滥用/违规脚本或高危节点触发封号，或拒绝配合提供异常截图/录屏核验的情形，不适用本保障。\n' +
@@ -1261,7 +1274,16 @@ await test('在线/人工下单写入 store_order_access；缺省 queryPin 保�
     queryPin: 'M4nu',
   });
   assert.equal(manualEmailRes.status, 200, manualEmailRes.text);
-  assert.deepEqual(Object.keys(manualEmailRes.json).sort(), ['amount', 'orderId', 'queryToken', 'status']);
+  assert.deepEqual(Object.keys(manualEmailRes.json).sort(), [
+    'amount',
+    'amountCents',
+    'bundleMembershipIncluded',
+    'orderId',
+    'pricingTier',
+    'queryToken',
+    'quotaFallbackReason',
+    'status',
+  ]);
   assert.equal(manualEmailRes.json.amount, 30);
   assert.equal(typeof manualEmailRes.json.amount, 'number');
   const manualEmailId = manualEmailRes.json.orderId;
@@ -1347,7 +1369,11 @@ await test('在线/人工下单写入 store_order_access；缺省 queryPin 保�
     orderId: idemId,
     queryToken: idemToken,
     amount: 30,
+    amountCents: 3000,
     status: 'PENDING',
+    pricingTier: 'non_member',
+    quotaFallbackReason: null,
+    bundleMembershipIncluded: false,
   });
   assert.deepEqual(
     dbRow(env, 'SELECT * FROM store_order_access WHERE order_id = ?', idemId),
@@ -1609,12 +1635,28 @@ await test('邮箱/QQ + 查单密码返回订单与会员凭证；REFUNDED/REVOK
   assert.equal(res.json.ok, true);
   assert.deepEqual(Object.keys(res.json).sort(), ['contact', 'membership', 'ok', 'orders']);
   assert.equal(res.json.contact, 'Buyer@Example.COM');
-  assert.deepEqual(Object.keys(res.json.membership).sort(), ['active', 'expiresAt', 'memberOrderId', 'memberProof']);
+  assert.deepEqual(Object.keys(res.json.membership).sort(), [
+    'active',
+    'expiresAt',
+    'memberOrderId',
+    'memberProof',
+    'quota',
+  ]);
   assert.deepEqual(res.json.membership, {
     active: true,
     expiresAt: membershipO1.expires_at,
     memberOrderId: o1Id,
     memberProof: expectedMemberProof,
+    quota: {
+      monthlyUsed: 0,
+      monthlyLimit: 3,
+      monthlyRemaining: 3,
+      annualUsed: 2,
+      annualLimit: 18,
+      annualRemaining: 16,
+      eligible: true,
+      exceededType: null,
+    },
   });
   assert.equal(
     Date.parse(membershipO1.expires_at) - Date.parse(membershipO1.starts_at),
@@ -1871,6 +1913,16 @@ await test('PAID+UNFULFILLED 会员单查单时自动开通并落库，重复查
     expiresAt: expectedExpiresAt,
     memberOrderId: orderId,
     memberProof: `${orderId}.${queryToken}`,
+    quota: {
+      monthlyUsed: 0,
+      monthlyLimit: 3,
+      monthlyRemaining: 3,
+      annualUsed: 0,
+      annualLimit: 18,
+      annualRemaining: 18,
+      eligible: true,
+      exceededType: null,
+    },
   });
   assert.equal(first.json.orders.length, 1);
   const order = first.json.orders[0];
@@ -2439,7 +2491,17 @@ await test('会员联系人/查单密码核验会员价、优惠券叠加、预�
     memberQueryPin: 'M3mb3r',
   });
   assert.equal(manualMemberEmail.status, 200, manualMemberEmail.text);
-  assert.deepEqual(Object.keys(manualMemberEmail.json).sort(), ['amount', 'orderId', 'queryToken', 'status']);
+  assert.deepEqual(Object.keys(manualMemberEmail.json).sort(), [
+    'amount',
+    'amountCents',
+    'bundleMembershipIncluded',
+    'orderId',
+    'pricingTier',
+    'queryToken',
+    'quota',
+    'quotaFallbackReason',
+    'status',
+  ]);
   assert.equal(manualMemberEmail.json.amount, 80);
   const manualMemberEmailId = manualMemberEmail.json.orderId;
   const mmEmailRow = dbRow(env, 'SELECT * FROM store_orders WHERE order_id = ?', manualMemberEmailId);
@@ -3324,6 +3386,7 @@ await test('默认条款与设置读取；公开条款接口只读、同源保�
   assert.deepEqual(Object.keys(terms.json).sort(), [
     'afterSaleNotice',
     'contactWechat',
+    'memberQuotaPolicy',
     'ok',
     'termsContent',
     'termsTitle',
