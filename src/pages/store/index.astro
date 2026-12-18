@@ -10,12 +10,22 @@ import {
   STORE_ONLINE_ENABLED,
   isStoreSkuOnlineEnabled,
 } from '../../data/store-env';
-import { DEFAULT_STORE_AFTER_SALE_NOTICE } from '../../lib/store';
+import {
+  DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
+  DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
+  DEFAULT_STORE_AFTER_SALE_NOTICE,
+  formatMemberQuotaPolicyBrief,
+} from '../../lib/store';
 import { withBase } from '../../lib/site';
 
 const homeHref = withBase('/');
 const termsHref = withBase('/store/terms/');
 const payResultHref = withBase('/pay/result/');
+const defaultQuotaPolicy = {
+  monthlyLimit: DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
+  annualLimit: DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
+};
+const defaultQuotaBrief = formatMemberQuotaPolicyBrief(defaultQuotaPolicy);
 
 const fallbackProducts = [
   {
@@ -91,7 +101,10 @@ const serializedFallback = JSON.stringify({
     afterSaleNotice: DEFAULT_STORE_AFTER_SALE_NOTICE,
     showSoldCount: false,
     showLowStockBadge: true,
+    memberMonthlyOrderLimit: DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
+    memberAnnualOrderLimit: DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
   },
+  memberQuotaPolicy: defaultQuotaPolicy,
   onlineGlobalEnabled: STORE_ONLINE_ENABLED,
 }).replace(/</g, '\\u003c');
 
@@ -314,6 +327,11 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         background: linear-gradient(90deg, #ffe79a 0%, #fff3c4 100%);
         color: #4d2900;
         border-bottom: 1px solid #eccf75;
+      }
+      .member-active-bar.is-quota-full {
+        background: linear-gradient(90deg, #fef3c7 0%, #fffbeb 100%);
+        color: #92400e;
+        border-bottom-color: #f5d08a;
       }
       .member-active-inner {
         max-width: 1180px;
@@ -680,6 +698,28 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         border-color: var(--st-ok);
         color: #fff;
       }
+      .product-member-badge.is-quota-full {
+        background: var(--st-warn-bg);
+        border-color: var(--st-warn-border);
+        color: var(--st-warn);
+      }
+      .product-price.is-quota-muted {
+        color: var(--st-ink-2);
+      }
+      .product-price-nonmember.is-emphasized {
+        color: var(--st-clay);
+        font-weight: 700;
+      }
+      .product-member-hint {
+        margin: 7px 0 0;
+        font-size: 11.5px;
+        color: var(--st-ink-3);
+        text-align: center;
+        line-height: 1.45;
+      }
+      .product-member-hint.is-warn {
+        color: var(--st-warn);
+      }
       .product-price-meta {
         display: inline-flex;
         align-items: baseline;
@@ -813,6 +853,11 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         border: 1px solid var(--st-line-strong);
         color: var(--st-ink-2);
       }
+      .form-feedback.is-warn {
+        background: var(--st-warn-bg);
+        border: 1px solid var(--st-warn-border);
+        color: var(--st-warn);
+      }
 
       .lookup-results { margin-top: 16px; display: grid; gap: 12px; }
       .lookup-member-banner {
@@ -828,6 +873,21 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         flex-wrap: wrap;
         font-size: 13px;
         font-weight: 700;
+      }
+      .lookup-member-banner.is-warn {
+        border-color: var(--st-warn-border);
+        background: var(--st-warn-bg);
+        color: var(--st-warn);
+      }
+      .lookup-member-banner-info {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+      }
+      .lookup-member-quota-line {
+        font-size: 12px;
+        font-weight: 600;
+        opacity: 0.92;
       }
       .lookup-order-card {
         padding: 14px 16px;
@@ -998,6 +1058,109 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         background: #fff;
         font-weight: 700;
       }
+      .co-pin-row {
+        display: flex;
+        align-items: stretch;
+        gap: 8px;
+      }
+      .co-pin-row .text-input {
+        flex: 1;
+        min-width: 0;
+      }
+      .co-check-btn {
+        flex: none;
+        white-space: nowrap;
+        min-height: 42px;
+        padding: 0 12px;
+        border: 1px solid var(--st-clay-border);
+        border-radius: 8px;
+        background: var(--st-clay-soft);
+        color: var(--st-clay-deep);
+        font-size: 12.5px;
+        font-weight: 700;
+      }
+      .co-check-btn:hover:not(:disabled) {
+        background: #fae4da;
+        border-color: var(--st-clay);
+      }
+      .co-check-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      .co-member-banner {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 9px;
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1.55;
+        border: 1px solid transparent;
+      }
+      .co-member-banner.is-ok {
+        background: var(--st-ok-bg);
+        border-color: var(--st-ok-border);
+        color: var(--st-ok);
+      }
+      .co-member-banner.is-warn {
+        background: var(--st-warn-bg);
+        border-color: var(--st-warn-border);
+        color: var(--st-warn);
+      }
+      .co-member-banner.is-err {
+        background: var(--st-danger-bg);
+        border-color: var(--st-danger-border);
+        color: var(--st-danger);
+      }
+      .co-member-banner.is-info {
+        background: var(--st-surface-2);
+        border-color: var(--st-line-strong);
+        color: var(--st-ink-2);
+      }
+      .co-bundle-card {
+        margin-top: 12px;
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 13px;
+        border-radius: 10px;
+        border: 1.5px solid var(--st-clay-border);
+        background: linear-gradient(180deg, #fffaf6 0%, var(--st-clay-soft) 100%);
+        cursor: pointer;
+        transition: border-color 140ms ease, box-shadow 140ms ease;
+      }
+      .co-bundle-card:hover {
+        border-color: var(--st-clay);
+      }
+      .co-bundle-card.is-checked {
+        border-color: var(--st-clay);
+        box-shadow: 0 0 0 3px rgba(200, 90, 50, 0.12);
+        background: linear-gradient(180deg, #fff6f1 0%, #fdece3 100%);
+      }
+      .co-bundle-card input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        margin: 2px 0 0;
+        accent-color: var(--st-clay);
+        flex: none;
+        cursor: pointer;
+      }
+      .co-bundle-copy {
+        min-width: 0;
+        flex: 1;
+        display: grid;
+        gap: 3px;
+      }
+      .co-bundle-title {
+        font-size: 13px;
+        font-weight: 800;
+        color: var(--st-ink);
+        line-height: 1.45;
+      }
+      .co-bundle-sub {
+        font-size: 11.5px;
+        color: var(--st-clay-deep);
+        line-height: 1.45;
+      }
       .co-coupon-row {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto auto;
@@ -1008,15 +1171,56 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         border-radius: 10px;
         background: var(--st-gold-bg);
         border: 1px solid #efd37c;
+        display: grid;
+        gap: 8px;
+      }
+      .co-breakdown {
+        display: grid;
+        gap: 4px;
+        padding-bottom: 8px;
+        border-bottom: 1px dashed rgba(106, 61, 6, 0.22);
+        font-size: 12px;
+        color: var(--st-ink-2);
+      }
+      .co-breakdown-row {
         display: flex;
         align-items: baseline;
         justify-content: space-between;
         gap: 10px;
       }
+      .co-breakdown-row.is-discount {
+        color: var(--st-ok);
+        font-weight: 600;
+      }
+      .co-breakdown-row.is-addon {
+        color: var(--st-clay-deep);
+        font-weight: 600;
+      }
+      .co-total-main {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .co-total-save-pill {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: var(--st-ok-bg);
+        border: 1px solid var(--st-ok-border);
+        color: var(--st-ok);
+        font-size: 11px;
+        font-weight: 700;
+      }
       .co-total-amt {
         font-size: 24px;
         font-weight: 800;
         color: var(--st-clay);
+        transition: color 180ms ease;
+      }
+      .co-total-amt.is-member {
+        color: var(--st-ok);
       }
       .co-privacy-tip {
         margin: 0;
@@ -1178,6 +1382,10 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
                 </li>
                 <li class="is-yes">
                   <span class="member-mark" aria-hidden="true">✓</span>
+                  <span id="member-card-quota-rule">享权规则：{defaultQuotaBrief}</span>
+                </li>
+                <li class="is-yes">
+                  <span class="member-mark" aria-hidden="true">✓</span>
                   <span>零本地留痕：下单自设 4–6 位查单密码，跨设备随时凭邮箱/QQ 号查询订单、卡密与会员到期日</span>
                 </li>
                 <li class="is-no">
@@ -1260,10 +1468,19 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
                       <button type="button" class="btn-primary" data-buy-sku={p.skuId}>
                         {p.checkoutMode === 'inquiry'
                           ? '联系客服询价'
-                          : p.onlineEnabled
-                            ? `立即下单（¥${p.price}）`
-                            : `立即预约下单（¥${p.price}）`}
+                          : hasLowerMemberPrice && p.skuId !== 'store-pro'
+                            ? p.onlineEnabled
+                              ? `非会员价下单（¥${p.price}）`
+                              : `非会员价预约（¥${p.price}）`
+                            : p.onlineEnabled
+                              ? `立即下单（¥${p.price}）`
+                              : `立即预约下单（¥${p.price}）`}
                       </button>
+                      {hasLowerMemberPrice && p.checkoutMode !== 'inquiry' && (
+                        <p class="product-member-hint">
+                          已是会员？下单填邮箱/QQ 自动享 ¥{p.memberPrice}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </article>
@@ -1411,21 +1628,36 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
 
             <div class="field-group" style="margin-top:12px">
               <label class="field-label" for="co-pin">
-                自设 4–6 位查单密码<span class="field-req">*</span>
+                4–6 位查单密码<span class="field-req">*</span>
               </label>
-              <input
-                id="co-pin"
-                class="text-input mono"
-                type="text"
-                maxlength="6"
-                placeholder="4–6 位字母或数字（区分大小写，如 Ab12）"
-                autocomplete="off"
-                required
-              />
+              <div class="co-pin-row">
+                <input
+                  id="co-pin"
+                  class="text-input mono"
+                  type="text"
+                  maxlength="6"
+                  placeholder="4–6 位字母或数字（区分大小写，如 Ab12）"
+                  autocomplete="off"
+                  required
+                />
+                <button type="button" id="co-check-member-btn" class="co-check-btn">核验会员价</button>
+              </div>
             </div>
 
+            <!-- Auto Member Check Status Banner -->
+            <div id="co-member-banner" class="co-member-banner" hidden role="status" aria-live="polite"></div>
+
+            <!-- Bundle Membership Upsell Card (Non-members / Expired Members) -->
+            <label id="co-bundle-upsell" class="co-bundle-card" for="co-include-membership" hidden>
+              <input id="co-include-membership" type="checkbox" />
+              <span class="co-bundle-copy">
+                <span id="co-bundle-title" class="co-bundle-title"></span>
+                <span id="co-bundle-sub" class="co-bundle-sub"></span>
+              </span>
+            </label>
+
             <p class="co-privacy-tip" style="margin-top:10px">
-              本商店不在浏览器本地保存订单与卡密，下单后凭此邮箱/QQ 号与查单密码随时查询订单与提取卡密。
+              本商店不在浏览器本地保存订单与卡密，下单后凭此邮箱/QQ 号与查单密码随时查询订单与提取卡密；已是会员填写原邮箱/QQ 与查单密码将自动识别会员价。
             </p>
 
             <div id="co-account-wrap" class="field-group" style="margin-top:12px" hidden>
@@ -1460,11 +1692,16 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
 
             <!-- Total Payable Box -->
             <div class="co-total-box" style="margin-top:14px">
-              <div>
-                <div style="font-size:12.5px;font-weight:700;color:var(--st-gold-ink)">应付总额</div>
-                <div id="co-total-detail" style="font-size:11.5px;color:var(--st-ink-2);margin-top:2px"></div>
+              <div id="co-breakdown" class="co-breakdown tabular-nums" hidden></div>
+              <div class="co-total-main">
+                <div>
+                  <div style="font-size:12.5px;font-weight:700;color:var(--st-gold-ink)">
+                    应付总额<span id="co-total-save-pill" class="co-total-save-pill" hidden></span>
+                  </div>
+                  <div id="co-total-detail" style="font-size:11.5px;color:var(--st-ink-2);margin-top:2px"></div>
+                </div>
+                <div id="co-total-amt" class="co-total-amt mono tabular-nums">¥0</div>
               </div>
-              <div id="co-total-amt" class="co-total-amt mono tabular-nums">¥0</div>
             </div>
 
             <div id="co-form-error" class="form-feedback is-err" hidden role="alert"></div>
@@ -1511,24 +1748,33 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
       import { STORE_API_BASE } from '../../data/store-env';
       import { clearStorePayOrders } from '../../lib/payment';
       import {
+        DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
+        DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
         DEFAULT_STORE_AFTER_SALE_NOTICE,
+        checkStoreCheckoutMember,
         createStoreManualOrder,
         createStoreOnlineOrder,
         createStoreRequestId,
         describeStoreOrder,
         fetchStoreCatalog,
+        formatMemberQuotaPolicyBrief,
         formatStoreAmount,
         formatStoreDateTime,
+        isStoreApiAbortError,
         isStoreApiError,
         isValidBuyerContact,
         isValidQueryPin,
         lookupStoreAccount,
+        normalizeMemberQuotaPolicy,
         previewStoreCoupon,
         resolveMediaImageUrl,
         resolveStoreApiBase,
         type StoreAccountLookupResponse,
         type StoreCatalogProduct,
         type StoreCatalogSettings,
+        type StoreCheckoutMemberCheckResponse,
+        type StoreMemberQuota,
+        type StoreMemberQuotaPolicy,
       } from '../../lib/store';
 
       (function () {
@@ -1551,12 +1797,19 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           afterSaleNotice: DEFAULT_STORE_AFTER_SALE_NOTICE,
           showSoldCount: false,
           showLowStockBadge: true,
+          memberMonthlyOrderLimit: DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
+          memberAnnualOrderLimit: DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
+        };
+        let memberQuotaPolicy: StoreMemberQuotaPolicy = {
+          monthlyLimit: DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
+          annualLimit: DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
         };
 
         try {
           const parsed = fallbackScript ? JSON.parse(fallbackScript.textContent || '{}') : {};
           if (Array.isArray(parsed.products)) products = parsed.products;
           if (parsed.settings) settings = { ...settings, ...parsed.settings };
+          memberQuotaPolicy = normalizeMemberQuotaPolicy(parsed.memberQuotaPolicy, settings);
         } catch {
           // keep defaults
         }
@@ -1564,30 +1817,60 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         // Strict in-memory state ONLY (zero localStorage / sessionStorage writes!)
         let memberSession: {
           active: boolean;
+          membershipId: string | null;
           expiresAt: string | null;
           memberProof: string;
           memberContact: string;
           memberQueryPin: string;
           displayContact: string;
+          quota: StoreMemberQuota | null;
         } = {
           active: false,
+          membershipId: null,
           expiresAt: null,
           memberProof: '',
           memberContact: '',
           memberQueryPin: '',
           displayContact: '',
+          quota: null,
         };
+
+        interface CheckoutPricingSnapshot {
+          pricingTier: 'member' | 'non_member';
+          unitPriceCents: number;
+          productSubtotalCents: number;
+          membershipPriceCents: number;
+          bundleMembershipIncluded: boolean;
+          subtotalCents: number;
+          discountCents: number;
+          finalTotalCents: number;
+          memberSavingsCents: number;
+          couponCode: string;
+          couponApplied: boolean;
+          quota: StoreMemberQuota | null;
+          quotaFallbackReason: 'monthly_limit' | 'annual_limit' | null;
+        }
 
         let lastLookupResult: StoreAccountLookupResponse | null = null;
         let currentModalProduct: StoreCatalogProduct | null = null;
         let currentQty = 1;
+        let includeMembership = false;
         let appliedCoupon: {
           code: string;
           title: string;
-          subtotal: number;
-          discount: number;
-          finalAmount: number;
+          discountCents: number;
+          subtotalCents: number;
+          finalCents: number;
         } | null = null;
+        let memberCheckResult: StoreCheckoutMemberCheckResponse | null = null;
+        let memberCheckError: { code: string; message: string; retryAfter?: number } | null = null;
+        let memberCheckExplicit = false;
+        let memberCheckCheckedContactPin = '';
+        let memberCheckLastKey = '';
+        let memberCheckTimer: number | null = null;
+        let memberCheckAbort: AbortController | null = null;
+        let memberCheckSeq = 0;
+        let mismatchOverridePricing: CheckoutPricingSnapshot | null = null;
         let currentManualReqKey = '';
         let currentManualReqId = '';
         let bannerTimerId: number | null = null;
@@ -1630,9 +1913,71 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           }
         }
 
+        function normalizeContactKey(raw: string): string {
+          const clean = String(raw || '').trim().toLowerCase();
+          const qqMatch = /^(?:qq\s*[:：]?\s*)?([1-9]\d{4,11})$/i.exec(clean);
+          return qqMatch ? `qq:${qqMatch[1]}` : clean;
+        }
+
+        function isMemberQuotaEligible(): boolean {
+          if (!memberSession.active) return false;
+          if (memberSession.quota) return memberSession.quota.eligible;
+          return true;
+        }
+
+        function isMemberQuotaExceeded(): boolean {
+          return memberSession.active && Boolean(memberSession.quota && !memberSession.quota.eligible);
+        }
+
+        function formatQuotaRemainingSummary(quota: StoreMemberQuota | null | undefined): string {
+          if (!quota) return '';
+          const mText =
+            quota.monthlyLimit > 0
+              ? `本月剩余 ${quota.monthlyRemaining ?? Math.max(0, quota.monthlyLimit - quota.monthlyUsed)}/${quota.monthlyLimit} 单`
+              : '本月不限次数';
+          const aText =
+            quota.annualLimit > 0
+              ? `全年剩余 ${quota.annualRemaining ?? Math.max(0, quota.annualLimit - quota.annualUsed)}/${quota.annualLimit} 单`
+              : '全年不限次数';
+          return `${mText} · ${aText}`;
+        }
+
+        function formatQuotaUsedSummary(quota: StoreMemberQuota | null | undefined): string {
+          if (!quota) return '';
+          const mText =
+            quota.monthlyLimit > 0
+              ? `本月已享 ${quota.monthlyUsed} / ${quota.monthlyLimit} 单`
+              : `本月已享 ${quota.monthlyUsed} 单（不限次数）`;
+          const aText =
+            quota.annualLimit > 0
+              ? `全年已享 ${quota.annualUsed} / ${quota.annualLimit} 单`
+              : `全年已享 ${quota.annualUsed} 单（不限次数）`;
+          return `${mText} · ${aText}`;
+        }
+
+        function getProductRegularCents(p: StoreCatalogProduct): number {
+          if (typeof p.priceCents === 'number' && p.priceCents > 0) return Math.round(p.priceCents);
+          return Math.round(Number(p.price || 0) * 100);
+        }
+
+        function getProductMemberCents(p: StoreCatalogProduct): number {
+          if (typeof p.memberPriceCents === 'number' && p.memberPriceCents > 0) return Math.round(p.memberPriceCents);
+          if (p.memberPrice > 0) return Math.round(p.memberPrice * 100);
+          return getProductRegularCents(p);
+        }
+
+        function getStoreProPriceCents(): number {
+          const pro = products.find((item) => item.skuId === 'store-pro');
+          if (pro) {
+            const cents = getProductMemberCents(pro) || getProductRegularCents(pro);
+            if (cents > 0) return cents;
+          }
+          return 9900;
+        }
+
         function getUnitPrice(p: StoreCatalogProduct): number {
           if (p.skuId === 'store-pro') return p.memberPrice > 0 ? p.memberPrice : p.price;
-          if (memberSession.active && p.memberPrice > 0) return p.memberPrice;
+          if (isMemberQuotaEligible() && p.memberPrice > 0) return p.memberPrice;
           return p.price;
         }
 
@@ -1744,15 +2089,32 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           if (!bar || !textEl) return;
           if (!memberSession.active) {
             bar.hidden = true;
+            bar.classList.remove('is-quota-full');
             return;
           }
           bar.hidden = false;
           const expStr = memberSession.expiresAt ? formatStoreDateTime(memberSession.expiresAt).slice(0, 10) : '有效期内';
-          textEl.textContent = `商店会员权益生效中（${memberSession.displayContact} · 有效期至 ${expStr}）· 全店商品已自动切换为会员专享价`;
+          const q = memberSession.quota;
+          if (q && !q.eligible) {
+            bar.classList.add('is-quota-full');
+            const fullDesc =
+              q.exceededType === 'annual'
+                ? `全年会员价额度已满（${q.annualUsed}/${q.annualLimit} 单）`
+                : `本月会员价额度已满（${q.monthlyUsed}/${q.monthlyLimit} 单）`;
+            textEl.textContent = `商店会员权益生效中（${memberSession.displayContact} · 有效期至 ${expStr} · ${fullDesc}）· 超限订单自动按非会员价结算，仍可正常下单`;
+          } else {
+            bar.classList.remove('is-quota-full');
+            const quotaPart = q ? ` · ${formatQuotaRemainingSummary(q)}` : '';
+            textEl.textContent = `商店会员权益生效中（${memberSession.displayContact} · 有效期至 ${expStr}${quotaPart}）· 全店商品已自动切换为会员专享价`;
+          }
         }
 
         function renderStoreProCard() {
           const pro = products.find((p) => p.skuId === 'store-pro');
+          const quotaRuleEl = document.getElementById('member-card-quota-rule');
+          if (quotaRuleEl) {
+            quotaRuleEl.textContent = `享权规则：${formatMemberQuotaPolicyBrief(memberQuotaPolicy)}`;
+          }
           if (!pro) return;
           const nameEl = document.getElementById('member-card-name');
           const subEl = document.getElementById('member-card-sub');
@@ -1899,6 +2261,8 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             const priceRow = document.createElement('div');
             priceRow.className = 'product-price-row tabular-nums';
             const hasLowerMemberPrice = p.memberPrice > 0 && p.memberPrice < p.price;
+            const quotaAvailable = isMemberQuotaEligible();
+            const quotaFull = isMemberQuotaExceeded();
             const displayPrice = getUnitPrice(p);
 
             if (hasLowerMemberPrice) {
@@ -1906,21 +2270,32 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               mainWrap.className = 'product-price-main';
 
               const priceSpan = document.createElement('span');
-              priceSpan.className = `product-price mono${memberSession.active ? ' is-member' : ''}`;
+              priceSpan.className = `product-price mono${quotaAvailable ? ' is-member' : quotaFull ? ' is-quota-muted' : ''}`;
               priceSpan.textContent = `¥${formatStoreAmount(p.memberPrice)}`;
               mainWrap.appendChild(priceSpan);
 
               const memBadge = document.createElement('span');
-              memBadge.className = `product-member-badge${memberSession.active ? ' is-active' : ''}`;
-              memBadge.textContent = memberSession.active ? '当前已享会员价' : '会员价';
+              if (quotaAvailable) {
+                memBadge.className = 'product-member-badge is-active';
+                memBadge.textContent = '当前已享会员价';
+              } else if (quotaFull) {
+                memBadge.className = 'product-member-badge is-quota-full';
+                memBadge.textContent =
+                  memberSession.quota?.exceededType === 'annual' ? '全年额度已满' : '本月额度已满';
+              } else {
+                memBadge.className = 'product-member-badge';
+                memBadge.textContent = '会员价';
+              }
               mainWrap.appendChild(memBadge);
               priceRow.appendChild(mainWrap);
 
               const metaWrap = document.createElement('span');
               metaWrap.className = 'product-price-meta';
 
-              const nonMemEl = document.createElement(memberSession.active ? 'del' : 'span');
-              nonMemEl.className = memberSession.active ? 'product-price-del mono' : 'product-price-nonmember mono';
+              const nonMemEl = document.createElement(quotaAvailable ? 'del' : 'span');
+              nonMemEl.className = quotaAvailable
+                ? 'product-price-del mono'
+                : `product-price-nonmember mono${quotaFull ? ' is-emphasized' : ''}`;
               nonMemEl.textContent = `非会员 ¥${formatStoreAmount(p.price)}`;
               metaWrap.appendChild(nonMemEl);
 
@@ -1936,7 +2311,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               mainWrap.className = 'product-price-main';
 
               const priceSpan = document.createElement('span');
-              priceSpan.className = `product-price mono${memberSession.active && p.skuId !== 'store-pro' ? ' is-member' : ''}`;
+              priceSpan.className = `product-price mono${quotaAvailable && p.skuId !== 'store-pro' ? ' is-member' : ''}`;
               priceSpan.textContent = `¥${formatStoreAmount(p.price)}`;
               mainWrap.appendChild(priceSpan);
               priceRow.appendChild(mainWrap);
@@ -1984,27 +2359,47 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               body.appendChild(stats);
             }
 
-            // CTA Button
+            // CTA Button (never disabled on quota-full; clearly states member vs non-member price)
             const ctaWrap = document.createElement('div');
             ctaWrap.className = 'product-cta-wrap';
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = `btn-primary${memberSession.active ? ' is-member' : ''}`;
+            btn.className = `btn-primary${quotaAvailable && hasLowerMemberPrice ? ' is-member' : ''}`;
             btn.setAttribute('data-buy-sku', p.skuId);
             if (p.checkoutMode === 'inquiry') {
               btn.textContent = '联系客服询价';
-            } else if (p.onlineEnabled) {
-              if (p.skuId === 'store-pro') {
-                btn.textContent = `开通商店会员权益（¥${formatStoreAmount(p.price)}/年）`;
-              } else if (memberSession.active) {
-                btn.textContent = `立即支付宝付款（¥${formatStoreAmount(displayPrice)}）`;
+            } else if (p.skuId === 'store-pro') {
+              btn.textContent = `开通商店会员权益（¥${formatStoreAmount(p.price)}/年）`;
+            } else if (hasLowerMemberPrice) {
+              if (quotaAvailable) {
+                btn.textContent = p.onlineEnabled
+                  ? `会员价下单（¥${formatStoreAmount(p.memberPrice)}）`
+                  : `会员价预约（¥${formatStoreAmount(p.memberPrice)}）`;
               } else {
-                btn.textContent = `立即下单（¥${formatStoreAmount(p.price)}）`;
+                btn.textContent = p.onlineEnabled
+                  ? `非会员价下单（¥${formatStoreAmount(p.price)}）`
+                  : `非会员价预约（¥${formatStoreAmount(p.price)}）`;
               }
+            } else if (p.onlineEnabled) {
+              btn.textContent = `立即下单（¥${formatStoreAmount(displayPrice)}）`;
             } else {
               btn.textContent = `立即预约下单（¥${formatStoreAmount(displayPrice)}）`;
             }
             ctaWrap.appendChild(btn);
+
+            if (hasLowerMemberPrice && p.checkoutMode !== 'inquiry') {
+              if (!memberSession.active) {
+                const hint = document.createElement('p');
+                hint.className = 'product-member-hint';
+                hint.textContent = `已是会员？下单填邮箱/QQ 自动享 ¥${formatStoreAmount(p.memberPrice)}`;
+                ctaWrap.appendChild(hint);
+              } else if (quotaFull) {
+                const hint = document.createElement('p');
+                hint.className = 'product-member-hint is-warn';
+                hint.textContent = `会员价额度已满，本单按非会员价 ¥${formatStoreAmount(p.price)} 结算，仍可正常下单`;
+                ctaWrap.appendChild(hint);
+              }
+            }
             body.appendChild(ctaWrap);
 
             card.appendChild(body);
@@ -2037,11 +2432,13 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         function clearLookupAndSession() {
           memberSession = {
             active: false,
+            membershipId: null,
             expiresAt: null,
             memberProof: '',
             memberContact: '',
             memberQueryPin: '',
             displayContact: '',
+            quota: null,
           };
           lastLookupResult = null;
           const resEl = document.getElementById('lookup-results');
@@ -2068,16 +2465,34 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           }
           box.hidden = false;
 
-          // Membership summary banner
+          // Membership summary banner (with monthly / annual quota usage)
           const topBar = document.createElement('div');
           topBar.className = 'lookup-member-banner';
           if (lastLookupResult.membership && lastLookupResult.membership.active) {
             const exp = lastLookupResult.membership.expiresAt
               ? formatStoreDateTime(lastLookupResult.membership.expiresAt).slice(0, 10)
               : '有效期内';
-            const span = document.createElement('span');
-            span.textContent = `商店会员权益有效（到期日：${exp}）· 全店已切换为会员专享价`;
-            topBar.appendChild(span);
+            const q = lastLookupResult.membership.quota ?? null;
+            if (q && !q.eligible) {
+              topBar.classList.add('is-warn');
+            }
+            const infoWrap = document.createElement('div');
+            infoWrap.className = 'lookup-member-banner-info';
+
+            const mainSpan = document.createElement('span');
+            mainSpan.textContent =
+              q && !q.eligible
+                ? `商店会员权益有效（到期日：${exp}）· 当前享权额度已满，超限仍可按非会员价下单`
+                : `商店会员权益有效（到期日：${exp}）· 全店已切换为会员专享价`;
+            infoWrap.appendChild(mainSpan);
+
+            if (q) {
+              const quotaLine = document.createElement('span');
+              quotaLine.className = 'lookup-member-quota-line tabular-nums';
+              quotaLine.textContent = formatQuotaUsedSummary(q);
+              infoWrap.appendChild(quotaLine);
+            }
+            topBar.appendChild(infoWrap);
           } else {
             topBar.style.background = 'var(--st-surface-2)';
             topBar.style.borderColor = 'var(--st-line-strong)';
@@ -2238,21 +2653,33 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               if (res.membership && res.membership.active) {
                 memberSession = {
                   active: true,
+                  membershipId: res.membership.memberOrderId || null,
                   expiresAt: res.membership.expiresAt,
                   memberProof: res.membership.memberProof || '',
                   memberContact: contact,
                   memberQueryPin: pin,
                   displayContact: res.contact || contact,
+                  quota: res.membership.quota ?? null,
                 };
-                setLookupFeedback('ok', '查询成功，已为您恢复全店会员专享价。');
+                const q = res.membership.quota;
+                if (q && !q.eligible) {
+                  setLookupFeedback(
+                    'info',
+                    `查询成功，您是有效年度会员（${formatQuotaUsedSummary(q)}），当前额度已满，超限仍可按非会员价正常下单。`,
+                  );
+                } else {
+                  setLookupFeedback('ok', '查询成功，已为您恢复全店会员专享价。');
+                }
               } else {
                 memberSession = {
                   active: false,
+                  membershipId: null,
                   expiresAt: null,
                   memberProof: '',
                   memberContact: '',
                   memberQueryPin: '',
                   displayContact: '',
+                  quota: null,
                 };
                 setLookupFeedback('ok', `查询成功，共找到 ${res.orders.length} 笔订单。`);
               }
@@ -2287,19 +2714,29 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         const coInquiryPanel = document.getElementById('co-inquiry-panel');
         const coManualDone = document.getElementById('co-manual-done');
         const coFormErr = document.getElementById('co-form-error');
+        const coContactInput = document.getElementById('co-contact') as HTMLInputElement | null;
+        const coPinInput = document.getElementById('co-pin') as HTMLInputElement | null;
+        const coCheckMemberBtn = document.getElementById('co-check-member-btn') as HTMLButtonElement | null;
+        const coMemberBanner = document.getElementById('co-member-banner');
+        const coBundleUpsell = document.getElementById('co-bundle-upsell');
+        const coBundleCheckbox = document.getElementById('co-include-membership') as HTMLInputElement | null;
+        const coBundleTitle = document.getElementById('co-bundle-title');
+        const coBundleSub = document.getElementById('co-bundle-sub');
         const coCouponInput = document.getElementById('co-coupon-input') as HTMLInputElement | null;
         const coCouponBtn = document.getElementById('co-coupon-btn') as HTMLButtonElement | null;
         const coCouponClear = document.getElementById('co-coupon-clear') as HTMLButtonElement | null;
         const coCouponFb = document.getElementById('co-coupon-feedback');
         const coSubmitBtn = document.getElementById('co-submit-btn') as HTMLButtonElement | null;
 
-        function setModalError(msg: string) {
+        function setModalError(msg: string, tone: 'err' | 'warn' = 'err') {
           if (!coFormErr) return;
           if (!msg) {
             coFormErr.hidden = true;
             coFormErr.textContent = '';
+            coFormErr.className = 'form-feedback is-err';
           } else {
             coFormErr.hidden = false;
+            coFormErr.className = `form-feedback is-${tone}`;
             coFormErr.textContent = msg;
           }
         }
@@ -2316,48 +2753,617 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           }
         }
 
+        function setMemberBanner(kind: 'none' | 'ok' | 'warn' | 'err' | 'info', msg = '') {
+          if (!coMemberBanner) return;
+          if (kind === 'none' || !msg) {
+            coMemberBanner.hidden = true;
+            coMemberBanner.textContent = '';
+            coMemberBanner.className = 'co-member-banner';
+          } else {
+            coMemberBanner.hidden = false;
+            coMemberBanner.className = `co-member-banner is-${kind}`;
+            coMemberBanner.textContent = msg;
+          }
+        }
+
+        function cancelPendingMemberCheck() {
+          if (memberCheckTimer !== null) {
+            window.clearTimeout(memberCheckTimer);
+            memberCheckTimer = null;
+          }
+          if (memberCheckAbort) {
+            memberCheckAbort.abort();
+            memberCheckAbort = null;
+          }
+        }
+
+        function canProductBundleMembership(p: StoreCatalogProduct): boolean {
+          return (
+            p.skuId !== 'store-pro' &&
+            p.checkoutMode !== 'inquiry' &&
+            p.fulfillmentKind !== 'bundle_pro_plus_sku' &&
+            p.memberPrice > 0 &&
+            p.memberPrice < p.price
+          );
+        }
+
+        function isCurrentCheckoutActiveMember(): boolean {
+          if (memberCheckResult) return memberCheckResult.isMember;
+          const contact = (coContactInput?.value || '').trim();
+          const pin = (coPinInput?.value || '').trim();
+          if (
+            memberSession.active &&
+            contact &&
+            pin &&
+            normalizeContactKey(contact) === normalizeContactKey(memberSession.memberContact) &&
+            pin === memberSession.memberQueryPin
+          ) {
+            return true;
+          }
+          return false;
+        }
+
+        function isCurrentCheckoutRevokedMember(): boolean {
+          return Boolean(memberCheckResult && memberCheckResult.membershipStatus === 'revoked');
+        }
+
+        function shouldShowBundleUpsell(p: StoreCatalogProduct): boolean {
+          if (!canProductBundleMembership(p)) return false;
+          if (isCurrentCheckoutActiveMember()) return false;
+          if (isCurrentCheckoutRevokedMember()) return false;
+          return true;
+        }
+
+        function computeCheckoutPricing(): CheckoutPricingSnapshot | null {
+          if (!currentModalProduct) return null;
+          const p = currentModalProduct;
+
+          if (mismatchOverridePricing) {
+            return mismatchOverridePricing;
+          }
+
+          if (
+            memberCheckResult &&
+            typeof memberCheckResult.finalTotalCents === 'number' &&
+            typeof memberCheckResult.unitPriceCents === 'number'
+          ) {
+            const unitPriceCents = memberCheckResult.unitPriceCents;
+            const productSubtotalCents =
+              typeof memberCheckResult.productSubtotalCents === 'number'
+                ? memberCheckResult.productSubtotalCents
+                : unitPriceCents * currentQty;
+            const membershipPriceCents =
+              typeof memberCheckResult.membershipPriceCents === 'number'
+                ? memberCheckResult.membershipPriceCents
+                : 0;
+            const subtotalCents =
+              typeof memberCheckResult.subtotalCents === 'number'
+                ? memberCheckResult.subtotalCents
+                : productSubtotalCents + membershipPriceCents;
+            const discountCents =
+              typeof memberCheckResult.discountCents === 'number' ? memberCheckResult.discountCents : 0;
+            const finalTotalCents = memberCheckResult.finalTotalCents;
+            const memberSavingsCents =
+              typeof memberCheckResult.memberSavingsCents === 'number'
+                ? memberCheckResult.memberSavingsCents
+                : 0;
+            return {
+              pricingTier: memberCheckResult.pricingTier,
+              unitPriceCents,
+              productSubtotalCents,
+              membershipPriceCents,
+              bundleMembershipIncluded: memberCheckResult.bundleMembershipIncluded,
+              subtotalCents,
+              discountCents,
+              finalTotalCents,
+              memberSavingsCents,
+              couponCode: memberCheckResult.couponCode || '',
+              couponApplied: Boolean(memberCheckResult.couponApplied),
+              quota: memberCheckResult.quota,
+              quotaFallbackReason: memberCheckResult.quotaFallbackReason,
+            };
+          }
+
+          const regularCents = getProductRegularCents(p);
+          const memberCents = getProductMemberCents(p);
+          const bundleAllowed = shouldShowBundleUpsell(p);
+          const bundleActive = bundleAllowed && includeMembership;
+          const activeMemberWithQuota =
+            isCurrentCheckoutActiveMember() &&
+            (memberSession.quota ? memberSession.quota.eligible : true);
+
+          const useMemberPrice = p.skuId === 'store-pro' || activeMemberWithQuota || bundleActive;
+          const unitPriceCents = useMemberPrice ? memberCents : regularCents;
+          const productSubtotalCents = unitPriceCents * currentQty;
+          const membershipPriceCents = bundleActive ? getStoreProPriceCents() : 0;
+          const discountCents = appliedCoupon ? appliedCoupon.discountCents : 0;
+          const subtotalCents = productSubtotalCents + membershipPriceCents;
+          const finalTotalCents = Math.max(1, productSubtotalCents - discountCents) + membershipPriceCents;
+          const memberSavingsCents =
+            useMemberPrice && p.skuId !== 'store-pro'
+              ? Math.max(0, (regularCents - memberCents) * currentQty)
+              : 0;
+
+          return {
+            pricingTier: useMemberPrice && p.skuId !== 'store-pro' ? 'member' : 'non_member',
+            unitPriceCents,
+            productSubtotalCents,
+            membershipPriceCents,
+            bundleMembershipIncluded: bundleActive,
+            subtotalCents,
+            discountCents,
+            finalTotalCents,
+            memberSavingsCents,
+            couponCode: appliedCoupon ? appliedCoupon.code : '',
+            couponApplied: Boolean(appliedCoupon),
+            quota: isCurrentCheckoutActiveMember() ? memberSession.quota : null,
+            quotaFallbackReason:
+              isCurrentCheckoutActiveMember() && memberSession.quota && !memberSession.quota.eligible
+                ? memberSession.quota.exceededType === 'annual'
+                  ? 'annual_limit'
+                  : 'monthly_limit'
+                : null,
+          };
+        }
+
+        function renderCheckoutBundleCard() {
+          if (!currentModalProduct || !coBundleUpsell || !coBundleCheckbox) return;
+          const p = currentModalProduct;
+          const visible = shouldShowBundleUpsell(p);
+          if (!visible) {
+            coBundleUpsell.hidden = true;
+            if (includeMembership) {
+              includeMembership = false;
+              coBundleCheckbox.checked = false;
+            }
+            coBundleUpsell.classList.remove('is-checked');
+            return;
+          }
+
+          coBundleUpsell.hidden = false;
+          coBundleCheckbox.checked = includeMembership;
+          coBundleUpsell.classList.toggle('is-checked', includeMembership);
+
+          const proYuan = formatStoreAmount(getStoreProPriceCents() / 100);
+          const memYuan = formatStoreAmount(getProductMemberCents(p) / 100);
+          const saveCents = Math.max(0, (getProductRegularCents(p) - getProductMemberCents(p)) * currentQty);
+          const saveYuan = formatStoreAmount(saveCents / 100);
+
+          if (coBundleTitle) {
+            coBundleTitle.textContent = `顺手开通商店年度会员（+¥${proYuan}/年），本单立享会员价 ¥${memYuan}（含全年 365 天权益）`;
+          }
+          if (coBundleSub) {
+            coBundleSub.textContent =
+              saveCents > 0
+                ? `本单商品立省 ¥${saveYuan}，开通后全年享会员专享价与专属售后保障`
+                : '开通后全年享全店会员专享价与专属售后保障';
+          }
+        }
+
+        function renderCheckoutMemberBanner() {
+          if (!currentModalProduct) {
+            setMemberBanner('none');
+            return;
+          }
+
+          if (memberCheckError) {
+            if (memberCheckError.code === 'QUERY_PASSWORD_MISMATCH') {
+              setMemberBanner(
+                'err',
+                '该邮箱/QQ 已有历史订单，查单密码不匹配；请核对后重试（若忘记密码请联系客服重置）。',
+              );
+              return;
+            }
+            if (memberCheckError.code === 'TOO_MANY_ATTEMPTS') {
+              const mins = Math.max(1, Math.ceil((memberCheckError.retryAfter || 900) / 60));
+              setMemberBanner('err', `核验尝试次数过多，请约 ${mins} 分钟后再试。`);
+              return;
+            }
+            setMemberBanner('err', memberCheckError.message);
+            return;
+          }
+
+          const res = memberCheckResult;
+          if (!res) {
+            setMemberBanner('none');
+            return;
+          }
+
+          if (res.isMember) {
+            if (res.quotaEligible) {
+              const qText = res.quota ? `（${formatQuotaRemainingSummary(res.quota)}）` : '';
+              const saveCents = typeof res.memberSavingsCents === 'number' ? res.memberSavingsCents : 0;
+              const saveText = saveCents > 0 ? `，本单已立减 ¥${formatStoreAmount(saveCents / 100)}` : '';
+              setMemberBanner('ok', `已识别年度会员${saveText}${qText}`);
+              return;
+            }
+            const q = res.quota;
+            if (res.quotaFallbackReason === 'annual_limit' || q?.exceededType === 'annual') {
+              const used = q ? `${q.annualUsed}/${q.annualLimit}` : '';
+              setMemberBanner(
+                'warn',
+                `全年会员价额度已用完${used ? `（${used} 单）` : ''}，本单已自动按非会员价结算，仍可正常下单。`,
+              );
+              return;
+            }
+            const used = q ? `${q.monthlyUsed}/${q.monthlyLimit}` : '';
+            setMemberBanner(
+              'warn',
+              `本月会员价额度已用完${used ? `（${used} 单）` : ''}，本单已自动按非会员价结算，仍可正常下单。`,
+            );
+            return;
+          }
+
+          if (res.membershipStatus === 'revoked') {
+            setMemberBanner('warn', '该账号会员权益已暂停，本单按非会员价结算。');
+            return;
+          }
+          if (res.membershipStatus === 'expired') {
+            setMemberBanner('warn', '您的年度会员已到期，可按非会员价下单或勾选下方重新开通年度会员。');
+            return;
+          }
+
+          // New guest or non-member: non-intrusive unless user explicitly clicked the check button
+          if (memberCheckExplicit) {
+            const canBundle = shouldShowBundleUpsell(currentModalProduct);
+            setMemberBanner(
+              'info',
+              canBundle
+                ? '当前按非会员价结算，可勾选下方「顺手开通商店年度会员」本单立享会员价。'
+                : '当前按标准价格结算，可直接下单。',
+            );
+          } else {
+            setMemberBanner('none');
+          }
+        }
+
         function syncCheckoutTotals() {
           if (!currentModalProduct) return;
           const p = currentModalProduct;
-          const unit = getUnitPrice(p);
-          const subtotal = Math.round(unit * currentQty * 100) / 100;
-          const finalAmount = appliedCoupon ? appliedCoupon.finalAmount : subtotal;
+          renderCheckoutBundleCard();
+          renderCheckoutMemberBanner();
+
+          const pricing = computeCheckoutPricing();
+          if (!pricing) return;
+
+          const unitYuan = pricing.unitPriceCents / 100;
+          const finalYuan = pricing.finalTotalCents / 100;
 
           const qtyValEl = document.getElementById('co-qty-val');
           const unitEl = document.getElementById('co-unit-price');
           const priceBadgeEl = document.getElementById('co-price-badge');
+          const breakdownEl = document.getElementById('co-breakdown');
           const totalAmtEl = document.getElementById('co-total-amt');
           const totalDetailEl = document.getElementById('co-total-detail');
+          const savePillEl = document.getElementById('co-total-save-pill');
 
           if (qtyValEl) qtyValEl.textContent = String(currentQty);
-          if (unitEl) unitEl.textContent = `¥${formatStoreAmount(unit)}`;
-          if (priceBadgeEl) {
-            if (p.skuId === 'store-pro') priceBadgeEl.textContent = '365 天年度权益';
-            else if (memberSession.active && p.memberPrice > 0 && p.memberPrice < p.price) priceBadgeEl.textContent = '当前已享会员价';
-            else if (p.memberPrice > 0 && p.memberPrice < p.price) priceBadgeEl.textContent = '非会员价';
-            else priceBadgeEl.textContent = '标准价';
+          if (unitEl) {
+            unitEl.textContent = `¥${formatStoreAmount(unitYuan)}`;
+            unitEl.style.color =
+              pricing.pricingTier === 'member' && !pricing.bundleMembershipIncluded
+                ? 'var(--st-ok)'
+                : 'var(--st-clay)';
           }
-          if (totalAmtEl) totalAmtEl.textContent = `¥${formatStoreAmount(finalAmount)}`;
-          if (totalDetailEl) {
-            const parts = [`小计 ¥${formatStoreAmount(subtotal)}`];
-            if (appliedCoupon && appliedCoupon.discount > 0) {
-              parts.push(`优惠券 ${appliedCoupon.code} 立减 ¥${formatStoreAmount(appliedCoupon.discount)}`);
+          if (priceBadgeEl) {
+            if (p.skuId === 'store-pro') {
+              priceBadgeEl.textContent = '365 天年度权益';
+            } else if (pricing.bundleMembershipIncluded) {
+              priceBadgeEl.textContent = '加购会员立享会员价';
+            } else if (pricing.pricingTier === 'member' && p.memberPrice > 0 && p.memberPrice < p.price) {
+              priceBadgeEl.textContent = '当前已享会员价';
+            } else if (pricing.quotaFallbackReason) {
+              priceBadgeEl.textContent =
+                pricing.quotaFallbackReason === 'annual_limit' ? '年额度已满 · 非会员价' : '月额度已满 · 非会员价';
+            } else if (p.memberPrice > 0 && p.memberPrice < p.price) {
+              priceBadgeEl.textContent = '非会员价';
+            } else {
+              priceBadgeEl.textContent = '标准价';
             }
-            totalDetailEl.textContent = parts.join(' · ');
+          }
+
+          if (breakdownEl) {
+            const showBreakdown =
+              pricing.bundleMembershipIncluded || pricing.discountCents > 0 || currentQty > 1;
+            if (!showBreakdown) {
+              breakdownEl.hidden = true;
+              breakdownEl.textContent = '';
+            } else {
+              breakdownEl.hidden = false;
+              breakdownEl.textContent = '';
+
+              const appendRow = (label: string, val: string, extraCls = '') => {
+                const row = document.createElement('div');
+                row.className = `co-breakdown-row${extraCls ? ` ${extraCls}` : ''}`;
+                const l = document.createElement('span');
+                l.textContent = label;
+                const r = document.createElement('span');
+                r.className = 'mono';
+                r.textContent = val;
+                row.appendChild(l);
+                row.appendChild(r);
+                breakdownEl.appendChild(row);
+              };
+
+              const prodLabel =
+                pricing.pricingTier === 'member' && p.skuId !== 'store-pro'
+                  ? `商品会员价（¥${formatStoreAmount(unitYuan)} × ${currentQty}）`
+                  : `商品小计（¥${formatStoreAmount(unitYuan)} × ${currentQty}）`;
+              appendRow(prodLabel, `¥${formatStoreAmount(pricing.productSubtotalCents / 100)}`);
+
+              if (pricing.bundleMembershipIncluded && pricing.membershipPriceCents > 0) {
+                appendRow(
+                  '商店年度会员（365 天）',
+                  `+¥${formatStoreAmount(pricing.membershipPriceCents / 100)}`,
+                  'is-addon',
+                );
+              }
+              if (pricing.discountCents > 0) {
+                appendRow(
+                  `优惠券${pricing.couponCode ? `（${pricing.couponCode}）` : ''}`,
+                  `-¥${formatStoreAmount(pricing.discountCents / 100)}`,
+                  'is-discount',
+                );
+              }
+            }
+          }
+
+          if (savePillEl) {
+            const totalSave = pricing.memberSavingsCents + pricing.discountCents;
+            if (totalSave > 0) {
+              savePillEl.hidden = false;
+              savePillEl.textContent = `已省 ¥${formatStoreAmount(totalSave / 100)}`;
+            } else {
+              savePillEl.hidden = true;
+              savePillEl.textContent = '';
+            }
+          }
+
+          if (totalAmtEl) {
+            totalAmtEl.textContent = `¥${formatStoreAmount(finalYuan)}`;
+            totalAmtEl.classList.toggle(
+              'is-member',
+              pricing.pricingTier === 'member' && !pricing.bundleMembershipIncluded,
+            );
+          }
+          if (totalDetailEl) {
+            if (pricing.bundleMembershipIncluded) {
+              totalDetailEl.textContent = '含商品会员价 + 365 天商店年度会员合并结算';
+            } else if (pricing.pricingTier === 'member' && p.skuId !== 'store-pro') {
+              totalDetailEl.textContent = `会员价结算 · 共 ${currentQty} 份`;
+            } else {
+              const parts = [`小计 ¥${formatStoreAmount(pricing.subtotalCents / 100)}`];
+              if (pricing.discountCents > 0 && pricing.couponCode) {
+                parts.push(`优惠券 ${pricing.couponCode} 立减 ¥${formatStoreAmount(pricing.discountCents / 100)}`);
+              }
+              totalDetailEl.textContent = parts.join(' · ');
+            }
           }
           if (coSubmitBtn) {
             if (p.onlineEnabled) {
-              coSubmitBtn.textContent = `前往支付宝付款（¥${formatStoreAmount(finalAmount)}）→`;
+              coSubmitBtn.textContent = `前往支付宝付款（¥${formatStoreAmount(finalYuan)}）→`;
             } else {
-              coSubmitBtn.textContent = `立即预约下单（¥${formatStoreAmount(finalAmount)}）`;
+              coSubmitBtn.textContent = `立即预约下单（¥${formatStoreAmount(finalYuan)}）`;
             }
           }
         }
 
+        async function runCheckoutMemberCheck(options: {
+          silent?: boolean;
+          force?: boolean;
+          couponOverride?: string;
+        } = {}) {
+          if (!currentModalProduct || !apiBase) return;
+          const p = currentModalProduct;
+          const contact = (coContactInput?.value || '').trim();
+          const pin = (coPinInput?.value || '').trim();
+
+          if (!isValidBuyerContact(contact) || !isValidQueryPin(pin)) {
+            if (!options.silent) {
+              memberCheckError = {
+                code: 'VALIDATION',
+                message: !isValidBuyerContact(contact)
+                  ? '请先填写有效的邮箱地址或 5–12 位 QQ 号。'
+                  : '请先填写 4–6 位查单密码（区分大小写）。',
+              };
+              syncCheckoutTotals();
+              if (!isValidBuyerContact(contact)) coContactInput?.focus();
+              else coPinInput?.focus();
+            }
+            return;
+          }
+
+          const couponCode =
+            options.couponOverride !== undefined
+              ? options.couponOverride
+              : appliedCoupon
+                ? appliedCoupon.code
+                : '';
+          const wantBundle = canProductBundleMembership(p) && includeMembership;
+          const checkKey = JSON.stringify([
+            normalizeContactKey(contact),
+            pin,
+            p.skuId,
+            currentQty,
+            couponCode,
+            wantBundle,
+          ]);
+          if (!options.force && checkKey === memberCheckLastKey && (memberCheckResult || memberCheckError)) {
+            return;
+          }
+
+          cancelPendingMemberCheck();
+          const seq = ++memberCheckSeq;
+          const controller = new AbortController();
+          memberCheckAbort = controller;
+          memberCheckExplicit = !options.silent;
+          memberCheckError = null;
+          mismatchOverridePricing = null;
+
+          if (coCheckMemberBtn) {
+            coCheckMemberBtn.disabled = true;
+            coCheckMemberBtn.textContent = '核验中…';
+          }
+
+          try {
+            const res = await checkStoreCheckoutMember(
+              apiBase,
+              {
+                contact,
+                queryPassword: pin,
+                skuId: p.skuId,
+                quantity: currentQty,
+                couponCode: couponCode || undefined,
+                includeMembership: wantBundle,
+              },
+              { signal: controller.signal },
+            );
+            if (seq !== memberCheckSeq || !currentModalProduct || currentModalProduct.skuId !== p.skuId) {
+              return;
+            }
+            memberCheckResult = res;
+            memberCheckError = null;
+            memberCheckCheckedContactPin = `${normalizeContactKey(contact)}|${pin}`;
+            memberCheckLastKey = checkKey;
+
+            // If already active member, automatically clear bundle upsell checkbox
+            if (res.isMember && includeMembership) {
+              includeMembership = false;
+              if (coBundleCheckbox) coBundleCheckbox.checked = false;
+            }
+
+            // Sync coupon feedback if a coupon was evaluated by member-check
+            if (couponCode) {
+              if (res.couponApplied) {
+                appliedCoupon = {
+                  code: res.couponCode || couponCode,
+                  title: appliedCoupon?.title || res.couponCode || couponCode,
+                  discountCents: Number(res.discountCents) || 0,
+                  subtotalCents: Number(res.productSubtotalCents) || 0,
+                  finalCents: Math.max(
+                    0,
+                    (Number(res.productSubtotalCents) || 0) - (Number(res.discountCents) || 0),
+                  ),
+                };
+                if (coCouponClear) coCouponClear.hidden = false;
+                setCouponFeedback(
+                  'ok',
+                  `优惠券「${appliedCoupon.code}」已生效：立减 ¥${formatStoreAmount(appliedCoupon.discountCents / 100)}`,
+                );
+              } else {
+                appliedCoupon = null;
+                if (coCouponClear) coCouponClear.hidden = true;
+                setCouponFeedback('err', res.couponError || '该优惠券不可用。');
+              }
+            }
+
+            // Sync in-memory active member session & refresh shelf cards (never write browser storage!)
+            if (res.isMember) {
+              memberSession = {
+                active: true,
+                membershipId: res.membershipId,
+                expiresAt: res.expiresAt,
+                memberProof:
+                  normalizeContactKey(contact) === normalizeContactKey(memberSession.memberContact)
+                    ? memberSession.memberProof
+                    : '',
+                memberContact: contact,
+                memberQueryPin: pin,
+                displayContact: contact,
+                quota: res.quota,
+              };
+              renderMemberBar();
+              renderProductShelf();
+            } else if (
+              memberSession.active &&
+              normalizeContactKey(contact) === normalizeContactKey(memberSession.memberContact)
+            ) {
+              memberSession = {
+                active: false,
+                membershipId: null,
+                expiresAt: null,
+                memberProof: '',
+                memberContact: '',
+                memberQueryPin: '',
+                displayContact: '',
+                quota: null,
+              };
+              renderMemberBar();
+              renderProductShelf();
+            }
+
+            syncCheckoutTotals();
+          } catch (err) {
+            if (isStoreApiAbortError(err) || seq !== memberCheckSeq) return;
+            memberCheckResult = null;
+            memberCheckLastKey = checkKey;
+            if (isStoreApiError(err)) {
+              memberCheckError = {
+                code: err.code,
+                message: err.message,
+                retryAfter: err.retryAfter,
+              };
+            } else if (!options.silent) {
+              memberCheckError = {
+                code: 'NETWORK_ERROR',
+                message: '会员核验失败，请稍后重试。',
+              };
+            }
+            syncCheckoutTotals();
+          } finally {
+            if (seq === memberCheckSeq) {
+              memberCheckAbort = null;
+              if (coCheckMemberBtn) {
+                coCheckMemberBtn.disabled = false;
+                coCheckMemberBtn.textContent = '核验会员价';
+              }
+            }
+          }
+        }
+
+        function scheduleCheckoutMemberCheck(immediate = false) {
+          if (!currentModalProduct || currentModalProduct.checkoutMode === 'inquiry') return;
+          const contact = (coContactInput?.value || '').trim();
+          const pin = (coPinInput?.value || '').trim();
+          const currentContactPin = `${normalizeContactKey(contact)}|${pin}`;
+
+          if (currentContactPin !== memberCheckCheckedContactPin) {
+            memberCheckResult = null;
+            memberCheckError = null;
+            memberCheckLastKey = '';
+            mismatchOverridePricing = null;
+            syncCheckoutTotals();
+          }
+
+          if (memberCheckTimer !== null) {
+            window.clearTimeout(memberCheckTimer);
+            memberCheckTimer = null;
+          }
+
+          if (!isValidBuyerContact(contact) || !isValidQueryPin(pin)) return;
+
+          if (immediate) {
+            void runCheckoutMemberCheck({ silent: true });
+          } else {
+            memberCheckTimer = window.setTimeout(() => {
+              memberCheckTimer = null;
+              void runCheckoutMemberCheck({ silent: true });
+            }, 450);
+          }
+        }
+
         function openCheckoutModal(p: StoreCatalogProduct) {
+          cancelPendingMemberCheck();
           currentModalProduct = p;
           currentQty = 1;
+          includeMembership = false;
           appliedCoupon = null;
+          memberCheckResult = null;
+          memberCheckError = null;
+          memberCheckExplicit = false;
+          memberCheckCheckedContactPin = '';
+          memberCheckLastKey = '';
+          mismatchOverridePricing = null;
           currentManualReqKey = '';
           currentManualReqId = '';
 
@@ -2369,8 +3375,6 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           const accWrap = document.getElementById('co-account-wrap');
           const accLabel = document.getElementById('co-account-label');
           const accInput = document.getElementById('co-account-info') as HTMLInputElement | null;
-          const contactInp = document.getElementById('co-contact') as HTMLInputElement | null;
-          const pinInp = document.getElementById('co-pin') as HTMLInputElement | null;
 
           if (titleEl) titleEl.textContent = p.checkoutMode === 'inquiry' ? '客服人工询价' : p.onlineEnabled ? '支付宝在线下单' : '预约下单';
           if (subEl) subEl.textContent = p.subtitle || p.badge || '核对商品信息后提交订单';
@@ -2379,6 +3383,8 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
 
           setModalError('');
           setCouponFeedback('none');
+          setMemberBanner('none');
+          if (coBundleCheckbox) coBundleCheckbox.checked = false;
           if (coCouponInput) coCouponInput.value = '';
           if (coCouponClear) coCouponClear.hidden = true;
           if (coManualDone) coManualDone.hidden = true;
@@ -2404,9 +3410,19 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               accLabel.appendChild(reqStar);
               accInput.value = '';
             }
-            if (contactInp) contactInp.value = memberSession.memberContact || '';
-            if (pinInp) pinInp.value = memberSession.memberQueryPin || '';
+            if (coContactInput) coContactInput.value = memberSession.memberContact || '';
+            if (coPinInput) coPinInput.value = memberSession.memberQueryPin || '';
             syncCheckoutTotals();
+
+            // If member credentials are already in memory, refresh live quota & pricing silently
+            if (
+              memberSession.memberContact &&
+              memberSession.memberQueryPin &&
+              isValidBuyerContact(memberSession.memberContact) &&
+              isValidQueryPin(memberSession.memberQueryPin)
+            ) {
+              void runCheckoutMemberCheck({ silent: true, force: true });
+            }
           }
 
           if (modalEl) {
@@ -2416,9 +3432,94 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         }
 
         function closeCheckoutModal() {
+          cancelPendingMemberCheck();
           if (modalEl) modalEl.hidden = true;
           document.body.style.overflow = '';
           currentModalProduct = null;
+        }
+
+        if (coContactInput) {
+          coContactInput.addEventListener('input', () => {
+            setModalError('');
+            scheduleCheckoutMemberCheck(false);
+          });
+          coContactInput.addEventListener('blur', () => {
+            scheduleCheckoutMemberCheck(true);
+          });
+        }
+        if (coPinInput) {
+          coPinInput.addEventListener('input', () => {
+            setModalError('');
+            scheduleCheckoutMemberCheck(false);
+          });
+          coPinInput.addEventListener('blur', () => {
+            scheduleCheckoutMemberCheck(true);
+          });
+        }
+        if (coCheckMemberBtn) {
+          coCheckMemberBtn.addEventListener('click', () => {
+            setModalError('');
+            void runCheckoutMemberCheck({ silent: false, force: true });
+          });
+        }
+
+        async function refreshPricingAfterOptionChange() {
+          mismatchOverridePricing = null;
+          setModalError('');
+          const contact = (coContactInput?.value || '').trim();
+          const pin = (coPinInput?.value || '').trim();
+          if (isValidBuyerContact(contact) && isValidQueryPin(pin) && apiBase) {
+            syncCheckoutTotals();
+            await runCheckoutMemberCheck({ silent: true, force: true });
+            return;
+          }
+          if (appliedCoupon && currentModalProduct && apiBase) {
+            const couponCode = appliedCoupon.code;
+            try {
+              const res = await previewStoreCoupon(apiBase, {
+                code: couponCode,
+                skuId: currentModalProduct.skuId,
+                quantity: currentQty,
+                isMember: includeMembership || isMemberQuotaEligible(),
+              });
+              if (res.valid) {
+                appliedCoupon = {
+                  code: res.code,
+                  title: res.title || res.code,
+                  discountCents:
+                    typeof res.discountCents === 'number'
+                      ? res.discountCents
+                      : Math.round((Number(res.discount) || 0) * 100),
+                  subtotalCents:
+                    typeof res.subtotalCents === 'number'
+                      ? res.subtotalCents
+                      : Math.round((Number(res.subtotal) || 0) * 100),
+                  finalCents:
+                    typeof res.finalCents === 'number'
+                      ? res.finalCents
+                      : Math.round((Number(res.finalAmount) || 0) * 100),
+                };
+                setCouponFeedback(
+                  'ok',
+                  `优惠券「${appliedCoupon.title}」已生效：立减 ¥${formatStoreAmount(appliedCoupon.discountCents / 100)}`,
+                );
+              } else {
+                appliedCoupon = null;
+                if (coCouponClear) coCouponClear.hidden = true;
+                setCouponFeedback('err', res.error || '当前订单不满足该优惠券条件。');
+              }
+            } catch {
+              // keep local estimate if network fails
+            }
+          }
+          syncCheckoutTotals();
+        }
+
+        if (coBundleCheckbox) {
+          coBundleCheckbox.addEventListener('change', () => {
+            includeMembership = coBundleCheckbox.checked;
+            void refreshPricingAfterOptionChange();
+          });
         }
 
         const qtyMinus = document.getElementById('co-qty-minus');
@@ -2427,10 +3528,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           qtyMinus.addEventListener('click', () => {
             if (currentQty > 1) {
               currentQty -= 1;
-              appliedCoupon = null;
-              setCouponFeedback('none');
-              if (coCouponClear) coCouponClear.hidden = true;
-              syncCheckoutTotals();
+              void refreshPricingAfterOptionChange();
             }
           });
         }
@@ -2438,10 +3536,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           qtyPlus.addEventListener('click', () => {
             if (currentModalProduct && currentModalProduct.skuId !== 'store-pro' && currentQty < 20) {
               currentQty += 1;
-              appliedCoupon = null;
-              setCouponFeedback('none');
-              if (coCouponClear) coCouponClear.hidden = true;
-              syncCheckoutTotals();
+              void refreshPricingAfterOptionChange();
             }
           });
         }
@@ -2457,15 +3552,31 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             coCouponBtn.disabled = true;
             coCouponBtn.textContent = '核验中…';
             setCouponFeedback('none');
+            mismatchOverridePricing = null;
             try {
+              const contact = (coContactInput?.value || '').trim();
+              const pin = (coPinInput?.value || '').trim();
+              if (isValidBuyerContact(contact) && isValidQueryPin(pin) && apiBase) {
+                await runCheckoutMemberCheck({ silent: true, force: true, couponOverride: code });
+                return;
+              }
               const res = await previewStoreCoupon(apiBase, {
                 code,
                 skuId: currentModalProduct.skuId,
                 quantity: currentQty,
-                isMember: memberSession.active,
-                memberProof: memberSession.memberProof || undefined,
-                memberContact: !memberSession.memberProof && memberSession.active ? memberSession.memberContact : undefined,
-                memberQueryPin: !memberSession.memberProof && memberSession.active ? memberSession.memberQueryPin : undefined,
+                isMember: includeMembership || isMemberQuotaEligible(),
+                memberProof:
+                  !includeMembership && memberSession.active && memberSession.memberProof
+                    ? memberSession.memberProof
+                    : undefined,
+                memberContact:
+                  !includeMembership && !memberSession.memberProof && memberSession.active
+                    ? memberSession.memberContact
+                    : undefined,
+                memberQueryPin:
+                  !includeMembership && !memberSession.memberProof && memberSession.active
+                    ? memberSession.memberQueryPin
+                    : undefined,
               });
               if (!res.valid) {
                 appliedCoupon = null;
@@ -2477,14 +3588,23 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               appliedCoupon = {
                 code: res.code,
                 title: res.title || res.code,
-                subtotal: Number(res.subtotal) || 0,
-                discount: Number(res.discount) || 0,
-                finalAmount: Number(res.finalAmount) || 0,
+                discountCents:
+                  typeof res.discountCents === 'number'
+                    ? res.discountCents
+                    : Math.round((Number(res.discount) || 0) * 100),
+                subtotalCents:
+                  typeof res.subtotalCents === 'number'
+                    ? res.subtotalCents
+                    : Math.round((Number(res.subtotal) || 0) * 100),
+                finalCents:
+                  typeof res.finalCents === 'number'
+                    ? res.finalCents
+                    : Math.round((Number(res.finalAmount) || 0) * 100),
               };
               if (coCouponClear) coCouponClear.hidden = false;
               setCouponFeedback(
                 'ok',
-                `优惠券「${appliedCoupon.title}」已生效：立减 ¥${formatStoreAmount(appliedCoupon.discount)}，折后实付 ¥${formatStoreAmount(appliedCoupon.finalAmount)}`
+                `优惠券「${appliedCoupon.title}」已生效：立减 ¥${formatStoreAmount(appliedCoupon.discountCents / 100)}`,
               );
               syncCheckoutTotals();
             } catch (err) {
@@ -2505,8 +3625,129 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             appliedCoupon = null;
             coCouponClear.hidden = true;
             setCouponFeedback('none');
-            syncCheckoutTotals();
+            void refreshPricingAfterOptionChange();
           });
+        }
+
+        function applyMismatchData(data: Record<string, unknown>, contact: string, queryPin: string) {
+          if (!currentModalProduct) return;
+          const p = currentModalProduct;
+          const actualTotalCents =
+            typeof data.actualTotalCents === 'number'
+              ? data.actualTotalCents
+              : typeof data.finalTotalCents === 'number'
+                ? data.finalTotalCents
+                : null;
+          const unitPriceCents =
+            typeof data.unitPriceCents === 'number' ? data.unitPriceCents : getProductRegularCents(p);
+          const membershipPriceCents =
+            typeof data.membershipPriceCents === 'number' ? data.membershipPriceCents : 0;
+          const discountCents = typeof data.discountCents === 'number' ? data.discountCents : 0;
+          const bundleIncluded = data.bundleMembershipIncluded === true;
+          const productSubtotalCents = unitPriceCents * currentQty;
+          const subtotalCents =
+            typeof data.subtotalCents === 'number'
+              ? data.subtotalCents
+              : productSubtotalCents + membershipPriceCents;
+          const finalTotalCents =
+            actualTotalCents !== null
+              ? actualTotalCents
+              : Math.max(1, productSubtotalCents - discountCents) + membershipPriceCents;
+          const pricingTier: 'member' | 'non_member' =
+            data.pricingTier === 'member' ? 'member' : 'non_member';
+          const quotaFallbackReason: 'monthly_limit' | 'annual_limit' | null =
+            data.quotaFallbackReason === 'monthly_limit' || data.quotaFallbackReason === 'annual_limit'
+              ? data.quotaFallbackReason
+              : null;
+          const quota =
+            data.quota && typeof data.quota === 'object' ? (data.quota as StoreMemberQuota) : null;
+
+          includeMembership = bundleIncluded;
+          if (coBundleCheckbox) coBundleCheckbox.checked = bundleIncluded;
+
+          const regularCents = getProductRegularCents(p);
+          const memberCents = getProductMemberCents(p);
+          const memberSavingsCents =
+            pricingTier === 'member' && p.skuId !== 'store-pro'
+              ? Math.max(0, (regularCents - memberCents) * currentQty)
+              : 0;
+
+          mismatchOverridePricing = {
+            pricingTier,
+            unitPriceCents,
+            productSubtotalCents,
+            membershipPriceCents,
+            bundleMembershipIncluded: bundleIncluded,
+            subtotalCents,
+            discountCents,
+            finalTotalCents,
+            memberSavingsCents,
+            couponCode: appliedCoupon ? appliedCoupon.code : '',
+            couponApplied: Boolean(appliedCoupon && discountCents > 0),
+            quota,
+            quotaFallbackReason,
+          };
+
+          if (quota) {
+            memberSession = {
+              active: true,
+              membershipId: memberSession.membershipId,
+              expiresAt: memberSession.expiresAt,
+              memberProof:
+                normalizeContactKey(contact) === normalizeContactKey(memberSession.memberContact)
+                  ? memberSession.memberProof
+                  : '',
+              memberContact: contact,
+              memberQueryPin: queryPin,
+              displayContact: contact,
+              quota,
+            };
+            renderMemberBar();
+            renderProductShelf();
+          }
+
+          if (memberCheckResult) {
+            memberCheckResult = {
+              ...memberCheckResult,
+              quota: quota ?? memberCheckResult.quota,
+              quotaEligible: quota ? quota.eligible : pricingTier === 'member',
+              quotaFallbackReason,
+              pricingTier,
+              bundleMembershipIncluded: bundleIncluded,
+              unitPriceCents,
+              productSubtotalCents,
+              membershipPriceCents,
+              subtotalCents,
+              discountCents,
+              finalTotalCents,
+              memberSavingsCents,
+            };
+          }
+
+          syncCheckoutTotals();
+
+          const latestYuan = formatStoreAmount(finalTotalCents / 100);
+          if (quotaFallbackReason === 'monthly_limit') {
+            setModalError(
+              `价格已更新：本月会员价额度刚用完，本单已调整为非会员价 ¥${latestYuan}，请确认最新金额后再次点击提交。`,
+              'warn',
+            );
+          } else if (quotaFallbackReason === 'annual_limit') {
+            setModalError(
+              `价格已更新：全年会员价额度刚用完，本单已调整为非会员价 ¥${latestYuan}，请确认最新金额后再次点击提交。`,
+              'warn',
+            );
+          } else if (pricingTier === 'member') {
+            setModalError(
+              `价格已更新：已识别您的会员身份，本单已调整为会员价 ¥${latestYuan}，请确认最新金额后再次点击提交。`,
+              'warn',
+            );
+          } else {
+            setModalError(
+              `价格已更新：当前最新实付金额为 ¥${latestYuan}，请确认最新金额后再次点击提交。`,
+              'warn',
+            );
+          }
         }
 
         if (coForm) {
@@ -2516,22 +3757,20 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             setModalError('');
 
             const p = currentModalProduct;
-            const contactInp = document.getElementById('co-contact') as HTMLInputElement | null;
-            const pinInp = document.getElementById('co-pin') as HTMLInputElement | null;
             const accInp = document.getElementById('co-account-info') as HTMLInputElement | null;
 
-            const contact = (contactInp?.value || '').trim();
-            const queryPin = (pinInp?.value || '').trim();
+            const contact = (coContactInput?.value || '').trim();
+            const queryPin = (coPinInput?.value || '').trim();
             const accountInfo = (accInp?.value || '').trim();
 
             if (!isValidBuyerContact(contact)) {
               setModalError('请填写有效的邮箱地址或 5–12 位 QQ 号。');
-              contactInp?.focus();
+              coContactInput?.focus();
               return;
             }
             if (!isValidQueryPin(queryPin)) {
               setModalError('请设置 4–6 位数字或字母查单密码（区分大小写）。');
-              pinInp?.focus();
+              coPinInput?.focus();
               return;
             }
             if (p.requiresAccountInput && !accountInfo) {
@@ -2545,10 +3784,16 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               return;
             }
 
-            const unit = getUnitPrice(p);
-            const subtotal = Math.round(unit * currentQty * 100) / 100;
-            const expectedAmount = appliedCoupon ? appliedCoupon.finalAmount : subtotal;
-            const couponCode = appliedCoupon ? appliedCoupon.code : undefined;
+            const pricing = computeCheckoutPricing();
+            if (!pricing) return;
+
+            const expectedTotalCents = pricing.finalTotalCents;
+            const couponCode = pricing.couponApplied && pricing.couponCode ? pricing.couponCode : undefined;
+            const sendIncludeMembership =
+              shouldShowBundleUpsell(p) && includeMembership && pricing.bundleMembershipIncluded;
+            const sameMemberSession =
+              memberSession.active &&
+              normalizeContactKey(contact) === normalizeContactKey(memberSession.memberContact);
 
             if (coSubmitBtn) {
               coSubmitBtn.disabled = true;
@@ -2565,10 +3810,12 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
                   queryPin,
                   accountInfo: accountInfo || undefined,
                   couponCode,
-                  expectedAmount,
-                  memberProof: memberSession.active && memberSession.memberProof ? memberSession.memberProof : undefined,
-                  memberContact: memberSession.active && !memberSession.memberProof ? memberSession.memberContact : undefined,
-                  memberQueryPin: memberSession.active && !memberSession.memberProof ? memberSession.memberQueryPin : undefined,
+                  expectedTotalCents,
+                  includeMembership: sendIncludeMembership ? true : undefined,
+                  memberProof:
+                    !sendIncludeMembership && sameMemberSession && memberSession.memberProof
+                      ? memberSession.memberProof
+                      : undefined,
                   returnUrl,
                 });
                 // Never persist store order/credentials in localStorage/sessionStorage!
@@ -2576,7 +3823,15 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
                 return;
               }
 
-              const reqSig = JSON.stringify([p.skuId, currentQty, expectedAmount, couponCode || '', contact, accountInfo]);
+              const reqSig = JSON.stringify([
+                p.skuId,
+                currentQty,
+                expectedTotalCents,
+                sendIncludeMembership ? 1 : 0,
+                couponCode || '',
+                contact,
+                accountInfo,
+              ]);
               if (reqSig !== currentManualReqKey || !currentManualReqId) {
                 currentManualReqKey = reqSig;
                 currentManualReqId = createStoreRequestId();
@@ -2586,15 +3841,23 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
                 skuId: p.skuId,
                 quantity: currentQty,
                 requestId: currentManualReqId,
-                expectedAmount,
+                expectedTotalCents,
+                includeMembership: sendIncludeMembership ? true : undefined,
                 contact,
                 queryPin,
                 accountInfo: accountInfo || undefined,
                 couponCode,
-                memberProof: memberSession.active && memberSession.memberProof ? memberSession.memberProof : undefined,
-                memberContact: memberSession.active && !memberSession.memberProof ? memberSession.memberContact : undefined,
-                memberQueryPin: memberSession.active && !memberSession.memberProof ? memberSession.memberQueryPin : undefined,
+                memberProof:
+                  !sendIncludeMembership && sameMemberSession && memberSession.memberProof
+                    ? memberSession.memberProof
+                    : undefined,
               });
+
+              if (manualRes.quota && sameMemberSession) {
+                memberSession.quota = manualRes.quota;
+                renderMemberBar();
+                renderProductShelf();
+              }
 
               const doneOrderEl = document.getElementById('done-order-id');
               const doneAmtEl = document.getElementById('done-order-amt');
@@ -2607,9 +3870,30 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               if (coManualDone) coManualDone.hidden = false;
               showToast('预约订单已提交成功');
             } catch (err) {
-              setModalError(isStoreApiError(err) ? err.message : '下单失败，请稍后重试。');
-              if (isStoreApiError(err) && (err.code === 'EXPECTED_AMOUNT_MISMATCH' || err.code === 'SKU_INACTIVE')) {
+              if (isStoreApiError(err) && err.code === 'EXPECTED_AMOUNT_MISMATCH') {
+                currentManualReqKey = '';
+                currentManualReqId = '';
+                if (err.data) {
+                  applyMismatchData(err.data, contact, queryPin);
+                } else {
+                  setModalError('订单价格已更新，请核对最新金额后再次提交。', 'warn');
+                }
                 void refreshCatalog();
+              } else if (isStoreApiError(err) && err.code === 'ALREADY_ACTIVE_MEMBER') {
+                currentManualReqKey = '';
+                currentManualReqId = '';
+                includeMembership = false;
+                if (coBundleCheckbox) coBundleCheckbox.checked = false;
+                setModalError(
+                  '您已是有效年度会员，无需重复开通，已自动为您按会员价计费，请确认最新金额后再次点击提交。',
+                  'warn',
+                );
+                void runCheckoutMemberCheck({ silent: true, force: true });
+              } else {
+                setModalError(isStoreApiError(err) ? err.message : '下单失败，请稍后重试。');
+                if (isStoreApiError(err) && err.code === 'SKU_INACTIVE') {
+                  void refreshCatalog();
+                }
               }
             } finally {
               if (coSubmitBtn) {
@@ -2700,7 +3984,9 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             if (data.settings) {
               settings = { ...settings, ...data.settings };
             }
+            memberQuotaPolicy = normalizeMemberQuotaPolicy(data.memberQuotaPolicy, settings);
             renderAllStoreViews();
+            if (currentModalProduct) syncCheckoutTotals();
             if (noteEl) noteEl.textContent = '已同步最新商品与活动配置';
           } catch {
             if (noteEl) noteEl.textContent = '商品价格与售后说明以订单提交页为准';

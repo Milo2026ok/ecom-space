@@ -1,14 +1,22 @@
 ---
 import { SITE_CONFIG } from '../../data/site-config';
 import {
+  DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
+  DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
   DEFAULT_STORE_AFTER_SALE_NOTICE,
   DEFAULT_STORE_TERMS_CONTENT,
   DEFAULT_STORE_TERMS_TITLE,
+  formatMemberQuotaPolicyClause,
 } from '../../lib/store';
 import { withBase } from '../../lib/site';
 
 const storeHref = withBase('/store/');
 const lookupHref = `${storeHref}#lookup`;
+const defaultQuotaPolicy = {
+  monthlyLimit: DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
+  annualLimit: DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
+};
+const defaultQuotaClause = formatMemberQuotaPolicyClause(defaultQuotaPolicy);
 const defaultParagraphs = DEFAULT_STORE_TERMS_CONTENT.split(/\r?\n/)
   .map((line) => line.trim())
   .filter(Boolean);
@@ -138,6 +146,50 @@ const termsSummaryDefault = DEFAULT_STORE_AFTER_SALE_NOTICE.replace(
         line-height: 1.65;
       }
 
+      .terms-quota-box {
+        padding: 16px 26px;
+        border-bottom: 1px solid var(--tm-line);
+        background: #fffcf5;
+        display: grid;
+        gap: 8px;
+      }
+      .terms-quota-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .terms-quota-title {
+        margin: 0;
+        font-size: 14.5px;
+        font-weight: 800;
+        color: var(--tm-ink);
+      }
+      .terms-quota-pills {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .terms-quota-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 9px;
+        border-radius: 999px;
+        border: 1px solid #f0d788;
+        background: #fff8e1;
+        color: #6a3d06;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .terms-quota-text {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--tm-ink-2);
+        line-height: 1.72;
+      }
+
       .terms-body {
         padding: 22px 26px 26px;
         display: grid;
@@ -225,7 +277,7 @@ const termsSummaryDefault = DEFAULT_STORE_AFTER_SALE_NOTICE.replace(
 
       @media (max-width: 640px) {
         .terms-wrap { padding: 18px 14px 48px; }
-        .terms-head, .terms-body, .terms-foot { padding-left: 16px; padding-right: 16px; }
+        .terms-head, .terms-quota-box, .terms-body, .terms-foot { padding-left: 16px; padding-right: 16px; }
         .terms-actions { width: 100%; }
         .terms-actions > * { flex: 1 1 auto; }
       }
@@ -247,6 +299,17 @@ const termsSummaryDefault = DEFAULT_STORE_AFTER_SALE_NOTICE.replace(
           <h1 id="terms-title" class="terms-title">{DEFAULT_STORE_TERMS_TITLE}</h1>
           <p id="terms-summary" class="terms-summary">{termsSummaryDefault}</p>
         </div>
+
+        <section id="terms-quota-policy" class="terms-quota-box" aria-label="年度会员享权限额规则">
+          <div class="terms-quota-head">
+            <h2 class="terms-quota-title">年度会员享权限额与防共享规则</h2>
+            <div id="terms-quota-pills" class="terms-quota-pills">
+              <span class="terms-quota-pill">每月限享 {defaultQuotaPolicy.monthlyLimit} 单</span>
+              <span class="terms-quota-pill">全年上限 {defaultQuotaPolicy.annualLimit} 单</span>
+            </div>
+          </div>
+          <p id="terms-quota-clause" class="terms-quota-text">{defaultQuotaClause}</p>
+        </section>
 
         <div id="terms-content" class="terms-body">
           {defaultParagraphs.map((line) => (
@@ -272,7 +335,9 @@ const termsSummaryDefault = DEFAULT_STORE_AFTER_SALE_NOTICE.replace(
       import { STORE_API_BASE } from '../../data/store-env';
       import {
         fetchStoreTerms,
+        formatMemberQuotaPolicyClause,
         formatStoreDateTime,
+        normalizeMemberQuotaPolicy,
         resolveStoreApiBase,
       } from '../../lib/store';
 
@@ -342,6 +407,27 @@ const termsSummaryDefault = DEFAULT_STORE_AFTER_SALE_NOTICE.replace(
             }
             if (updatedEl && data.updatedAt) {
               updatedEl.textContent = `最近更新：${formatStoreDateTime(data.updatedAt)}`;
+            }
+            if (data.memberQuotaPolicy) {
+              const policy = normalizeMemberQuotaPolicy(data.memberQuotaPolicy);
+              const pillsEl = document.getElementById('terms-quota-pills');
+              const clauseEl = document.getElementById('terms-quota-clause');
+              if (pillsEl) {
+                pillsEl.textContent = '';
+                const mPill = document.createElement('span');
+                mPill.className = 'terms-quota-pill';
+                mPill.textContent =
+                  policy.monthlyLimit > 0 ? `每月限享 ${policy.monthlyLimit} 单` : '每月不限次数';
+                const aPill = document.createElement('span');
+                aPill.className = 'terms-quota-pill';
+                aPill.textContent =
+                  policy.annualLimit > 0 ? `全年上限 ${policy.annualLimit} 单` : '全年不限次数';
+                pillsEl.appendChild(mPill);
+                pillsEl.appendChild(aPill);
+              }
+              if (clauseEl) {
+                clauseEl.textContent = formatMemberQuotaPolicyClause(policy);
+              }
             }
             if (contentEl && data.termsContent) {
               const lines = data.termsContent

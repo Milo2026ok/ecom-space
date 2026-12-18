@@ -1393,6 +1393,80 @@ export const CONSOLE_HTML = `<!doctype html>
   .toast.danger { background: var(--danger); }
   .toast.warn { background: var(--warn); }
 
+  /* ==================== Confirm Modal & Quota Stats ==================== */
+  .quota-stat-line {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .quota-stat-line.is-full {
+    color: var(--warn);
+  }
+  .member-actions-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .confirm-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(28, 25, 23, 0.48);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .confirm-modal-card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+  }
+  .confirm-modal-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .confirm-modal-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .confirm-modal-body {
+    padding: 16px;
+    display: grid;
+    gap: 12px;
+  }
+  .confirm-modal-target {
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    font-size: 12.5px;
+    color: var(--muted);
+    word-break: break-all;
+  }
+  .confirm-modal-foot {
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
   .spin { animation: spin 0.8s linear infinite; }
   @keyframes spin {
     from { transform: rotate(0deg); }
@@ -1765,6 +1839,25 @@ export const CONSOLE_HTML = `<!doctype html>
 
         <div class="card card-pad settings-span-2">
           <div class="section-head">
+            <h2 class="section-title">会员享权防共享限额</h2>
+            <span class="section-sub">控制单会员自然月与全年享权单数，超限自动回退非会员价</span>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row" style="margin-bottom:0">
+              <label class="field-label" for="set-member-monthly-limit">单会员每月限享会员价单数</label>
+              <input id="set-member-monthly-limit" class="input num" type="number" min="0" max="10000" step="1" value="3" required>
+              <div class="form-hint">自然月统计，0 表示不限，超限自动回退非会员价不拦截下单</div>
+            </div>
+            <div class="form-row" style="margin-bottom:0">
+              <label class="field-label" for="set-member-annual-limit">单会员全年上限会员价单数</label>
+              <input id="set-member-annual-limit" class="input num" type="number" min="0" max="10000" step="1" value="18" required>
+              <div class="form-hint">年度有效周期统计，0 表示不限</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card card-pad settings-span-2">
+          <div class="section-head">
             <h2 class="section-title">会员权益与售后说明页（/store/terms/）</h2>
             <span id="terms-char-counter" class="char-counter">0 / 12000 字</span>
           </div>
@@ -1893,6 +1986,30 @@ export const CONSOLE_HTML = `<!doctype html>
   </div>
 </div>
 
+<!-- ==================== Membership Status Confirm Modal ==================== -->
+<div id="member-status-modal" class="confirm-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ms-modal-title">
+  <div class="confirm-modal-card">
+    <div class="confirm-modal-head">
+      <h3 id="ms-modal-title" class="confirm-modal-title">调整会员权益状态</h3>
+      <button type="button" id="ms-close-btn" class="drawer-close" aria-label="关闭弹窗">×</button>
+    </div>
+    <form id="ms-status-form">
+      <div class="confirm-modal-body">
+        <div id="ms-modal-target" class="confirm-modal-target"></div>
+        <div id="ms-modal-error" class="alert alert-danger hidden" style="margin-bottom:0" role="alert"></div>
+        <div class="form-row" style="margin-bottom:0">
+          <label class="field-label" for="ms-reason">操作原因（选填）</label>
+          <input id="ms-reason" class="input" type="text" maxlength="256" placeholder="如：共享账号 / 已核实本人自用">
+        </div>
+      </div>
+      <div class="confirm-modal-foot">
+        <button type="button" id="ms-cancel-btn" class="btn btn-sm">取消</button>
+        <button type="submit" id="ms-confirm-btn" class="btn btn-sm btn-danger">确认停权</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
 (function () {
   'use strict';
@@ -1921,6 +2038,7 @@ export const CONSOLE_HTML = `<!doctype html>
     drawerRevealCode: false,
     editingProductSku: '',
     editingCouponCode: '',
+    memberStatusModal: { open: false, membershipId: '', targetStatus: '', contact: '' },
     lockTimer: null,
     lockRemain: 0,
     refreshing: false
@@ -2201,6 +2319,26 @@ export const CONSOLE_HTML = `<!doctype html>
     return { text: s || '未知', cls: 'badge-neutral' };
   }
 
+  function storeMemberStatusMeta(status) {
+    var s = String(status || '').toUpperCase();
+    if (s === 'ACTIVE') return { text: '有效', cls: 'badge-ok' };
+    if (s === 'REVOKED') return { text: '已停权', cls: 'badge-danger' };
+    if (s === 'EXPIRED') return { text: '已过期', cls: 'badge-neutral' };
+    return { text: s || '未知', cls: 'badge-neutral' };
+  }
+
+  function formatMemberQuotaLabel(sm) {
+    var q = sm && sm.quota ? sm.quota : {};
+    var mUsed = Number(sm && sm.monthlyUsed !== undefined ? sm.monthlyUsed : (q.monthlyUsed || 0)) || 0;
+    var mLim = Number(sm && sm.monthlyLimit !== undefined ? sm.monthlyLimit : (q.monthlyLimit !== undefined ? q.monthlyLimit : 3));
+    var aUsed = Number(sm && sm.annualUsed !== undefined ? sm.annualUsed : (q.annualUsed || 0)) || 0;
+    var aLim = Number(sm && sm.annualLimit !== undefined ? sm.annualLimit : (q.annualLimit !== undefined ? q.annualLimit : 18));
+    var mText = mLim > 0 ? ('本月 ' + mUsed + '/' + mLim + ' 单') : ('本月 ' + mUsed + ' 单(不限)');
+    var aText = aLim > 0 ? ('全年 ' + aUsed + '/' + aLim + ' 单') : ('全年 ' + aUsed + ' 单(不限)');
+    var isFull = Boolean(sm && sm.quota && sm.quota.eligible === false);
+    return { text: mText + ' · ' + aText, isFull: isFull };
+  }
+
   function eventActionLabel(action) {
     var map = {
       create_manual: '买家提交人工单',
@@ -2217,6 +2355,8 @@ export const CONSOLE_HTML = `<!doctype html>
       refund: '全额退款并撤权',
       refund_partial: '登记部分退款',
       revoke_membership: '撤销会员权益',
+      admin_revoke_membership: '管理员停权会员',
+      admin_restore_membership: '管理员恢复会员权益',
       reset_query_pin: '管理员重置查单密码'
     };
     return map[action] || action || '状态变更';
@@ -2484,7 +2624,7 @@ export const CONSOLE_HTML = `<!doctype html>
   }
 
   function loadSettings() {
-    return apiCall('/api/admin/settings/get', {}).then(function (res) {
+    return apiCall('/api/admin/settings', undefined, { method: 'GET' }).then(function (res) {
       if (!res.ok || !res.json || !res.json.settings) {
         if (res.status !== 401 && res.status !== 429) showToast(res.error || '加载运营设置失败', 'danger');
         return;
@@ -3593,6 +3733,8 @@ export const CONSOLE_HTML = `<!doctype html>
     $('set-show-low-stock').checked = !!st.showLowStockBadge;
     $('set-contact-wechat').value = st.contactWechat || '';
     $('set-after-sale').value = st.afterSaleNotice || '';
+    $('set-member-monthly-limit').value = String(st.memberMonthlyOrderLimit !== undefined ? st.memberMonthlyOrderLimit : 3);
+    $('set-member-annual-limit').value = String(st.memberAnnualOrderLimit !== undefined ? st.memberAnnualOrderLimit : 18);
     $('set-terms-title').value = st.termsTitle || '';
     $('set-terms-content').value = st.termsContent || '';
     updateTermsCharCounter();
@@ -3611,7 +3753,7 @@ export const CONSOLE_HTML = `<!doctype html>
       : [
           { val: '', label: '全部' },
           { val: 'ACTIVE', label: '有效' },
-          { val: 'REVOKED', label: '已撤销' },
+          { val: 'REVOKED', label: '已停权' },
           { val: 'EXPIRED', label: '已过期' }
         ];
     if (state.memberTab === 'store' && state.memberFilter.status === 'REDEEMED') {
@@ -3750,8 +3892,17 @@ export const CONSOLE_HTML = `<!doctype html>
       var sCards = '';
       for (var b = 0; b < list.length; b++) {
         var sm = list[b];
-        var sst = memberStatusMeta(sm.status);
+        var rawStatus = String(sm.membershipStatus || sm.status || '').toUpperCase();
+        var sst = storeMemberStatusMeta(rawStatus);
         var soid = sm.orderId || '';
+        var mid = sm.membershipId || soid;
+        var qInfo = formatMemberQuotaLabel(sm);
+        var actionBtnHtml = '';
+        if (rawStatus === 'ACTIVE') {
+          actionBtnHtml = '<button type="button" class="btn btn-xs btn-danger-outline" data-member-status-action="revoked" data-membership-id="' + escapeHtml(mid) + '" data-member-contact="' + escapeHtml(sm.contact || '') + '">停权</button>';
+        } else if (rawStatus === 'REVOKED') {
+          actionBtnHtml = '<button type="button" class="btn btn-xs btn-ok" data-member-status-action="active" data-membership-id="' + escapeHtml(mid) + '" data-member-contact="' + escapeHtml(sm.contact || '') + '">恢复权益</button>';
+        }
         sRows +=
           '<tr>' +
             '<td>' +
@@ -3762,9 +3913,12 @@ export const CONSOLE_HTML = `<!doctype html>
               '<span class="badge ' + sst.cls + '"><span class="badge-dot"></span>' + escapeHtml(sst.text) + '</span>' +
               (sm.revokeReason ? '<span class="cell-sub" style="color:var(--danger)">' + escapeHtml(sm.revokeReason) + '</span>' : '') +
             '</td>' +
+            '<td class="num">' +
+              '<div class="quota-stat-line' + (qInfo.isFull ? ' is-full' : '') + '">' + escapeHtml(qInfo.text) + '</div>' +
+            '</td>' +
             '<td class="num"><div>生效：' + escapeHtml(formatBeijingTime(sm.startsAt)) + '</div><span class="cell-sub">到期：' + escapeHtml(formatBeijingTime(sm.expiresAt)) + '</span></td>' +
             '<td class="num">' + (sm.amount !== null && sm.amount !== undefined ? '¥' + escapeHtml(formatMoney(sm.amount)) : '—') + '</td>' +
-            '<td><button type="button" class="btn btn-xs" data-open-order="' + escapeHtml(soid) + '">订单详情</button></td>' +
+            '<td><div class="member-actions-row">' + actionBtnHtml + '<button type="button" class="btn btn-xs" data-open-order="' + escapeHtml(soid) + '">订单详情</button></div></td>' +
           '</tr>';
 
         sCards +=
@@ -3777,18 +3931,22 @@ export const CONSOLE_HTML = `<!doctype html>
               '<div class="order-amount num">' + (sm.amount !== null && sm.amount !== undefined ? '¥' + escapeHtml(formatMoney(sm.amount)) : '') + '</div>' +
             '</div>' +
             '<div class="order-id-line"><span class="order-id-text mono">' + escapeHtml(soid) + '</span></div>' +
+            '<div class="order-meta-line num"><span class="quota-stat-line' + (qInfo.isFull ? ' is-full' : '') + '">享权统计：' + escapeHtml(qInfo.text) + '</span></div>' +
             '<div class="order-meta-line num">' +
               '<span>生效：' + escapeHtml(formatBeijingTime(sm.startsAt)) + '</span>' +
               '<span>到期：' + escapeHtml(formatBeijingTime(sm.expiresAt)) + '</span>' +
             '</div>' +
             '<div class="order-meta-line"><span>联系：' + escapeHtml(sm.contact || '未填写') + '</span></div>' +
-            (sm.revokeReason ? '<div style="font-size:12px;color:var(--danger);margin-top:4px">撤销原因：' + escapeHtml(sm.revokeReason) + '</div>' : '') +
-            '<div class="order-card-foot"><span>点击查看归属订单</span><span class="order-card-more">详情 ›</span></div>' +
+            (sm.revokeReason ? '<div style="font-size:12px;color:var(--danger);margin-top:4px">停权原因：' + escapeHtml(sm.revokeReason) + '</div>' : '') +
+            '<div class="order-card-foot">' +
+              '<div class="member-actions-row">' + actionBtnHtml + '</div>' +
+              '<span class="order-card-more">详情 ›</span>' +
+            '</div>' +
           '</article>';
       }
       desktopWrap.innerHTML =
         '<table class="data-table">' +
-          '<thead><tr><th>归属订单与联系</th><th>会员状态</th><th>生效与到期（北京时间）</th><th>金额</th><th>操作</th></tr></thead>' +
+          '<thead><tr><th>归属订单与联系</th><th>会员状态</th><th>享权统计</th><th>生效与到期（北京时间）</th><th>金额</th><th>操作</th></tr></thead>' +
           '<tbody>' + sRows + '</tbody>' +
         '</table>';
       mobileList.innerHTML = sCards;
@@ -4028,13 +4186,24 @@ export const CONSOLE_HTML = `<!doctype html>
           '</div>'
         );
       } else {
+        var dmst = storeMemberStatusMeta(m.membershipStatus || m.status);
+        var dmQuota = formatMemberQuotaLabel(m);
+        var dMid = m.membershipId || m.orderId || oid;
+        var dRawSt = String(m.membershipStatus || m.status || '').toUpperCase();
+        var dActBtn = '';
+        if (dRawSt === 'ACTIVE') {
+          dActBtn = '<button type="button" class="btn btn-xs btn-danger-outline" data-member-status-action="revoked" data-membership-id="' + escapeHtml(dMid) + '" data-member-contact="' + escapeHtml(buyerContact) + '">停权</button>';
+        } else if (dRawSt === 'REVOKED') {
+          dActBtn = '<button type="button" class="btn btn-xs btn-ok" data-member-status-action="active" data-membership-id="' + escapeHtml(dMid) + '" data-member-contact="' + escapeHtml(buyerContact) + '">恢复权益</button>';
+        }
         sections.push(
           '<div class="drawer-section">' +
-            '<h3 class="drawer-section-title">关联商店会员权益 <span class="badge ' + mst.cls + '">' + escapeHtml(mst.text) + '</span></h3>' +
+            '<h3 class="drawer-section-title">关联商店会员权益 <span class="member-actions-row"><span class="badge ' + dmst.cls + '">' + escapeHtml(dmst.text) + '</span>' + dActBtn + '</span></h3>' +
             '<div class="kv-list">' +
+              '<div class="kv-row"><span class="kv-key">享权统计</span><span class="kv-val num"><span class="quota-stat-line' + (dmQuota.isFull ? ' is-full' : '') + '">' + escapeHtml(dmQuota.text) + '</span></span></div>' +
               '<div class="kv-row"><span class="kv-key">生效时间</span><span class="kv-val num">' + escapeHtml(formatBeijingTime(m.startsAt)) + '</span></div>' +
               '<div class="kv-row"><span class="kv-key">到期时间</span><span class="kv-val num">' + escapeHtml(formatBeijingTime(m.expiresAt)) + '</span></div>' +
-              (m.revokedAt ? '<div class="kv-row"><span class="kv-key">撤销记录</span><span class="kv-val" style="color:var(--danger)">' + escapeHtml(formatBeijingTime(m.revokedAt)) + (m.revokeReason ? ' · ' + escapeHtml(m.revokeReason) : '') + '</span></div>' : '') +
+              (m.revokedAt ? '<div class="kv-row"><span class="kv-key">停权记录</span><span class="kv-val" style="color:var(--danger)">' + escapeHtml(formatBeijingTime(m.revokedAt)) + (m.revokeReason ? ' · ' + escapeHtml(m.revokeReason) : '') + '</span></div>' : '') +
             '</div>' +
           '</div>'
         );
@@ -4647,6 +4816,20 @@ export const CONSOLE_HTML = `<!doctype html>
   $('settings-form').addEventListener('submit', function (ev) {
     ev.preventDefault();
     var btn = $('btn-save-settings');
+    var monthlyRaw = String($('set-member-monthly-limit').value || '').trim();
+    var annualRaw = String($('set-member-annual-limit').value || '').trim();
+    var monthlyLimit = Number(monthlyRaw);
+    var annualLimit = Number(annualRaw);
+    if (!monthlyRaw || !isFinite(monthlyLimit) || Math.floor(monthlyLimit) !== monthlyLimit || monthlyLimit < 0 || monthlyLimit > 10000) {
+      showToast('每月限享单数必须为 0–10000 的整数（0 表示不限）', 'danger');
+      $('set-member-monthly-limit').focus();
+      return;
+    }
+    if (!annualRaw || !isFinite(annualLimit) || Math.floor(annualLimit) !== annualLimit || annualLimit < 0 || annualLimit > 10000) {
+      showToast('全年上限单数必须为 0–10000 的整数（0 表示不限）', 'danger');
+      $('set-member-annual-limit').focus();
+      return;
+    }
     var payload = {
       settings: {
         promoBanner: {
@@ -4660,13 +4843,15 @@ export const CONSOLE_HTML = `<!doctype html>
         showLowStockBadge: $('set-show-low-stock').checked,
         contactWechat: $('set-contact-wechat').value.trim(),
         afterSaleNotice: $('set-after-sale').value.trim(),
+        memberMonthlyOrderLimit: monthlyLimit,
+        memberAnnualOrderLimit: annualLimit,
         termsTitle: $('set-terms-title').value.trim(),
         termsContent: $('set-terms-content').value
       }
     };
     btn.disabled = true;
     btn.textContent = '正在保存…';
-    apiCall('/api/admin/settings/update', payload).then(function (res) {
+    apiCall('/api/admin/settings', payload, { method: 'PUT' }).then(function (res) {
       btn.disabled = false;
       btn.textContent = '保存全部促销与说明设置';
       if (!res.ok || !res.json || !res.json.ok) {
@@ -4675,7 +4860,82 @@ export const CONSOLE_HTML = `<!doctype html>
       }
       state.settings = res.json.settings;
       renderSettingsForm();
+      loadMemberships();
       showToast('促销与说明设置已保存生效', 'ok');
+    });
+  });
+
+  /* Membership Status Confirm Modal */
+  function openMemberStatusModal(membershipId, targetStatus, contact) {
+    if (!membershipId || (targetStatus !== 'revoked' && targetStatus !== 'active')) return;
+    state.memberStatusModal = {
+      open: true,
+      membershipId: membershipId,
+      targetStatus: targetStatus,
+      contact: contact || ''
+    };
+    var isRevoke = targetStatus === 'revoked';
+    $('ms-modal-title').textContent = isRevoke ? '停权商店会员' : '恢复商店会员权益';
+    $('ms-modal-target').innerHTML =
+      '<div>会员编号：<strong class="mono">' + escapeHtml(membershipId) + '</strong></div>' +
+      (contact ? '<div style="margin-top:3px">联系方式：' + escapeHtml(contact) + '</div>' : '') +
+      '<div style="margin-top:4px;color:' + (isRevoke ? 'var(--danger)' : 'var(--ok)') + '">' +
+        (isRevoke ? '停权后前台将立即不再享受会员专享价，按非会员价结算。' : '恢复后在有效期内将立即恢复全店会员专享价。') +
+      '</div>';
+    $('ms-reason').value = '';
+    $('ms-reason').placeholder = isRevoke ? '选填停权原因，如：共享账号' : '选填恢复原因，如：已核实本人自用';
+    $('ms-modal-error').classList.add('hidden');
+    $('ms-modal-error').textContent = '';
+    var confirmBtn = $('ms-confirm-btn');
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = isRevoke ? '确认停权' : '确认恢复权益';
+    confirmBtn.className = 'btn btn-sm ' + (isRevoke ? 'btn-danger' : 'btn-ok');
+    $('member-status-modal').classList.remove('hidden');
+    setTimeout(function () { $('ms-reason').focus(); }, 60);
+  }
+
+  function closeMemberStatusModal() {
+    state.memberStatusModal = { open: false, membershipId: '', targetStatus: '', contact: '' };
+    var el = $('member-status-modal');
+    if (el) el.classList.add('hidden');
+  }
+
+  $('ms-close-btn').addEventListener('click', closeMemberStatusModal);
+  $('ms-cancel-btn').addEventListener('click', closeMemberStatusModal);
+  $('member-status-modal').addEventListener('click', function (ev) {
+    if (ev.target === $('member-status-modal')) closeMemberStatusModal();
+  });
+  $('ms-status-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var ctx = state.memberStatusModal;
+    if (!ctx.open || !ctx.membershipId) return;
+    var isRevoke = ctx.targetStatus === 'revoked';
+    var reason = ($('ms-reason').value || '').trim();
+    var btn = $('ms-confirm-btn');
+    var errBox = $('ms-modal-error');
+    errBox.classList.add('hidden');
+    errBox.textContent = '';
+    btn.disabled = true;
+    btn.textContent = isRevoke ? '停权处理中…' : '恢复处理中…';
+    apiCall(
+      '/api/store/admin/memberships/' + encodeURIComponent(ctx.membershipId) + '/status',
+      { status: ctx.targetStatus, reason: reason },
+      { method: 'POST' }
+    ).then(function (res) {
+      btn.disabled = false;
+      btn.textContent = isRevoke ? '确认停权' : '确认恢复权益';
+      if (!res.ok || !res.json || !res.json.ok) {
+        errBox.textContent = res.error || '操作失败，请稍后重试';
+        errBox.classList.remove('hidden');
+        showToast(res.error || '更新会员状态失败', 'danger');
+        return;
+      }
+      var orderToRefresh = state.drawerMode === 'order' ? state.drawerOrderId : '';
+      closeMemberStatusModal();
+      showToast(isRevoke ? '已停权该商店会员，前台立即生效' : '已恢复该商店会员权益', 'ok');
+      loadMemberships();
+      loadSummary();
+      if (orderToRefresh) loadOrderDetail(orderToRefresh);
     });
   });
 
@@ -4734,7 +4994,13 @@ export const CONSOLE_HTML = `<!doctype html>
     if (ev.target === $('drawer-backdrop')) closeDrawer();
   });
   document.addEventListener('keydown', function (ev) {
-    if (ev.key === 'Escape' && state.drawerMode) closeDrawer();
+    if (ev.key === 'Escape') {
+      if (state.memberStatusModal.open) {
+        closeMemberStatusModal();
+      } else if (state.drawerMode) {
+        closeDrawer();
+      }
+    }
   });
 
   /* Global Delegated Click Handler */
@@ -4912,6 +5178,17 @@ export const CONSOLE_HTML = `<!doctype html>
       if (sel2) sel2.value = targetSku;
       var ta2 = $('stock-codes-input');
       if (ta2) setTimeout(function () { ta2.focus(); }, 200);
+      return;
+    }
+
+    var memStatusBtn = target.closest('[data-member-status-action]');
+    if (memStatusBtn) {
+      ev.stopPropagation();
+      openMemberStatusModal(
+        memStatusBtn.getAttribute('data-membership-id'),
+        memStatusBtn.getAttribute('data-member-status-action'),
+        memStatusBtn.getAttribute('data-member-contact')
+      );
       return;
     }
 

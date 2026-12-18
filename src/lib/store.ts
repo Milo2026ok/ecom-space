@@ -7,6 +7,9 @@ import { STORE_API_BASE } from '../data/store-env';
 
 const DEFAULT_CONTACT_WECHAT = SITE_CONFIG.wechatId || 'zhangfacai_ecom';
 
+export const DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT = 3;
+export const DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT = 18;
+
 export const DEFAULT_STORE_AFTER_SALE_NOTICE =
   '商店会员权益（¥99/年）：除 Claude 外，正常使用下单 7 天内异常退全款，超过 7 天根据订单时间按剩余使用时间比例退款，具体以 /store/terms/ 说明为准。';
 
@@ -14,7 +17,7 @@ export const DEFAULT_STORE_TERMS_TITLE = '商店会员权益与售后保障说�
 
 export const DEFAULT_STORE_TERMS_CONTENT =
   '欢迎使用本商店。为保障您的会员权益与售后体验，请在购买前仔细阅读以下说明：\n' +
-  '1. 商店会员权益（¥99/年）：自付款开通之日起 365 天内有效，享全店商品会员专享价、优先稳妥渠道与专属售后保障；到期前可按年续费。\n' +
+  '1. 商店会员权益（¥99/年）：自付款开通之日起 365 天内有效，享全店商品会员专享价、优先稳妥渠道与专属售后保障；到期前可按年续费。每个年度会员每月限享会员权益订单 3 单，全年上限 18 单，超限后仍可正常下单并自动按非会员价结算；商店会员权益仅限本人合理自用，禁止共享或用于商业代购，违规平台有权收回权益。\n' +
   '2. 会员专属售后保障（除 Claude 外）：仅限有效期内「商店会员权益」会员，在正常使用前提下，除 Claude 相关商品外：下单 7 天内（自下单付款起算 7×24 小时内）出现渠道异常，支持全额退款；超过 7 天出现渠道异常，根据订单下单时间按剩余未使用天数比例折算退款（单笔退款上限不超过该笔订单实付金额）。\n' +
   '3. Claude 商品特别说明：受上游平台风控策略限制，Claude 相关商品不适用上述 7 天全额退款及超过 7 天按剩余时间比例退款条款，具体售后口径以商品详情及客服人工核对为准。\n' +
   '4. 正常使用前提与不适用情形：上述保障仅适用于合规个人正常自用引发的渠道端异常；因多人共享账号、违反官方服务条款、滥用/违规脚本或高危节点触发封号，或拒绝配合提供异常截图/录屏核验的情形，不适用本保障。\n' +
@@ -60,6 +63,22 @@ export interface StorePromoBanner {
   ctaSku: string;
 }
 
+export interface StoreMemberQuotaPolicy {
+  monthlyLimit: number;
+  annualLimit: number;
+}
+
+export interface StoreMemberQuota {
+  monthlyUsed: number;
+  monthlyLimit: number;
+  monthlyRemaining: number | null;
+  annualUsed: number;
+  annualLimit: number;
+  annualRemaining: number | null;
+  eligible: boolean;
+  exceededType: 'monthly' | 'annual' | null;
+}
+
 export interface StoreCatalogSettings {
   promoBanner: StorePromoBanner;
   contactWechat: string;
@@ -68,12 +87,15 @@ export interface StoreCatalogSettings {
   showLowStockBadge: boolean;
   termsTitle?: string;
   termsContent?: string;
+  memberMonthlyOrderLimit?: number;
+  memberAnnualOrderLimit?: number;
 }
 
 export interface StoreCatalogResponse {
   ok: true;
   products: StoreCatalogProduct[];
   settings: StoreCatalogSettings;
+  memberQuotaPolicy?: StoreMemberQuotaPolicy;
   onlineGlobalEnabled: boolean;
 }
 
@@ -83,6 +105,7 @@ export interface StoreTermsResponse {
   termsContent: string;
   afterSaleNotice: string;
   contactWechat: string;
+  memberQuotaPolicy?: StoreMemberQuotaPolicy;
   updatedAt: string;
 }
 
@@ -141,6 +164,7 @@ export interface StoreAccountMembership {
   expiresAt: string | null;
   memberOrderId?: string;
   memberProof?: string;
+  quota?: StoreMemberQuota | null;
 }
 
 export interface StoreAccountLookupResponse {
@@ -150,15 +174,56 @@ export interface StoreAccountLookupResponse {
   orders: StoreAccountOrderItem[];
 }
 
+export interface StoreCheckoutMemberCheckRequest {
+  contact: string;
+  queryPassword: string;
+  skuId?: string;
+  quantity?: number;
+  couponCode?: string;
+  includeMembership?: boolean;
+}
+
+export interface StoreCheckoutMemberCheckResponse {
+  ok: true;
+  recognized: boolean;
+  isMember: boolean;
+  membershipStatus: 'active' | 'revoked' | 'expired' | 'none';
+  membershipId: string | null;
+  expiresAt: string | null;
+  quotaEligible: boolean;
+  quota: StoreMemberQuota | null;
+  quotaFallbackReason: 'monthly_limit' | 'annual_limit' | null;
+  pricingTier: 'member' | 'non_member';
+  bundleMembershipIncluded: boolean;
+  alreadyMember: boolean;
+  includeMembershipIgnored: boolean;
+  unitPriceCents?: number;
+  memberPriceCents?: number;
+  regularPriceCents?: number;
+  productSubtotalCents?: number;
+  membershipPriceCents?: number;
+  subtotalCents?: number;
+  discountCents?: number;
+  finalTotalCents?: number;
+  memberSavingsCents?: number;
+  savingsCents?: number;
+  couponCode?: string;
+  couponApplied?: boolean;
+  couponError?: string | null;
+  pricing?: Record<string, unknown>;
+}
+
 export interface StoreManualOrderRequest {
   skuId: string;
   quantity: number;
   requestId: string;
-  expectedAmount: number;
+  expectedAmount?: number;
+  expectedTotalCents?: number;
   contact: string;
   queryPin: string;
   accountInfo?: string;
   couponCode?: string;
+  includeMembership?: boolean;
   memberProof?: string;
   memberContact?: string;
   memberQueryPin?: string;
@@ -168,8 +233,14 @@ export interface StoreManualOrderResponse {
   orderId: string;
   queryToken: string;
   amount: number;
+  amountCents?: number;
   status: string;
   memberProof?: string;
+  pricingTier?: 'member' | 'non_member';
+  quotaFallbackReason?: 'monthly_limit' | 'annual_limit' | null;
+  bundleMembershipIncluded?: boolean;
+  membershipPriceCents?: number;
+  quota?: StoreMemberQuota | null;
 }
 
 export interface StoreOnlineOrderRequest {
@@ -179,7 +250,9 @@ export interface StoreOnlineOrderRequest {
   queryPin: string;
   accountInfo?: string;
   couponCode?: string;
-  expectedAmount: number;
+  expectedAmount?: number;
+  expectedTotalCents?: number;
+  includeMembership?: boolean;
   memberProof?: string;
   memberContact?: string;
   memberQueryPin?: string;
@@ -197,6 +270,7 @@ export interface StoreOnlineOrderResponse {
   quantity: number;
   unitPrice: string;
   amount: string;
+  amountCents?: number;
   status: string;
   mode: string;
   payMethod: string;
@@ -208,19 +282,32 @@ export interface StoreOnlineOrderResponse {
   subtotal?: string;
   discount?: string;
   couponCode?: string;
+  pricingTier?: 'member' | 'non_member';
+  quotaFallbackReason?: 'monthly_limit' | 'annual_limit' | null;
+  bundleMembershipIncluded?: boolean;
+  membershipPriceCents?: number;
+  quota?: StoreMemberQuota | null;
 }
 
 export class StoreApiError extends Error {
   code: string;
   httpStatus: number;
   retryAfter: number;
+  data?: Record<string, unknown>;
 
-  constructor(message: string, code: string, httpStatus: number, retryAfter = 0) {
+  constructor(
+    message: string,
+    code: string,
+    httpStatus: number,
+    retryAfter = 0,
+    data?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'StoreApiError';
     this.code = code;
     this.httpStatus = httpStatus;
     this.retryAfter = retryAfter;
+    this.data = data;
   }
 }
 
@@ -393,7 +480,7 @@ async function requestStoreJson(
       (record && trimmedString(record.error)) ||
       `请求失败（状态码 ${response.status}），请稍后重试。`;
     const code = (record && trimmedString(record.code)) || `HTTP_${response.status}`;
-    throw new StoreApiError(message, code, response.status, retryAfter);
+    throw new StoreApiError(message, code, response.status, retryAfter, record ?? undefined);
   }
   if (!record) {
     throw new StoreApiError('服务返回数据格式异常，请稍后重试。', 'INVALID_RESPONSE', response.status);
@@ -463,6 +550,36 @@ export async function lookupStoreAccount(
   return data as unknown as StoreAccountLookupResponse;
 }
 
+export async function checkStoreCheckoutMember(
+  apiBase: string,
+  payload: StoreCheckoutMemberCheckRequest,
+  options?: StoreRequestOptions,
+): Promise<StoreCheckoutMemberCheckResponse> {
+  const body: Record<string, unknown> = {
+    contact: trimmedString(payload.contact),
+    queryPassword: trimmedString(payload.queryPassword),
+  };
+  if (trimmedString(payload.skuId)) body.skuId = trimmedString(payload.skuId);
+  if (typeof payload.quantity === 'number' && Number.isInteger(payload.quantity) && payload.quantity >= 1) {
+    body.quantity = payload.quantity;
+  }
+  if (trimmedString(payload.couponCode)) body.couponCode = trimmedString(payload.couponCode);
+  if (typeof payload.includeMembership === 'boolean') {
+    body.includeMembership = payload.includeMembership;
+  }
+  const data = await requestStoreJson(
+    apiBase,
+    'POST',
+    '/api/store/checkout/member-check',
+    body,
+    options,
+  );
+  if (data.ok !== true) {
+    throw new StoreApiError('会员核验返回异常，请稍后重试。', 'INVALID_RESPONSE', 200);
+  }
+  return data as unknown as StoreCheckoutMemberCheckResponse;
+}
+
 export async function createStoreManualOrder(
   apiBase: string,
   payload: StoreManualOrderRequest,
@@ -472,10 +589,22 @@ export async function createStoreManualOrder(
     skuId: trimmedString(payload.skuId),
     quantity: payload.quantity,
     requestId: trimmedString(payload.requestId),
-    expectedAmount: payload.expectedAmount,
     contact: trimmedString(payload.contact),
     queryPin: trimmedString(payload.queryPin),
   };
+  if (
+    typeof payload.expectedTotalCents === 'number' &&
+    Number.isSafeInteger(payload.expectedTotalCents) &&
+    payload.expectedTotalCents > 0
+  ) {
+    body.expectedTotalCents = payload.expectedTotalCents;
+    body.expectedAmount = Number((payload.expectedTotalCents / 100).toFixed(2));
+  } else if (typeof payload.expectedAmount === 'number' && payload.expectedAmount > 0) {
+    body.expectedAmount = payload.expectedAmount;
+  }
+  if (typeof payload.includeMembership === 'boolean' && payload.includeMembership) {
+    body.includeMembership = true;
+  }
   if (trimmedString(payload.accountInfo)) body.accountInfo = trimmedString(payload.accountInfo).slice(0, 200);
   if (trimmedString(payload.couponCode)) body.couponCode = trimmedString(payload.couponCode);
   if (payload.skuId !== 'store-pro') {
@@ -497,8 +626,19 @@ export async function createStoreManualOrder(
     orderId,
     queryToken,
     amount: data.amount,
+    amountCents: typeof data.amountCents === 'number' ? data.amountCents : undefined,
     status,
     memberProof: trimmedString(data.memberProof) || undefined,
+    pricingTier:
+      data.pricingTier === 'member' || data.pricingTier === 'non_member' ? data.pricingTier : undefined,
+    quotaFallbackReason:
+      data.quotaFallbackReason === 'monthly_limit' || data.quotaFallbackReason === 'annual_limit'
+        ? data.quotaFallbackReason
+        : null,
+    bundleMembershipIncluded: data.bundleMembershipIncluded === true,
+    membershipPriceCents:
+      typeof data.membershipPriceCents === 'number' ? data.membershipPriceCents : undefined,
+    quota: asRecord(data.quota) ? (data.quota as unknown as StoreMemberQuota) : null,
   };
 }
 
@@ -513,9 +653,21 @@ export async function createStoreOnlineOrder(
     bizType: 'store',
     contact: trimmedString(payload.contact),
     queryPin: trimmedString(payload.queryPin),
-    expectedAmount: payload.expectedAmount,
     returnUrl: payload.returnUrl,
   };
+  if (
+    typeof payload.expectedTotalCents === 'number' &&
+    Number.isSafeInteger(payload.expectedTotalCents) &&
+    payload.expectedTotalCents > 0
+  ) {
+    body.expectedTotalCents = payload.expectedTotalCents;
+    body.expectedAmount = Number((payload.expectedTotalCents / 100).toFixed(2));
+  } else if (typeof payload.expectedAmount === 'number' && payload.expectedAmount > 0) {
+    body.expectedAmount = payload.expectedAmount;
+  }
+  if (typeof payload.includeMembership === 'boolean' && payload.includeMembership) {
+    body.includeMembership = true;
+  }
   if (trimmedString(payload.accountInfo)) body.accountInfo = trimmedString(payload.accountInfo).slice(0, 200);
   if (trimmedString(payload.couponCode)) body.couponCode = trimmedString(payload.couponCode);
   if (payload.skuId !== 'store-pro') {
@@ -531,6 +683,56 @@ export async function createStoreOnlineOrder(
     throw new StoreApiError('收银台创建失败，请稍后重试。', 'INVALID_RESPONSE', 200);
   }
   return data as unknown as StoreOnlineOrderResponse;
+}
+
+export function normalizeMemberQuotaPolicy(
+  rawPolicy?: Partial<StoreMemberQuotaPolicy> | null,
+  settings?: Partial<StoreCatalogSettings> | null,
+): StoreMemberQuotaPolicy {
+  const parseLimit = (val: unknown, fallback: number): number => {
+    if (typeof val === 'number' && Number.isSafeInteger(val) && val >= 0) return val;
+    return fallback;
+  };
+  const monthlyLimit = parseLimit(
+    rawPolicy?.monthlyLimit ?? settings?.memberMonthlyOrderLimit,
+    DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
+  );
+  const annualLimit = parseLimit(
+    rawPolicy?.annualLimit ?? settings?.memberAnnualOrderLimit,
+    DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
+  );
+  return { monthlyLimit, annualLimit };
+}
+
+export function formatMemberQuotaPolicyBrief(policy: StoreMemberQuotaPolicy): string {
+  const m = policy.monthlyLimit;
+  const a = policy.annualLimit;
+  if (m > 0 && a > 0) {
+    return `每个会员每月限享 ${m} 单会员价，全年上限 ${a} 单，超限仍可按非会员价下单`;
+  }
+  if (m > 0 && a === 0) {
+    return `每个会员每月限享 ${m} 单会员价（全年不限次数），超限仍可按非会员价下单`;
+  }
+  if (m === 0 && a > 0) {
+    return `每个会员全年上限 ${a} 单会员价（每月不限次数），超限仍可按非会员价下单`;
+  }
+  return '会员有效期内全店商品均享会员专享价，本人合理自用不限次数';
+}
+
+export function formatMemberQuotaPolicyClause(policy: StoreMemberQuotaPolicy): string {
+  const m = policy.monthlyLimit;
+  const a = policy.annualLimit;
+  let limitDesc = '';
+  if (m > 0 && a > 0) {
+    limitDesc = `每个年度会员每月限享会员权益订单 ${m} 单，全年上限 ${a} 单，超限后仍可正常下单并自动按非会员价结算`;
+  } else if (m > 0 && a === 0) {
+    limitDesc = `每个年度会员每月限享会员权益订单 ${m} 单（全年不限次数），超限后仍可正常下单并自动按非会员价结算`;
+  } else if (m === 0 && a > 0) {
+    limitDesc = `每个年度会员全年上限会员权益订单 ${a} 单（每月不限次数），超限后仍可正常下单并自动按非会员价结算`;
+  } else {
+    limitDesc = '每个年度会员在有效期内不限享权单数';
+  }
+  return `${limitDesc}；商店会员权益仅限本人合理自用，禁止共享或用于商业代购，违规平台有权收回权益。`;
 }
 
 export function formatStoreAmount(value: number | string): string {
