@@ -743,6 +743,58 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         line-height: 1.55;
         flex: 1;
       }
+      /* ---------- Multi-Spec Selector ---------- */
+      .product-specs {
+        margin-top: 10px;
+        display: grid;
+        gap: 6px;
+      }
+      .product-specs-label {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--st-ink-3);
+        letter-spacing: 0.01em;
+      }
+      .spec-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        min-width: 0;
+      }
+      .spec-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 31px;
+        max-width: 100%;
+        padding: 4px 11px;
+        border-radius: 8px;
+        border: 1px solid var(--st-line-strong);
+        background: #fcfaf6;
+        color: var(--st-ink-2);
+        font-size: 12.5px;
+        font-weight: 600;
+        line-height: 1.3;
+        white-space: normal;
+        word-break: break-word;
+        transition: border-color 140ms ease, background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+      }
+      .spec-pill:hover {
+        border-color: var(--st-clay-border);
+        background: #fff9f6;
+        color: var(--st-ink);
+      }
+      .spec-pill.is-active {
+        border-color: var(--st-clay);
+        background: var(--st-clay-soft);
+        color: var(--st-clay-deep);
+        font-weight: 700;
+        box-shadow: inset 0 0 0 1px var(--st-clay);
+      }
+      .spec-pill:focus-visible {
+        outline: 2px solid var(--st-clay);
+        outline-offset: 2px;
+      }
       .product-claude-note {
         margin: 6px 0 0;
         font-size: 11.5px;
@@ -1066,6 +1118,10 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
       .co-pin-row .text-input {
         flex: 1;
         min-width: 0;
+      }
+      #co-pin::placeholder {
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+        font-size: 13px;
       }
       .co-check-btn {
         flex: none;
@@ -1405,7 +1461,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         <section aria-labelledby="shelf-heading">
           <div class="section-head">
             <h2 id="shelf-heading" class="section-title">在售商品货架</h2>
-            <span id="shelf-status-note" class="section-note">价格与收款方式与服务端实时同步</span>
+            <span id="shelf-status-note" class="section-note">实时同步最新商品与活动配置</span>
           </div>
 
           <div id="store-product-grid" class="product-grid">
@@ -1636,7 +1692,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
                   class="text-input mono"
                   type="text"
                   maxlength="6"
-                  placeholder="4–6 位字母或数字（区分大小写，如 Ab12）"
+                  placeholder="4–6 位字母/数字，区分大小写"
                   autocomplete="off"
                   required
                 />
@@ -1767,11 +1823,13 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         lookupStoreAccount,
         normalizeMemberQuotaPolicy,
         previewStoreCoupon,
+        resolveCatalogSpuGroups,
         resolveMediaImageUrl,
         resolveStoreApiBase,
         type StoreAccountLookupResponse,
         type StoreCatalogProduct,
         type StoreCatalogSettings,
+        type StoreCatalogSpuGroup,
         type StoreCheckoutMemberCheckResponse,
         type StoreMemberQuota,
         type StoreMemberQuotaPolicy,
@@ -1791,6 +1849,8 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
 
         const fallbackScript = document.getElementById('store-fallback-data');
         let products: StoreCatalogProduct[] = [];
+        let spuGroups: StoreCatalogSpuGroup[] = [];
+        const selectedSkuBySpu = new Map<string, string>();
         let settings: StoreCatalogSettings = {
           promoBanner: { enabled: false, text: '', endsAt: '', ctaText: '', ctaSku: '' },
           contactWechat: defaultWechat,
@@ -1813,6 +1873,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         } catch {
           // keep defaults
         }
+        spuGroups = resolveCatalogSpuGroups(products, null);
 
         // Strict in-memory state ONLY (zero localStorage / sessionStorage writes!)
         let memberSession: {
@@ -2044,8 +2105,9 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             ctaBtn.textContent = pb.ctaText;
             ctaBtn.onclick = () => {
               if (pb.ctaSku) {
-                const target = products.find((p) => p.skuId === pb.ctaSku);
+                const target = findSkuAcrossCatalog(pb.ctaSku);
                 if (target) {
+                  syncSelectionForSku(target.skuId);
                   openCheckoutModal(target);
                   return;
                 }
@@ -2166,14 +2228,349 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           if (inqWechat) inqWechat.textContent = wechat;
         }
 
-        /* ==================== Dynamic Product Shelf (100% Safe DOM) ==================== */
+        /* ==================== SPU Helpers & Dynamic Product Shelf (100% Safe DOM) ==================== */
+        function findGroupForSku(skuId: string): StoreCatalogSpuGroup | null {
+          for (const g of spuGroups) {
+            if (g.skus.some((s) => s.skuId === skuId)) return g;
+          }
+          return null;
+        }
+
+        function findSkuAcrossCatalog(skuId: string): StoreCatalogProduct | null {
+          for (const g of spuGroups) {
+            const hit = g.skus.find((s) => s.skuId === skuId);
+            if (hit) return hit;
+          }
+          return products.find((p) => p.skuId === skuId) || null;
+        }
+
+        function getSelectedSkuForGroup(group: StoreCatalogSpuGroup): StoreCatalogProduct {
+          const pickedId = selectedSkuBySpu.get(group.spuId);
+          if (pickedId) {
+            const picked = group.skus.find((s) => s.skuId === pickedId);
+            if (picked) return picked;
+          }
+          const fallback =
+            group.skus.find((s) => s.skuId === group.defaultSkuId) ||
+            group.skus.find((s) => s.isDefaultSpec === true) ||
+            group.skus[0];
+          selectedSkuBySpu.set(group.spuId, fallback.skuId);
+          return fallback;
+        }
+
+        function reconcileSelectedSpecs() {
+          const activeSpuIds = new Set<string>();
+          for (const g of spuGroups) {
+            activeSpuIds.add(g.spuId);
+            const picked = selectedSkuBySpu.get(g.spuId);
+            if (!picked || !g.skus.some((s) => s.skuId === picked)) {
+              const def =
+                g.skus.find((s) => s.skuId === g.defaultSkuId) ||
+                g.skus.find((s) => s.isDefaultSpec === true) ||
+                g.skus[0];
+              if (def) selectedSkuBySpu.set(g.spuId, def.skuId);
+            }
+          }
+          for (const spuId of Array.from(selectedSkuBySpu.keys())) {
+            if (!activeSpuIds.has(spuId)) selectedSkuBySpu.delete(spuId);
+          }
+        }
+
+        function populateProductCard(card: HTMLElement, group: StoreCatalogSpuGroup) {
+          const p = getSelectedSkuForGroup(group);
+          const displayTitle = (group.title || p.name || '').trim() || p.name;
+          const displaySubtitle = (group.subtitle || p.subtitle || '').trim();
+          const displayDesc = (group.description || p.description || '').trim();
+          const displayCat = group.category || p.category || 'ai';
+          const effectiveImgSrc =
+            resolveMediaImageUrl(p.imageUrl, apiBase) || resolveMediaImageUrl(group.imageUrl, apiBase);
+          const effectivePromo = String(p.promoTag || group.promoTag || '').trim();
+          const effectiveBadge = String(p.badge || group.badge || '').trim();
+
+          card.setAttribute('data-spu-card', group.spuId);
+          card.setAttribute('data-sku-card', p.skuId);
+
+          // Thumbnail (preserve existing <img> when src unchanged to avoid flicker)
+          let thumb = card.querySelector('.product-thumb') as HTMLElement | null;
+          if (!thumb) {
+            thumb = document.createElement('div');
+            thumb.className = 'product-thumb';
+            card.appendChild(thumb);
+          }
+          const prevSrc = thumb.getAttribute('data-img-src') || '';
+          const prevCat = thumb.getAttribute('data-cat') || '';
+          if (prevSrc !== effectiveImgSrc || prevCat !== displayCat || thumb.childNodes.length === 0) {
+            thumb.textContent = '';
+            thumb.setAttribute('data-img-src', effectiveImgSrc);
+            thumb.setAttribute('data-cat', displayCat);
+            if (effectiveImgSrc) {
+              thumb.classList.add('has-image');
+              const img = document.createElement('img');
+              img.src = effectiveImgSrc;
+              img.alt = displayTitle;
+              img.loading = 'lazy';
+              thumb.appendChild(img);
+            } else {
+              thumb.classList.remove('has-image');
+              const abbr = document.createElement('span');
+              abbr.className = 'product-thumb-abbr mono';
+              abbr.setAttribute('aria-hidden', 'true');
+              abbr.textContent = thumbAbbr(displayCat);
+              thumb.appendChild(abbr);
+            }
+            const catBadge = document.createElement('span');
+            catBadge.className = 'product-thumb-cat';
+            catBadge.textContent = categoryLabel(displayCat);
+            thumb.appendChild(catBadge);
+          }
+
+          // Body
+          let body = card.querySelector('.product-body') as HTMLElement | null;
+          if (!body) {
+            body = document.createElement('div');
+            body.className = 'product-body';
+            card.appendChild(body);
+          }
+          body.textContent = '';
+
+          const nameEl = document.createElement('h3');
+          nameEl.className = 'product-name';
+          nameEl.textContent = displayTitle;
+          body.appendChild(nameEl);
+
+          if (displaySubtitle) {
+            const subEl = document.createElement('p');
+            subEl.className = 'product-sub';
+            subEl.textContent = displaySubtitle;
+            body.appendChild(subEl);
+          }
+
+          // Tags (100% admin-controlled promoTag & badge, plus real low-stock count > 0 only)
+          const tagsRow = document.createElement('div');
+          tagsRow.className = 'product-tags';
+          if (effectivePromo) {
+            const pt = document.createElement('span');
+            pt.className = 'tag-pill is-promo';
+            pt.textContent = effectivePromo;
+            tagsRow.appendChild(pt);
+          }
+          for (const tagText of parseBadgeTags(effectiveBadge)) {
+            const b = document.createElement('span');
+            b.className = 'tag-pill';
+            b.textContent = tagText;
+            tagsRow.appendChild(b);
+          }
+          if (
+            settings.showLowStockBadge &&
+            p.stockRemaining > 0 &&
+            p.lowStock &&
+            p.checkoutMode !== 'inquiry' &&
+            p.fulfillmentKind !== 'membership_annual'
+          ) {
+            const b = document.createElement('span');
+            b.className = 'tag-pill is-warn';
+            b.textContent = `仅剩 ${p.stockRemaining} 份`;
+            tagsRow.appendChild(b);
+          }
+          if (tagsRow.childNodes.length > 0) body.appendChild(tagsRow);
+
+          // Multi-spec switcher (only when this SPU has > 1 active SKU)
+          if (group.hasMultipleSpecs && group.skus.length > 1) {
+            const specsWrap = document.createElement('div');
+            specsWrap.className = 'product-specs';
+
+            const specLabelEl = document.createElement('div');
+            specLabelEl.className = 'product-specs-label';
+            specLabelEl.textContent = '选择规格';
+            specsWrap.appendChild(specLabelEl);
+
+            const pills = document.createElement('div');
+            pills.className = 'spec-pills';
+            pills.setAttribute('role', 'radiogroup');
+            pills.setAttribute('aria-label', `${displayTitle} 规格选择`);
+
+            for (const sku of group.skus) {
+              const selected = sku.skuId === p.skuId;
+              const pill = document.createElement('button');
+              pill.type = 'button';
+              pill.className = `spec-pill${selected ? ' is-active' : ''}`;
+              pill.setAttribute('role', 'radio');
+              pill.setAttribute('aria-checked', selected ? 'true' : 'false');
+              pill.setAttribute('data-select-spu', group.spuId);
+              pill.setAttribute('data-select-sku', sku.skuId);
+              pill.textContent = (sku.specLabel || '').trim() || sku.name;
+              pills.appendChild(pill);
+            }
+            specsWrap.appendChild(pills);
+            body.appendChild(specsWrap);
+          }
+
+          // Price row (lead with prominent memberPrice when lower than regular price)
+          const priceRow = document.createElement('div');
+          priceRow.className = 'product-price-row tabular-nums';
+          const hasLowerMemberPrice = p.memberPrice > 0 && p.memberPrice < p.price;
+          const quotaAvailable = isMemberQuotaEligible();
+          const quotaFull = isMemberQuotaExceeded();
+          const displayPrice = getUnitPrice(p);
+
+          if (hasLowerMemberPrice) {
+            const mainWrap = document.createElement('span');
+            mainWrap.className = 'product-price-main';
+
+            const priceSpan = document.createElement('span');
+            priceSpan.className = `product-price mono${quotaAvailable ? ' is-member' : quotaFull ? ' is-quota-muted' : ''}`;
+            priceSpan.textContent = `¥${formatStoreAmount(p.memberPrice)}`;
+            mainWrap.appendChild(priceSpan);
+
+            const memBadge = document.createElement('span');
+            if (quotaAvailable) {
+              memBadge.className = 'product-member-badge is-active';
+              memBadge.textContent = '当前已享会员价';
+            } else if (quotaFull) {
+              memBadge.className = 'product-member-badge is-quota-full';
+              memBadge.textContent =
+                memberSession.quota?.exceededType === 'annual' ? '全年额度已满' : '本月额度已满';
+            } else {
+              memBadge.className = 'product-member-badge';
+              memBadge.textContent = '会员价';
+            }
+            mainWrap.appendChild(memBadge);
+            priceRow.appendChild(mainWrap);
+
+            const metaWrap = document.createElement('span');
+            metaWrap.className = 'product-price-meta';
+
+            const nonMemEl = document.createElement(quotaAvailable ? 'del' : 'span');
+            nonMemEl.className = quotaAvailable
+              ? 'product-price-del mono'
+              : `product-price-nonmember mono${quotaFull ? ' is-emphasized' : ''}`;
+            nonMemEl.textContent = `非会员 ¥${formatStoreAmount(p.price)}`;
+            metaWrap.appendChild(nonMemEl);
+
+            if (p.originalPrice > p.price) {
+              const del = document.createElement('del');
+              del.className = 'product-price-del mono';
+              del.textContent = `原价 ¥${formatStoreAmount(p.originalPrice)}`;
+              metaWrap.appendChild(del);
+            }
+            priceRow.appendChild(metaWrap);
+          } else {
+            const mainWrap = document.createElement('span');
+            mainWrap.className = 'product-price-main';
+
+            const priceSpan = document.createElement('span');
+            priceSpan.className = `product-price mono${quotaAvailable && p.skuId !== 'store-pro' ? ' is-member' : ''}`;
+            priceSpan.textContent = `¥${formatStoreAmount(p.price)}`;
+            mainWrap.appendChild(priceSpan);
+            priceRow.appendChild(mainWrap);
+
+            if (p.originalPrice > p.price) {
+              const metaWrap = document.createElement('span');
+              metaWrap.className = 'product-price-meta';
+              const del = document.createElement('del');
+              del.className = 'product-price-del mono';
+              del.textContent = `原价 ¥${formatStoreAmount(p.originalPrice)}`;
+              metaWrap.appendChild(del);
+              priceRow.appendChild(metaWrap);
+            }
+          }
+          body.appendChild(priceRow);
+
+          // Description
+          if (displayDesc) {
+            const descEl = document.createElement('p');
+            descEl.className = 'product-desc';
+            descEl.textContent = displayDesc;
+            body.appendChild(descEl);
+          }
+
+          // Claude special warranty note
+          if (
+            p.skuId.toLowerCase().includes('claude') ||
+            p.name.toLowerCase().includes('claude') ||
+            displayTitle.toLowerCase().includes('claude')
+          ) {
+            const cn = document.createElement('p');
+            cn.className = 'product-claude-note';
+            cn.append(document.createTextNode('适用独立售后口径，详见'));
+            const lnk = document.createElement('a');
+            lnk.href = termsHref;
+            lnk.className = 'inline-terms-link';
+            lnk.textContent = '说明页';
+            cn.appendChild(lnk);
+            body.appendChild(cn);
+          }
+
+          // Real sold count (controlled by settings.showSoldCount)
+          if (settings.showSoldCount) {
+            const stats = document.createElement('div');
+            stats.className = 'product-stats tabular-nums';
+            const sEl = document.createElement('span');
+            sEl.textContent = `已售 ${p.soldCount} 笔`;
+            stats.appendChild(sEl);
+            body.appendChild(stats);
+          }
+
+          // CTA Button (never disabled on quota-full; clearly states member vs non-member price)
+          const ctaWrap = document.createElement('div');
+          ctaWrap.className = 'product-cta-wrap';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `btn-primary${quotaAvailable && hasLowerMemberPrice ? ' is-member' : ''}`;
+          btn.setAttribute('data-buy-sku', p.skuId);
+          if (p.checkoutMode === 'inquiry') {
+            btn.textContent = '联系客服询价';
+          } else if (p.skuId === 'store-pro') {
+            btn.textContent = `开通商店会员权益（¥${formatStoreAmount(p.price)}/年）`;
+          } else if (hasLowerMemberPrice) {
+            if (quotaAvailable) {
+              btn.textContent = p.onlineEnabled
+                ? `会员价下单（¥${formatStoreAmount(p.memberPrice)}）`
+                : `会员价预约（¥${formatStoreAmount(p.memberPrice)}）`;
+            } else {
+              btn.textContent = p.onlineEnabled
+                ? `非会员价下单（¥${formatStoreAmount(p.price)}）`
+                : `非会员价预约（¥${formatStoreAmount(p.price)}）`;
+            }
+          } else if (p.onlineEnabled) {
+            btn.textContent = `立即下单（¥${formatStoreAmount(displayPrice)}）`;
+          } else {
+            btn.textContent = `立即预约下单（¥${formatStoreAmount(displayPrice)}）`;
+          }
+          ctaWrap.appendChild(btn);
+
+          if (hasLowerMemberPrice && p.checkoutMode !== 'inquiry') {
+            if (!memberSession.active) {
+              const hint = document.createElement('p');
+              hint.className = 'product-member-hint';
+              hint.textContent = `已是会员？下单填邮箱/QQ 自动享 ¥${formatStoreAmount(p.memberPrice)}`;
+              ctaWrap.appendChild(hint);
+            } else if (quotaFull) {
+              const hint = document.createElement('p');
+              hint.className = 'product-member-hint is-warn';
+              hint.textContent = `会员价额度已满，本单按非会员价 ¥${formatStoreAmount(p.price)} 结算，仍可正常下单`;
+              ctaWrap.appendChild(hint);
+            }
+          }
+          body.appendChild(ctaWrap);
+        }
+
+        function syncSelectionForSku(skuId: string): StoreCatalogSpuGroup | null {
+          const group = findGroupForSku(skuId);
+          if (!group) return null;
+          selectedSkuBySpu.set(group.spuId, skuId);
+          const card = document.querySelector(`[data-spu-card="${CSS.escape(group.spuId)}"]`) as HTMLElement | null;
+          if (card) populateProductCard(card, group);
+          return group;
+        }
+
         function renderProductShelf() {
           const grid = document.getElementById('store-product-grid');
           if (!grid) return;
-          const shelfItems = products.filter((p) => p.skuId !== 'store-pro');
+          reconcileSelectedSpecs();
           grid.textContent = '';
 
-          if (shelfItems.length === 0) {
+          if (spuGroups.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'form-feedback is-info';
             empty.textContent = '当前暂无在售商品，请稍后再试或联系客服微信咨询。';
@@ -2181,228 +2578,10 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             return;
           }
 
-          for (const p of shelfItems) {
+          for (const group of spuGroups) {
             const card = document.createElement('article');
             card.className = 'product-card';
-            card.setAttribute('data-sku-card', p.skuId);
-
-            // Thumbnail
-            const thumb = document.createElement('div');
-            thumb.className = 'product-thumb';
-            const imgSrc = resolveMediaImageUrl(p.imageUrl, apiBase);
-            if (imgSrc) {
-              thumb.classList.add('has-image');
-              const img = document.createElement('img');
-              img.src = imgSrc;
-              img.alt = p.name;
-              img.loading = 'lazy';
-              thumb.appendChild(img);
-            } else {
-              const abbr = document.createElement('span');
-              abbr.className = 'product-thumb-abbr mono';
-              abbr.setAttribute('aria-hidden', 'true');
-              abbr.textContent = thumbAbbr(p.category);
-              thumb.appendChild(abbr);
-            }
-
-            const catBadge = document.createElement('span');
-            catBadge.className = 'product-thumb-cat';
-            catBadge.textContent = categoryLabel(p.category);
-            thumb.appendChild(catBadge);
-            card.appendChild(thumb);
-
-            // Body
-            const body = document.createElement('div');
-            body.className = 'product-body';
-
-            const nameEl = document.createElement('h3');
-            nameEl.className = 'product-name';
-            nameEl.textContent = p.name;
-            body.appendChild(nameEl);
-
-            if (p.subtitle) {
-              const subEl = document.createElement('p');
-              subEl.className = 'product-sub';
-              subEl.textContent = p.subtitle;
-              body.appendChild(subEl);
-            }
-
-            // Tags (100% admin-controlled promoTag & badge, plus real low-stock count > 0 only)
-            const tagsRow = document.createElement('div');
-            tagsRow.className = 'product-tags';
-            const promoText = String(p.promoTag || '').trim();
-            if (promoText) {
-              const pt = document.createElement('span');
-              pt.className = 'tag-pill is-promo';
-              pt.textContent = promoText;
-              tagsRow.appendChild(pt);
-            }
-            for (const tagText of parseBadgeTags(p.badge)) {
-              const b = document.createElement('span');
-              b.className = 'tag-pill';
-              b.textContent = tagText;
-              tagsRow.appendChild(b);
-            }
-            if (
-              settings.showLowStockBadge &&
-              p.stockRemaining > 0 &&
-              p.lowStock &&
-              p.checkoutMode !== 'inquiry' &&
-              p.fulfillmentKind !== 'membership_annual'
-            ) {
-              const b = document.createElement('span');
-              b.className = 'tag-pill is-warn';
-              b.textContent = `仅剩 ${p.stockRemaining} 份`;
-              tagsRow.appendChild(b);
-            }
-            if (tagsRow.childNodes.length > 0) body.appendChild(tagsRow);
-
-            // Price row (lead with prominent memberPrice when lower than regular price)
-            const priceRow = document.createElement('div');
-            priceRow.className = 'product-price-row tabular-nums';
-            const hasLowerMemberPrice = p.memberPrice > 0 && p.memberPrice < p.price;
-            const quotaAvailable = isMemberQuotaEligible();
-            const quotaFull = isMemberQuotaExceeded();
-            const displayPrice = getUnitPrice(p);
-
-            if (hasLowerMemberPrice) {
-              const mainWrap = document.createElement('span');
-              mainWrap.className = 'product-price-main';
-
-              const priceSpan = document.createElement('span');
-              priceSpan.className = `product-price mono${quotaAvailable ? ' is-member' : quotaFull ? ' is-quota-muted' : ''}`;
-              priceSpan.textContent = `¥${formatStoreAmount(p.memberPrice)}`;
-              mainWrap.appendChild(priceSpan);
-
-              const memBadge = document.createElement('span');
-              if (quotaAvailable) {
-                memBadge.className = 'product-member-badge is-active';
-                memBadge.textContent = '当前已享会员价';
-              } else if (quotaFull) {
-                memBadge.className = 'product-member-badge is-quota-full';
-                memBadge.textContent =
-                  memberSession.quota?.exceededType === 'annual' ? '全年额度已满' : '本月额度已满';
-              } else {
-                memBadge.className = 'product-member-badge';
-                memBadge.textContent = '会员价';
-              }
-              mainWrap.appendChild(memBadge);
-              priceRow.appendChild(mainWrap);
-
-              const metaWrap = document.createElement('span');
-              metaWrap.className = 'product-price-meta';
-
-              const nonMemEl = document.createElement(quotaAvailable ? 'del' : 'span');
-              nonMemEl.className = quotaAvailable
-                ? 'product-price-del mono'
-                : `product-price-nonmember mono${quotaFull ? ' is-emphasized' : ''}`;
-              nonMemEl.textContent = `非会员 ¥${formatStoreAmount(p.price)}`;
-              metaWrap.appendChild(nonMemEl);
-
-              if (p.originalPrice > p.price) {
-                const del = document.createElement('del');
-                del.className = 'product-price-del mono';
-                del.textContent = `原价 ¥${formatStoreAmount(p.originalPrice)}`;
-                metaWrap.appendChild(del);
-              }
-              priceRow.appendChild(metaWrap);
-            } else {
-              const mainWrap = document.createElement('span');
-              mainWrap.className = 'product-price-main';
-
-              const priceSpan = document.createElement('span');
-              priceSpan.className = `product-price mono${quotaAvailable && p.skuId !== 'store-pro' ? ' is-member' : ''}`;
-              priceSpan.textContent = `¥${formatStoreAmount(p.price)}`;
-              mainWrap.appendChild(priceSpan);
-              priceRow.appendChild(mainWrap);
-
-              if (p.originalPrice > p.price) {
-                const metaWrap = document.createElement('span');
-                metaWrap.className = 'product-price-meta';
-                const del = document.createElement('del');
-                del.className = 'product-price-del mono';
-                del.textContent = `原价 ¥${formatStoreAmount(p.originalPrice)}`;
-                metaWrap.appendChild(del);
-                priceRow.appendChild(metaWrap);
-              }
-            }
-            body.appendChild(priceRow);
-
-            // Description
-            if (p.description) {
-              const descEl = document.createElement('p');
-              descEl.className = 'product-desc';
-              descEl.textContent = p.description;
-              body.appendChild(descEl);
-            }
-
-            // Claude special warranty note
-            if (p.skuId.toLowerCase().includes('claude') || p.name.toLowerCase().includes('claude')) {
-              const cn = document.createElement('p');
-              cn.className = 'product-claude-note';
-              cn.append(document.createTextNode('适用独立售后口径，详见'));
-              const lnk = document.createElement('a');
-              lnk.href = termsHref;
-              lnk.className = 'inline-terms-link';
-              lnk.textContent = '说明页';
-              cn.appendChild(lnk);
-              body.appendChild(cn);
-            }
-
-            // Real sold count (controlled by settings.showSoldCount)
-            if (settings.showSoldCount) {
-              const stats = document.createElement('div');
-              stats.className = 'product-stats tabular-nums';
-              const sEl = document.createElement('span');
-              sEl.textContent = `已售 ${p.soldCount} 笔`;
-              stats.appendChild(sEl);
-              body.appendChild(stats);
-            }
-
-            // CTA Button (never disabled on quota-full; clearly states member vs non-member price)
-            const ctaWrap = document.createElement('div');
-            ctaWrap.className = 'product-cta-wrap';
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `btn-primary${quotaAvailable && hasLowerMemberPrice ? ' is-member' : ''}`;
-            btn.setAttribute('data-buy-sku', p.skuId);
-            if (p.checkoutMode === 'inquiry') {
-              btn.textContent = '联系客服询价';
-            } else if (p.skuId === 'store-pro') {
-              btn.textContent = `开通商店会员权益（¥${formatStoreAmount(p.price)}/年）`;
-            } else if (hasLowerMemberPrice) {
-              if (quotaAvailable) {
-                btn.textContent = p.onlineEnabled
-                  ? `会员价下单（¥${formatStoreAmount(p.memberPrice)}）`
-                  : `会员价预约（¥${formatStoreAmount(p.memberPrice)}）`;
-              } else {
-                btn.textContent = p.onlineEnabled
-                  ? `非会员价下单（¥${formatStoreAmount(p.price)}）`
-                  : `非会员价预约（¥${formatStoreAmount(p.price)}）`;
-              }
-            } else if (p.onlineEnabled) {
-              btn.textContent = `立即下单（¥${formatStoreAmount(displayPrice)}）`;
-            } else {
-              btn.textContent = `立即预约下单（¥${formatStoreAmount(displayPrice)}）`;
-            }
-            ctaWrap.appendChild(btn);
-
-            if (hasLowerMemberPrice && p.checkoutMode !== 'inquiry') {
-              if (!memberSession.active) {
-                const hint = document.createElement('p');
-                hint.className = 'product-member-hint';
-                hint.textContent = `已是会员？下单填邮箱/QQ 自动享 ¥${formatStoreAmount(p.memberPrice)}`;
-                ctaWrap.appendChild(hint);
-              } else if (quotaFull) {
-                const hint = document.createElement('p');
-                hint.className = 'product-member-hint is-warn';
-                hint.textContent = `会员价额度已满，本单按非会员价 ¥${formatStoreAmount(p.price)} 结算，仍可正常下单`;
-                ctaWrap.appendChild(hint);
-              }
-            }
-            body.appendChild(ctaWrap);
-
-            card.appendChild(body);
+            populateProductCard(card, group);
             grid.appendChild(card);
           }
         }
@@ -2689,7 +2868,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
               if (isStoreApiError(err)) {
                 if (err.httpStatus === 429) {
                   const mins = Math.max(1, Math.ceil((err.retryAfter || 900) / 60));
-                  setLookupFeedback('err', `${err.message}（约 ${mins} 分钟后可重试）`);
+                  setLookupFeedback('err', `查询尝试次数过多，请约 ${mins} 分钟后再试。`);
                 } else {
                   setLookupFeedback('err', err.message);
                 }
@@ -3376,10 +3555,25 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
           const accLabel = document.getElementById('co-account-label');
           const accInput = document.getElementById('co-account-info') as HTMLInputElement | null;
 
+          const parentGroup = findGroupForSku(p.skuId);
+          const specText = (p.specLabel || '').trim();
+          const groupTitle = (parentGroup?.title || '').trim();
+          const modalProdTitle =
+            parentGroup && parentGroup.hasMultipleSpecs && specText
+              ? `${groupTitle || p.name} · ${specText}`
+              : groupTitle && !parentGroup?.hasMultipleSpecs
+                ? groupTitle
+                : p.name;
+          const modalSubText = p.subtitle || parentGroup?.subtitle || p.badge || '核对商品信息后提交订单';
+          const modalSpecDesc =
+            parentGroup && parentGroup.hasMultipleSpecs && specText
+              ? `已选规格：${specText}${p.subtitle || parentGroup.subtitle ? ` · ${p.subtitle || parentGroup.subtitle}` : ''}`
+              : p.subtitle || parentGroup?.subtitle || parentGroup?.description || p.description || '';
+
           if (titleEl) titleEl.textContent = p.checkoutMode === 'inquiry' ? '客服人工询价' : p.onlineEnabled ? '支付宝在线下单' : '预约下单';
-          if (subEl) subEl.textContent = p.subtitle || p.badge || '核对商品信息后提交订单';
-          if (prodNameEl) prodNameEl.textContent = p.name;
-          if (prodSpecEl) prodSpecEl.textContent = p.subtitle || p.description || '';
+          if (subEl) subEl.textContent = modalSubText;
+          if (prodNameEl) prodNameEl.textContent = modalProdTitle;
+          if (prodSpecEl) prodSpecEl.textContent = modalSpecDesc;
 
           setModalError('');
           setCouponFeedback('none');
@@ -3914,10 +4108,23 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             return;
           }
 
+          const specBtn = target.closest('[data-select-spu][data-select-sku]');
+          if (specBtn) {
+            const spuId = specBtn.getAttribute('data-select-spu') || '';
+            const skuId = specBtn.getAttribute('data-select-sku') || '';
+            const group = spuGroups.find((g) => g.spuId === spuId);
+            if (group && group.skus.some((s) => s.skuId === skuId)) {
+              selectedSkuBySpu.set(spuId, skuId);
+              const card = specBtn.closest('.product-card') as HTMLElement | null;
+              if (card) populateProductCard(card, group);
+            }
+            return;
+          }
+
           const buyBtn = target.closest('[data-buy-sku]');
           if (buyBtn) {
             const skuId = buyBtn.getAttribute('data-buy-sku') || '';
-            const found = products.find((p) => p.skuId === skuId);
+            const found = findSkuAcrossCatalog(skuId);
             if (found) openCheckoutModal(found);
             return;
           }
@@ -3954,7 +4161,7 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
         }
 
         /* ==================== Deep Link (?sku=<skuId>) & Live Catalog ==================== */
-        function tryHandleSkuDeepLink() {
+        function tryHandleSkuDeepLink(catalogSettled = false) {
           if (deepLinkHandled) return;
           const params = new URLSearchParams(window.location.search);
           const targetSku = (params.get('sku') || '').trim();
@@ -3962,17 +4169,25 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             deepLinkHandled = true;
             return;
           }
-          const found = products.find((p) => p.skuId === targetSku);
-          if (!found) return;
+          const found = findSkuAcrossCatalog(targetSku);
+          if (!found) {
+            if (catalogSettled) deepLinkHandled = true;
+            return;
+          }
           deepLinkHandled = true;
-          const card = document.querySelector(`[data-sku-card="${CSS.escape(targetSku)}"]`);
+          const group = syncSelectionForSku(found.skuId);
+          const card = group
+            ? document.querySelector(`[data-spu-card="${CSS.escape(group.spuId)}"]`)
+            : found.skuId === 'store-pro'
+              ? document.getElementById('store-membership-card')
+              : document.querySelector(`[data-sku-card="${CSS.escape(targetSku)}"]`);
           if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
           openCheckoutModal(found);
         }
 
         async function refreshCatalog() {
           if (!apiBase) {
-            tryHandleSkuDeepLink();
+            tryHandleSkuDeepLink(true);
             return;
           }
           const noteEl = document.getElementById('shelf-status-note');
@@ -3981,17 +4196,22 @@ const shelfInitialProducts = fallbackProducts.filter((p) => p.skuId !== 'store-p
             if (Array.isArray(data.products) && data.products.length > 0) {
               products = data.products;
             }
+            spuGroups = resolveCatalogSpuGroups(products, data.spuGroups ?? null);
             if (data.settings) {
               settings = { ...settings, ...data.settings };
             }
             memberQuotaPolicy = normalizeMemberQuotaPolicy(data.memberQuotaPolicy, settings);
             renderAllStoreViews();
-            if (currentModalProduct) syncCheckoutTotals();
+            if (currentModalProduct) {
+              const refreshed = findSkuAcrossCatalog(currentModalProduct.skuId);
+              if (refreshed) currentModalProduct = refreshed;
+              syncCheckoutTotals();
+            }
             if (noteEl) noteEl.textContent = '已同步最新商品与活动配置';
           } catch {
             if (noteEl) noteEl.textContent = '商品价格与售后说明以订单提交页为准';
           } finally {
-            tryHandleSkuDeepLink();
+            tryHandleSkuDeepLink(true);
           }
         }
 

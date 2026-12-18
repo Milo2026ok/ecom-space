@@ -992,6 +992,118 @@ export const CONSOLE_HTML = `<!doctype html>
     gap: 8px;
   }
 
+  /* ==================== SPU Grouped Product Cards ==================== */
+  .spu-desktop-wrap {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+  .spu-group-list {
+    display: grid;
+    gap: 14px;
+  }
+  .spu-group-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    min-width: 0;
+  }
+  .spu-group-card.is-store-pro {
+    border-color: var(--accent-border);
+    background: linear-gradient(180deg, #FFFDFB 0%, #FFFFFF 100%);
+  }
+  .spu-group-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 13px 15px;
+    background: #FCFBF8;
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .spu-group-card.is-store-pro .spu-group-head {
+    background: #FDF6F2;
+  }
+  .spu-group-head-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 11px;
+    min-width: 0;
+    flex: 1 1 240px;
+  }
+  .spu-group-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .spu-group-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .spu-group-meta {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 10px;
+    overflow-wrap: anywhere;
+  }
+  .spu-group-desc {
+    margin-top: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .spu-group-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    flex: none;
+  }
+  .spu-sku-table-wrap {
+    overflow-x: auto;
+  }
+  .spu-sku-mobile-list {
+    display: grid;
+    gap: 0;
+  }
+  .spu-sku-mobile-item {
+    padding: 12px 14px;
+    border-bottom: 1px dashed var(--line);
+    min-width: 0;
+  }
+  .spu-sku-mobile-item:last-child {
+    border-bottom: 0;
+  }
+  .spec-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .spec-chip.is-empty {
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-weight: 600;
+  }
+
   /* ==================== Settings Layout ==================== */
   .settings-grid {
     display: grid;
@@ -1716,7 +1828,7 @@ export const CONSOLE_HTML = `<!doctype html>
             <span class="search-icon" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </span>
-            <input id="product-search-input" class="input" type="search" placeholder="搜索 SKU / 商品名称 / 副标题">
+            <input id="product-search-input" class="input" type="search" placeholder="搜索 SKU / SPU / 商品名称 / 规格名">
             <button type="button" id="product-search-clear" class="search-clear hidden" aria-label="清空搜索">×</button>
           </div>
           <div class="segmented" role="group" aria-label="商品上架状态筛选">
@@ -1733,7 +1845,7 @@ export const CONSOLE_HTML = `<!doctype html>
         <span class="section-sub">保存商品后即以数据库动态配置为唯一权威</span>
       </div>
 
-      <div id="products-desktop-wrap" class="desktop-table-wrap"></div>
+      <div id="products-desktop-wrap" class="desktop-table-wrap spu-desktop-wrap"></div>
       <div id="products-mobile-list" class="mobile-card-list"></div>
     </section>
 
@@ -2024,6 +2136,7 @@ export const CONSOLE_HTML = `<!doctype html>
     ordersTotal: 0,
     orderFilter: { source: 'all', status: '', search: '' },
     products: [],
+    spuGroups: [],
     productFilter: { status: 'all', search: '' },
     coupons: [],
     couponFilter: { search: '' },
@@ -2037,6 +2150,8 @@ export const CONSOLE_HTML = `<!doctype html>
     drawerDetail: null,
     drawerRevealCode: false,
     editingProductSku: '',
+    editingSpuId: '',
+    addingSkuSpuId: '',
     editingCouponCode: '',
     memberStatusModal: { open: false, membershipId: '', targetStatus: '', contact: '' },
     lockTimer: null,
@@ -2195,6 +2310,7 @@ export const CONSOLE_HTML = `<!doctype html>
     state.summary = null;
     state.orders = [];
     state.products = [];
+    state.spuGroups = [];
     state.coupons = [];
     state.settings = null;
     state.memberships = { siteCodes: [], storeMemberships: [], total: { siteCodes: 0, storeMemberships: 0 } };
@@ -2202,6 +2318,9 @@ export const CONSOLE_HTML = `<!doctype html>
     state.drawerMode = '';
     state.drawerOrderId = '';
     state.drawerDetail = null;
+    state.editingProductSku = '';
+    state.editingSpuId = '';
+    state.addingSkuSpuId = '';
     try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   }
@@ -2599,13 +2718,65 @@ export const CONSOLE_HTML = `<!doctype html>
     });
   }
 
+  function buildFallbackAdminSpuGroups(products) {
+    var map = {};
+    var order = [];
+    for (var i = 0; i < products.length; i++) {
+      var p = products[i];
+      var sid = (p.spuId && String(p.spuId).trim()) || p.skuId;
+      if (!map[sid]) {
+        map[sid] = [];
+        order.push(sid);
+      }
+      map[sid].push(p);
+    }
+    var groups = [];
+    for (var j = 0; j < order.length; j++) {
+      var spuId = order[j];
+      var skus = map[spuId].slice().sort(function (a, b) {
+        var as = Number(a.specSortOrder !== undefined ? a.specSortOrder : a.sortOrder) || 0;
+        var bs = Number(b.specSortOrder !== undefined ? b.specSortOrder : b.sortOrder) || 0;
+        if (as !== bs) return as - bs;
+        return a.skuId < b.skuId ? -1 : a.skuId > b.skuId ? 1 : 0;
+      });
+      var def = skus.find(function (s) { return s.isDefaultSpec && s.active; }) ||
+        skus.find(function (s) { return s.isDefaultSpec; }) ||
+        skus.find(function (s) { return s.active; }) ||
+        skus[0];
+      var actCnt = skus.filter(function (s) { return s.active; }).length;
+      groups.push({
+        spuId: spuId,
+        title: def.name || spuId,
+        subtitle: def.subtitle || '',
+        description: def.description || '',
+        category: def.category || 'ai',
+        imageUrl: def.imageUrl || '',
+        badge: def.badge || '',
+        promoTag: def.promoTag || '',
+        sortOrder: Number(def.sortOrder) || 0,
+        defaultSkuId: def.skuId,
+        hasMultipleSpecs: skus.length > 1,
+        specCount: skus.length,
+        activeSpecCount: actCnt,
+        inactiveSpecCount: skus.length - actCnt,
+        groupMeta: null,
+        hasCustomMeta: false,
+        skus: skus
+      });
+    }
+    return groups;
+  }
+
   function loadProducts() {
-    return apiCall('/api/admin/products/list', {}).then(function (res) {
+    return apiCall('/api/admin/products', undefined, { method: 'GET' }).then(function (res) {
       if (!res.ok || !res.json) {
         if (res.status !== 401 && res.status !== 429) showToast(res.error || '加载商品失败', 'danger');
         return;
       }
       state.products = Array.isArray(res.json.products) ? res.json.products : [];
+      state.spuGroups = Array.isArray(res.json.spuGroups)
+        ? res.json.spuGroups
+        : buildFallbackAdminSpuGroups(state.products);
       renderProducts();
       syncBannerSkuOptions();
       renderStock();
@@ -2885,124 +3056,227 @@ export const CONSOLE_HTML = `<!doctype html>
     var clr = $('product-search-clear');
     if (clr) clr.classList.toggle('hidden', !state.productFilter.search);
 
-    var q = state.productFilter.search.toLowerCase();
-    var list = state.products.filter(function (p) {
-      if (state.productFilter.status === 'active' && !p.active) return false;
-      if (state.productFilter.status === 'inactive' && p.active) return false;
-      if (q) {
-        var hay = [p.skuId, p.name, p.subtitle, p.category, p.badge, p.promoTag].join(' ').toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
+    var rawGroups = Array.isArray(state.spuGroups) && state.spuGroups.length > 0
+      ? state.spuGroups.slice()
+      : buildFallbackAdminSpuGroups(state.products);
+
+    // Pin store-pro at top, keep all other SPU groups in backend order
+    rawGroups.sort(function (a, b) {
+      var aPro = a.spuId === 'store-pro' ? 0 : 1;
+      var bPro = b.spuId === 'store-pro' ? 0 : 1;
+      if (aPro !== bPro) return aPro - bPro;
+      var as = Number(a.sortOrder) || 0;
+      var bs = Number(b.sortOrder) || 0;
+      if (as !== bs) return as - bs;
+      return a.spuId < b.spuId ? -1 : a.spuId > b.spuId ? 1 : 0;
     });
 
+    var q = state.productFilter.search.toLowerCase();
+    var filteredGroups = [];
+    var shownSkuCount = 0;
+
+    for (var gIdx = 0; gIdx < rawGroups.length; gIdx++) {
+      var grp = rawGroups[gIdx];
+      var grpSkus = Array.isArray(grp.skus) ? grp.skus : [];
+      var grpHay = [grp.spuId, grp.title, grp.subtitle, grp.category, grp.badge, grp.promoTag].join(' ').toLowerCase();
+      var grpMatchesQuery = !q || grpHay.indexOf(q) !== -1;
+
+      var matchedSkus = grpSkus.filter(function (p) {
+        if (state.productFilter.status === 'active' && !p.active) return false;
+        if (state.productFilter.status === 'inactive' && p.active) return false;
+        if (q && !grpMatchesQuery) {
+          var hay = [p.skuId, p.spuId, p.specLabel, p.name, p.subtitle, p.category, p.badge, p.promoTag].join(' ').toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        return true;
+      });
+      if (matchedSkus.length > 0) {
+        shownSkuCount += matchedSkus.length;
+        filteredGroups.push({ group: grp, skus: matchedSkus });
+      }
+    }
+
     var activeCount = state.products.filter(function (x) { return x.active; }).length;
-    $('products-count-text').textContent = '共 ' + state.products.length + ' 个商品（上架中 ' + activeCount + ' 个，当前显示 ' + list.length + ' 个）';
+    $('products-count-text').textContent =
+      '共 ' + rawGroups.length + ' 组商品（' + state.products.length + ' 个规格 SKU，上架中 ' + activeCount + ' 个，当前展示 ' + shownSkuCount + ' 个）';
 
     var desktopWrap = $('products-desktop-wrap');
     var mobileList = $('products-mobile-list');
-    if (list.length === 0) {
+    if (filteredGroups.length === 0) {
       var empty = '<div class="empty-state"><div class="empty-title">暂无匹配商品</div><div>可调整筛选条件或点击右上角新建商品</div></div>';
       desktopWrap.innerHTML = empty;
       mobileList.innerHTML = empty;
       return;
     }
 
-    var rowsHtml = '';
-    var cardsHtml = '';
+    var desktopHtml = '<div class="spu-group-list">';
+    var mobileHtml = '<div class="spu-group-list">';
 
-    for (var i = 0; i < list.length; i++) {
-      var p = list[i];
-      var cm = checkoutModeMeta(p.checkoutMode, p.onlineEnabled);
-      var statusBadge = p.active
-        ? '<span class="badge badge-ok">上架中</span>'
-        : '<span class="badge badge-neutral">已下架（链接停用）</span>';
-      var directUrl = 'https://quceku.app/store/?sku=' + encodeURIComponent(p.skuId);
-      var directLinkBtn = p.active
-        ? '<button type="button" class="btn btn-xs" data-copy-text="' + escapeHtml(directUrl) + '" data-copy-label="商品直达链接">复制直达链接</button>'
-        : '<button type="button" class="btn btn-xs" disabled title="商品已下架，直达链接已停用">链接已停用</button>';
-      var thumb = renderProductThumbHtml(p);
-      var origHtml = Number(p.originalPrice) > 0 ? '<span class="cell-sub" style="text-decoration:line-through">原价 ¥' + escapeHtml(formatMoney(p.originalPrice)) + '</span>' : '';
-      var stockCls = p.lowStock && !isAutoIssuedSku(p.skuId) ? 'color:var(--warn);font-weight:700' : '';
+    for (var i = 0; i < filteredGroups.length; i++) {
+      var entry = filteredGroups[i];
+      var g = entry.group;
+      var skus = entry.skus;
+      var isPro = g.spuId === 'store-pro';
+      var totalSpecCount = Number(g.specCount) || (Array.isArray(g.skus) ? g.skus.length : skus.length);
+      var activeSpecCount = g.activeSpecCount !== undefined
+        ? Number(g.activeSpecCount)
+        : (Array.isArray(g.skus) ? g.skus.filter(function (x) { return x.active; }).length : skus.filter(function (x) { return x.active; }).length);
+      var isMulti = totalSpecCount > 1;
+      var grpThumb = renderProductThumbHtml({ imageUrl: g.imageUrl, name: g.title, skuId: g.spuId });
 
-      rowsHtml +=
-        '<tr>' +
-          '<td>' +
-            '<div class="prod-cell">' +
-              thumb +
-              '<div style="min-width:0">' +
-                '<div style="font-weight:700">' + escapeHtml(p.name) + (p.promoTag ? ' <span class="badge badge-accent">' + escapeHtml(p.promoTag) + '</span>' : '') + '</div>' +
-                '<span class="cell-sub mono">' + escapeHtml(p.skuId) + ' · ' + escapeHtml(categoryLabel(p.category)) + ' · 排序 ' + escapeHtml(p.sortOrder) + '</span>' +
+      var grpBadgesHtml = '';
+      if (isPro) {
+        grpBadgesHtml += '<span class="badge badge-accent">年度会员 · 独立单规格</span>';
+      } else if (isMulti) {
+        grpBadgesHtml += '<span class="badge badge-accent">多规格 · 在售 ' + escapeHtml(activeSpecCount) + ' / 共 ' + escapeHtml(totalSpecCount) + ' 档</span>';
+      } else {
+        grpBadgesHtml += '<span class="badge badge-neutral">单规格</span>';
+      }
+      if (g.promoTag) {
+        grpBadgesHtml += '<span class="badge badge-warn">' + escapeHtml(g.promoTag) + '</span>';
+      }
+
+      var grpActionsHtml = isPro
+        ? ''
+        : '<div class="spu-group-actions">' +
+            '<button type="button" class="btn btn-sm btn-primary" data-add-spu-sku="' + escapeHtml(g.spuId) + '">+ 新增规格（SKU）</button>' +
+            '<button type="button" class="btn btn-sm" data-edit-spu="' + escapeHtml(g.spuId) + '">编辑主卡</button>' +
+          '</div>';
+
+      var grpHeadHtml =
+        '<div class="spu-group-head">' +
+          '<div class="spu-group-head-main">' +
+            grpThumb +
+            '<div style="min-width:0;flex:1">' +
+              '<div class="spu-group-title-row">' +
+                '<span class="spu-group-title">' + escapeHtml(g.title || g.spuId) + '</span>' +
+                grpBadgesHtml +
+              '</div>' +
+              '<div class="spu-group-meta">' +
+                '<span class="mono">SPU: ' + escapeHtml(g.spuId) + '</span>' +
+                '<span>' + escapeHtml(categoryLabel(g.category)) + '</span>' +
+                '<span class="num">组排序 ' + escapeHtml(g.sortOrder) + '</span>' +
+              '</div>' +
+              (g.description ? '<div class="spu-group-desc">' + escapeHtml(g.description.length > 90 ? g.description.slice(0, 90) + '…' : g.description) + '</div>' : '') +
+            '</div>' +
+          '</div>' +
+          grpActionsHtml +
+        '</div>';
+
+      var deskRows = '';
+      var mobItems = '';
+
+      for (var j = 0; j < skus.length; j++) {
+        var p = skus[j];
+        var cm = checkoutModeMeta(p.checkoutMode, p.onlineEnabled);
+        var statusBadge = p.active
+          ? '<span class="badge badge-ok">上架中</span>'
+          : '<span class="badge badge-neutral">已下架</span>';
+        var directUrl = 'https://quceku.app/store/?sku=' + encodeURIComponent(p.skuId);
+        var directLinkBtn = p.active
+          ? '<button type="button" class="btn btn-xs" data-copy-text="' + escapeHtml(directUrl) + '" data-copy-label="商品直达链接">复制直达链接</button>'
+          : '<button type="button" class="btn btn-xs" disabled title="商品已下架，直达链接已停用">已下架（链接停用）</button>';
+        var origHtml = Number(p.originalPrice) > 0 ? '<span class="cell-sub" style="text-decoration:line-through">原价 ¥' + escapeHtml(formatMoney(p.originalPrice)) + '</span>' : '';
+        var stockCls = p.lowStock && !isAutoIssuedSku(p.skuId) ? 'color:var(--warn);font-weight:700' : '';
+        var specText = (p.specLabel && String(p.specLabel).trim()) ? String(p.specLabel).trim() : '';
+        var specBadgeHtml = isPro
+          ? '<span class="spec-chip is-empty">固定权益</span>'
+          : (specText
+              ? '<span class="spec-chip">' + escapeHtml(specText) + '</span>'
+              : '<span class="spec-chip is-empty">默认规格</span>');
+        var defaultBadgeHtml = (!isPro && p.isDefaultSpec && (isMulti || specText))
+          ? ' <span class="badge badge-ok">默认</span>'
+          : '';
+
+        deskRows +=
+          '<tr data-admin-sku-row="' + escapeHtml(p.skuId) + '">' +
+            '<td>' +
+              '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+                specBadgeHtml +
+                defaultBadgeHtml +
+                '<span style="font-weight:600">' + escapeHtml(p.name) + '</span>' +
+              '</div>' +
+              '<span class="cell-sub mono">' + escapeHtml(p.skuId) + (isPro ? '' : ' · 规格排序 ' + escapeHtml(p.specSortOrder !== undefined ? p.specSortOrder : p.sortOrder)) + '</span>' +
+            '</td>' +
+            '<td class="num">' +
+              '<div>常规 <strong>¥' + escapeHtml(formatMoney(p.price)) + '</strong></div>' +
+              '<span class="cell-sub" style="color:var(--accent)">会员 ¥' + escapeHtml(formatMoney(p.memberPrice)) + '</span>' +
+              origHtml +
+            '</td>' +
+            '<td><span class="badge ' + cm.cls + '">' + escapeHtml(cm.text) + '</span></td>' +
+            '<td class="num">' +
+              '<div style="' + stockCls + '">库存 ' + escapeHtml(p.stockRemaining) + '</div>' +
+              '<span class="cell-sub">已售 ' + escapeHtml(p.soldCount) + '</span>' +
+            '</td>' +
+            '<td>' + statusBadge + '</td>' +
+            '<td>' +
+              '<div class="action-row">' +
+                directLinkBtn +
+                '<button type="button" class="btn btn-xs" data-edit-product="' + escapeHtml(p.skuId) + '">编辑</button>' +
+                '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
+              '</div>' +
+            '</td>' +
+          '</tr>';
+
+        mobItems +=
+          '<div class="spu-sku-mobile-item" data-admin-sku-card="' + escapeHtml(p.skuId) + '">' +
+            '<div class="order-card-head">' +
+              '<div class="order-card-badges">' +
+                specBadgeHtml +
+                defaultBadgeHtml +
+                statusBadge +
+                '<span class="badge ' + cm.cls + '">' + escapeHtml(cm.text) + '</span>' +
+              '</div>' +
+              '<div class="order-amount num">¥' + escapeHtml(formatMoney(p.price)) + '</div>' +
+            '</div>' +
+            '<div class="order-sku" style="margin-bottom:3px;font-size:13.5px">' + escapeHtml(p.name) + '</div>' +
+            '<div class="order-meta-line num">' +
+              '<span class="mono">' + escapeHtml(p.skuId) + '</span>' +
+              '<span style="color:var(--accent);font-weight:600">会员 ¥' + escapeHtml(formatMoney(p.memberPrice)) + '</span>' +
+              (Number(p.originalPrice) > 0 ? '<span style="text-decoration:line-through">原价 ¥' + escapeHtml(formatMoney(p.originalPrice)) + '</span>' : '') +
+              '<span>库存 ' + escapeHtml(p.stockRemaining) + '</span>' +
+              '<span>已售 ' + escapeHtml(p.soldCount) + '</span>' +
+            '</div>' +
+            '<div class="order-card-foot" style="margin-top:6px;padding-top:6px">' +
+              '<div class="action-row">' +
+                directLinkBtn +
+                '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
+                '<button type="button" class="btn btn-xs btn-primary" data-edit-product="' + escapeHtml(p.skuId) + '">编辑</button>' +
               '</div>' +
             '</div>' +
-          '</td>' +
-          '<td class="num">' +
-            '<div>常规 <strong>¥' + escapeHtml(formatMoney(p.price)) + '</strong></div>' +
-            '<span class="cell-sub" style="color:var(--accent)">会员 ¥' + escapeHtml(formatMoney(p.memberPrice)) + '</span>' +
-            origHtml +
-          '</td>' +
-          '<td><span class="badge ' + cm.cls + '">' + escapeHtml(cm.text) + '</span></td>' +
-          '<td class="num">' +
-            '<div style="' + stockCls + '">库存 ' + escapeHtml(p.stockRemaining) + '</div>' +
-            '<span class="cell-sub">已售 ' + escapeHtml(p.soldCount) + '</span>' +
-          '</td>' +
-          '<td>' + statusBadge + '</td>' +
-          '<td>' +
-            '<div class="action-row">' +
-              directLinkBtn +
-              '<button type="button" class="btn btn-xs" data-edit-product="' + escapeHtml(p.skuId) + '">编辑</button>' +
-              '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
-            '</div>' +
-          '</td>' +
-        '</tr>';
+          '</div>';
+      }
 
-      cardsHtml +=
-        '<article class="order-card static-card">' +
-          '<div class="order-card-head">' +
-            '<div class="order-card-badges">' +
-              statusBadge +
-              '<span class="badge ' + cm.cls + '">' + escapeHtml(cm.text) + '</span>' +
-              (p.promoTag ? '<span class="badge badge-accent">' + escapeHtml(p.promoTag) + '</span>' : '') +
-            '</div>' +
-            '<div class="order-amount num">¥' + escapeHtml(formatMoney(p.price)) + '</div>' +
+      desktopHtml +=
+        '<section class="spu-group-card' + (isPro ? ' is-store-pro' : '') + '" data-admin-spu-group="' + escapeHtml(g.spuId) + '">' +
+          grpHeadHtml +
+          '<div class="spu-sku-table-wrap">' +
+            '<table class="data-table">' +
+              '<thead><tr>' +
+                '<th>规格 / SKU</th>' +
+                '<th>价格体系</th>' +
+                '<th>收款模式</th>' +
+                '<th>库存 / 已售</th>' +
+                '<th>状态</th>' +
+                '<th>操作</th>' +
+              '</tr></thead>' +
+              '<tbody>' + deskRows + '</tbody>' +
+            '</table>' +
           '</div>' +
-          '<div class="prod-cell" style="margin-bottom:8px">' +
-            thumb +
-            '<div style="min-width:0;flex:1">' +
-              '<div class="order-sku" style="margin-bottom:2px">' + escapeHtml(p.name) + '</div>' +
-              '<div class="order-meta-line" style="margin-bottom:0"><span class="mono">' + escapeHtml(p.skuId) + '</span><span>' + escapeHtml(categoryLabel(p.category)) + '</span></div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="order-meta-line num">' +
-            '<span>会员价：¥' + escapeHtml(formatMoney(p.memberPrice)) + '</span>' +
-            (Number(p.originalPrice) > 0 ? '<span>划线：¥' + escapeHtml(formatMoney(p.originalPrice)) + '</span>' : '') +
-            '<span>库存：' + escapeHtml(p.stockRemaining) + '</span>' +
-            '<span>已售：' + escapeHtml(p.soldCount) + '</span>' +
-          '</div>' +
-          '<div class="order-card-foot">' +
-            '<span class="num">排序 ' + escapeHtml(p.sortOrder) + '</span>' +
-            '<div class="action-row">' +
-              directLinkBtn +
-              '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
-              '<button type="button" class="btn btn-xs btn-primary" data-edit-product="' + escapeHtml(p.skuId) + '">编辑商品</button>' +
-            '</div>' +
-          '</div>' +
-        '</article>';
+        '</section>';
+
+      mobileHtml +=
+        '<section class="spu-group-card' + (isPro ? ' is-store-pro' : '') + '" data-admin-spu-group-mobile="' + escapeHtml(g.spuId) + '">' +
+          grpHeadHtml +
+          '<div class="spu-sku-mobile-list">' + mobItems + '</div>' +
+        '</section>';
     }
 
-    desktopWrap.innerHTML =
-      '<table class="data-table">' +
-        '<thead><tr>' +
-          '<th>商品 / SKU</th>' +
-          '<th>价格体系</th>' +
-          '<th>收款模式</th>' +
-          '<th>库存 / 已售</th>' +
-          '<th>状态</th>' +
-          '<th>操作</th>' +
-        '</tr></thead>' +
-        '<tbody>' + rowsHtml + '</tbody>' +
-      '</table>';
-    mobileList.innerHTML = cardsHtml;
+    desktopHtml += '</div>';
+    mobileHtml += '</div>';
+
+    desktopWrap.innerHTML = desktopHtml;
+    mobileList.innerHTML = mobileHtml;
   }
 
   /* ==================== Product Create / Edit Drawer ==================== */
@@ -3011,6 +3285,8 @@ export const CONSOLE_HTML = `<!doctype html>
     state.drawerMode = 'product';
     state.drawerOrderId = '';
     state.editingProductSku = existing ? existing.skuId : '';
+    state.editingSpuId = '';
+    state.addingSkuSpuId = '';
 
     $('drawer-backdrop').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
@@ -3039,8 +3315,55 @@ export const CONSOLE_HTML = `<!doctype html>
       accountInputLabel: '代充账号 / 官方链接',
       stockThreshold: 5,
       sortOrder: 100,
+      spuId: '',
+      specLabel: '',
+      specSortOrder: 100,
+      isDefaultSpec: true,
       active: true
     };
+
+    var isStorePro = existing && existing.skuId === 'store-pro';
+    var parentGrp = existing
+      ? state.spuGroups.find(function (g) { return g.spuId === (existing.spuId || existing.skuId); })
+      : null;
+    var hasNonTrivialSpu = Boolean(
+      existing &&
+      !isStorePro &&
+      ((existing.spuId && existing.spuId !== existing.skuId) ||
+        (existing.specLabel && String(existing.specLabel).trim()) ||
+        (parentGrp && Number(parentGrp.specCount) > 1))
+    );
+    var spuInputVal = hasNonTrivialSpu ? (existing.spuId || existing.skuId) : '';
+    var specSortVal = p.specSortOrder !== undefined && p.specSortOrder !== null ? p.specSortOrder : 100;
+    var spuSectionHtml = isStorePro
+      ? ''
+      : '<div id="pf-spu-section" class="drawer-section" style="margin-top:14px">' +
+          '<h3 class="drawer-section-title">多规格归属（SPU）<span class="badge badge-neutral">选填</span></h3>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-spu-id">所属商品组（spuId）</label>' +
+              '<input id="pf-spu-id" class="input mono" type="text" maxlength="64" value="' + escapeHtml(spuInputVal) + '" placeholder="' + (existing ? ('留空保持独立单规格（' + escapeHtml(existing.skuId) + '）') : '留空独立成组；填同组 spuId 合并') + '">' +
+              '<div class="form-hint">同组商品在前台合并为 1 张卡片并显示规格切换按钮；清空且规格名为空可恢复独立单规格</div>' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-spec-label">规格标签（specLabel）</label>' +
+              '<input id="pf-spec-label" class="input" type="text" maxlength="32" value="' + escapeHtml(p.specLabel || '') + '" placeholder="如：$10、$25、月付（最多 32 字）">' +
+              '<div class="form-hint">前台规格切换按钮上显示的简短名称</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row" style="margin-bottom:0">' +
+              '<label class="field-label" for="pf-spec-sort">规格排序（0–99999，越小越靠前）</label>' +
+              '<input id="pf-spec-sort" class="input num" type="number" min="0" max="99999" value="' + escapeHtml(specSortVal) + '">' +
+            '</div>' +
+            '<div class="form-row" style="margin-bottom:0;display:flex;align-items:flex-end">' +
+              '<label class="check-row" style="width:100%">' +
+                '<input id="pf-is-default-spec" type="checkbox"' + (p.isDefaultSpec ? ' checked' : '') + '>' +
+                '<span>设为该组默认选中规格</span>' +
+              '</label>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
 
     var featuresText = Array.isArray(p.features) ? p.features.join('\\n') : '';
     var bodyHtml =
@@ -3106,6 +3429,8 @@ export const CONSOLE_HTML = `<!doctype html>
             '</div>' +
           '</div>' +
         '</div>' +
+
+        spuSectionHtml +
 
         '<div class="drawer-section" style="margin-top:14px">' +
           '<h3 class="drawer-section-title">商品主图（本地压缩上传 / 外链地址）</h3>' +
@@ -3197,12 +3522,12 @@ export const CONSOLE_HTML = `<!doctype html>
     }
 
     $('drawer-body').innerHTML = bodyHtml;
-    updateProductImagePreview(p.imageUrl);
-    bindProductDrawerEvents(!!existing);
+    renderImagePreviewInto('pf-img-preview', p.imageUrl);
+    bindProductDrawerEvents(!!existing, existing);
   }
 
-  function updateProductImagePreview(url) {
-    var box = $('pf-img-preview');
+  function renderImagePreviewInto(boxId, url) {
+    var box = $(boxId);
     if (!box) return;
     var clean = String(url || '').trim();
     box.innerHTML = '';
@@ -3219,6 +3544,62 @@ export const CONSOLE_HTML = `<!doctype html>
       box.textContent = '外链图片（前台展示）';
     } else {
       box.textContent = '地址格式待核对';
+    }
+  }
+
+  function bindImageUploaderControls(opts) {
+    var imgUrlInp = $(opts.urlInputId);
+    var pickBtn = $(opts.pickBtnId);
+    var clearImgBtn = $(opts.clearBtnId);
+    var fileInp = $(opts.fileInputId);
+    var statusEl = $(opts.statusId);
+    var previewId = opts.previewId;
+    if (imgUrlInp) {
+      imgUrlInp.addEventListener('input', function () {
+        renderImagePreviewInto(previewId, imgUrlInp.value);
+      });
+    }
+    if (pickBtn && fileInp) {
+      pickBtn.addEventListener('click', function () { fileInp.click(); });
+      fileInp.addEventListener('change', function () {
+        var file = fileInp.files && fileInp.files[0];
+        if (!file) return;
+        if (statusEl) statusEl.textContent = '正在压缩并上传图片…';
+        pickBtn.disabled = true;
+        compressImageFileToDataUrl(file).then(function (packed) {
+          return apiCall('/api/admin/media/upload', {
+            dataBase64: packed.dataBase64,
+            contentType: packed.contentType
+          });
+        }).then(function (res) {
+          pickBtn.disabled = false;
+          fileInp.value = '';
+          if (!res.ok || !res.json || !res.json.ok) {
+            var err = (res && res.error) || '图片上传失败';
+            if (statusEl) statusEl.textContent = err;
+            showDrawerActionError(err);
+            return;
+          }
+          var uploadedUrl = res.json.url;
+          if (imgUrlInp) imgUrlInp.value = uploadedUrl;
+          renderImagePreviewInto(previewId, uploadedUrl);
+          if (statusEl) statusEl.textContent = '上传成功（' + Math.round((Number(res.json.size) || 0) / 1024) + ' KB），点击下方保存生效。';
+          showToast('商品图片上传成功', 'ok');
+        }).catch(function (err) {
+          pickBtn.disabled = false;
+          fileInp.value = '';
+          var msg = (err && err.message) || '图片处理失败';
+          if (statusEl) statusEl.textContent = msg;
+          showDrawerActionError(msg);
+        });
+      });
+    }
+    if (clearImgBtn && imgUrlInp) {
+      clearImgBtn.addEventListener('click', function () {
+        imgUrlInp.value = '';
+        renderImagePreviewInto(previewId, '');
+        if (statusEl) statusEl.textContent = '图片已清空，保存后生效。';
+      });
     }
   }
 
@@ -3279,7 +3660,7 @@ export const CONSOLE_HTML = `<!doctype html>
     });
   }
 
-  function bindProductDrawerEvents(isEdit) {
+  function bindProductDrawerEvents(isEdit, existing) {
     var ffSel = $('pf-fulfillment-kind');
     if (ffSel) {
       ffSel.addEventListener('change', function () {
@@ -3288,61 +3669,22 @@ export const CONSOLE_HTML = `<!doctype html>
       });
     }
 
-    var imgUrlInp = $('pf-image-url');
-    if (imgUrlInp) {
-      imgUrlInp.addEventListener('input', function () {
-        updateProductImagePreview(imgUrlInp.value);
+    var skuInp = $('pf-sku');
+    var spuSec = $('pf-spu-section');
+    if (skuInp && spuSec && !isEdit) {
+      skuInp.addEventListener('input', function () {
+        spuSec.classList.toggle('hidden', skuInp.value.trim() === 'store-pro');
       });
     }
 
-    var pickBtn = $('btn-pick-product-img');
-    var fileInp = $('pf-img-file');
-    if (pickBtn && fileInp) {
-      pickBtn.addEventListener('click', function () { fileInp.click(); });
-      fileInp.addEventListener('change', function () {
-        var file = fileInp.files && fileInp.files[0];
-        if (!file) return;
-        var statusEl = $('pf-img-status');
-        if (statusEl) statusEl.textContent = '正在压缩并上传图片…';
-        pickBtn.disabled = true;
-        compressImageFileToDataUrl(file).then(function (packed) {
-          return apiCall('/api/admin/media/upload', {
-            dataBase64: packed.dataBase64,
-            contentType: packed.contentType
-          });
-        }).then(function (res) {
-          pickBtn.disabled = false;
-          fileInp.value = '';
-          if (!res.ok || !res.json || !res.json.ok) {
-            var err = (res && res.error) || '图片上传失败';
-            if (statusEl) statusEl.textContent = err;
-            showDrawerActionError(err);
-            return;
-          }
-          var uploadedUrl = res.json.url;
-          if (imgUrlInp) imgUrlInp.value = uploadedUrl;
-          updateProductImagePreview(uploadedUrl);
-          if (statusEl) statusEl.textContent = '上传成功（' + Math.round((Number(res.json.size) || 0) / 1024) + ' KB），点击下方保存商品生效。';
-          showToast('商品图片上传成功', 'ok');
-        }).catch(function (err) {
-          pickBtn.disabled = false;
-          fileInp.value = '';
-          var msg = (err && err.message) || '图片处理失败';
-          if (statusEl) statusEl.textContent = msg;
-          showDrawerActionError(msg);
-        });
-      });
-    }
-
-    var clearImgBtn = $('btn-clear-product-img');
-    if (clearImgBtn && imgUrlInp) {
-      clearImgBtn.addEventListener('click', function () {
-        imgUrlInp.value = '';
-        updateProductImagePreview('');
-        var statusEl = $('pf-img-status');
-        if (statusEl) statusEl.textContent = '图片已清空，保存商品后生效。';
-      });
-    }
+    bindImageUploaderControls({
+      urlInputId: 'pf-image-url',
+      pickBtnId: 'btn-pick-product-img',
+      clearBtnId: 'btn-clear-product-img',
+      fileInputId: 'pf-img-file',
+      statusId: 'pf-img-status',
+      previewId: 'pf-img-preview'
+    });
 
     var form = $('form-product-upsert');
     if (form) {
@@ -3385,10 +3727,36 @@ export const CONSOLE_HTML = `<!doctype html>
           active: $('pf-active').checked
         };
 
+        if (skuId !== 'store-pro' && $('pf-spu-id')) {
+          var spuIdVal = ($('pf-spu-id').value || '').trim();
+          var specLabelVal = ($('pf-spec-label').value || '').trim();
+          var rawSpecSort = parseInt($('pf-spec-sort').value, 10);
+          var specSortVal = isFinite(rawSpecSort) ? Math.max(0, Math.min(99999, rawSpecSort)) : 100;
+          var isDefaultVal = $('pf-is-default-spec').checked;
+
+          if (spuIdVal) {
+            payload.spuId = spuIdVal;
+            payload.specLabel = specLabelVal;
+            payload.specSortOrder = specSortVal;
+            payload.isDefaultSpec = isDefaultVal;
+          } else if (specLabelVal) {
+            // Standalone product gaining a specLabel keeps its own skuId as spuId
+            payload.spuId = skuId;
+            payload.specLabel = specLabelVal;
+            payload.specSortOrder = specSortVal;
+            payload.isDefaultSpec = isDefaultVal;
+          } else if (existing && ((existing.spuId && existing.spuId !== existing.skuId) || (existing.specLabel && String(existing.specLabel).trim()))) {
+            // Explicitly restore standalone single-spec product
+            payload.spuId = '';
+          }
+        }
+
         var btn = $('btn-submit-product');
         btn.disabled = true;
         btn.textContent = '正在保存商品…';
-        apiCall('/api/admin/products/upsert', payload).then(function (res) {
+        var endpoint = isEdit ? ('/api/admin/products/' + encodeURIComponent(skuId)) : '/api/admin/products';
+        var method = isEdit ? 'PUT' : 'POST';
+        apiCall(endpoint, payload, { method: method }).then(function (res) {
           btn.disabled = false;
           btn.textContent = isEdit ? '保存商品修改' : '确认创建商品';
           if (!res.ok || !res.json || !res.json.ok) {
@@ -3420,6 +3788,301 @@ export const CONSOLE_HTML = `<!doctype html>
           closeDrawer();
           loadProducts();
           loadSummary();
+        });
+      });
+    }
+  }
+
+  /* ==================== Add Spec (SKU) to SPU Drawer ==================== */
+  function openAddSpuSkuDrawer(spuId) {
+    if (!spuId || spuId === 'store-pro') return;
+    var grp = state.spuGroups.find(function (g) { return g.spuId === spuId; });
+    if (!grp) return;
+    var skus = Array.isArray(grp.skus) ? grp.skus : [];
+    var baseSku = skus.find(function (s) { return s.skuId === grp.defaultSkuId; }) || skus[0] || null;
+    var maxSort = 100;
+    for (var i = 0; i < skus.length; i++) {
+      var sVal = Number(skus[i].specSortOrder !== undefined ? skus[i].specSortOrder : 100);
+      if (isFinite(sVal) && sVal > maxSort) maxSort = sVal;
+    }
+    var suggestedSort = Math.min(99999, skus.length > 0 ? maxSort + 10 : 100);
+    var defaultCheckoutMode = baseSku ? baseSku.checkoutMode : 'manual';
+    var hasDefaultAlready = skus.some(function (s) { return s.isDefaultSpec; });
+    var soleOriginalMissingLabel = skus.length === 1 && !String(skus[0].specLabel || '').trim();
+
+    state.drawerMode = 'spu-add-sku';
+    state.drawerOrderId = '';
+    state.editingProductSku = '';
+    state.editingSpuId = '';
+    state.addingSkuSpuId = spuId;
+
+    $('drawer-backdrop').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    $('drawer-order-heading').textContent = '新增规格（SKU）';
+    $('drawer-badges').innerHTML =
+      '<span class="badge badge-accent">' + escapeHtml(grp.title || spuId) + '</span>' +
+      '<span class="badge badge-neutral mono">SPU: ' + escapeHtml(spuId) + '</span>';
+
+    $('drawer-body').innerHTML =
+      '<div id="drawer-action-error" class="alert alert-danger hidden" role="alert"></div>' +
+      '<div class="alert alert-info">' +
+        '所属商品组：<strong>' + escapeHtml(grp.title || spuId) + '</strong>（<span class="mono">' + escapeHtml(spuId) + '</span>），当前已有 <strong>' + escapeHtml(skus.length) + '</strong> 档规格。未填写的简介、分类、主图与卖点将自动继承该组默认规格配置。' +
+      '</div>' +
+      '<form id="form-spu-add-sku">' +
+        '<div class="drawer-section">' +
+          '<h3 class="drawer-section-title">规格标识与定价</h3>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="as-sku-id">新 SKU 标识（必填）</label>' +
+              '<input id="as-sku-id" class="input mono" type="text" maxlength="48" required placeholder="如：' + escapeHtml(spuId) + '-25">' +
+              '<div class="form-hint">2–48 位小写字母、数字或连字符，全店唯一</div>' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="as-spec-label">规格名称（必填）</label>' +
+              '<input id="as-spec-label" class="input" type="text" maxlength="32" required placeholder="如：$25 / 月付 / 季付">' +
+              '<div class="form-hint">展示在前台卡片规格按钮上的短名称（最多 32 字）</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-grid-3">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="as-price">常规价（元，必填）</label>' +
+              '<input id="as-price" class="input num" type="number" step="0.01" min="0" required placeholder="如：198">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="as-member-price">会员价（元，0=同常规）</label>' +
+              '<input id="as-member-price" class="input num" type="number" step="0.01" min="0" value="0" placeholder="如：175">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="as-orig-price">划线原价（元，选填）</label>' +
+              '<input id="as-orig-price" class="input num" type="number" step="0.01" min="0" value="0" placeholder="0 表示隐藏">' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="as-checkout-mode">收款模式</label>' +
+              '<select id="as-checkout-mode" class="select">' +
+                '<option value="online"' + (defaultCheckoutMode === 'online' ? ' selected' : '') + '>支付宝在线直付 (online)</option>' +
+                '<option value="manual"' + (defaultCheckoutMode === 'manual' ? ' selected' : '') + '>人工预约核单 (manual)</option>' +
+                '<option value="inquiry"' + (defaultCheckoutMode === 'inquiry' ? ' selected' : '') + '>人工询价 (inquiry)</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="as-status">上架状态</label>' +
+              '<select id="as-status" class="select">' +
+                '<option value="active" selected>立即上架对外展示</option>' +
+                '<option value="inactive">暂不上架（下架态）</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="as-spec-sort">规格排序（0–99999）</label>' +
+              '<input id="as-spec-sort" class="input num" type="number" min="0" max="99999" value="' + escapeHtml(suggestedSort) + '">' +
+            '</div>' +
+            '<div class="form-row" style="display:flex;align-items:flex-end">' +
+              '<label class="check-row" style="width:100%">' +
+                '<input id="as-is-default" type="checkbox"' + (!hasDefaultAlready ? ' checked' : '') + '>' +
+                '<span>设为该组默认选中规格</span>' +
+              '</label>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-row" style="margin-bottom:0">' +
+            '<label class="field-label" for="as-custom-name">自定义商品全称（选填）</label>' +
+            '<input id="as-custom-name" class="input" type="text" maxlength="120" placeholder="留空自动生成「' + escapeHtml(grp.title || spuId) + '（规格名）」">' +
+          '</div>' +
+        '</div>' +
+        '<div style="margin-top:14px">' +
+          '<button type="submit" id="btn-submit-spu-sku" class="btn btn-primary btn-block">确认新增规格（SKU）</button>' +
+        '</div>' +
+      '</form>';
+
+    var form = $('form-spu-add-sku');
+    if (form) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var newSkuId = ($('as-sku-id').value || '').trim();
+        var specLabel = ($('as-spec-label').value || '').trim();
+        var priceVal = Number($('as-price').value);
+        var memberVal = Number($('as-member-price').value || 0);
+        var origVal = Number($('as-orig-price').value || 0);
+        var specSort = parseInt($('as-spec-sort').value, 10);
+        if (!newSkuId || !specLabel || !isFinite(priceVal) || priceVal < 0) {
+          showDrawerActionError('请完整填写合法的新 SKU 标识、规格名称与常规价');
+          return;
+        }
+        var payload = {
+          skuId: newSkuId,
+          specLabel: specLabel,
+          priceCents: Math.round(priceVal * 100),
+          memberPriceCents: isFinite(memberVal) && memberVal >= 0 ? Math.round(memberVal * 100) : 0,
+          originalPriceCents: isFinite(origVal) && origVal >= 0 ? Math.round(origVal * 100) : 0,
+          checkoutMode: $('as-checkout-mode').value,
+          active: $('as-status').value === 'active',
+          specSortOrder: isFinite(specSort) ? Math.max(0, Math.min(99999, specSort)) : 100,
+          isDefaultSpec: $('as-is-default').checked
+        };
+        var customName = ($('as-custom-name').value || '').trim();
+        if (customName) payload.name = customName;
+
+        var btn = $('btn-submit-spu-sku');
+        btn.disabled = true;
+        btn.textContent = '正在创建新规格…';
+        apiCall('/api/admin/spus/' + encodeURIComponent(spuId) + '/skus', payload, { method: 'POST' }).then(function (res) {
+          btn.disabled = false;
+          btn.textContent = '确认新增规格（SKU）';
+          if (!res.ok || !res.json || !res.json.ok) {
+            showDrawerActionError(res.error || '新增规格失败');
+            return;
+          }
+          closeDrawer();
+          loadProducts();
+          loadSummary();
+          if (soleOriginalMissingLabel) {
+            showToast('规格「' + specLabel + '」已新增；可点击原规格的“编辑”补填规格名（如 $10）', 'ok');
+          } else {
+            showToast('规格「' + specLabel + '」已新增', 'ok');
+          }
+        });
+      });
+    }
+  }
+
+  /* ==================== Edit SPU Master Card Drawer ==================== */
+  function openEditSpuDrawer(spuId) {
+    if (!spuId || spuId === 'store-pro') return;
+    var grp = state.spuGroups.find(function (g) { return g.spuId === spuId; });
+    if (!grp) return;
+
+    state.drawerMode = 'spu-edit';
+    state.drawerOrderId = '';
+    state.editingProductSku = '';
+    state.editingSpuId = spuId;
+    state.addingSkuSpuId = '';
+
+    $('drawer-backdrop').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    $('drawer-order-heading').textContent = '编辑主卡信息 · ' + spuId;
+    $('drawer-badges').innerHTML =
+      '<span class="badge badge-accent">SPU 主卡</span>' +
+      '<span class="badge badge-neutral">共 ' + escapeHtml(grp.specCount || 1) + ' 档规格</span>';
+
+    var meta = grp.groupMeta || {};
+    var initTitle = meta.title || grp.title || '';
+    var initSub = meta.subtitle || grp.subtitle || '';
+    var initDesc = meta.description || grp.description || '';
+    var initCat = meta.category || grp.category || 'ai';
+    var initImg = meta.imageUrl || grp.imageUrl || '';
+    var initBadge = meta.badge || grp.badge || '';
+    var initPromo = meta.promoTag || grp.promoTag || '';
+    var initSort = meta.sortOrder !== undefined && meta.sortOrder !== null ? meta.sortOrder : (grp.sortOrder !== undefined ? grp.sortOrder : 100);
+
+    $('drawer-body').innerHTML =
+      '<div id="drawer-action-error" class="alert alert-danger hidden" role="alert"></div>' +
+      '<div class="alert alert-info">' +
+        '仅更新主卡展示信息，不影响各规格独立价格与库存。' +
+      '</div>' +
+      '<form id="form-spu-edit">' +
+        '<div class="drawer-section">' +
+          '<h3 class="drawer-section-title">主卡公共展示信息</h3>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="spu-title">主卡标题</label>' +
+              '<input id="spu-title" class="input" type="text" maxlength="120" value="' + escapeHtml(initTitle) + '" placeholder="如：美区 Apple ID 礼品卡">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="spu-category">商品分类</label>' +
+              '<select id="spu-category" class="select">' +
+                '<option value="ai"' + (initCat === 'ai' ? ' selected' : '') + '>AI 订阅 (ai)</option>' +
+                '<option value="gift"' + (initCat === 'gift' ? ' selected' : '') + '>礼品卡 (gift)</option>' +
+                '<option value="membership"' + (initCat === 'membership' ? ' selected' : '') + '>会员权益 (membership)</option>' +
+                '<option value="bundle"' + (initCat === 'bundle' ? ' selected' : '') + '>组合套餐 (bundle)</option>' +
+                '<option value="other"' + (initCat === 'other' ? ' selected' : '') + '>云与服务 (other)</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="spu-subtitle">主卡副标题</label>' +
+            '<input id="spu-subtitle" class="input" type="text" maxlength="160" value="' + escapeHtml(initSub) + '" placeholder="如：美区 App Store 余额直充 / 多面额可选">' +
+          '</div>' +
+          '<div class="form-grid-3">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="spu-badge">标签（badge）</label>' +
+              '<input id="spu-badge" class="input" type="text" maxlength="60" value="' + escapeHtml(initBadge) + '" placeholder="如：官方渠道，秒发">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="spu-promo">动销角标（promoTag）</label>' +
+              '<input id="spu-promo" class="input" type="text" maxlength="60" value="' + escapeHtml(initPromo) + '" placeholder="如：多面额可选">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="spu-sort">组排序（越小越靠前）</label>' +
+              '<input id="spu-sort" class="input num" type="number" value="' + escapeHtml(initSort) + '">' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-row" style="margin-bottom:0">' +
+            '<label class="field-label" for="spu-desc">主卡简介说明</label>' +
+            '<textarea id="spu-desc" class="textarea" rows="4" maxlength="5000" placeholder="说明该系列商品的适用场景、发货时效与售后保障">' + escapeHtml(initDesc) + '</textarea>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="drawer-section" style="margin-top:14px">' +
+          '<h3 class="drawer-section-title">主卡公共主图（本地压缩上传 / 外链地址）</h3>' +
+          '<div class="img-upload-box">' +
+            '<div id="spu-img-preview" class="img-preview-box">暂无图片</div>' +
+            '<div class="img-upload-ctrl">' +
+              '<input id="spu-img-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only">' +
+              '<div class="action-row">' +
+                '<button type="button" id="btn-pick-spu-img" class="btn btn-sm btn-primary">选择本地图片上传</button>' +
+                '<button type="button" id="btn-clear-spu-img" class="btn btn-sm">清空图片</button>' +
+              '</div>' +
+              '<input id="spu-image-url" class="input mono" type="text" value="' + escapeHtml(initImg) + '" placeholder="/api/store/media/... 或 https://...">' +
+              '<div id="spu-img-status" class="form-hint" style="margin-top:0">子规格未单独设置图片时默认沿用主卡主图。</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div style="margin-top:14px">' +
+          '<button type="submit" id="btn-submit-spu-edit" class="btn btn-primary btn-block">保存主卡展示信息</button>' +
+        '</div>' +
+      '</form>';
+
+    renderImagePreviewInto('spu-img-preview', initImg);
+    bindImageUploaderControls({
+      urlInputId: 'spu-image-url',
+      pickBtnId: 'btn-pick-spu-img',
+      clearBtnId: 'btn-clear-spu-img',
+      fileInputId: 'spu-img-file',
+      statusId: 'spu-img-status',
+      previewId: 'spu-img-preview'
+    });
+
+    var form = $('form-spu-edit');
+    if (form) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var sortVal = parseInt($('spu-sort').value, 10);
+        var payload = {
+          title: ($('spu-title').value || '').trim(),
+          subtitle: ($('spu-subtitle').value || '').trim(),
+          description: ($('spu-desc').value || '').trim(),
+          category: $('spu-category').value,
+          imageUrl: ($('spu-image-url').value || '').trim(),
+          badge: ($('spu-badge').value || '').trim(),
+          promoTag: ($('spu-promo').value || '').trim(),
+          sortOrder: isFinite(sortVal) ? sortVal : 100
+        };
+        var btn = $('btn-submit-spu-edit');
+        btn.disabled = true;
+        btn.textContent = '正在保存主卡…';
+        apiCall('/api/admin/spus/' + encodeURIComponent(spuId), payload, { method: 'PUT' }).then(function (res) {
+          btn.disabled = false;
+          btn.textContent = '保存主卡展示信息';
+          if (!res.ok || !res.json || !res.json.ok) {
+            showDrawerActionError(res.error || '保存主卡信息失败');
+            return;
+          }
+          showToast('主卡展示信息已更新', 'ok');
+          closeDrawer();
+          loadProducts();
         });
       });
     }
@@ -4084,6 +4747,8 @@ export const CONSOLE_HTML = `<!doctype html>
     state.drawerOrderId = '';
     state.drawerDetail = null;
     state.editingProductSku = '';
+    state.editingSpuId = '';
+    state.addingSkuSpuId = '';
     state.editingCouponCode = '';
     var bd = $('drawer-backdrop');
     if (bd) bd.classList.add('hidden');
@@ -5071,6 +5736,18 @@ export const CONSOLE_HTML = `<!doctype html>
     if (prodStatusBtn) {
       state.productFilter.status = prodStatusBtn.getAttribute('data-product-status');
       renderProducts();
+      return;
+    }
+
+    var addSpuSkuBtn = target.closest('[data-add-spu-sku]');
+    if (addSpuSkuBtn) {
+      openAddSpuSkuDrawer(addSpuSkuBtn.getAttribute('data-add-spu-sku'));
+      return;
+    }
+
+    var editSpuBtn = target.closest('[data-edit-spu]');
+    if (editSpuBtn) {
+      openEditSpuDrawer(editSpuBtn.getAttribute('data-edit-spu'));
       return;
     }
 

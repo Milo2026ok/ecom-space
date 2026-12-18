@@ -50,9 +50,31 @@ export interface StoreCatalogProduct {
   requiresAccountInput: boolean;
   accountInputLabel: string;
   sortOrder: number;
+  spuId?: string;
+  specLabel?: string;
+  specSortOrder?: number;
+  isDefaultSpec?: boolean;
   stockRemaining: number;
   lowStock: boolean;
   soldCount: number;
+}
+
+export interface StoreCatalogSpuGroup {
+  spuId: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  category: string;
+  imageUrl: string;
+  badge: string;
+  promoTag: string;
+  sortOrder: number;
+  defaultSkuId: string;
+  hasMultipleSpecs: boolean;
+  specCount: number;
+  minPriceCents: number;
+  minMemberPriceCents: number;
+  skus: StoreCatalogProduct[];
 }
 
 export interface StorePromoBanner {
@@ -94,6 +116,7 @@ export interface StoreCatalogSettings {
 export interface StoreCatalogResponse {
   ok: true;
   products: StoreCatalogProduct[];
+  spuGroups?: StoreCatalogSpuGroup[];
   settings: StoreCatalogSettings;
   memberQuotaPolicy?: StoreMemberQuotaPolicy;
   onlineGlobalEnabled: boolean;
@@ -740,6 +763,110 @@ export function formatStoreAmount(value: number | string): string {
   if (!Number.isFinite(numeric)) return String(value ?? '');
   const rounded = Math.round((numeric + Number.EPSILON) * 100) / 100;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+}
+
+/**
+ * 将平铺商品列表优雅聚合为 SPU 商品组（当接口未返回 spuGroups 或使用静态回退数据时使用）。
+ * 自动排除 store-pro（会员权益卡单独展示），同组 SKU 按 specSortOrder ASC, sortOrder ASC, skuId ASC 排序。
+ */
+export function buildFallbackSpuGroups(products: StoreCatalogProduct[]): StoreCatalogSpuGroup[] {
+  const buckets = new Map<string, StoreCatalogProduct[]>();
+  for (const p of products) {
+    if (!p || !p.skuId || p.skuId === 'store-pro') continue;
+    const spuId = String(p.spuId || '').trim() || p.skuId;
+    if (spuId === 'store-pro') continue;
+    const list = buckets.get(spuId);
+    if (list) list.push(p);
+    else buckets.set(spuId, [p]);
+  }
+
+  const groups: StoreCatalogSpuGroup[] = [];
+  for (const [spuId, rawSkus] of buckets.entries()) {
+    const skus = rawSkus.slice().sort((a, b) => {
+      const aSpecSort = typeof a.specSortOrder === 'number' ? a.specSortOrder : Number(a.sortOrder) || 0;
+      const bSpecSort = typeof b.specSortOrder === 'number' ? b.specSortOrder : Number(b.sortOrder) || 0;
+      if (aSpecSort !== bSpecSort) return aSpecSort - bSpecSort;
+      const aSort = Number(a.sortOrder) || 0;
+      const bSort = Number(b.sortOrder) || 0;
+      if (aSort !== bSort) return aSort - bSort;
+      return a.skuId < b.skuId ? -1 : a.skuId > b.skuId ? 1 : 0;
+    });
+    if (skus.length === 0) continue;
+    const defaultSku = skus.find((s) => s.isDefaultSpec === true) || skus[0];
+    const regularCentsList = skus.map((s) =>
+      typeof s.priceCents === 'number' && s.priceCents >= 0
+        ? Math.round(s.priceCents)
+        : Math.round(Number(s.price || 0) * 100),
+    );
+    const memberCentsList = skus.map((s) => {
+      const reg =
+        typeof s.priceCents === 'number' && s.priceCents >= 0
+          ? Math.round(s.priceCents)
+          : Math.round(Number(s.price || 0) * 100);
+      const mem =
+        typeof s.memberPriceCents === 'number' && s.memberPriceCents > 0
+          ? Math.round(s.memberPriceCents)
+          : s.memberPrice > 0
+            ? Math.round(s.memberPrice * 100)
+            : reg;
+      return mem;
+    });
+    groups.push({
+      spuId,
+      title: defaultSku.name || spuId,
+      subtitle: defaultSku.subtitle || '',
+      description: defaultSku.description || '',
+      category: defaultSku.category || 'ai',
+      imageUrl: defaultSku.imageUrl || '',
+      badge: defaultSku.badge || '',
+      promoTag: defaultSku.promoTag || '',
+      sortOrder: Number(defaultSku.sortOrder) || 0,
+      defaultSkuId: defaultSku.skuId,
+      hasMultipleSpecs: skus.length > 1,
+      specCount: skus.length,
+      minPriceCents: regularCentsList.length ? Math.min(...regularCentsList) : 0,
+      minMemberPriceCents: memberCentsList.length ? Math.min(...memberCentsList) : 0,
+      skus,
+    });
+  }
+
+  groups.sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return a.spuId < b.spuId ? -1 : a.spuId > b.spuId ? 1 : 0;
+  });
+  return groups;
+}
+
+/**
+ * 优先使用服务端下发的 spuGroups；若缺失则从平铺 products 优雅回退聚合，确保零白屏。
+ */
+export function resolveCatalogSpuGroups(
+  products: StoreCatalogProduct[],
+  rawGroups?: StoreCatalogSpuGroup[] | null,
+): StoreCatalogSpuGroup[] {
+  if (Array.isArray(rawGroups)) {
+    const valid = rawGroups
+      .filter((g) => g && g.spuId && g.spuId !== 'store-pro' && Array.isArray(g.skus) && g.skus.length > 0)
+      .map((g) => {
+        const skus = g.skus.filter((s) => s && s.skuId && s.skuId !== 'store-pro');
+        const defaultSku =
+          skus.find((s) => s.skuId === g.defaultSkuId) ||
+          skus.find((s) => s.isDefaultSpec === true) ||
+          skus[0];
+        return {
+          ...g,
+          defaultSkuId: defaultSku ? defaultSku.skuId : g.defaultSkuId,
+          hasMultipleSpecs: skus.length > 1,
+          specCount: skus.length,
+          skus,
+        };
+      })
+      .filter((g) => g.skus.length > 0);
+    if (valid.length > 0 || products.filter((p) => p.skuId !== 'store-pro').length === 0) {
+      return valid;
+    }
+  }
+  return buildFallbackSpuGroups(products);
 }
 
 export function formatStoreDateTime(iso?: string | null): string {
