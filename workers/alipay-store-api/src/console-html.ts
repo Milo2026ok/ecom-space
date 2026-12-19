@@ -2076,6 +2076,196 @@ export const CONSOLE_HTML = `<!doctype html>
     .topbar-right .btn-label-hide { display: none; }
   }
 
+  /* ==================== Tutorials, Purchase Mode & Multi-Item Orders ==================== */
+  .prod-meta-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  .prod-delivery-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .tutorial-section-card {
+    margin-top: 16px;
+    border-color: var(--line-strong);
+  }
+  .tutorial-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .tutorial-toolbar-top {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .tutorial-cover-thumb {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--subtle);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10.5px;
+    font-weight: 600;
+    overflow: hidden;
+    flex: none;
+  }
+  .tutorial-cover-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .tutorial-title-cell {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+  }
+  .tutorial-sku-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .tutorial-sku-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .tutorial-cover-preview {
+    width: 100%;
+    max-width: 240px;
+    height: 112px;
+    border-radius: var(--radius-sm);
+    border: 1px dashed var(--line-strong);
+    background: var(--bg);
+    color: var(--subtle);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+  .tutorial-cover-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .order-items-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .order-line-card {
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    min-width: 0;
+  }
+  .order-line-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .order-line-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex: 1 1 180px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .order-line-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    font-size: 12.5px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .order-line-code {
+    margin-top: 8px;
+    padding: 7px 9px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+  .order-line-fulfill-box {
+    margin-top: 9px;
+    border: 1px solid var(--accent-border);
+    border-radius: 8px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .order-line-fulfill-box > summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 8px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .order-line-fulfill-box > summary::-webkit-details-marker { display: none; }
+  .order-line-fulfill-box[open] > summary {
+    border-bottom: 1px solid var(--line);
+    background: #FFFBF8;
+  }
+  .order-line-fulfill-inner {
+    padding: 10px 11px;
+  }
+  .order-line-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .order-line-actions .btn { flex: 1 1 120px; }
+
   /* ==================== Desktop Layout (>= 900px) ==================== */
   @media (min-width: 900px) {
     .topbar-inner { padding: 0 24px; }
@@ -2094,6 +2284,7 @@ export const CONSOLE_HTML = `<!doctype html>
     .audit-json-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .settings-grid { grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
     .settings-span-2 { grid-column: 1 / -1; }
+    .tutorial-toolbar-top { flex-direction: row; align-items: center; }
     .filter-top { flex-direction: row; align-items: center; }
     .desktop-table-wrap {
       display: block;
@@ -2564,6 +2755,36 @@ export const CONSOLE_HTML = `<!doctype html>
           </div>
         </div>
       </form>
+
+      <div id="tutorials-section" class="card card-pad tutorial-section-card">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">使用教程管理</h2>
+            <span class="section-sub">维护独立商店教程文章（Markdown），支持按 slug 绑定至商品详情页</span>
+          </div>
+          <div class="action-row">
+            <button type="button" id="btn-refresh-tutorials" class="btn btn-sm">刷新</button>
+            <button type="button" id="btn-new-tutorial" class="btn btn-sm btn-primary">+ 新建教程</button>
+          </div>
+        </div>
+        <div class="tutorial-toolbar">
+          <div class="tutorial-toolbar-top">
+            <div class="search-box">
+              <span class="search-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </span>
+              <input id="tutorial-search-input" class="input" type="search" placeholder="搜索教程标题 / slug / 关联 SKU">
+              <button type="button" id="tutorial-search-clear" class="search-clear hidden" aria-label="清空教程搜索">×</button>
+            </div>
+          </div>
+          <div class="result-meta" style="margin-bottom:0">
+            <span id="tutorials-count-text" class="num">等待加载…</span>
+            <span id="tutorials-status-hint" class="section-sub"></span>
+          </div>
+        </div>
+        <div id="tutorials-desktop-wrap" class="desktop-table-wrap"></div>
+        <div id="tutorials-mobile-list" class="mobile-card-list"></div>
+      </div>
     </section>
 
     <!-- ========== Tab 6: Memberships & Stock ========== -->
@@ -2777,6 +2998,27 @@ export const CONSOLE_HTML = `<!doctype html>
   </div>
 </div>
 
+<!-- ==================== Tutorial Delete Confirm Modal ==================== -->
+<div id="tutorial-delete-modal" class="confirm-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="td-modal-title">
+  <div class="confirm-modal-card">
+    <div class="confirm-modal-head">
+      <h3 id="td-modal-title" class="confirm-modal-title">删除使用教程</h3>
+      <button type="button" id="td-close-btn" class="drawer-close" aria-label="关闭弹窗">×</button>
+    </div>
+    <form id="td-delete-form">
+      <div class="confirm-modal-body">
+        <div id="td-modal-target" class="confirm-modal-target"></div>
+        <div id="td-modal-error" class="alert alert-danger hidden" style="margin-bottom:0" role="alert"></div>
+        <div style="font-size:12.5px;color:var(--muted)">删除后，前台将不再展示该教程；如商品仍关联此 slug，建议同步清空或切换关联教程。</div>
+      </div>
+      <div class="confirm-modal-foot">
+        <button type="button" id="td-cancel-btn" class="btn btn-sm">取消</button>
+        <button type="submit" id="td-confirm-btn" class="btn btn-sm btn-danger">确认删除</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <!-- ==================== AI Action Confirm Modal (Approve/Reject/Rollback/Revoke/Delete) ==================== -->
 <div id="ai-action-modal" class="confirm-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
   <div class="confirm-modal-card">
@@ -2842,6 +3084,12 @@ export const CONSOLE_HTML = `<!doctype html>
     coupons: [],
     couponFilter: { search: '' },
     settings: null,
+    tutorials: [],
+    tutorialsLoaded: false,
+    tutorialsError: '',
+    tutorialFilter: { search: '' },
+    editingTutorialSlug: '',
+    tutorialDeleteModal: { open: false, slug: '', title: '' },
     feishuConfig: null,
     feishuLogs: [],
     memberTab: 'site',
@@ -3347,6 +3595,106 @@ export const CONSOLE_HTML = `<!doctype html>
     return { text: '人工核单', cls: 'badge-accent' };
   }
 
+  function purchaseModeMeta(mode) {
+    var m = String(mode || 'guest').trim().toLowerCase();
+    if (m === 'member_only') return { text: '仅会员', cls: 'badge-accent' };
+    return { text: '游客可购', cls: 'badge-neutral' };
+  }
+
+  function parseStringListField(raw) {
+    if (Array.isArray(raw)) {
+      return raw.map(function (s) { return String(s === null || s === undefined ? '' : s).trim(); }).filter(Boolean);
+    }
+    if (typeof raw === 'string' && raw.trim()) {
+      var trimmed = raw.trim();
+      if (trimmed.charAt(0) === '[') {
+        try {
+          var parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed)) {
+            return parsed.map(function (s) { return String(s === null || s === undefined ? '' : s).trim(); }).filter(Boolean);
+          }
+        } catch (e) { /* fallback to lines */ }
+      }
+      return trimmed.split(/\\r?\\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+    }
+    return [];
+  }
+
+  function getProductExtraFields(p) {
+    var src = p || {};
+    var c = (src.content && typeof src.content === 'object') ? src.content : {};
+    var pmRaw = String(src.purchaseMode || src.purchase_mode || 'guest').trim().toLowerCase();
+    var purchaseMode = pmRaw === 'member_only' ? 'member_only' : 'guest';
+    var deliveryLabel = String(src.deliveryLabel !== undefined ? src.deliveryLabel : (src.delivery_label !== undefined ? src.delivery_label : '')).trim();
+    var tutorialSlug = String(src.tutorialSlug !== undefined && src.tutorialSlug !== null ? src.tutorialSlug : (src.tutorial_slug !== undefined && src.tutorial_slug !== null ? src.tutorial_slug : '')).trim();
+    var detailMd = String(c.detailMd !== undefined ? c.detailMd : (src.detailMd !== undefined ? src.detailMd : (src.detail_md !== undefined ? src.detail_md : '')) || '');
+    var rawSteps = c.usageSteps !== undefined ? c.usageSteps : (src.usageSteps !== undefined ? src.usageSteps : (c.usage_steps_json !== undefined ? c.usage_steps_json : src.usage_steps_json));
+    var usageSteps = parseStringListField(rawSteps);
+    var deliveryNote = String(c.deliveryNote !== undefined ? c.deliveryNote : (src.deliveryNote !== undefined ? src.deliveryNote : (src.delivery_note !== undefined ? src.delivery_note : '')) || '');
+    return {
+      purchaseMode: purchaseMode,
+      deliveryLabel: deliveryLabel,
+      tutorialSlug: tutorialSlug,
+      detailMd: detailMd,
+      usageSteps: usageSteps,
+      deliveryNote: deliveryNote
+    };
+  }
+
+  function normalizeTutorial(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var slug = String(raw.slug || '').trim();
+    if (!slug) return null;
+    var relatedRaw = raw.relatedSkus !== undefined ? raw.relatedSkus : (raw.related_skus !== undefined ? raw.related_skus : raw.related_skus_json);
+    var sortRaw = raw.sortOrder !== undefined ? raw.sortOrder : (raw.sort_order !== undefined ? raw.sort_order : 100);
+    var sortNum = Number(sortRaw);
+    return {
+      slug: slug,
+      title: String(raw.title || slug).trim(),
+      summary: String(raw.summary || '').trim(),
+      contentMd: String(raw.contentMd !== undefined ? raw.contentMd : (raw.content_md !== undefined ? raw.content_md : '') || ''),
+      coverUrl: String(raw.coverUrl !== undefined && raw.coverUrl !== null ? raw.coverUrl : (raw.cover_url !== undefined && raw.cover_url !== null ? raw.cover_url : '')).trim(),
+      relatedSkus: parseStringListField(relatedRaw),
+      sortOrder: isFinite(sortNum) ? Math.round(sortNum) : 100,
+      active: raw.active === undefined ? true : Boolean(Number(raw.active) !== 0 && raw.active !== false),
+      createdAt: raw.createdAt || raw.created_at || '',
+      updatedAt: raw.updatedAt || raw.updated_at || ''
+    };
+  }
+
+  function isSafeTutorialCoverUrl(url) {
+    var u = String(url || '').trim();
+    if (!u) return false;
+    return isSafeSameOriginMedia(u) || isSafeHttpUrl(u);
+  }
+
+  function getOrderItems(order, detail) {
+    if (detail && Array.isArray(detail.items) && detail.items.length > 0) return detail.items;
+    if (order && Array.isArray(order.items) && order.items.length > 0) return order.items;
+    return [];
+  }
+
+  function isMultiItemOrder(order, detail) {
+    var items = getOrderItems(order, detail);
+    if (items.length > 1) return true;
+    var cnt = Number(
+      (order && (order.itemCount !== undefined ? order.itemCount : order.item_count)) ||
+      (detail && (detail.itemCount !== undefined ? detail.itemCount : detail.item_count)) ||
+      0
+    );
+    return cnt > 1;
+  }
+
+  function formatOrderLinePrice(centsVal, yuanVal) {
+    if (centsVal !== undefined && centsVal !== null && isFinite(Number(centsVal))) {
+      return formatYuanFromCents(Number(centsVal));
+    }
+    if (yuanVal !== undefined && yuanVal !== null && isFinite(Number(yuanVal))) {
+      return '¥' + formatMoney(Number(yuanVal));
+    }
+    return '—';
+  }
+
   function categoryLabel(cat) {
     var map = { ai: 'AI 订阅', gift: '礼品卡', membership: '会员权益', bundle: '组合套餐', other: '云与服务' };
     return map[cat] || cat || '其他';
@@ -3398,7 +3746,8 @@ export const CONSOLE_HTML = `<!doctype html>
       revoke_membership: '撤销会员权益',
       admin_revoke_membership: '管理员停权会员',
       admin_restore_membership: '管理员恢复会员权益',
-      reset_query_pin: '管理员重置查单密码'
+      reset_query_pin: '管理员重置查单密码',
+      fulfill_line: '按行发货完成'
     };
     return map[action] || action || '状态变更';
   }
@@ -3549,7 +3898,10 @@ export const CONSOLE_HTML = `<!doctype html>
       btn.classList.toggle('active', isAct);
     }
     if (tab === 'orders' && state.orders.length === 0) loadOrders();
-    if (tab === 'products') loadProducts();
+    if (tab === 'products') {
+      loadProducts();
+      loadTutorials(true);
+    }
     if (tab === 'coupons') {
       if (state.products.length === 0) loadProducts();
       loadCoupons();
@@ -3558,6 +3910,7 @@ export const CONSOLE_HTML = `<!doctype html>
       if (state.products.length === 0) loadProducts();
       loadSettings();
       loadFeishuConfig();
+      loadTutorials(true);
     }
     if (tab === 'ai-ops') {
       if (state.products.length === 0) loadProducts();
@@ -3586,6 +3939,7 @@ export const CONSOLE_HTML = `<!doctype html>
       loadCoupons(),
       loadSettings(),
       loadFeishuConfig(),
+      loadTutorials(true),
       loadAiBrief(true)
     ];
     if (state.activeTab === 'ai-ops') {
@@ -3735,6 +4089,38 @@ export const CONSOLE_HTML = `<!doctype html>
       }
       state.settings = res.json.settings;
       renderSettingsForm();
+    });
+  }
+
+  function loadTutorials(silent) {
+    return apiCall('/api/admin/tutorials/list', {}, { method: 'POST' }).then(function (res) {
+      if (!res.ok || !res.json || res.json.ok === false) {
+        state.tutorialsLoaded = false;
+        state.tutorialsError = (res.status === 404 || res.status === 405)
+          ? '后端尚未开启教程管理接口'
+          : (res.error || '加载教程列表失败');
+        renderTutorials();
+        syncProductTutorialOptions();
+        if (!silent && res.status !== 401 && res.status !== 429) {
+          showToast(state.tutorialsError, 'danger');
+        }
+        return;
+      }
+      var rawList = Array.isArray(res.json.tutorials) ? res.json.tutorials : [];
+      var normalized = [];
+      for (var i = 0; i < rawList.length; i++) {
+        var t = normalizeTutorial(rawList[i]);
+        if (t) normalized.push(t);
+      }
+      normalized.sort(function (a, b) {
+        if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+        return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
+      });
+      state.tutorials = normalized;
+      state.tutorialsLoaded = true;
+      state.tutorialsError = '';
+      renderTutorials();
+      syncProductTutorialOptions();
     });
   }
 
@@ -3906,6 +4292,10 @@ export const CONSOLE_HTML = `<!doctype html>
       var voucher = orderVoucherDisplay(o);
       var timeStr = formatBeijingTime(o.createdAt);
       var buyerContact = o.buyerContact || o.contact || '未填写';
+      var oItems = getOrderItems(o, null);
+      var oMulti = isMultiItemOrder(o, null);
+      var oLineCount = oItems.length > 0 ? oItems.length : (Number(o.itemCount || o.item_count) || 1);
+      var multiBadge = oMulti ? ' <span class="badge badge-info" style="font-size:10.5px">多件 · ' + escapeHtml(oLineCount) + ' 项</span>' : '';
       var qtyTag = Number(o.quantity) > 1 ? ' ×' + escapeHtml(o.quantity) : '';
       var refundedHint = Number(o.refundedAmount) > 0 ? '<span class="cell-sub" style="color:var(--danger)">已退 ¥' + escapeHtml(formatMoney(o.refundedAmount)) + '</span>' : '';
       var couponHint = o.couponCode ? '<span class="cell-sub" style="color:var(--accent)">券 ' + escapeHtml(o.couponCode) + (Number(o.discount) > 0 ? ' -¥' + escapeHtml(formatMoney(o.discount)) : '') + '</span>' : '';
@@ -3924,7 +4314,7 @@ export const CONSOLE_HTML = `<!doctype html>
             '<span class="cell-sub num">' + escapeHtml(timeStr) + '</span>' +
           '</td>' +
           '<td>' +
-            '<span class="badge ' + src.cls + '" style="margin-bottom:4px">' + escapeHtml(src.text) + '</span>' +
+            '<span class="badge ' + src.cls + '" style="margin-bottom:4px">' + escapeHtml(src.text) + '</span>' + multiBadge +
             '<div style="font-weight:600">' + escapeHtml(o.skuName || o.skuId) + qtyTag + '</div>' +
             '<span class="cell-sub mono">' + escapeHtml(o.skuId) + '</span>' +
           '</td>' +
@@ -3949,6 +4339,7 @@ export const CONSOLE_HTML = `<!doctype html>
           '<div class="order-card-head">' +
             '<div class="order-card-badges">' +
               '<span class="badge ' + src.cls + '">' + escapeHtml(src.text) + '</span>' +
+              multiBadge +
               '<span class="badge ' + st.cls + '"><span class="badge-dot"></span>' + escapeHtml(st.text) + '</span>' +
             '</div>' +
             '<div class="order-amount-stack">' +
@@ -4124,6 +4515,13 @@ export const CONSOLE_HTML = `<!doctype html>
 
       for (var j = 0; j < skus.length; j++) {
         var p = skus[j];
+        var pExtra = getProductExtraFields(p);
+        var pm = purchaseModeMeta(pExtra.purchaseMode);
+        var pmBadgeHtml = '<span class="badge ' + pm.cls + '" data-purchase-mode-badge="' + escapeHtml(pExtra.purchaseMode) + '">' + escapeHtml(pm.text) + '</span>';
+        var metaChipsHtml = '<div class="prod-meta-chips">' + pmBadgeHtml +
+          (pExtra.deliveryLabel ? '<span class="prod-delivery-chip">交付：' + escapeHtml(pExtra.deliveryLabel) + '</span>' : '') +
+          (pExtra.tutorialSlug ? '<span class="prod-delivery-chip mono">教程：' + escapeHtml(pExtra.tutorialSlug) + '</span>' : '') +
+          '</div>';
         var cm = checkoutModeMeta(p.checkoutMode, p.onlineEnabled);
         var statusBadge = p.active
           ? '<span class="badge badge-ok">上架中</span>'
@@ -4160,6 +4558,7 @@ export const CONSOLE_HTML = `<!doctype html>
                 '<span style="font-weight:600">' + escapeHtml(p.name) + '</span>' +
               '</div>' +
               '<span class="cell-sub mono">' + escapeHtml(p.skuId) + (isPro ? '' : ' · 规格排序 ' + escapeHtml(p.specSortOrder !== undefined ? p.specSortOrder : p.sortOrder)) + '</span>' +
+              metaChipsHtml +
               sourcesSummaryHtml +
             '</td>' +
             '<td class="num">' +
@@ -4197,6 +4596,7 @@ export const CONSOLE_HTML = `<!doctype html>
               '<div class="order-amount num">¥' + escapeHtml(formatMoney(p.price)) + '</div>' +
             '</div>' +
             '<div class="order-sku" style="margin-bottom:3px;font-size:13.5px">' + escapeHtml(p.name) + '</div>' +
+            metaChipsHtml +
             '<div class="order-meta-line num">' +
               '<span class="mono">' + escapeHtml(p.skuId) + '</span>' +
               '<span style="color:var(--accent);font-weight:600">会员 ¥' + escapeHtml(formatMoney(p.memberPrice)) + '</span>' +
@@ -4337,6 +4737,46 @@ export const CONSOLE_HTML = `<!doctype html>
         '</div>';
 
     var featuresText = Array.isArray(p.features) ? p.features.join('\\n') : '';
+    var pExtra = getProductExtraFields(p);
+    var usageStepsText = pExtra.usageSteps.join('\\n');
+    var tutorialOptsHtml = buildTutorialOptionsHtml(pExtra.tutorialSlug);
+    var contentSectionHtml =
+      '<div id="pf-content-section" class="drawer-section" style="margin-top:14px">' +
+        '<h3 class="drawer-section-title">购买规则、交付标签与详情内容<span class="badge badge-neutral">v2 扩展</span></h3>' +
+        '<div class="form-grid-2">' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="pf-purchase-mode">购买模式（purchaseMode）</label>' +
+            '<select id="pf-purchase-mode" class="select">' +
+              '<option value="guest"' + (pExtra.purchaseMode === 'guest' ? ' selected' : '') + '>游客可购 (guest)</option>' +
+              '<option value="member_only"' + (pExtra.purchaseMode === 'member_only' ? ' selected' : '') + '>仅限会员购买 (member_only)</option>' +
+            '</select>' +
+            '<div class="form-hint">设为「仅限会员购买」后，未登录或非有效会员将在服务端被拦截</div>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="pf-delivery-label">交付标签（deliveryLabel）</label>' +
+            '<input id="pf-delivery-label" class="input" type="text" maxlength="60" value="' + escapeHtml(pExtra.deliveryLabel) + '" placeholder="如：自动发码 / 15–30 分钟到账 / 人工协助">' +
+            '<div class="form-hint">展示在商品卡片与详情页的简短时效/方式标签</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="form-row">' +
+          '<label class="field-label" for="pf-tutorial-slug">关联使用教程（tutorialSlug）</label>' +
+          '<select id="pf-tutorial-slug" class="select" data-current-slug="' + escapeHtml(pExtra.tutorialSlug) + '">' + tutorialOptsHtml + '</select>' +
+          '<div class="form-hint" id="pf-tutorial-hint">' + (state.tutorialsLoaded ? '来自「促销与说明 → 使用教程管理」，可随时留空解绑' : '教程列表尚未就绪或暂未配置，仍可保留当前绑定值') + '</div>' +
+        '</div>' +
+        '<div class="form-row">' +
+          '<label class="field-label" for="pf-detail-md">商品详情说明（Markdown）</label>' +
+          '<textarea id="pf-detail-md" class="textarea" rows="5" maxlength="20000" placeholder="支持标题（#）、加粗（**重点**）、无序/有序列表与链接，前台将安全渲染">' + escapeHtml(pExtra.detailMd) + '</textarea>' +
+        '</div>' +
+        '<div class="form-row">' +
+          '<label class="field-label" for="pf-usage-steps">使用步骤（每行一步，自动拆分为数组）</label>' +
+          '<textarea id="pf-usage-steps" class="textarea" rows="4" maxlength="5000" placeholder="下单并完成支付宝付款&#10;在支付结果页或订单详情查看凭证&#10;按教程完成账号激活或兑换">' + escapeHtml(usageStepsText) + '</textarea>' +
+        '</div>' +
+        '<div class="form-row" style="margin-bottom:0">' +
+          '<label class="field-label" for="pf-delivery-note">交付与售后补充说明（deliveryNote）</label>' +
+          '<textarea id="pf-delivery-note" class="textarea" rows="3" maxlength="2000" placeholder="说明发货窗口、核对方式、异常处理与售后边界">' + escapeHtml(pExtra.deliveryNote) + '</textarea>' +
+        '</div>' +
+      '</div>';
+
     var pSourcing = p.sourcing && typeof p.sourcing === 'object' ? p.sourcing : {};
     var initCostCents = Number(pSourcing.costCents) > 0 ? Math.round(Number(pSourcing.costCents)) : 0;
     var initCostYuan = initCostCents > 0 ? String(initCostCents / 100) : '';
@@ -4432,6 +4872,8 @@ export const CONSOLE_HTML = `<!doctype html>
 
         spuSectionHtml +
 
+        contentSectionHtml +
+
         '<div class="drawer-section" style="margin-top:14px">' +
           '<h3 class="drawer-section-title">商品主图（本地压缩上传 / 外链地址）</h3>' +
           '<div class="img-upload-box">' +
@@ -4526,6 +4968,7 @@ export const CONSOLE_HTML = `<!doctype html>
     $('drawer-body').innerHTML = bodyHtml;
     renderImagePreviewInto('pf-img-preview', p.imageUrl);
     bindProductDrawerEvents(!!existing, existing);
+    if (!state.tutorialsLoaded) loadTutorials(true);
   }
 
   function renderImagePreviewInto(boxId, url) {
@@ -4671,6 +5114,13 @@ export const CONSOLE_HTML = `<!doctype html>
       });
     }
 
+    var tutSel = $('pf-tutorial-slug');
+    if (tutSel) {
+      tutSel.addEventListener('change', function () {
+        tutSel.setAttribute('data-current-slug', tutSel.value);
+      });
+    }
+
     var skuInp = $('pf-sku');
     var spuSec = $('pf-spu-section');
     var srcSec = $('pf-sourcing-section');
@@ -4718,6 +5168,16 @@ export const CONSOLE_HTML = `<!doctype html>
           .map(function (s) { return s.trim(); })
           .filter(Boolean)
           .slice(0, 20);
+        var usageSteps = String(($('pf-usage-steps') && $('pf-usage-steps').value) || '')
+          .split(/\\r?\\n/)
+          .map(function (s) { return s.trim(); })
+          .filter(Boolean)
+          .slice(0, 30);
+        var purchaseModeVal = ($('pf-purchase-mode') && $('pf-purchase-mode').value) === 'member_only' ? 'member_only' : 'guest';
+        var deliveryLabelVal = ($('pf-delivery-label') ? $('pf-delivery-label').value : '').trim();
+        var tutorialSlugVal = ($('pf-tutorial-slug') ? $('pf-tutorial-slug').value : '').trim();
+        var detailMdVal = $('pf-detail-md') ? $('pf-detail-md').value : '';
+        var deliveryNoteVal = ($('pf-delivery-note') ? $('pf-delivery-note').value : '').trim();
         var payload = {
           skuId: skuId,
           name: name,
@@ -4727,6 +5187,12 @@ export const CONSOLE_HTML = `<!doctype html>
           promoTag: $('pf-promo').value.trim(),
           description: $('pf-desc').value.trim(),
           features: features,
+          purchaseMode: purchaseModeVal,
+          deliveryLabel: deliveryLabelVal,
+          tutorialSlug: tutorialSlugVal || null,
+          detailMd: detailMdVal,
+          usageSteps: usageSteps,
+          deliveryNote: deliveryNoteVal,
           imageUrl: $('pf-image-url').value.trim(),
           price: priceVal,
           memberPrice: isFinite(memberVal) && memberVal >= 0 ? memberVal : 0,
@@ -6012,6 +6478,424 @@ export const CONSOLE_HTML = `<!doctype html>
     updateTermsCharCounter();
   }
 
+  /* ==================== Render: Tutorials Management ==================== */
+  function buildTutorialOptionsHtml(selectedSlug) {
+    var current = String(selectedSlug || '').trim();
+    var html = '<option value="">不关联教程</option>';
+    var found = false;
+    var list = Array.isArray(state.tutorials) ? state.tutorials : [];
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (!t || !t.slug) continue;
+      if (t.slug === current) found = true;
+      var suffix = t.active ? '' : '（已停用）';
+      html += '<option value="' + escapeHtml(t.slug) + '"' + (t.slug === current ? ' selected' : '') + '>' +
+        escapeHtml(t.title + ' (' + t.slug + ')' + suffix) +
+      '</option>';
+    }
+    if (current && !found) {
+      html += '<option value="' + escapeHtml(current) + '" selected>' +
+        escapeHtml(current + '（当前已绑定）') +
+      '</option>';
+    }
+    return html;
+  }
+
+  function syncProductTutorialOptions() {
+    var sel = $('pf-tutorial-slug');
+    if (!sel) return;
+    var attrVal = sel.getAttribute('data-current-slug');
+    var current = attrVal !== null ? attrVal : sel.value;
+    sel.innerHTML = buildTutorialOptionsHtml(current);
+    sel.value = current;
+    var hint = $('pf-tutorial-hint');
+    if (hint) {
+      hint.textContent = state.tutorialsLoaded
+        ? '来自「促销与说明 → 使用教程管理」，可随时留空解绑'
+        : (state.tutorialsError || '教程列表尚未就绪或暂未配置，仍可保留当前绑定值');
+    }
+  }
+
+  function renderTutorialThumbHtml(t) {
+    var url = String(t.coverUrl || '').trim();
+    if (isSafeSameOriginMedia(url)) {
+      return '<div class="tutorial-cover-thumb"><img src="' + escapeHtml(url) + '" alt="' + escapeHtml(t.title || t.slug) + '"></div>';
+    }
+    if (/^https?:\\/\\//i.test(url) && isSafeHttpUrl(url)) {
+      return '<div class="tutorial-cover-thumb" title="外链封面">封面</div>';
+    }
+    return '<div class="tutorial-cover-thumb">教程</div>';
+  }
+
+  function renderTutorials() {
+    var countEl = $('tutorials-count-text');
+    var hintEl = $('tutorials-status-hint');
+    var clr = $('tutorial-search-clear');
+    var desktopWrap = $('tutorials-desktop-wrap');
+    var mobileList = $('tutorials-mobile-list');
+    if (!desktopWrap || !mobileList) return;
+
+    if (clr) clr.classList.toggle('hidden', !state.tutorialFilter.search);
+    var list = Array.isArray(state.tutorials) ? state.tutorials : [];
+    var q = state.tutorialFilter.search.toLowerCase();
+    var filtered = list.filter(function (t) {
+      if (!q) return true;
+      var hay = [t.title, t.slug, t.summary, (t.relatedSkus || []).join(' ')].join(' ').toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+
+    var activeCount = list.filter(function (t) { return t.active; }).length;
+    if (countEl) {
+      countEl.textContent = state.tutorialsLoaded
+        ? ('共 ' + list.length + ' 篇教程（启用中 ' + activeCount + ' 篇）')
+        : (state.tutorialsError || '等待加载…');
+    }
+    if (hintEl) {
+      hintEl.textContent = state.tutorialsLoaded ? '保存或切换状态后自动同步至商品表单下拉' : '';
+    }
+
+    if (!state.tutorialsLoaded && state.tutorialsError) {
+      var errHtml = '<div class="empty-state"><div class="empty-title">' + escapeHtml(state.tutorialsError) + '</div><div>待后端启用 <span class="mono">/api/admin/tutorials/*</span> 后可在此维护教程文章</div></div>';
+      desktopWrap.innerHTML = errHtml;
+      mobileList.innerHTML = errHtml;
+      return;
+    }
+
+    if (filtered.length === 0) {
+      var emptyHtml = list.length === 0
+        ? '<div class="empty-state"><div class="empty-title">暂无使用教程</div><div>点击「+ 新建教程」创建图文/步骤指南并关联至商品</div></div>'
+        : '<div class="empty-state"><div class="empty-title">未找到匹配的教程</div><div>可清空搜索关键词查看全部教程</div></div>';
+      desktopWrap.innerHTML = emptyHtml;
+      mobileList.innerHTML = emptyHtml;
+      return;
+    }
+
+    var rowsHtml = '';
+    var cardsHtml = '';
+
+    for (var i = 0; i < filtered.length; i++) {
+      var t = filtered[i];
+      var stBadge = t.active
+        ? '<span class="badge badge-ok">启用中</span>'
+        : '<span class="badge badge-neutral">已停用</span>';
+      var skus = Array.isArray(t.relatedSkus) ? t.relatedSkus : [];
+      var skuChipsHtml = skus.length > 0
+        ? '<div class="tutorial-sku-chips">' + skus.map(function (s) {
+            return '<span class="tutorial-sku-chip">' + escapeHtml(s) + '</span>';
+          }).join('') + '</div>'
+        : '<span style="color:var(--subtle);font-size:12px">未绑定 SKU</span>';
+      var thumbHtml = renderTutorialThumbHtml(t);
+
+      rowsHtml +=
+        '<tr data-tutorial-row="' + escapeHtml(t.slug) + '">' +
+          '<td>' +
+            '<div class="tutorial-title-cell">' +
+              thumbHtml +
+              '<div style="min-width:0;flex:1">' +
+                '<div style="font-weight:700;overflow-wrap:anywhere">' + escapeHtml(t.title) + '</div>' +
+                '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px">' +
+                  '<span class="code-chip">' + escapeHtml(t.slug) + '</span>' +
+                  '<button type="button" class="btn btn-xs btn-ghost" data-copy-text="' + escapeHtml(t.slug) + '" data-copy-label="教程 slug">复制</button>' +
+                '</div>' +
+                (t.summary ? '<div class="cell-sub">' + escapeHtml(t.summary.length > 80 ? t.summary.slice(0, 80) + '…' : t.summary) + '</div>' : '') +
+              '</div>' +
+            '</div>' +
+          '</td>' +
+          '<td>' + skuChipsHtml + '</td>' +
+          '<td class="num">' + escapeHtml(t.sortOrder) + '</td>' +
+          '<td>' + stBadge + '</td>' +
+          '<td>' +
+            '<div class="action-row">' +
+              '<button type="button" class="btn btn-xs" data-toggle-tutorial="' + escapeHtml(t.slug) + '">' + (t.active ? '停用' : '启用') + '</button>' +
+              '<button type="button" class="btn btn-xs btn-primary" data-edit-tutorial="' + escapeHtml(t.slug) + '">编辑</button>' +
+              '<button type="button" class="btn btn-xs btn-danger-outline" data-delete-tutorial="' + escapeHtml(t.slug) + '">删除</button>' +
+            '</div>' +
+          '</td>' +
+        '</tr>';
+
+      cardsHtml +=
+        '<article class="order-card static-card" data-tutorial-card="' + escapeHtml(t.slug) + '">' +
+          '<div class="order-card-head">' +
+            '<div class="tutorial-title-cell" style="flex:1">' +
+              thumbHtml +
+              '<div style="min-width:0;flex:1">' +
+                '<div class="order-sku" style="margin-bottom:3px">' + escapeHtml(t.title) + '</div>' +
+                '<div class="order-card-badges">' +
+                  '<span class="code-chip">' + escapeHtml(t.slug) + '</span>' +
+                  stBadge +
+                  '<span class="badge badge-neutral num">排序 ' + escapeHtml(t.sortOrder) + '</span>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          (t.summary ? '<div class="order-meta-line">' + escapeHtml(t.summary) + '</div>' : '') +
+          '<div class="order-meta-line" style="margin-top:6px">' + skuChipsHtml + '</div>' +
+          '<div class="order-card-foot">' +
+            '<span class="num">' + escapeHtml(t.updatedAt ? formatBeijingTime(t.updatedAt).slice(0, 16) : '') + '</span>' +
+            '<div class="action-row">' +
+              '<button type="button" class="btn btn-xs" data-toggle-tutorial="' + escapeHtml(t.slug) + '">' + (t.active ? '停用' : '启用') + '</button>' +
+              '<button type="button" class="btn btn-xs btn-danger-outline" data-delete-tutorial="' + escapeHtml(t.slug) + '">删除</button>' +
+              '<button type="button" class="btn btn-xs btn-primary" data-edit-tutorial="' + escapeHtml(t.slug) + '">编辑</button>' +
+            '</div>' +
+          '</div>' +
+        '</article>';
+    }
+
+    desktopWrap.innerHTML =
+      '<table class="data-table">' +
+        '<thead><tr><th>教程标题 / Slug</th><th>关联商品 SKU</th><th>排序</th><th>状态</th><th>操作</th></tr></thead>' +
+        '<tbody>' + rowsHtml + '</tbody>' +
+      '</table>';
+    mobileList.innerHTML = cardsHtml;
+  }
+
+  function renderTutorialCoverPreview(url) {
+    var box = $('tf-cover-preview');
+    if (!box) return;
+    var clean = String(url || '').trim();
+    box.innerHTML = '';
+    if (!clean) {
+      box.textContent = '暂无封面图（选填）';
+      return;
+    }
+    if (isSafeSameOriginMedia(clean)) {
+      var img = document.createElement('img');
+      img.src = clean;
+      img.alt = '教程封面预览';
+      box.appendChild(img);
+    } else if (/^https?:\\/\\//i.test(clean) && isSafeHttpUrl(clean)) {
+      box.textContent = '外链封面图（前台加载展示）';
+    } else {
+      box.textContent = '地址格式待核对（仅支持 /api/store/media/... 或 http/https）';
+    }
+  }
+
+  function openTutorialDrawer(slug) {
+    var existing = slug ? state.tutorials.find(function (x) { return x.slug === slug; }) : null;
+    state.drawerMode = 'tutorial';
+    state.drawerOrderId = '';
+    state.editingProductSku = '';
+    state.editingSpuId = '';
+    state.addingSkuSpuId = '';
+    state.editingCouponCode = '';
+    state.editingTutorialSlug = existing ? existing.slug : '';
+
+    $('drawer-backdrop').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    $('drawer-order-heading').textContent = existing ? ('编辑教程 · ' + existing.slug) : '新建使用教程';
+    $('drawer-badges').innerHTML = existing
+      ? (existing.active ? '<span class="badge badge-ok">启用中</span>' : '<span class="badge badge-neutral">已停用</span>')
+      : '<span class="badge badge-accent">新教程</span>';
+
+    var t = existing || {
+      slug: '',
+      title: '',
+      summary: '',
+      coverUrl: '',
+      contentMd: '',
+      relatedSkus: [],
+      sortOrder: 100,
+      active: true
+    };
+    var selectedMap = {};
+    var relList = Array.isArray(t.relatedSkus) ? t.relatedSkus : [];
+    for (var i = 0; i < relList.length; i++) selectedMap[relList[i]] = true;
+
+    var skuCheckHtml = '';
+    for (var j = 0; j < state.products.length; j++) {
+      var prod = state.products[j];
+      skuCheckHtml +=
+        '<label class="sku-check-item">' +
+          '<input type="checkbox" class="tf-sku-check" value="' + escapeHtml(prod.skuId) + '"' + (selectedMap[prod.skuId] ? ' checked' : '') + '>' +
+          '<span title="' + escapeHtml(prod.name) + '">' + escapeHtml(prod.name) + ' (' + escapeHtml(prod.skuId) + ')</span>' +
+        '</label>';
+    }
+    var knownSkuMap = {};
+    for (var pIdx = 0; pIdx < state.products.length; pIdx++) knownSkuMap[state.products[pIdx].skuId] = true;
+    for (var rIdx = 0; rIdx < relList.length; rIdx++) {
+      if (!knownSkuMap[relList[rIdx]]) {
+        skuCheckHtml +=
+          '<label class="sku-check-item">' +
+            '<input type="checkbox" class="tf-sku-check" value="' + escapeHtml(relList[rIdx]) + '" checked>' +
+            '<span>' + escapeHtml(relList[rIdx]) + '（历史/自定义）</span>' +
+          '</label>';
+      }
+    }
+
+    var bodyHtml =
+      '<div id="drawer-action-error" class="alert alert-danger hidden" role="alert"></div>' +
+      '<form id="form-tutorial-upsert">' +
+        '<div class="drawer-section">' +
+          '<h3 class="drawer-section-title">基础信息与正文</h3>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="tf-title">教程标题（必填）</label>' +
+              '<input id="tf-title" class="input" type="text" maxlength="120" value="' + escapeHtml(t.title) + '" required placeholder="如：ChatGPT Plus 代充激活指南">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="tf-slug">Slug 路径标识（必填）</label>' +
+              '<input id="tf-slug" class="input mono" type="text" maxlength="64" value="' + escapeHtml(t.slug) + '"' + (existing ? ' readonly' : ' required') + ' placeholder="如：chatgpt-plus-guide">' +
+              '<div class="form-hint">小写字母、数字或连字符，2–64 位（如 guide-01）</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="tf-summary">摘要简介（最多 300 字）</label>' +
+            '<input id="tf-summary" class="input" type="text" maxlength="300" value="' + escapeHtml(t.summary) + '" placeholder="展示在教程列表卡片的简短说明">' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="tf-cover-url">封面图地址（选填）</label>' +
+            '<div id="tf-cover-preview" class="tutorial-cover-preview">暂无封面图（选填）</div>' +
+            '<input id="tf-cover-url" class="input mono" type="text" maxlength="500" value="' + escapeHtml(t.coverUrl) + '" placeholder="/api/store/media/... 或 https://...">' +
+            '<div class="form-hint">仅支持同源 /api/store/media/... 或 http/https 图片链接</div>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="tf-content-md">Markdown 正文</label>' +
+            '<textarea id="tf-content-md" class="textarea" rows="10" maxlength="50000" placeholder="## 准备步骤&#10;1. 打开订单详情查看凭证&#10;2. ...">' + escapeHtml(t.contentMd) + '</textarea>' +
+            '<div class="form-hint">支持标题、列表、加粗、行内代码与链接；前台安全渲染，禁用原始 HTML 脚本。</div>' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="field-label">关联商品 SKU（可多选）</label>' +
+            '<div class="sku-check-grid">' + (skuCheckHtml || '<span class="section-sub">暂无商品，可先保存教程稍后绑定</span>') + '</div>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row" style="margin-bottom:0">' +
+              '<label class="field-label" for="tf-sort">排序值（越小越靠前）</label>' +
+              '<input id="tf-sort" class="input num" type="number" min="0" max="99999" value="' + escapeHtml(t.sortOrder) + '">' +
+            '</div>' +
+            '<div class="form-row" style="margin-bottom:0;display:flex;align-items:flex-end">' +
+              '<label class="check-row" style="width:100%">' +
+                '<input id="tf-active" type="checkbox"' + (t.active ? ' checked' : '') + '>' +
+                '<span>启用并在前台公开展示</span>' +
+              '</label>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="margin-top:14px">' +
+          '<button type="submit" id="btn-submit-tutorial" class="btn btn-primary btn-block">' + (existing ? '保存教程修改' : '确认创建教程') + '</button>' +
+        '</div>' +
+      '</form>';
+
+    if (existing) {
+      bodyHtml +=
+        '<details class="danger-box" style="margin-top:14px" id="box-delete-tutorial">' +
+          '<summary class="danger-summary"><span>删除教程（不可撤销）</span><span style="font-size:12px">展开确认 ▾</span></summary>' +
+          '<div class="danger-inner">' +
+            '<div class="alert alert-danger" style="margin-bottom:10px">删除后前台将无法访问 <span class="mono">' + escapeHtml(existing.slug) + '</span>，如有关联商品请同步更新。</div>' +
+            '<button type="button" id="btn-confirm-delete-tutorial" class="btn btn-danger btn-block" data-slug="' + escapeHtml(existing.slug) + '">确认删除教程 ' + escapeHtml(existing.slug) + '</button>' +
+          '</div>' +
+        '</details>';
+    }
+
+    $('drawer-body').innerHTML = bodyHtml;
+    renderTutorialCoverPreview(t.coverUrl);
+
+    var coverInp = $('tf-cover-url');
+    if (coverInp) {
+      coverInp.addEventListener('input', function () {
+        renderTutorialCoverPreview(coverInp.value);
+      });
+    }
+
+    var form = $('form-tutorial-upsert');
+    if (form) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var titleVal = ($('tf-title').value || '').trim();
+        var slugVal = ($('tf-slug').value || '').trim().toLowerCase();
+        var summaryVal = ($('tf-summary').value || '').trim();
+        var coverVal = ($('tf-cover-url').value || '').trim();
+        var contentMdVal = $('tf-content-md').value || '';
+        var sortRaw = parseInt($('tf-sort').value, 10);
+        var sortVal = isFinite(sortRaw) ? Math.max(0, Math.min(99999, sortRaw)) : 100;
+        var activeVal = $('tf-active').checked;
+
+        if (!titleVal) {
+          showDrawerActionError('请填写教程标题');
+          return;
+        }
+        if (!/^[a-z0-9][a-z0-9-]{1,63}$/.test(slugVal)) {
+          showDrawerActionError('Slug 须为 2–64 位小写字母、数字或连字符，且以字母或数字开头');
+          return;
+        }
+        if (coverVal && !isSafeTutorialCoverUrl(coverVal)) {
+          showDrawerActionError('封面图仅支持同源 /api/store/media/... 或合法的 http/https 地址');
+          return;
+        }
+
+        var skuChecks = document.querySelectorAll('.tf-sku-check:checked');
+        var relatedSkus = [];
+        for (var k = 0; k < skuChecks.length; k++) relatedSkus.push(skuChecks[k].value);
+
+        var payload = {
+          slug: slugVal,
+          title: titleVal,
+          summary: summaryVal,
+          coverUrl: coverVal || null,
+          contentMd: contentMdVal,
+          relatedSkus: relatedSkus,
+          sortOrder: sortVal,
+          active: activeVal
+        };
+
+        var btn = $('btn-submit-tutorial');
+        btn.disabled = true;
+        btn.textContent = '正在保存教程…';
+        apiCall('/api/admin/tutorials/upsert', payload).then(function (res) {
+          btn.disabled = false;
+          btn.textContent = existing ? '保存教程修改' : '确认创建教程';
+          if (!res.ok || !res.json || res.json.ok === false) {
+            showDrawerActionError(res.error || '保存教程失败');
+            return;
+          }
+          showToast(existing ? '教程已更新' : '教程已创建', 'ok');
+          closeDrawer();
+          loadTutorials(true);
+        });
+      });
+    }
+
+    var delBtn = $('btn-confirm-delete-tutorial');
+    if (delBtn) {
+      delBtn.addEventListener('click', function () {
+        var delSlug = delBtn.getAttribute('data-slug');
+        delBtn.disabled = true;
+        delBtn.textContent = '正在删除…';
+        apiCall('/api/admin/tutorials/delete', { slug: delSlug }).then(function (res) {
+          delBtn.disabled = false;
+          delBtn.textContent = '确认删除教程 ' + delSlug;
+          if (!res.ok || !res.json || res.json.ok === false) {
+            showDrawerActionError(res.error || '删除教程失败');
+            return;
+          }
+          showToast('教程已删除', 'ok');
+          closeDrawer();
+          loadTutorials(true);
+        });
+      });
+    }
+  }
+
+  function openTutorialDeleteModal(slug) {
+    var t = state.tutorials.find(function (x) { return x.slug === slug; });
+    if (!t) return;
+    state.tutorialDeleteModal = { open: true, slug: t.slug, title: t.title };
+    $('td-modal-target').innerHTML =
+      '<div>教程标题：<strong>' + escapeHtml(t.title) + '</strong></div>' +
+      '<div style="margin-top:3px">Slug：<span class="code-chip">' + escapeHtml(t.slug) + '</span></div>';
+    $('td-modal-error').classList.add('hidden');
+    $('td-modal-error').textContent = '';
+    var btn = $('td-confirm-btn');
+    btn.disabled = false;
+    btn.textContent = '确认删除';
+    $('tutorial-delete-modal').classList.remove('hidden');
+  }
+
+  function closeTutorialDeleteModal() {
+    state.tutorialDeleteModal = { open: false, slug: '', title: '' };
+    var el = $('tutorial-delete-modal');
+    if (el) el.classList.add('hidden');
+  }
+
   /* ==================== Render: Feishu Notify Config & Logs ==================== */
   function showFeishuFeedback(message, type) {
     var box = $('feishu-feedback');
@@ -6505,6 +7389,7 @@ export const CONSOLE_HTML = `<!doctype html>
     state.editingSpuId = '';
     state.addingSkuSpuId = '';
     state.editingCouponCode = '';
+    state.editingTutorialSlug = '';
     state.sourcesDrawerSku = '';
     state.sourcesDrawerList = [];
     state.sourcesDrawerEditId = '';
@@ -6548,6 +7433,9 @@ export const CONSOLE_HTML = `<!doctype html>
     var sections = [];
 
     /* 1. Core Info */
+    var orderItems = getOrderItems(o, d);
+    var isMultiOrder = isMultiItemOrder(o, d);
+    var multiLineCount = orderItems.length > 0 ? orderItems.length : Math.max(1, Number(o.itemCount || o.item_count || d.itemCount || 1));
     var voucher = source === 'site' ? (o.activationCode || '') : (o.voucherCode || o.deliveryCode || '');
     var voucherDisplay = (source === 'site' && d.membership && !state.drawerRevealCode)
       ? (d.membership.maskedCode || voucher)
@@ -6562,7 +7450,9 @@ export const CONSOLE_HTML = `<!doctype html>
 
     var infoRows =
       '<div class="kv-row"><span class="kv-key">商品名称</span><span class="kv-val">' + escapeHtml(o.skuName || o.skuId) + ' <span class="mono" style="color:var(--subtle)">(' + escapeHtml(o.skuId) + ')</span></span></div>' +
-      '<div class="kv-row"><span class="kv-key">数量 / 实付</span><span class="kv-val num">' + escapeHtml(o.quantity || 1) + ' 份 · <strong>¥' + escapeHtml(formatMoney(o.amount)) + '</strong>' + (o.memberPriced ? ' <span class="badge badge-accent">会员价</span>' : '') + '</span></div>' +
+      '<div class="kv-row"><span class="kv-key">数量 / 实付</span><span class="kv-val num">' +
+        (isMultiOrder ? ('共 ' + escapeHtml(multiLineCount) + ' 行 · ' + escapeHtml(o.quantity || multiLineCount) + ' 件') : (escapeHtml(o.quantity || 1) + ' 份')) +
+        ' · <strong>¥' + escapeHtml(formatMoney(o.amount)) + '</strong>' + (o.memberPriced ? ' <span class="badge badge-accent">会员价</span>' : '') + '</span></div>' +
       (hasCouponInfo
         ? '<div class="kv-row"><span class="kv-key">优惠码 / 减免</span><span class="kv-val num">' +
             (o.subtotal !== undefined ? '小计 ¥' + escapeHtml(formatMoney(o.subtotal)) + ' · ' : '') +
@@ -6587,6 +7477,99 @@ export const CONSOLE_HTML = `<!doctype html>
       (o.fulfillmentNote ? '<div class="kv-row"><span class="kv-key">发货备注</span><span class="kv-val">' + escapeHtml(o.fulfillmentNote) + '</span></div>' : '');
 
     sections.push('<div class="drawer-section"><h3 class="drawer-section-title">订单基础信息</h3><div class="kv-list">' + infoRows + '</div></div>');
+
+    /* 1a. Multi-Item Order Lines & Per-Line Fulfillment */
+    if (isMultiOrder && orderItems.length > 0) {
+      var lineCardsHtml = '';
+      for (var li = 0; li < orderItems.length; li++) {
+        var it = orderItems[li] || {};
+        var lineNo = it.lineNo !== undefined ? Number(it.lineNo) : (it.line_no !== undefined ? Number(it.line_no) : (li + 1));
+        var lineSkuId = it.skuId || it.sku_id || '';
+        var lineSkuName = it.skuName || it.sku_name || lineSkuId;
+        var lineSpec = it.specLabel || it.spec_label || '';
+        var lineQty = Number(it.quantity) || 1;
+        var lineUnitText = formatOrderLinePrice(it.unitPriceCents !== undefined ? it.unitPriceCents : it.unit_price_cents, it.unitPrice);
+        var lineAmtText = formatOrderLinePrice(it.lineAmountCents !== undefined ? it.lineAmountCents : it.line_amount_cents, it.lineAmount);
+        var lineFfRaw = String(it.fulfillmentStatus || it.fulfillment_status || 'UNFULFILLED').toUpperCase();
+        var lineFfMeta = orderStatusMeta({ source: 'store', kind: o.kind, status: 'PAID', fulfillmentStatus: lineFfRaw });
+        var lineDeliveryCode = String(it.deliveryCode || it.delivery_code || '').trim();
+        var lineVoucherCode = String(it.voucherCode || it.voucher_code || '').trim();
+        var lineCode = lineDeliveryCode || lineVoucherCode;
+        var lineNote = String(it.note || '').trim();
+        var lineDeliveredAt = it.deliveredAt || it.delivered_at || '';
+        var lineMemberPriced = Boolean(it.memberPriced || it.member_priced);
+        var canFulfillLine = source === 'store' &&
+          (o.status === 'PAID' || o.status === 'PAID_WAIT_RESTOCK') &&
+          lineFfRaw !== 'COMPLETED' && lineFfRaw !== 'REVOKED';
+
+        var lineCodeHtml = lineCode
+          ? '<div class="order-line-code">' +
+              '<div style="min-width:0;overflow-wrap:anywhere">' +
+                '<span style="color:var(--muted);margin-right:6px">' + (lineDeliveryCode ? '交付卡密' : '凭证') + '：</span>' +
+                '<span class="code-chip">' + escapeHtml(lineCode) + '</span>' +
+              '</div>' +
+              '<button type="button" class="btn btn-xs" data-copy-text="' + escapeHtml(lineCode) + '" data-copy-label="第 ' + escapeHtml(lineNo) + ' 行卡密">复制</button>' +
+            '</div>'
+          : '';
+
+        var lineFulfillHtml = '';
+        if (canFulfillLine) {
+          var startBtnHtml = lineFfRaw !== 'IN_PROGRESS'
+            ? '<button type="button" class="btn btn-sm" data-line-start="' + escapeHtml(lineNo) + '" data-order-id="' + escapeHtml(oid) + '">开始处理</button>'
+            : '';
+          lineFulfillHtml =
+            '<details class="order-line-fulfill-box"' + (lineFfRaw === 'IN_PROGRESS' ? ' open' : '') + '>' +
+              '<summary><span>按行发货 · 第 #' + escapeHtml(lineNo) + ' 行</span><span style="font-size:11.5px;color:var(--muted)">展开操作 ▾</span></summary>' +
+              '<div class="order-line-fulfill-inner">' +
+                '<form class="form-line-fulfill" data-order-id="' + escapeHtml(oid) + '" data-line-no="' + escapeHtml(lineNo) + '" autocomplete="off">' +
+                  '<div class="form-row" style="margin-bottom:8px">' +
+                    '<label class="field-label" for="lf-code-' + escapeHtml(lineNo) + '">本行交付卡密 / 凭证（选填）</label>' +
+                    '<input id="lf-code-' + escapeHtml(lineNo) + '" class="input mono lf-code-input" type="text" maxlength="300" placeholder="若已自动分配或无需卡密可留空">' +
+                  '</div>' +
+                  '<div class="form-row" style="margin-bottom:0">' +
+                    '<label class="field-label" for="lf-note-' + escapeHtml(lineNo) + '">本行发货备注 / 回执说明</label>' +
+                    '<input id="lf-note-' + escapeHtml(lineNo) + '" class="input lf-note-input" type="text" maxlength="500" placeholder="如：第 ' + escapeHtml(lineNo) + ' 行已交付完成">' +
+                  '</div>' +
+                  '<div class="order-line-actions">' +
+                    startBtnHtml +
+                    '<button type="submit" class="btn btn-sm btn-ok lf-submit-btn">确认本行发货</button>' +
+                  '</div>' +
+                '</form>' +
+              '</div>' +
+            '</details>';
+        }
+
+        lineCardsHtml +=
+          '<div class="order-line-card" data-order-line="' + escapeHtml(lineNo) + '">' +
+            '<div class="order-line-head">' +
+              '<div class="order-line-title">' +
+                '<span class="badge badge-neutral mono">#' + escapeHtml(lineNo) + '</span>' +
+                '<span>' + escapeHtml(lineSkuName) + '</span>' +
+                (lineSpec ? '<span class="spec-chip">' + escapeHtml(lineSpec) + '</span>' : '') +
+                (lineMemberPriced ? '<span class="badge badge-accent">会员价</span>' : '') +
+              '</div>' +
+              '<span class="badge ' + lineFfMeta.cls + '"><span class="badge-dot"></span>' + escapeHtml(lineFfMeta.text) + '</span>' +
+            '</div>' +
+            '<div class="order-line-meta num">' +
+              '<span class="mono">SKU: ' + escapeHtml(lineSkuId) + '</span>' +
+              '<span>数量 ×' + escapeHtml(lineQty) + '</span>' +
+              '<span>单价 ' + escapeHtml(lineUnitText) + '</span>' +
+              '<span>行金额 <strong style="color:var(--ink)">' + escapeHtml(lineAmtText) + '</strong></span>' +
+              (lineDeliveredAt ? '<span>交付于 ' + escapeHtml(formatBeijingTime(lineDeliveredAt).slice(0, 16)) + '</span>' : '') +
+            '</div>' +
+            (lineNote ? '<div class="order-line-meta" style="margin-top:4px"><span>备注：' + escapeHtml(lineNote) + '</span></div>' : '') +
+            lineCodeHtml +
+            lineFulfillHtml +
+          '</div>';
+      }
+
+      sections.push(
+        '<div class="drawer-section" id="order-items-section">' +
+          '<h3 class="drawer-section-title">订单商品明细（共 ' + escapeHtml(orderItems.length) + ' 行）<span class="badge badge-info">多商品 · 按行发货</span></h3>' +
+          '<div class="order-items-list">' + lineCardsHtml + '</div>' +
+        '</div>'
+      );
+    }
 
     /* 1b. Multi-Source Quick Purchase & Actual Sourcing Profit (store orders, admin only) */
     if (source === 'store') {
@@ -6827,8 +7810,8 @@ export const CONSOLE_HTML = `<!doctype html>
       );
     }
 
-    /* 3b. Start Fulfillment */
-    if (source === 'store' && o.status === 'PAID' &&
+    /* 3b. Start Fulfillment (single-line orders only; multi-line orders fulfill per line above) */
+    if (!isMultiOrder && source === 'store' && o.status === 'PAID' &&
         (o.fulfillmentStatus === 'PENDING_FULFILLMENT' || o.fulfillmentStatus === 'WAIT_RESTOCK' || o.fulfillmentStatus === 'UNFULFILLED')) {
       var restockTip = o.fulfillmentStatus === 'WAIT_RESTOCK'
         ? '<div class="alert alert-warn" style="margin-bottom:10px">当前缺货待补，请先在「库存管理」导入 <span class="mono">' + escapeHtml(o.skuId) + '</span> 卡密，再点击开始履约自动分配。<div style="margin-top:8px"><button type="button" class="btn btn-xs" data-jump-restock="' + escapeHtml(o.skuId) + '">前往补货 →</button></div></div>'
@@ -6858,8 +7841,8 @@ export const CONSOLE_HTML = `<!doctype html>
       );
     }
 
-    /* 3c. Complete Delivery */
-    if (source === 'store' && o.status === 'PAID' && o.fulfillmentStatus === 'IN_PROGRESS') {
+    /* 3c. Complete Delivery (single-line orders only; multi-line orders fulfill per line above) */
+    if (!isMultiOrder && source === 'store' && o.status === 'PAID' && o.fulfillmentStatus === 'IN_PROGRESS') {
       actionParts.push(
         '<div class="drawer-section" style="border-color:var(--ok-border)">' +
           '<h3 class="drawer-section-title">完成发货 <span class="badge badge-ok">下一步</span></h3>' +
@@ -6944,7 +7927,7 @@ export const CONSOLE_HTML = `<!doctype html>
                 '<label class="field-label" for="cl-reason">关闭原因</label>' +
                 '<input id="cl-reason" class="input" type="text" value="超时未支付 / 管理员手动关闭" placeholder="填写关闭原因">' +
               '</div>' +
-              '<div class="form-hint" style="margin-bottom:10px">关闭后该笔待支付订单将标记为已关闭，无法再进行核款或支付。</div>' +
+              '<div class="form-hint" style="margin-bottom:10px">关闭后，该笔订单（总金额 <strong>¥' + escapeHtml(formatMoney(o.amount)) + '</strong>，共 <strong>' + escapeHtml(multiLineCount) + '</strong> 行商品）将标记为已关闭，无法再进行核款或支付。</div>' +
               '<button type="submit" class="btn btn-danger-outline btn-block">确认关闭未支付订单</button>' +
             '</form>' +
           '</div>' +
@@ -6962,7 +7945,7 @@ export const CONSOLE_HTML = `<!doctype html>
           '<summary class="danger-summary"><span>退款与撤权（高危操作）</span><span style="font-size:12px">展开确认 ▾</span></summary>' +
           '<div class="danger-inner">' +
             '<div class="alert alert-danger" style="margin-bottom:12px">' +
-              '<strong>重要提示：</strong>全额退款将同步原路退款并自动作废卡密/撤销会员权益' +
+              '<strong>重要提示：</strong>本单总金额 <strong>¥' + escapeHtml(formatMoney(o.amount)) + '</strong>，共 <strong>' + escapeHtml(multiLineCount) + '</strong> 行商品。全额退款将同步原路退款并自动作废卡密/撤销会员权益' +
               (source === 'store' && o.kind === 'manual' ? '（商店人工单将登记线下退款并撤销商店会员权益）。' : '。') +
             '</div>' +
             '<form id="form-refund-order" data-order-id="' + escapeHtml(oid) + '" data-last6="' + escapeHtml(last6) + '" data-max-refund="' + escapeHtml(formatMoney(remainingRefundable)) + '">' +
@@ -7120,6 +8103,74 @@ export const CONSOLE_HTML = `<!doctype html>
           Promise.all([loadOrderDetail(orderId), loadOrders(), loadAiBrief(true)]);
         });
       });
+    }
+
+    var lineStartBtns = document.querySelectorAll('[data-line-start]');
+    for (var lsi = 0; lsi < lineStartBtns.length; lsi++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          var orderId = btn.getAttribute('data-order-id');
+          var lineNo = parseInt(btn.getAttribute('data-line-start'), 10);
+          if (!orderId || !isFinite(lineNo) || lineNo < 1) return;
+          btn.disabled = true;
+          btn.textContent = '处理中…';
+          apiCall('/api/admin/orders/fulfill', {
+            orderId: orderId,
+            lineNo: lineNo,
+            action: 'start',
+            note: '开始处理第 ' + lineNo + ' 行商品',
+            requestId: makeOpId('op_line_start')
+          }).then(function (res) {
+            btn.disabled = false;
+            btn.textContent = '开始处理';
+            if (!res.ok) {
+              showDrawerActionError(res.error || '更新行状态失败');
+              return;
+            }
+            afterWriteSuccess(orderId, '第 #' + lineNo + ' 行已开始处理');
+          });
+        });
+      })(lineStartBtns[lsi]);
+    }
+
+    var lineFulfillForms = document.querySelectorAll('.form-line-fulfill');
+    for (var lfi = 0; lfi < lineFulfillForms.length; lfi++) {
+      (function (lfForm) {
+        lfForm.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          var orderId = lfForm.getAttribute('data-order-id');
+          var lineNo = parseInt(lfForm.getAttribute('data-line-no'), 10);
+          if (!orderId || !isFinite(lineNo) || lineNo < 1) return;
+          var codeInp = lfForm.querySelector('.lf-code-input');
+          var noteInp = lfForm.querySelector('.lf-note-input');
+          var submitBtn = lfForm.querySelector('.lf-submit-btn');
+          var codeVal = codeInp ? String(codeInp.value || '').trim() : '';
+          var noteVal = noteInp ? String(noteInp.value || '').trim() : '';
+          var payload = {
+            orderId: orderId,
+            lineNo: lineNo,
+            action: 'complete',
+            note: noteVal || ('第 ' + lineNo + ' 行已交付完成'),
+            requestId: makeOpId('op_line_fulfill')
+          };
+          if (codeVal) payload.deliveryCode = codeVal;
+          if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = '发货中…';
+          }
+          apiCall('/api/admin/orders/fulfill', payload).then(function (res) {
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = '确认本行发货';
+            }
+            if (!res.ok) {
+              showDrawerActionError(res.error || '按行发货失败');
+              return;
+            }
+            afterWriteSuccess(orderId, '第 #' + lineNo + ' 行发货成功');
+          });
+        });
+      })(lineFulfillForms[lfi]);
     }
 
     var cpForm = $('form-confirm-paid');
@@ -7449,6 +8500,59 @@ export const CONSOLE_HTML = `<!doctype html>
   });
   $('btn-new-coupon').addEventListener('click', function () {
     openCouponDrawer('');
+  });
+
+  /* Tutorials Search / Refresh / New */
+  $('tutorial-search-input').addEventListener('input', function (ev) {
+    state.tutorialFilter.search = ev.target.value.trim();
+    renderTutorials();
+  });
+  $('tutorial-search-clear').addEventListener('click', function () {
+    $('tutorial-search-input').value = '';
+    state.tutorialFilter.search = '';
+    renderTutorials();
+  });
+  $('btn-refresh-tutorials').addEventListener('click', function () {
+    var btn = $('btn-refresh-tutorials');
+    btn.disabled = true;
+    loadTutorials(false).then(function () {
+      btn.disabled = false;
+      if (state.tutorialsLoaded) showToast('教程列表已刷新', 'ok');
+    });
+  });
+  $('btn-new-tutorial').addEventListener('click', function () {
+    openTutorialDrawer('');
+  });
+
+  /* Tutorial Delete Confirm Modal */
+  $('td-close-btn').addEventListener('click', closeTutorialDeleteModal);
+  $('td-cancel-btn').addEventListener('click', closeTutorialDeleteModal);
+  $('tutorial-delete-modal').addEventListener('click', function (ev) {
+    if (ev.target === $('tutorial-delete-modal')) closeTutorialDeleteModal();
+  });
+  $('td-delete-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var ctx = state.tutorialDeleteModal;
+    if (!ctx.open || !ctx.slug) return;
+    var btn = $('td-confirm-btn');
+    var errBox = $('td-modal-error');
+    errBox.classList.add('hidden');
+    errBox.textContent = '';
+    btn.disabled = true;
+    btn.textContent = '删除中…';
+    apiCall('/api/admin/tutorials/delete', { slug: ctx.slug }).then(function (res) {
+      btn.disabled = false;
+      btn.textContent = '确认删除';
+      if (!res.ok || !res.json || res.json.ok === false) {
+        errBox.textContent = res.error || '删除教程失败';
+        errBox.classList.remove('hidden');
+        showToast(res.error || '删除教程失败', 'danger');
+        return;
+      }
+      closeTutorialDeleteModal();
+      showToast('教程已删除', 'ok');
+      loadTutorials(true);
+    });
   });
 
   /* Promo & Terms Settings Form */
@@ -8417,6 +9521,8 @@ export const CONSOLE_HTML = `<!doctype html>
         closeAiActionModal();
       } else if (state.memberStatusModal.open) {
         closeMemberStatusModal();
+      } else if (state.tutorialDeleteModal.open) {
+        closeTutorialDeleteModal();
       } else if (state.drawerMode) {
         closeDrawer();
       }
@@ -8661,6 +9767,36 @@ export const CONSOLE_HTML = `<!doctype html>
         showToast(res.json.active ? '优惠券已启用' : '优惠券已停用', 'ok');
         loadCoupons();
       });
+      return;
+    }
+
+    var editTutBtn = target.closest('[data-edit-tutorial]');
+    if (editTutBtn) {
+      openTutorialDrawer(editTutBtn.getAttribute('data-edit-tutorial'));
+      return;
+    }
+
+    var toggleTutBtn = target.closest('[data-toggle-tutorial]');
+    if (toggleTutBtn) {
+      var tutSlug = toggleTutBtn.getAttribute('data-toggle-tutorial');
+      var targetTut = state.tutorials.find(function (x) { return x.slug === tutSlug; });
+      if (!targetTut) return;
+      toggleTutBtn.disabled = true;
+      apiCall('/api/admin/tutorials/toggle', { slug: tutSlug, active: !targetTut.active }).then(function (res) {
+        toggleTutBtn.disabled = false;
+        if (!res.ok || !res.json || res.json.ok === false) {
+          showToast(res.error || '切换教程状态失败', 'danger');
+          return;
+        }
+        showToast(!targetTut.active ? '教程已启用' : '教程已停用', 'ok');
+        loadTutorials(true);
+      });
+      return;
+    }
+
+    var deleteTutBtn = target.closest('[data-delete-tutorial]');
+    if (deleteTutBtn) {
+      openTutorialDeleteModal(deleteTutBtn.getAttribute('data-delete-tutorial'));
       return;
     }
 
