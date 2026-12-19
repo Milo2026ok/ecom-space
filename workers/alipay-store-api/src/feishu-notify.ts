@@ -43,7 +43,25 @@ const MAX_WEBHOOK_URL_LENGTH = 500;
 const MAX_SIGNING_SECRET_LENGTH = 256;
 
 export type FeishuConfigSource = 'settings' | 'env' | 'none';
-export type FeishuEventType = 'order_paid' | 'order_manual' | 'low_stock' | 'test';
+export type SourceEvent = 'source_switched' | 'sku_auto_offline' | 'challenge_blocked' | 'low_margin';
+export type FeishuEventType = 'order_paid' | 'order_manual' | 'low_stock' | 'test' | SourceEvent;
+
+export function scheduleSourceNotify(
+  env: Env, ctx: WaitUntilLike | undefined, eventType: SourceEvent,
+  auditId: string, skuId: string, name: string, message: string
+): void {
+  const titles = {
+    source_switched: '已切换主货源', sku_auto_offline: '全部货源断货，已自动下架',
+    challenge_blocked: '巡检遇到人机验证', low_margin: '会员毛利率低于 15%',
+  };
+  const summary = `${titles[eventType]}｜${name}`;
+  scheduleTask(ctx, () => dispatchFeishuEvent(env, {
+    eventType, dedupKey: `${eventType}:${auditId}`, orderId: '', skuId,
+    switchKey: 'notifyOnLowStock', summary,
+    buildCard: () => buildInteractiveCard(eventType === 'sku_auto_offline' ? 'red' : 'orange',
+      summary, [`商品 ${name}（${skuId}）`, message]),
+  }));
+}
 export type FeishuSwitchKey = 'notifyOnPaid' | 'notifyOnManualOrder' | 'notifyOnLowStock';
 
 /** 与 Cloudflare Workers ExecutionContext 结构兼容的最小接口 */

@@ -117,8 +117,6 @@ import {
   handleAdminMediaUpload,
   handleAdminProductsDelete,
   handleAdminProductsList,
-  handleAdminProductsUpsert,
-  handleAdminSpuCreateSku,
   handleAdminSpuUpdate,
   handleAdminSettingsGet,
   handleAdminSettingsUpdate,
@@ -165,6 +163,11 @@ import {
   requireAdminWithRateLimit,
   timingSafeEqual,
 } from './console.ts';
+
+import { aiApi } from './ai-api.ts';
+import { adminProduct } from './ai-commerce.ts';
+import { audit, enrichOps, hasOps } from './ai-data.ts';
+import { runSourcesMonitorCheck } from './ai-ops.ts';
 
 export { ApiError };
 
@@ -308,8 +311,9 @@ function applyCors(response: Response, request: Request, env: Env): Response {
     response.headers.set('Access-Control-Allow-Origin', origin);
   }
   response.headers.set('Vary', 'Origin');
-  response.headers.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  const ops = new URL(request.url).pathname.startsWith('/api/ai/');
+  response.headers.set('Access-Control-Allow-Methods', ops ? 'GET, POST, DELETE, OPTIONS' : 'GET, POST, OPTIONS');
+  response.headers.set('Access-Control-Allow-Headers', ops ? 'Content-Type, Authorization, X-AI-Actor' : 'Content-Type, Authorization');
   response.headers.set('Access-Control-Max-Age', '86400');
   return response;
 }
@@ -2811,6 +2815,22 @@ async function routeApi(
   method: string,
   ctx?: WaitUntilLike
 ): Promise<Response> {
+  if (pathname.startsWith('/api/ai/') || pathname.startsWith('/api/admin/ai/')) {
+    return aiApi(request, env, pathname, ctx, {
+      refund: async (body) => {
+        const refund = await handleAdminRefund(new Request(request.url, {
+          method: 'POST', headers: { Authorization: request.headers.get('Authorization') ?? '' },
+          body: JSON.stringify(body),
+        }), env);
+        return asObject(await refund.json());
+      },
+      stock: async (body, dryRun) => {
+        const entry = parseStockImportEntry(body, 0);
+        if (dryRun) return { skuId: entry.skuId, count: entry.codes.length };
+        return importStockEntry(env, requireKv(env), entry);
+      },
+    });
+  }
   if (pathname === '/api/health' && method === 'GET') {
     return handleHealth(env);
   }
@@ -2973,12 +2993,12 @@ async function routeApi(
     await requireAdminWithRateLimit(request, env);
     const consoleBody = asObject(await readJsonBody(request));
     if (pathname === '/api/admin/console/orders') {
-      return jsonResponse(await handleConsoleOrders(env, consoleBody));
+      return jsonResponse(await enrichOps(env, await handleConsoleOrders(env, consoleBody)));
     }
     if (pathname === '/api/admin/console/memberships') {
       return jsonResponse(await handleConsoleMemberships(env, consoleBody));
     }
-    return jsonResponse(await handleConsoleOrderDetail(env, consoleBody));
+    return jsonResponse(await enrichOps(env, await handleConsoleOrderDetail(env, consoleBody)));
   }
   if (pathname === '/api/admin/orders/reset-pin') {
     if (method !== 'POST') {
@@ -3022,12 +3042,12 @@ async function routeApi(
   if (pathname === '/api/admin/products') {
     if (method === 'GET') {
       await requireAdminWithRateLimit(request, env);
-      return jsonResponse(await handleAdminProductsList(env, {}));
+      return jsonResponse(await enrichOps(env, await handleAdminProductsList(env, {})));
     }
     if (method === 'POST') {
       await requireAdminWithRateLimit(request, env);
       const productBody = asObject(await readJsonBody(request));
-      return jsonResponse(await handleAdminProductsUpsert(env, productBody));
+      return jsonResponse(await adminProduct(env, productBody));
     }
     throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET / POST');
   }
@@ -3044,7 +3064,7 @@ async function routeApi(
     } catch {
       throw new ApiError(400, 'INVALID_SKU_ID', 'skuId 编码不合法');
     }
-    return jsonResponse(await handleAdminProductsUpsert(env, { ...putBody, skuId }));
+    return jsonResponse(await adminProduct(env, { ...putBody, skuId }));
   }
   if (pathname === '/api/admin/spus/update') {
     if (method !== 'POST') {
@@ -3067,7 +3087,7 @@ async function routeApi(
     } catch {
       throw new ApiError(400, 'INVALID_SPU_ID', 'spuId 编码不合法');
     }
-    return jsonResponse(await handleAdminSpuCreateSku(env, spuId, skuBody));
+    return jsonResponse(await adminProduct(env, skuBody, spuId));
   }
   const adminSpuUpdateMatch = /^\/api\/admin\/spus\/([^/]+)$/.exec(pathname);
   if (adminSpuUpdateMatch) {
@@ -3094,10 +3114,10 @@ async function routeApi(
     }
     const adminCatalogBody = asObject(await readJsonBody(request));
     if (pathname === '/api/admin/products/list') {
-      return jsonResponse(await handleAdminProductsList(env, adminCatalogBody));
+      return jsonResponse(await enrichOps(env, await handleAdminProductsList(env, adminCatalogBody)));
     }
     if (pathname === '/api/admin/products/upsert') {
-      return jsonResponse(await handleAdminProductsUpsert(env, adminCatalogBody));
+      return jsonResponse(await adminProduct(env, adminCatalogBody));
     }
     if (pathname === '/api/admin/products/delete') {
       return jsonResponse(await handleAdminProductsDelete(env, adminCatalogBody));
@@ -3191,6 +3211,7 @@ export async function handleRequest(
 
   // 4) 管理端接口、健康检查与公开商店敏感读接口强制同源 / 白名单来源；跨站非白名单直接 403（不进入业务逻辑）
   const isAdminPath =
+    pathname.startsWith('/api/ai/') ||
     pathname === '/api/admin' ||
     pathname.startsWith('/api/admin/') ||
     pathname === '/api/store/admin' ||
@@ -3220,6 +3241,21 @@ export async function handleRequest(
       }
     } else {
       response = await routeApi(request, env, pathname, method, ctx);
+      // Existing admin actions may carry payment details, codes or secrets. Record metadata only.
+      const legacyWrite = pathname.startsWith('/api/admin/') && method !== 'GET' &&
+        !/^\/api\/admin\/(?:ai\/|console\/|auth\/|orders$|products$|products\/(?!delete$)|spus\/[^/]+\/skus$)/.test(pathname) &&
+        !/\/(?:list|get)$/.test(pathname);
+      if (response.ok && legacyWrite && env.STORE_DB) {
+        try {
+          if (await hasOps(env)) {
+            await audit(env.STORE_DB, { actor: 'owner', reason: '', dryRun: false }, 'admin_write',
+              'route', pathname, {}, { method, status: response.status }).run();
+          }
+        } catch {
+          // Never report an executed legacy payment as failed because of an audit outage.
+          console.error('旧管理接口审计记录写入失败');
+        }
+      }
     }
     return applyCors(response, request, env);
   } catch (error) {
@@ -3242,7 +3278,14 @@ export async function handleRequest(
   }
 }
 
+export function scheduled(_event: unknown, env: Env, ctx: WaitUntilLike) {
+  const work = runSourcesMonitorCheck(env, {}, ctx);
+  ctx.waitUntil?.(work);
+  return work;
+}
+
 export default {
+  scheduled,
   async fetch(request: Request, env: Env, ctx?: WaitUntilLike): Promise<Response> {
     return handleRequest(request, env, ctx);
   },

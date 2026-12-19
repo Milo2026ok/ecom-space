@@ -73,6 +73,8 @@ export interface Env {
   ALIPAY_PUBLIC_KEY?: string;
   /** 管理接口 Bearer 令牌（wrangler secret put ADMIN_TOKEN） */
   ADMIN_TOKEN?: string;
+  /** Bootstrap only. A rotation or revocation in D1 supersedes this token. */
+  AI_OPS_TOKEN?: string;
   /** 可选：校验异步通知 seller_id 与商户 PID 一致 */
   ALIPAY_SELLER_ID?: string;
   /** 支付宝环境："sandbox" | "production"；未设置时按 ALIPAY_SANDBOX 兼容判断，默认 production */

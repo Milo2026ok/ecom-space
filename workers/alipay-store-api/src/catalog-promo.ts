@@ -16,6 +16,7 @@
 import type { D1PreparedStatement, Env, KVNamespace } from './types.ts';
 import { DEFAULT_CATALOG, formatCents, parseAmountToCents, sanitizeText } from './catalog.ts';
 import { ApiError } from './errors.ts';
+import { hasOps } from './ai-data.ts';
 import {
   buildSourcingUpsertStmt,
   computeProductMargin,
@@ -1885,7 +1886,7 @@ function inheritSpuText(
   return fallback;
 }
 
-async function loadSingleAdminProduct(
+export async function loadSingleAdminProduct(
   env: Env,
   skuId: string
 ): Promise<Record<string, unknown>> {
@@ -1934,12 +1935,18 @@ export async function handleAdminProductsList(
   return { ok: true, products, total: products.length, spuGroups };
 }
 
+// Operations can validate/preview the exact same write and include its audit in the D1 batch.
+export interface ProductPlan {
+  statements: D1PreparedStatement[];
+  dryRun: boolean;
+}
 export async function handleAdminProductsUpsert(
   env: Env,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  plan?: ProductPlan
 ): Promise<Record<string, unknown>> {
   await requireCatalogSchema(env);
-  await ensureCatalogSeeded(env);
+  if (!plan?.dryRun) await ensureCatalogSeeded(env);
 
   if (typeof body.skuId !== 'string') {
     throw new ApiError(400, 'MISSING_SKU', '缺少 skuId');
@@ -2406,6 +2413,10 @@ export async function handleAdminProductsUpsert(
   }
   const extraStatements: D1PreparedStatement[] = [...mapStatements];
   if (sourcingStatement) extraStatements.push(sourcingStatement);
+  if (plan) {
+    plan.statements.push(productStatement, overrideStatement, ...extraStatements);
+    return { skuId, name, priceCents, memberPriceCents, checkoutMode, active: !!active, updatedAt: nowIso };
+  }
   if (extraStatements.length > 0) {
     const db = env.STORE_DB;
     if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
@@ -2459,6 +2470,9 @@ export async function handleAdminProductsDelete(
       prepareLocal(env, 'DELETE FROM store_product_overrides WHERE sku_id = ?', skuId),
       prepareLocal(env, 'DELETE FROM store_sku_spu_map WHERE sku_id = ?', skuId),
     ];
+    if (await hasOps(env)) {
+      statements.push(prepareLocal(env, 'DELETE FROM store_sku_sources WHERE sku_id = ?', skuId));
+    }
     if (sourcingReady) {
       statements.push(prepareLocal(env, 'DELETE FROM store_sku_sourcing WHERE sku_id = ?', skuId));
     }
@@ -2480,10 +2494,11 @@ export async function handleAdminProductsDelete(
 export async function handleAdminSpuCreateSku(
   env: Env,
   spuIdRaw: unknown,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  plan?: ProductPlan
 ): Promise<Record<string, unknown>> {
   await requireCatalogSchema(env);
-  await ensureCatalogSeeded(env);
+  if (!plan?.dryRun) await ensureCatalogSeeded(env);
   await requireSpuSchema(env);
   const spuId = parseSpuIdValue(spuIdRaw);
 
@@ -2805,6 +2820,10 @@ export async function handleAdminSpuCreateSku(
   }
   const db = env.STORE_DB;
   if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
+  if (plan) {
+    plan.statements.push(...statements);
+    return { skuId, spuId, name, priceCents, memberPriceCents, checkoutMode, active: !!active, updatedAt: nowIso };
+  }
   await db.batch(statements);
 
   const product = await loadSingleAdminProduct(env, skuId);
