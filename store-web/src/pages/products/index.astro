@@ -1,0 +1,346 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+import { getFallbackCatalog } from '../../lib/catalog';
+import { renderSpuCardHtml } from '../../lib/render';
+
+const fallback = getFallbackCatalog();
+const initialHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).join('');
+---
+
+<StoreLayout
+  title="商品中心"
+  activeTab="products"
+  topbarMode="brand"
+  showTabBar={true}
+  showSearch={false}
+  canonicalPath="/products/"
+>
+  <style is:global>
+    .catalog-controls {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .search-bar {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-bar-icon {
+      position: absolute;
+      left: 12px;
+      color: var(--ink-3);
+      pointer-events: none;
+    }
+    .search-bar-input {
+      padding-left: 38px;
+      padding-right: 40px;
+      border-radius: var(--radius-full);
+      background: var(--surface);
+    }
+    .search-bar-clear {
+      position: absolute;
+      right: 6px;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-3);
+      font-size: 14px;
+    }
+    .filter-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .mode-pills {
+      display: inline-flex;
+      background: var(--surface-2);
+      padding: 3px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--line);
+    }
+    .mode-pill {
+      min-height: 34px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-2);
+      transition: background 120ms ease, color 120ms ease;
+    }
+    .mode-pill.is-active {
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 700;
+      box-shadow: var(--shadow-xs);
+    }
+    .sort-select {
+      width: auto;
+      min-height: 40px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+    }
+    .result-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-3);
+      margin-bottom: 8px;
+    }
+  </style>
+
+  <div class="catalog-controls">
+    <div class="search-bar">
+      <span class="search-bar-icon" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M21 21l-4.35-4.35" />
+        </svg>
+      </span>
+      <input
+        id="products-search"
+        type="search"
+        class="input search-bar-input"
+        placeholder="搜索 ChatGPT、Claude、Cursor、礼品卡、API..."
+        autocomplete="off"
+        aria-label="搜索商品"
+      />
+      <button type="button" id="products-search-clear" class="search-bar-clear" hidden aria-label="清空搜索">✕</button>
+    </div>
+
+    <div id="products-cat-chips" class="chips-row" role="tablist" aria-label="分类筛选">
+      <button type="button" class="chip is-active" data-cat="all" role="tab" aria-selected="true">全部</button>
+      <button type="button" class="chip" data-cat="ai" role="tab" aria-selected="false">AI 订阅</button>
+      <button type="button" class="chip" data-cat="gift" role="tab" aria-selected="false">礼品卡</button>
+      <button type="button" class="chip" data-cat="cloud" role="tab" aria-selected="false">云与 API</button>
+      <button type="button" class="chip" data-cat="membership" role="tab" aria-selected="false">会员权益</button>
+    </div>
+
+    <div class="filter-toolbar">
+      <div id="products-mode-pills" class="mode-pills" role="group" aria-label="购买权限筛选">
+        <button type="button" class="mode-pill is-active" data-mode="all">全部</button>
+        <button type="button" class="mode-pill" data-mode="guest">游客可购</button>
+        <button type="button" class="mode-pill" data-mode="member_only">会员专享</button>
+      </div>
+
+      <label style="display:inline-flex;align-items:center;gap:6px;">
+        <span class="sr-only">排序方式</span>
+        <select id="products-sort" class="select sort-select" aria-label="排序方式">
+          <option value="default">综合排序</option>
+          <option value="price_asc">价格从低到高</option>
+          <option value="price_desc">价格从高到低</option>
+          <option value="member_first">会员专享优先</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <div class="result-bar">
+    <span id="products-count">共 {fallback.spuGroups.length} 款商品</span>
+    <a href="/product/?id=store-pro" style="color:var(--clay-deep);font-weight:700;">¥99/年会员权益 →</a>
+  </div>
+
+  <div id="products-grid" class="product-grid" set:html={initialHtml} />
+
+  <script>
+    import { fetchCatalog, findSpuGroup } from '../../lib/catalog';
+    import { addToCart } from '../../lib/cart';
+    import { showToast } from '../../lib/format';
+    import { renderSpuCardHtml } from '../../lib/render';
+    import { getSession } from '../../lib/session';
+    import type { StoreCatalogData, StoreSessionState, StoreSpuGroup } from '../../lib/types';
+
+    const searchInput = document.getElementById('products-search') as HTMLInputElement | null;
+    const clearBtn = document.getElementById('products-search-clear');
+    const sortSelect = document.getElementById('products-sort') as HTMLSelectElement | null;
+    const gridEl = document.getElementById('products-grid');
+    const countEl = document.getElementById('products-count');
+
+    let catalogData: StoreCatalogData | null = null;
+    let sessionState: StoreSessionState | null = null;
+    let query = '';
+    let category = 'all';
+    let purchaseFilter: 'all' | 'guest' | 'member_only' = 'all';
+    let sortBy: 'default' | 'price_asc' | 'price_desc' | 'member_first' = 'default';
+
+    function initFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('q') || '';
+      const cat = params.get('cat') || 'all';
+      if (q && searchInput) {
+        query = q.trim();
+        searchInput.value = query;
+        if (clearBtn) clearBtn.hidden = !query;
+      }
+      if (['all', 'ai', 'gift', 'cloud', 'membership'].includes(cat)) {
+        category = cat;
+        document.querySelectorAll<HTMLButtonElement>('#products-cat-chips [data-cat]').forEach((el) => {
+          const active = el.dataset.cat === category;
+          el.classList.toggle('is-active', active);
+          el.setAttribute('aria-selected', String(active));
+        });
+      }
+    }
+
+    function applyFilterAndRender() {
+      if (!catalogData || !gridEl) return;
+      const isMember = Boolean(sessionState?.authenticated && sessionState.membership?.active);
+
+      let list: StoreSpuGroup[] = [...catalogData.spuGroups];
+      if (category === 'membership') {
+        const memGroup = findSpuGroup(catalogData, 'store-pro');
+        list = memGroup ? [memGroup] : [];
+      } else if (category !== 'all') {
+        list = list.filter((g) => g.category.toLowerCase() === category);
+      }
+
+      if (purchaseFilter === 'guest') {
+        list = list.filter((g) => g.skus.some((s) => s.purchaseMode === 'guest'));
+      } else if (purchaseFilter === 'member_only') {
+        list = list.filter((g) => g.skus.some((s) => s.purchaseMode === 'member_only'));
+      }
+
+      if (query) {
+        const q = query.toLowerCase();
+        list = list.filter((g) => {
+          const hay = [
+            g.title,
+            g.subtitle,
+            g.badge,
+            g.category,
+            ...g.skus.map((s) => `${s.name} ${s.specLabel} ${s.deliveryLabel} ${s.badges.join(' ')}`),
+          ]
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(q);
+        });
+      }
+
+      if (sortBy === 'price_asc') {
+        list.sort((a, b) => a.minMemberPriceCents - b.minMemberPriceCents);
+      } else if (sortBy === 'price_desc') {
+        list.sort((a, b) => b.minMemberPriceCents - a.minMemberPriceCents);
+      } else if (sortBy === 'member_first') {
+        list.sort((a, b) => {
+          const aMem = a.skus.some((s) => s.purchaseMode === 'member_only') ? 0 : 1;
+          const bMem = b.skus.some((s) => s.purchaseMode === 'member_only') ? 0 : 1;
+          return aMem - bMem || a.sortOrder - b.sortOrder;
+        });
+      }
+
+      if (countEl) countEl.textContent = `共 ${list.length} 款商品`;
+
+      if (list.length === 0) {
+        gridEl.innerHTML = `
+          <div class="empty-box" style="grid-column:1/-1;">
+            <p class="empty-title">没有找到匹配的商品</p>
+            <p class="empty-desc">试试更换关键词，或重置分类与权限筛选条件。</p>
+            <button type="button" id="products-reset-btn" class="btn btn-outline btn-sm">重置筛选</button>
+          </div>
+        `;
+        document.getElementById('products-reset-btn')?.addEventListener('click', () => {
+          query = '';
+          category = 'all';
+          purchaseFilter = 'all';
+          sortBy = 'default';
+          if (searchInput) searchInput.value = '';
+          if (clearBtn) clearBtn.hidden = true;
+          if (sortSelect) sortSelect.value = 'default';
+          document.querySelectorAll<HTMLButtonElement>('#products-cat-chips [data-cat]').forEach((el) => {
+            el.classList.toggle('is-active', el.dataset.cat === 'all');
+          });
+          document.querySelectorAll<HTMLButtonElement>('#products-mode-pills [data-mode]').forEach((el) => {
+            el.classList.toggle('is-active', el.dataset.mode === 'all');
+          });
+          applyFilterAndRender();
+        });
+        return;
+      }
+
+      gridEl.innerHTML = list.map((g) => renderSpuCardHtml(g, { isMember })).join('');
+    }
+
+    searchInput?.addEventListener('input', () => {
+      query = searchInput.value.trim();
+      if (clearBtn) clearBtn.hidden = !query;
+      applyFilterAndRender();
+    });
+
+    clearBtn?.addEventListener('click', () => {
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
+      query = '';
+      clearBtn.hidden = true;
+      applyFilterAndRender();
+    });
+
+    document.getElementById('products-cat-chips')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cat]');
+      if (!btn) return;
+      category = btn.dataset.cat || 'all';
+      document.querySelectorAll<HTMLButtonElement>('#products-cat-chips [data-cat]').forEach((el) => {
+        const active = el.dataset.cat === category;
+        el.classList.toggle('is-active', active);
+        el.setAttribute('aria-selected', String(active));
+      });
+      applyFilterAndRender();
+    });
+
+    document.getElementById('products-mode-pills')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-mode]');
+      if (!btn) return;
+      const m = btn.dataset.mode;
+      purchaseFilter = m === 'guest' || m === 'member_only' ? m : 'all';
+      document.querySelectorAll<HTMLButtonElement>('#products-mode-pills [data-mode]').forEach((el) => {
+        el.classList.toggle('is-active', el.dataset.mode === purchaseFilter);
+      });
+      applyFilterAndRender();
+    });
+
+    sortSelect?.addEventListener('change', () => {
+      const v = sortSelect.value;
+      sortBy =
+        v === 'price_asc' || v === 'price_desc' || v === 'member_first' ? v : 'default';
+      applyFilterAndRender();
+    });
+
+    gridEl?.addEventListener('click', async (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-quick-add]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const skuId = btn.dataset.quickAdd;
+      if (!skuId) return;
+      btn.disabled = true;
+      try {
+        await addToCart(skuId, 1);
+        showToast('已加入购物车');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '加入购物车失败');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    async function init() {
+      initFromUrl();
+      const [cat, sess] = await Promise.all([fetchCatalog(), getSession()]);
+      catalogData = cat;
+      sessionState = sess;
+      applyFilterAndRender();
+    }
+
+    void init();
+  </script>
+</StoreLayout>

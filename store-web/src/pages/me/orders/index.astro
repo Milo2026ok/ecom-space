@@ -1,0 +1,168 @@
+---
+import StoreLayout from '../../../layouts/StoreLayout.astro';
+---
+
+<StoreLayout
+  title="我的订单"
+  topbarMode="back"
+  topbarTitle="我的订单"
+  backHref="/me/"
+  showTabBar={false}
+  showSearch={false}
+  canonicalPath="/me/orders/"
+>
+  <div style="max-width:780px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;">
+    <div id="orders-status-chips" class="chips-row" role="tablist" aria-label="订单状态筛选">
+      <button type="button" class="chip is-active" data-status="all" role="tab" aria-selected="true">全部</button>
+      <button type="button" class="chip" data-status="PENDING" role="tab" aria-selected="false">待支付</button>
+      <button type="button" class="chip" data-status="PAID" role="tab" aria-selected="false">已支付</button>
+      <button type="button" class="chip" data-status="PAID_WAIT_RESTOCK" role="tab" aria-selected="false">补货中</button>
+      <button type="button" class="chip" data-status="CLOSED" role="tab" aria-selected="false">已关闭</button>
+      <button type="button" class="chip" data-status="REFUNDED" role="tab" aria-selected="false">已退款</button>
+    </div>
+
+    <div id="orders-loading" style="display:grid;gap:10px;">
+      <div class="skeleton" style="height:92px;border-radius:12px;"></div>
+      <div class="skeleton" style="height:92px;border-radius:12px;"></div>
+    </div>
+
+    <div id="orders-need-login" class="empty-box" hidden>
+      <p class="empty-title">请先登录账号</p>
+      <p class="empty-desc">登录后即可查看名下全部归集订单；如使用游客下单，也可直接前往游客查单。</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+        <a href="/login/?redirect=/me/orders/" class="btn btn-primary btn-sm">去登录</a>
+        <a href="/lookup/" class="btn btn-outline btn-sm">游客查单</a>
+      </div>
+    </div>
+
+    <div id="orders-list" style="display:grid;gap:10px;" hidden></div>
+
+    <div id="orders-more-wrap" style="text-align:center;" hidden>
+      <button type="button" id="orders-more-btn" class="btn btn-outline">加载更多订单</button>
+    </div>
+  </div>
+
+  <script>
+    import { requestStoreApi } from '../../../lib/api';
+    import { describeOrderStatus, escapeHtml, formatCents, formatDateTime, showToast } from '../../../lib/format';
+    import { getSession } from '../../../lib/session';
+    import type { OrderSummary } from '../../../lib/types';
+
+    const loadingEl = document.getElementById('orders-loading');
+    const loginEl = document.getElementById('orders-need-login');
+    const listEl = document.getElementById('orders-list');
+    const moreWrap = document.getElementById('orders-more-wrap');
+    const moreBtn = document.getElementById('orders-more-btn') as HTMLButtonElement | null;
+
+    let allOrders: OrderSummary[] = [];
+    let activeStatus = 'all';
+    let nextCursor: string | null = null;
+
+    function renderList() {
+      if (!listEl) return;
+      listEl.hidden = false;
+      const filtered = allOrders.filter((o) => {
+        if (activeStatus === 'all') return true;
+        return String(o.status || '').toUpperCase() === activeStatus;
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="empty-box">
+            <p class="empty-title">暂无符合条件的订单</p>
+            <p class="empty-desc">去逛逛商品中心，或通过「历史订单归集」认领以前的免登录订单。</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+              <a href="/products/" class="btn btn-primary btn-sm">逛逛商品</a>
+              <a href="/me/claim/" class="btn btn-outline btn-sm">历史订单归集</a>
+            </div>
+          </div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered
+        .map((o) => {
+          const st = describeOrderStatus(o.status, o.fulfillmentStatus);
+          const tagCls =
+            st.tone === 'success'
+              ? 'tag-success'
+              : st.tone === 'warn'
+                ? 'tag-warn'
+                : st.tone === 'danger'
+                  ? 'tag-danger'
+                  : st.tone === 'clay'
+                    ? 'tag-clay'
+                    : 'tag-neutral';
+          return `
+            <a class="card card-pad" href="/me/orders/detail/?id=${encodeURIComponent(o.orderId)}" style="display:grid;gap:7px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span class="mono" style="font-size:12px;color:var(--ink-3);">${escapeHtml(o.orderId)}</span>
+                <span class="tag ${tagCls}">${escapeHtml(st.label)}</span>
+              </div>
+              <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+                <strong style="font-size:14.5px;color:var(--ink);">${escapeHtml(o.skuName)}</strong>
+                <strong class="num" style="font-size:16px;color:var(--clay-deep);">${formatCents(o.amountCents)}</strong>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--ink-3);">
+                <span>${escapeHtml(formatDateTime(o.createdAt))}</span>
+                <span style="color:var(--clay-deep);font-weight:700;">查看详情与卡密 →</span>
+              </div>
+            </a>`;
+        })
+        .join('');
+    }
+
+    async function fetchPage(cursor?: string | null) {
+      const qs = new URLSearchParams({ limit: '20' });
+      if (cursor) qs.set('cursor', cursor);
+      const data = await requestStoreApi<{ orders?: OrderSummary[]; nextCursor?: string | null }>(
+        `/api/store/account/orders?${qs.toString()}`,
+      );
+      const rows = Array.isArray(data.orders) ? data.orders : [];
+      allOrders = cursor ? [...allOrders, ...rows] : rows;
+      nextCursor = data.nextCursor || null;
+      if (moreWrap) moreWrap.hidden = !nextCursor;
+      renderList();
+    }
+
+    document.getElementById('orders-status-chips')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-status]');
+      if (!btn) return;
+      activeStatus = btn.dataset.status || 'all';
+      document.querySelectorAll<HTMLButtonElement>('#orders-status-chips [data-status]').forEach((el) => {
+        const active = el.dataset.status === activeStatus;
+        el.classList.toggle('is-active', active);
+        el.setAttribute('aria-selected', String(active));
+      });
+      renderList();
+    });
+
+    moreBtn?.addEventListener('click', async () => {
+      if (!nextCursor) return;
+      moreBtn.disabled = true;
+      try {
+        await fetchPage(nextCursor);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '加载失败');
+      } finally {
+        moreBtn.disabled = false;
+      }
+    });
+
+    async function init() {
+      const sess = await getSession();
+      if (loadingEl) loadingEl.hidden = true;
+      if (!sess.authenticated) {
+        if (loginEl) loginEl.hidden = false;
+        return;
+      }
+      try {
+        await fetchPage();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '订单加载失败');
+        renderList();
+      }
+    }
+
+    void init();
+  </script>
+</StoreLayout>

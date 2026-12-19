@@ -1,0 +1,208 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+---
+
+<StoreLayout
+  title="账号登录"
+  topbarMode="back"
+  topbarTitle="账号登录"
+  backHref="/me/"
+  showTabBar={false}
+  showSearch={false}
+  showCartBtn={false}
+  canonicalPath="/login/"
+>
+  <style is:global>
+    .auth-wrap {
+      max-width: 440px;
+      margin: 12px auto 0;
+      display: grid;
+      gap: 14px;
+    }
+    .auth-card {
+      padding: 20px 18px;
+      display: grid;
+      gap: 14px;
+    }
+    .auth-links {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+    .auth-links a {
+      color: var(--clay-deep);
+      font-weight: 700;
+    }
+    .pwd-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .pwd-wrap .input {
+      padding-right: 54px;
+    }
+    .pwd-toggle {
+      position: absolute;
+      right: 6px;
+      min-width: 42px;
+      height: 36px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-2);
+    }
+  </style>
+
+  <div class="auth-wrap">
+    <section class="card auth-card">
+      <div>
+        <span class="tag tag-clay" style="margin-bottom:8px;">商店账号</span>
+        <h2 style="margin:0;font-size:20px;font-weight:800;">登录独立商店账号</h2>
+        <p style="margin:4px 0 0;font-size:13px;color:var(--ink-2);">
+          登录后自动同步购物车、会员专享价与全部订单记录。
+        </p>
+      </div>
+
+      <div id="login-error" class="alert alert-danger" hidden role="alert"></div>
+
+      <form id="login-form" style="display:grid;gap:12px;" novalidate>
+        <div class="field">
+          <label class="field-label" for="login-email">邮箱地址</label>
+          <input
+            id="login-email"
+            type="email"
+            class="input"
+            placeholder="name@example.com"
+            autocomplete="email"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="login-password">
+            <span>登录密码</span>
+            <a href="/reset-password/" style="font-size:12px;font-weight:600;color:var(--clay-deep);">忘记密码？</a>
+          </label>
+          <div class="pwd-wrap">
+            <input
+              id="login-password"
+              type="password"
+              class="input"
+              placeholder="请输入账号密码"
+              autocomplete="current-password"
+              required
+            />
+            <button type="button" id="login-pwd-toggle" class="pwd-toggle">显示</button>
+          </div>
+        </div>
+
+        <button type="submit" id="login-submit" class="btn btn-primary btn-lg btn-block">登录</button>
+      </form>
+
+      <div class="auth-links">
+        <span>还没有账号？<a id="login-to-register" href="/register/">立即注册</a></span>
+        <a href="/lookup/">游客查单 →</a>
+      </div>
+    </section>
+
+    <div class="alert" style="font-size:12.5px;color:var(--ink-2);">
+      曾使用邮箱或 QQ 免登录下单？登录后可在「历史订单归集」通过原查单密码或同邮箱验证码一键认领。
+    </div>
+  </div>
+
+  <script>
+    import { StoreApiError } from '../../lib/api';
+    import { mergeGuestCartIntoServer } from '../../lib/cart';
+    import { isValidEmail, sanitizeRedirectPath, showToast } from '../../lib/format';
+    import { loginAccount } from '../../lib/session';
+
+    const form = document.getElementById('login-form') as HTMLFormElement | null;
+    const emailInput = document.getElementById('login-email') as HTMLInputElement | null;
+    const pwdInput = document.getElementById('login-password') as HTMLInputElement | null;
+    const toggleBtn = document.getElementById('login-pwd-toggle');
+    const submitBtn = document.getElementById('login-submit') as HTMLButtonElement | null;
+    const errBox = document.getElementById('login-error');
+    const regLink = document.getElementById('login-to-register') as HTMLAnchorElement | null;
+
+    const params = new URLSearchParams(window.location.search);
+    const redirectTarget = sanitizeRedirectPath(params.get('redirect'), '/me/');
+    if (regLink && params.get('redirect')) {
+      regLink.href = `/register/?redirect=${encodeURIComponent(redirectTarget)}`;
+    }
+
+    toggleBtn?.addEventListener('click', () => {
+      if (!pwdInput) return;
+      const show = pwdInput.type === 'password';
+      pwdInput.type = show ? 'text' : 'password';
+      toggleBtn.textContent = show ? '隐藏' : '显示';
+    });
+
+    let cooldownTimer: number | null = null;
+    function startCooldown(seconds: number) {
+      if (!submitBtn) return;
+      if (cooldownTimer !== null) window.clearInterval(cooldownTimer);
+      let left = Math.max(1, Math.floor(seconds));
+      const tick = () => {
+        if (left <= 0) {
+          if (cooldownTimer !== null) window.clearInterval(cooldownTimer);
+          cooldownTimer = null;
+          submitBtn.disabled = false;
+          submitBtn.textContent = '登录';
+          return;
+        }
+        submitBtn.disabled = true;
+        submitBtn.textContent = `请稍候 (${left}s)`;
+        left -= 1;
+      };
+      tick();
+      cooldownTimer = window.setInterval(tick, 1000);
+    }
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!emailInput || !pwdInput || !submitBtn || !errBox) return;
+      errBox.hidden = true;
+
+      const email = emailInput.value.trim();
+      const password = pwdInput.value;
+
+      if (!isValidEmail(email)) {
+        errBox.hidden = false;
+        errBox.textContent = '请输入格式正确的邮箱地址';
+        emailInput.focus();
+        return;
+      }
+      if (!password) {
+        errBox.hidden = false;
+        errBox.textContent = '请输入登录密码';
+        pwdInput.focus();
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = '正在登录...';
+
+      try {
+        await loginAccount(email, password);
+        await mergeGuestCartIntoServer();
+        showToast('登录成功');
+        window.location.href = redirectTarget;
+      } catch (err) {
+        errBox.hidden = false;
+        if (err instanceof StoreApiError) {
+          errBox.textContent = err.message;
+          if (err.status === 429 && err.retryAfterSeconds > 0) {
+            startCooldown(err.retryAfterSeconds);
+            return;
+          }
+        } else {
+          errBox.textContent = err instanceof Error ? err.message : '登录失败，请稍后重试';
+        }
+        submitBtn.disabled = false;
+        submitBtn.textContent = '登录';
+      }
+    });
+  </script>
+</StoreLayout>

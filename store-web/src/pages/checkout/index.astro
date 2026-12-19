@@ -1,0 +1,757 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+import CheckoutSteps from '../../components/CheckoutSteps.astro';
+---
+
+<StoreLayout
+  title="订单结算"
+  topbarMode="back"
+  topbarTitle="确认订单"
+  backHref="/cart/"
+  showTabBar={false}
+  hasActionBar={true}
+  showSearch={false}
+  showCartBtn={false}
+  canonicalPath="/checkout/"
+>
+  <style is:global>
+    .co-section {
+      display: grid;
+      gap: 12px;
+    }
+    .co-item-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .co-item-row:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+    .co-upsell-card {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #231e1a 0%, #342b24 100%);
+      color: var(--vip-ink);
+      border: 1px solid #4a3d33;
+      display: grid;
+      gap: 8px;
+    }
+    .co-upsell-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+    }
+    .co-upsell-label input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      margin-top: 2px;
+      accent-color: var(--clay);
+      flex-shrink: 0;
+    }
+    .co-terms-check {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+    .co-terms-check input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      margin-top: 2px;
+      accent-color: var(--clay);
+      flex-shrink: 0;
+    }
+    .co-breakdown {
+      display: grid;
+      gap: 8px;
+      font-size: 13.5px;
+    }
+    .co-brow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .co-brow-total {
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      font-size: 16px;
+      font-weight: 800;
+    }
+    .co-desktop-submit {
+      display: none;
+    }
+    @media (min-width: 860px) {
+      .co-mobile-bar {
+        display: none;
+      }
+      .co-desktop-submit {
+        display: block;
+      }
+    }
+  </style>
+
+  <CheckoutSteps currentStep={2} />
+
+  <div id="co-loading" style="display:grid;gap:12px;">
+    <div class="skeleton" style="height:140px;border-radius:12px;"></div>
+    <div class="skeleton" style="height:180px;border-radius:12px;"></div>
+  </div>
+
+  <div id="co-empty" class="empty-box" hidden>
+    <p class="empty-title">暂无待结算商品</p>
+    <p class="empty-desc">请先从商品中心选择商品或前往购物车勾选可结算商品。</p>
+    <a href="/products/" class="btn btn-primary btn-sm">去选购商品</a>
+  </div>
+
+  <form id="co-form" class="split-layout" hidden novalidate>
+    <!-- Left Column: Contact + Items + Membership Upsell + Coupon -->
+    <div class="co-section">
+      <!-- Contact & Identity -->
+      <section class="card card-pad" style="display:grid;gap:12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <h2 class="section-title">联系与查单信息</h2>
+          <a id="co-login-shortcut" href="/login/?redirect=/checkout/" style="font-size:12.5px;font-weight:700;color:var(--clay-deep);">登录账号 →</a>
+        </div>
+
+        <div id="co-logged-contact" hidden>
+          <div class="field">
+            <label class="field-label" for="co-account-email">账号联系邮箱（已锁定）</label>
+            <input id="co-account-email" type="email" class="input" readonly />
+            <p class="field-hint">订单与交付凭证将自动归属当前账号，可在「我的订单」随时查看。</p>
+          </div>
+        </div>
+
+        <div id="co-guest-contact" style="display:grid;gap:12px;" hidden>
+          <div class="alert alert-clay" style="font-size:12.5px;">
+            游客下单需填写邮箱或 QQ 号并自设 4–6 位查单密码，本商店不在浏览器本地保存卡密，凭该信息随时跨设备查单。
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="co-contact">联系邮箱或 QQ 号 *</label>
+            <input
+              id="co-contact"
+              type="text"
+              class="input"
+              placeholder="例如 name@example.com 或 123456789"
+              autocomplete="email"
+              required
+            />
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div class="field">
+              <label class="field-label" for="co-pin">查单密码（4–6 位）*</label>
+              <input
+                id="co-pin"
+                type="password"
+                class="input"
+                placeholder="字母或数字"
+                maxlength="6"
+                autocomplete="new-password"
+                required
+              />
+            </div>
+            <div class="field">
+              <label class="field-label" for="co-pin-confirm">确认查单密码 *</label>
+              <input
+                id="co-pin-confirm"
+                type="password"
+                class="input"
+                placeholder="再输入一次"
+                maxlength="6"
+                autocomplete="new-password"
+                required
+              />
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span class="field-hint">已有商店会员？可验证邮箱/QQ 自动应用会员价</span>
+            <button type="button" id="co-guest-check-member" class="btn btn-outline btn-sm">识别会员身份</button>
+          </div>
+          <p id="co-guest-member-msg" class="field-hint" hidden></p>
+        </div>
+
+        <div id="co-account-info-wrap" class="field">
+          <label class="field-label" id="co-account-info-label" for="co-account-info">待充账号 / 官方支付链接备注（选填）</label>
+          <textarea
+            id="co-account-info"
+            class="textarea"
+            maxlength="200"
+            placeholder="如购买 AI 代充商品，可填写待充账号邮箱或官方 Checkout 支付链接"
+          ></textarea>
+        </div>
+      </section>
+
+      <!-- Order Line Items -->
+      <section class="card card-pad" style="display:grid;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <h2 class="section-title">商品清单</h2>
+          <span id="co-items-count" style="font-size:12px;color:var(--ink-3);">0 件</span>
+        </div>
+        <div id="co-items-list"></div>
+      </section>
+
+      <!-- Non-member Upsell: Bundle ¥99/Year Store Membership -->
+      <section id="co-upsell-section" class="co-upsell-card" hidden aria-label="顺手加购年度会员">
+        <label class="co-upsell-label">
+          <input type="checkbox" id="co-include-membership" />
+          <div style="display:grid;gap:4px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong style="font-size:14.5px;color:var(--vip-gold);">顺手加购 ¥99/年 商店会员权益</strong>
+              <span class="tag tag-vip" style="border-color:var(--vip-gold-border);">365 天有效</span>
+            </div>
+            <span id="co-upsell-desc" style="font-size:12.5px;color:var(--vip-muted);line-height:1.5;">
+              本单即享全店会员专享价，含每月 3 单 / 全年 18 单享权额度及除 Claude 外专属售后保障。
+            </span>
+          </div>
+        </label>
+      </section>
+
+      <!-- Coupon -->
+      <section class="card card-pad" style="display:grid;gap:8px;">
+        <label class="field-label" for="co-coupon-input">优惠券码</label>
+        <div class="input-group">
+          <input id="co-coupon-input" type="text" class="input" placeholder="输入优惠券码" autocomplete="off" />
+          <button type="button" id="co-coupon-apply" class="btn btn-outline">核验使用</button>
+        </div>
+        <p id="co-coupon-status" class="field-hint" hidden></p>
+      </section>
+    </div>
+
+    <!-- Right Column (Sticky): Authoritative Price Breakdown & Submit -->
+    <aside class="split-sticky card card-pad" style="display:grid;gap:14px;">
+      <h2 class="section-title">金额明细</h2>
+
+      <div id="co-quota-alert" class="alert alert-warn" hidden></div>
+      <div id="co-member-applied-alert" class="alert alert-success" hidden></div>
+      <div id="co-error-box" class="alert alert-danger" hidden role="alert"></div>
+
+      <div class="co-breakdown">
+        <div class="co-brow">
+          <span style="color:var(--ink-2);">商品小计</span>
+          <span id="co-subtotal" class="num">¥0</span>
+        </div>
+        <div id="co-member-save-row" class="co-brow" hidden>
+          <span style="color:var(--success);">会员专享立省</span>
+          <span id="co-member-save" class="num" style="color:var(--success);font-weight:700;">−¥0</span>
+        </div>
+        <div id="co-discount-row" class="co-brow" hidden>
+          <span style="color:var(--success);">优惠券减免</span>
+          <span id="co-discount" class="num" style="color:var(--success);font-weight:700;">−¥0</span>
+        </div>
+        <div id="co-membership-row" class="co-brow" hidden>
+          <span style="color:var(--ink-2);">顺手加购 · 商店年度会员</span>
+          <span id="co-membership-amt" class="num">+¥99</span>
+        </div>
+        <div class="co-brow co-brow-total">
+          <span>应付总额</span>
+          <span id="co-total" class="num" style="color:var(--clay-deep);font-size:22px;">¥0</span>
+        </div>
+      </div>
+
+      <label class="co-terms-check">
+        <input type="checkbox" id="co-agree-terms" />
+        <span>
+          我已阅读并同意
+          <a href="/terms/" target="_blank" style="color:var(--clay-deep);font-weight:700;text-decoration:underline;">《商店会员权益与售后保障说明》</a>，知悉虚拟商品交付与售后边界。
+        </span>
+      </label>
+
+      <div class="co-desktop-submit">
+        <button type="submit" id="co-desk-submit" class="btn btn-primary btn-lg btn-block">提交订单并去支付</button>
+      </div>
+    </aside>
+  </form>
+
+  <!-- Mobile Fixed Bottom Submit Bar -->
+  <div id="co-mobile-bar" class="action-bar co-mobile-bar" hidden>
+    <div class="action-bar-inner">
+      <div>
+        <div style="font-size:11.5px;color:var(--ink-3);">应付总额</div>
+        <div id="co-mob-total" class="num" style="font-size:20px;font-weight:800;color:var(--clay-deep);line-height:1.1;">¥0</div>
+      </div>
+      <button type="button" id="co-mob-submit" class="btn btn-primary" style="min-width:168px;">提交订单并去支付</button>
+    </div>
+  </div>
+
+  <!-- 409 Price Change Confirmation Modal -->
+  <div id="co-price-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="co-price-modal-title">
+    <div class="modal-sheet" style="display:grid;gap:14px;">
+      <h3 id="co-price-modal-title" style="margin:0;font-size:17px;font-weight:800;">订单报价已更新</h3>
+      <p id="co-price-modal-desc" style="margin:0;font-size:13.5px;color:var(--ink-2);line-height:1.6;">
+        商品价格、会员额度或优惠券状态发生变化，服务端最新应付金额如下，请确认是否按新报价继续提交：
+      </p>
+      <div class="alert alert-clay" style="display:flex;align-items:center;justify-content:space-between;">
+        <span>最新应付总额</span>
+        <strong id="co-modal-new-total" class="num" style="font-size:20px;color:var(--clay-deep);">¥0</strong>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <button type="button" id="co-modal-cancel" class="btn btn-outline">返回核对</button>
+        <button type="button" id="co-modal-confirm" class="btn btn-primary">按新价格提交</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    import { requestStoreApi, savePendingOrder, StoreApiError } from '../../lib/api';
+    import { loadCart } from '../../lib/cart';
+    import {
+      createRequestId,
+      escapeHtml,
+      formatCents,
+      isValidContact,
+      isValidPin,
+      showToast,
+    } from '../../lib/format';
+    import { getSession } from '../../lib/session';
+    import type { CheckoutQuote, GuestCartEntry, StoreSessionState } from '../../lib/types';
+
+    let sessionState: StoreSessionState | null = null;
+    let checkoutItems: GuestCartEntry[] = [];
+    let checkoutSource: 'cart' | 'single' = 'cart';
+    let currentQuote: CheckoutQuote | null = null;
+    let currentRequestId = createRequestId();
+    let submitting = false;
+    let cooldownTimer: number | null = null;
+
+    const loadingEl = document.getElementById('co-loading');
+    const emptyEl = document.getElementById('co-empty');
+    const formEl = document.getElementById('co-form') as HTMLFormElement | null;
+    const mobBarEl = document.getElementById('co-mobile-bar');
+    const errorBox = document.getElementById('co-error-box');
+    const includeMemCheck = document.getElementById('co-include-membership') as HTMLInputElement | null;
+    const couponInput = document.getElementById('co-coupon-input') as HTMLInputElement | null;
+    const agreeCheck = document.getElementById('co-agree-terms') as HTMLInputElement | null;
+    const contactInput = document.getElementById('co-contact') as HTMLInputElement | null;
+    const pinInput = document.getElementById('co-pin') as HTMLInputElement | null;
+    const pinConfirmInput = document.getElementById('co-pin-confirm') as HTMLInputElement | null;
+    const accountInfoInput = document.getElementById('co-account-info') as HTMLTextAreaElement | null;
+
+    function setError(msg: string | null) {
+      if (!errorBox) return;
+      if (!msg) {
+        errorBox.hidden = true;
+        errorBox.textContent = '';
+      } else {
+        errorBox.hidden = false;
+        errorBox.textContent = msg;
+      }
+    }
+
+    function startCooldown(seconds: number) {
+      if (cooldownTimer !== null) window.clearInterval(cooldownTimer);
+      let left = Math.max(1, Math.floor(seconds));
+      const deskBtn = document.getElementById('co-desk-submit') as HTMLButtonElement | null;
+      const mobBtn = document.getElementById('co-mob-submit') as HTMLButtonElement | null;
+      const update = () => {
+        if (left <= 0) {
+          if (cooldownTimer !== null) window.clearInterval(cooldownTimer);
+          cooldownTimer = null;
+          if (deskBtn) { deskBtn.disabled = false; deskBtn.textContent = '提交订单并去支付'; }
+          if (mobBtn) { mobBtn.disabled = false; mobBtn.textContent = '提交订单并去支付'; }
+          return;
+        }
+        if (deskBtn) { deskBtn.disabled = true; deskBtn.textContent = `请稍候 (${left}s)`; }
+        if (mobBtn) { mobBtn.disabled = true; mobBtn.textContent = `请稍候 (${left}s)`; }
+        left -= 1;
+      };
+      update();
+      cooldownTimer = window.setInterval(update, 1000);
+    }
+
+    async function fetchQuote(showGuestToast = false): Promise<CheckoutQuote | null> {
+      setError(null);
+      const body: Record<string, unknown> = {
+        items: checkoutItems,
+        includeMembership: Boolean(includeMemCheck?.checked),
+      };
+      const coupon = couponInput?.value.trim().toUpperCase() || '';
+      if (coupon) body.couponCode = coupon;
+
+      if (!sessionState?.authenticated) {
+        const contact = contactInput?.value.trim() || '';
+        const pin = pinInput?.value.trim() || '';
+        if (isValidContact(contact) && isValidPin(pin)) {
+          body.contact = contact;
+          body.queryPin = pin;
+        }
+      }
+
+      try {
+        const res = await requestStoreApi<{ quote?: CheckoutQuote }>('/api/store/checkout/quote', {
+          method: 'POST',
+          body,
+        });
+        if (!res.quote) throw new Error('报价返回异常，请稍后重试');
+        currentQuote = res.quote;
+        currentRequestId = createRequestId();
+        renderQuote();
+        if (showGuestToast) {
+          const msgEl = document.getElementById('co-guest-member-msg');
+          if (msgEl) {
+            msgEl.hidden = false;
+            if (currentQuote.pricingTier === 'member') {
+              msgEl.style.color = 'var(--success)';
+              msgEl.textContent = '已识别有效商店会员，本单已自动按会员专享价计价。';
+            } else if (currentQuote.quotaFallbackReason) {
+              msgEl.style.color = 'var(--warn)';
+              msgEl.textContent = '已识别会员身份，但本期享权额度已满，将按非会员价结算。';
+            } else {
+              msgEl.style.color = 'var(--ink-2)';
+              msgEl.textContent = '当前联系方式暂无有效会员，您可在下方勾选顺手加购 ¥99/年会员。';
+            }
+          }
+        }
+        return currentQuote;
+      } catch (err) {
+        if (err instanceof StoreApiError && err.status === 429 && err.retryAfterSeconds > 0) {
+          setError(`${err.message}（约 ${err.retryAfterSeconds} 秒后可重试）`);
+          startCooldown(err.retryAfterSeconds);
+        } else {
+          setError(err instanceof Error ? err.message : '获取报价失败，请重试');
+        }
+        return null;
+      }
+    }
+
+    function renderQuote() {
+      if (!currentQuote) return;
+      const q = currentQuote;
+      const itemsList = document.getElementById('co-items-list');
+      const itemsCount = document.getElementById('co-items-count');
+
+      const totalQty = q.items.reduce((acc, i) => acc + i.quantity, 0);
+      if (itemsCount) itemsCount.textContent = `共 ${totalQty} 件`;
+
+      if (itemsList) {
+        itemsList.innerHTML = q.items
+          .map((item) => {
+            const origLine = item.originalUnitPriceCents * item.quantity;
+            const showStrike = item.memberPriced && origLine > item.lineSubtotalCents;
+            return `
+              <div class="co-item-row">
+                <div style="min-width:0;display:grid;gap:3px;">
+                  <div style="font-size:14px;font-weight:700;color:var(--ink);">${escapeHtml(item.name)}</div>
+                  <div style="font-size:12px;color:var(--ink-2);display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                    <span>${escapeHtml(item.specLabel || '')}</span>
+                    <span>× ${item.quantity}</span>
+                    ${item.memberPriced ? '<span class="tag tag-clay">会员价</span>' : ''}
+                    ${!item.available ? `<span class="tag tag-danger">${item.reason === 'MEMBER_ONLY' ? '仅会员可购' : '暂不可购'}</span>` : ''}
+                  </div>
+                </div>
+                <div style="text-align:right;flex-shrink:0;" class="num">
+                  <div style="font-size:14.5px;font-weight:800;color:var(--ink);">${formatCents(item.lineAmountCents)}</div>
+                  ${showStrike ? `<div style="font-size:11.5px;color:var(--ink-3);text-decoration:line-through;">${formatCents(origLine)}</div>` : ''}
+                </div>
+              </div>`;
+          })
+          .join('');
+      }
+
+      // Upsell section
+      const upsellSec = document.getElementById('co-upsell-section');
+      if (upsellSec) {
+        upsellSec.hidden = !q.bundleEligible;
+        if (!q.bundleEligible && includeMemCheck) includeMemCheck.checked = false;
+      }
+
+      // Coupon status
+      const couponStatus = document.getElementById('co-coupon-status');
+      if (couponStatus) {
+        if (q.coupon && q.coupon.code) {
+          couponStatus.hidden = false;
+          if (q.coupon.valid) {
+            couponStatus.style.color = 'var(--success)';
+            couponStatus.textContent = `优惠券 ${q.coupon.code} 已生效：${q.coupon.title || ''}（减 ${formatCents(q.coupon.discountCents)}）`;
+          } else {
+            couponStatus.style.color = 'var(--danger)';
+            couponStatus.textContent = q.coupon.reason || '优惠券无效或未满足使用门槛';
+          }
+        } else {
+          couponStatus.hidden = true;
+        }
+      }
+
+      // Quota & member alerts
+      const quotaAlert = document.getElementById('co-quota-alert');
+      const memAlert = document.getElementById('co-member-applied-alert');
+      if (quotaAlert) {
+        if (q.quotaFallbackReason) {
+          quotaAlert.hidden = false;
+          quotaAlert.textContent =
+            q.quotaFallbackReason.includes('MONTH')
+              ? '本月会员专享额度已达上限，本单自动按非会员价结算，仍可正常购买。'
+              : '全年会员专享额度已达上限，本单自动按非会员价结算，仍可正常购买。';
+        } else {
+          quotaAlert.hidden = true;
+        }
+      }
+      if (memAlert) {
+        if (q.pricingTier === 'member' && !q.quotaFallbackReason) {
+          memAlert.hidden = false;
+          memAlert.textContent = q.bundleMembershipIncluded
+            ? '已勾选顺手加购年度会员，本单商品立即享受会员专享价。'
+            : '已应用商店会员专享价，本单将占用 1 次会员享权额度。';
+        } else {
+          memAlert.hidden = true;
+        }
+      }
+
+      // Breakdown
+      const subEl = document.getElementById('co-subtotal');
+      const saveRow = document.getElementById('co-member-save-row');
+      const saveEl = document.getElementById('co-member-save');
+      const discRow = document.getElementById('co-discount-row');
+      const discEl = document.getElementById('co-discount');
+      const memRow = document.getElementById('co-membership-row');
+      const memAmt = document.getElementById('co-membership-amt');
+      const totalEl = document.getElementById('co-total');
+      const mobTotal = document.getElementById('co-mob-total');
+
+      const memberSavings =
+        typeof q.memberSavingsCents === 'number'
+          ? q.memberSavingsCents
+          : q.items.reduce(
+              (acc, i) => acc + Math.max(0, (i.originalUnitPriceCents - i.unitPriceCents) * i.quantity),
+              0,
+            );
+
+      if (subEl) subEl.textContent = formatCents(q.subtotalCents);
+      if (saveRow && saveEl) {
+        saveRow.hidden = memberSavings <= 0;
+        saveEl.textContent = `−${formatCents(memberSavings)}`;
+      }
+      if (discRow && discEl) {
+        discRow.hidden = q.productDiscountCents <= 0;
+        discEl.textContent = `−${formatCents(q.productDiscountCents)}`;
+      }
+      if (memRow && memAmt) {
+        memRow.hidden = !q.bundleMembershipIncluded || q.membershipCents <= 0;
+        memAmt.textContent = `+${formatCents(q.membershipCents)}`;
+      }
+      if (totalEl) totalEl.textContent = formatCents(q.totalCents);
+      if (mobTotal) mobTotal.textContent = formatCents(q.totalCents);
+    }
+
+    async function submitOrder(overrideExpectedCents?: number) {
+      if (submitting || !currentQuote) return;
+      setError(null);
+
+      if (!agreeCheck?.checked) {
+        setError('请先勾选同意《商店会员权益与售后保障说明》');
+        agreeCheck?.focus();
+        return;
+      }
+
+      const unavailable = currentQuote.items.find((i) => !i.available);
+      if (unavailable) {
+        if (unavailable.reason === 'MEMBER_ONLY') {
+          setError(`「${unavailable.name}」为会员专享商品，请先登录有效会员或勾选顺手加购 ¥99/年会员。`);
+        } else {
+          setError(`「${unavailable.name}」当前不可购，请返回调整商品清单。`);
+        }
+        return;
+      }
+
+      const payload: Record<string, unknown> = {
+        bizType: 'store',
+        items: checkoutItems,
+        checkoutSource,
+        includeMembership: Boolean(includeMemCheck?.checked),
+        expectedTotalCents:
+          typeof overrideExpectedCents === 'number' ? overrideExpectedCents : currentQuote.totalCents,
+        requestId: currentRequestId,
+        returnUrl: `${window.location.origin}/pay/result/?biz=store`,
+      };
+
+      const coupon = couponInput?.value.trim().toUpperCase() || '';
+      if (coupon) payload.couponCode = coupon;
+
+      const note = accountInfoInput?.value.trim() || '';
+      if (note) payload.accountInfo = note.slice(0, 200);
+
+      if (!sessionState?.authenticated) {
+        const contact = contactInput?.value.trim() || '';
+        const pin = pinInput?.value.trim() || '';
+        const pin2 = pinConfirmInput?.value.trim() || '';
+        if (!isValidContact(contact)) {
+          setError('请填写正确的联系邮箱或 QQ 号（5–12 位数字）');
+          contactInput?.focus();
+          return;
+        }
+        if (!isValidPin(pin)) {
+          setError('请设置 4–6 位字母或数字的查单密码');
+          pinInput?.focus();
+          return;
+        }
+        if (pin !== pin2) {
+          setError('两次输入的查单密码不一致，请核对');
+          pinConfirmInput?.focus();
+          return;
+        }
+        payload.contact = contact;
+        payload.queryPin = pin;
+      }
+
+      submitting = true;
+      const deskBtn = document.getElementById('co-desk-submit') as HTMLButtonElement | null;
+      const mobBtn = document.getElementById('co-mob-submit') as HTMLButtonElement | null;
+      if (deskBtn) { deskBtn.disabled = true; deskBtn.textContent = '正在创建订单...'; }
+      if (mobBtn) { mobBtn.disabled = true; mobBtn.textContent = '正在创建订单...'; }
+
+      try {
+        const res = await requestStoreApi<Record<string, unknown>>('/api/orders/create', {
+          method: 'POST',
+          body: payload,
+        });
+        const orderRef = String(res.orderNo || res.orderId || '');
+        const token = String(res.queryToken || '');
+        const payUrl = String(res.payRedirectUrl || '');
+        if (orderRef) {
+          savePendingOrder(orderRef, token);
+        }
+        if (payUrl) {
+          window.location.href = payUrl;
+          return;
+        }
+        window.location.href = '/pay/result/?biz=store';
+      } catch (err) {
+        if (err instanceof StoreApiError) {
+          if (err.status === 409 && err.code === 'EXPECTED_AMOUNT_MISMATCH') {
+            const latestCents =
+              typeof err.details?.totalCents === 'number'
+                ? err.details.totalCents
+                : (await fetchQuote())?.totalCents;
+            if (typeof latestCents === 'number') {
+              const modal = document.getElementById('co-price-modal');
+              const newTotalEl = document.getElementById('co-modal-new-total');
+              if (modal && newTotalEl) {
+                newTotalEl.textContent = formatCents(latestCents);
+                modal.dataset.latestCents = String(latestCents);
+                modal.hidden = false;
+              }
+            }
+          } else if (err.status === 429 && err.retryAfterSeconds > 0) {
+            setError(`${err.message}（请等待 ${err.retryAfterSeconds} 秒）`);
+            startCooldown(err.retryAfterSeconds);
+          } else {
+            setError(err.message);
+          }
+        } else {
+          setError(err instanceof Error ? err.message : '提交订单失败，请重试');
+        }
+      } finally {
+        submitting = false;
+        if (!cooldownTimer) {
+          if (deskBtn) { deskBtn.disabled = false; deskBtn.textContent = '提交订单并去支付'; }
+          if (mobBtn) { mobBtn.disabled = false; mobBtn.textContent = '提交订单并去支付'; }
+        }
+      }
+    }
+
+    includeMemCheck?.addEventListener('change', () => {
+      void fetchQuote();
+    });
+
+    document.getElementById('co-coupon-apply')?.addEventListener('click', () => {
+      void fetchQuote();
+    });
+
+    document.getElementById('co-guest-check-member')?.addEventListener('click', () => {
+      const contact = contactInput?.value.trim() || '';
+      const pin = pinInput?.value.trim() || '';
+      if (!isValidContact(contact) || !isValidPin(pin)) {
+        showToast('请先填写完整的邮箱/QQ 号及 4–6 位查单密码');
+        return;
+      }
+      void fetchQuote(true);
+    });
+
+    formEl?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void submitOrder();
+    });
+
+    document.getElementById('co-mob-submit')?.addEventListener('click', () => {
+      void submitOrder();
+    });
+
+    document.getElementById('co-modal-cancel')?.addEventListener('click', () => {
+      const modal = document.getElementById('co-price-modal');
+      if (modal) modal.hidden = true;
+      void fetchQuote();
+    });
+
+    document.getElementById('co-modal-confirm')?.addEventListener('click', () => {
+      const modal = document.getElementById('co-price-modal');
+      const latest = Number(modal?.dataset.latestCents || 0);
+      if (modal) modal.hidden = true;
+      currentRequestId = createRequestId();
+      void submitOrder(latest > 0 ? latest : undefined);
+    });
+
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const directSku = params.get('sku')?.trim() || '';
+      const directQty = Math.max(1, Math.min(20, Math.floor(Number(params.get('qty')) || 1)));
+      const presetCoupon = params.get('coupon')?.trim().toUpperCase() || '';
+      if (presetCoupon && couponInput) couponInput.value = presetCoupon;
+
+      sessionState = await getSession();
+
+      if (directSku) {
+        checkoutSource = 'single';
+        checkoutItems = [{ skuId: directSku, quantity: directQty }];
+      } else {
+        checkoutSource = 'cart';
+        const cart = await loadCart();
+        checkoutItems = cart.items
+          .filter((i) => i.available || i.reason === 'MEMBER_ONLY')
+          .map((i) => ({ skuId: i.skuId, quantity: i.quantity }));
+      }
+
+      if (loadingEl) loadingEl.hidden = true;
+
+      if (checkoutItems.length === 0) {
+        if (emptyEl) emptyEl.hidden = false;
+        return;
+      }
+
+      if (formEl) formEl.hidden = false;
+      if (mobBarEl) mobBarEl.hidden = false;
+
+      const loggedWrap = document.getElementById('co-logged-contact');
+      const guestWrap = document.getElementById('co-guest-contact');
+      const loginShortcut = document.getElementById('co-login-shortcut') as HTMLAnchorElement | null;
+      const emailReadonly = document.getElementById('co-account-email') as HTMLInputElement | null;
+
+      if (sessionState.authenticated && sessionState.user) {
+        if (loggedWrap) loggedWrap.hidden = false;
+        if (guestWrap) guestWrap.hidden = true;
+        if (loginShortcut) loginShortcut.hidden = true;
+        if (emailReadonly) emailReadonly.value = sessionState.user.email;
+      } else {
+        if (loggedWrap) loggedWrap.hidden = true;
+        if (guestWrap) guestWrap.hidden = false;
+        if (loginShortcut) {
+          loginShortcut.hidden = false;
+          loginShortcut.href = `/login/?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+        }
+      }
+
+      await fetchQuote();
+    }
+
+    void init();
+  </script>
+</StoreLayout>

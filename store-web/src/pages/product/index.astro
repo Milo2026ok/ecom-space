@@ -1,0 +1,773 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+---
+
+<StoreLayout
+  title="商品详情"
+  topbarMode="back"
+  topbarTitle="商品详情"
+  backHref="/products/"
+  showTabBar={false}
+  hasActionBar={true}
+  showSearch={false}
+  showCartBtn={true}
+  canonicalPath="/product/"
+>
+  <style is:global>
+    .pd-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+    @media (min-width: 860px) {
+      .pd-layout {
+        grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr);
+        gap: 20px;
+        align-items: start;
+      }
+      .pd-media-col {
+        grid-column: 1;
+      }
+      .pd-buy-col {
+        grid-column: 2;
+        grid-row: 1 / span 6;
+        position: sticky;
+        top: calc(var(--topbar-h) + 16px);
+      }
+      .pd-details-col {
+        grid-column: 1;
+      }
+    }
+
+    .pd-hero-media {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+    }
+    .pd-hero-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .pd-price-box {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      display: grid;
+      gap: 8px;
+    }
+    .pd-price-line {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pd-price-main {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--clay-deep);
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+    }
+    .pd-price-orig {
+      font-size: 13.5px;
+      color: var(--ink-3);
+      text-decoration: line-through;
+    }
+    .pd-title {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.3;
+      letter-spacing: -0.015em;
+    }
+    .pd-subtitle {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-2);
+      line-height: 1.55;
+    }
+    .pd-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .spec-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .spec-option {
+      width: 100%;
+      text-align: left;
+      padding: 11px 12px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--line);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-height: 52px;
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+    .spec-option:hover:not(:disabled) {
+      border-color: var(--line-strong);
+    }
+    .spec-option.is-selected {
+      border-color: var(--clay);
+      background: var(--clay-soft);
+    }
+    .spec-option.is-soldout {
+      opacity: 0.55;
+      background: var(--surface-2);
+    }
+    .spec-opt-left {
+      display: grid;
+      gap: 3px;
+      min-width: 0;
+    }
+    .spec-opt-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .spec-opt-meta {
+      font-size: 11.5px;
+      color: var(--ink-2);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .spec-opt-right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .spec-opt-price {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--clay-deep);
+      display: block;
+    }
+    .spec-opt-orig {
+      font-size: 11px;
+      color: var(--ink-3);
+      text-decoration: line-through;
+    }
+
+    .steps-ol {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+    }
+    .steps-ol li {
+      display: grid;
+      grid-template-columns: 24px 1fr;
+      gap: 10px;
+      align-items: start;
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--ink);
+    }
+    .step-badge-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--clay-soft);
+      border: 1px solid var(--clay-border);
+      color: var(--clay-deep);
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .related-rail {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      min-width: 0;
+      max-width: 100%;
+      padding-bottom: 6px;
+      scrollbar-width: none;
+    }
+    .related-rail::-webkit-scrollbar {
+      display: none;
+    }
+    .related-rail > .p-card {
+      flex: 0 0 168px;
+    }
+
+    .pd-action-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pd-action-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      flex: 1 1 auto;
+    }
+    @media (min-width: 860px) {
+      .pd-mobile-bar {
+        display: none;
+      }
+      .pd-desktop-cta {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+    }
+    @media (max-width: 859px) {
+      .pd-desktop-cta {
+        display: none;
+      }
+    }
+  </style>
+
+  <div id="pd-loading" class="split-layout">
+    <div class="skeleton" style="aspect-ratio:4/3;border-radius:12px;"></div>
+    <div style="display:grid;gap:12px;">
+      <div class="skeleton" style="height:120px;border-radius:12px;"></div>
+      <div class="skeleton" style="height:160px;border-radius:12px;"></div>
+    </div>
+  </div>
+
+  <div id="pd-not-found" class="empty-box" hidden>
+    <p class="empty-title">未找到该商品</p>
+    <p class="empty-desc">商品可能已调整规格或暂时下架，请返回商品中心挑选其他服务。</p>
+    <a href="/products/" class="btn btn-primary btn-sm">返回商品中心</a>
+  </div>
+
+  <div id="pd-content" hidden>
+    <div class="pd-layout">
+      <!-- 1. Hero Media -->
+      <div class="pd-media-col">
+        <div class="pd-hero-media">
+          <img id="pd-img" src="" alt="" />
+        </div>
+      </div>
+
+      <!-- 2. Buy Panel (Immediately below image on mobile; sticky right column on desktop) -->
+      <div class="pd-buy-col" style="display:grid;gap:12px;">
+        <div class="pd-price-box">
+          <div id="pd-tags" class="pd-tags"></div>
+          <h2 id="pd-title" class="pd-title"></h2>
+          <p id="pd-subtitle" class="pd-subtitle"></p>
+
+          <div class="pd-price-line">
+            <span id="pd-price-badge" class="tag tag-clay">会员专享价</span>
+            <span id="pd-price-main" class="pd-price-main num">¥0</span>
+            <span id="pd-price-orig" class="pd-price-orig num"></span>
+          </div>
+
+          <div id="pd-member-tip" class="alert alert-clay" style="font-size:12.5px;"></div>
+        </div>
+
+        <div class="card card-pad" style="display:grid;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <strong style="font-size:14px;">选择规格</strong>
+            <span id="pd-delivery-pill" class="tag tag-guest"></span>
+          </div>
+
+          <div id="pd-spec-grid" class="spec-grid" role="radiogroup" aria-label="规格选择"></div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:4px;border-top:1px solid var(--line);">
+            <div>
+              <strong style="font-size:13.5px;display:block;">购买数量</strong>
+              <span id="pd-stock-hint" style="font-size:11.5px;color:var(--ink-3);">单次限购 1–20 件</span>
+            </div>
+            <div class="stepper" aria-label="数量选择">
+              <button type="button" id="pd-qty-minus" class="stepper-btn" aria-label="减少数量">−</button>
+              <span id="pd-qty-val" class="stepper-val">1</span>
+              <button type="button" id="pd-qty-plus" class="stepper-btn" aria-label="增加数量">+</button>
+            </div>
+          </div>
+
+          <div id="pd-member-lock-box" class="alert alert-warn" hidden>
+            <strong style="display:block;margin-bottom:4px;">该规格为商店会员专享</strong>
+            <span id="pd-member-lock-desc" style="font-size:12.5px;"></span>
+            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+              <a id="pd-lock-action-primary" href="/login/" class="btn btn-primary btn-sm">登录会员账号</a>
+              <a href="/product/?id=store-pro" class="btn btn-outline btn-sm">了解 ¥99/年会员</a>
+            </div>
+          </div>
+
+          <!-- Desktop Inline Action Buttons -->
+          <div id="pd-desktop-cta" class="pd-desktop-cta">
+            <button type="button" id="pd-desk-add" class="btn btn-soft btn-lg">加入购物车</button>
+            <button type="button" id="pd-desk-buy" class="btn btn-primary btn-lg">立即购买</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Details, Usage Steps, Delivery Note, Tutorial -->
+      <div class="pd-details-col" style="display:grid;gap:14px;">
+        <section class="card card-pad" aria-label="商品详情说明">
+          <h2 class="section-title" style="margin-bottom:10px;">详情说明</h2>
+          <div id="pd-detail-md" class="md-body"></div>
+        </section>
+
+        <section id="pd-steps-card" class="card card-pad" aria-label="使用步骤">
+          <h2 class="section-title" style="margin-bottom:12px;">使用与交付步骤</h2>
+          <ol id="pd-usage-steps" class="steps-ol"></ol>
+        </section>
+
+        <section class="card card-pad" aria-label="交付与售后说明">
+          <h2 class="section-title" style="margin-bottom:8px;">交付与售后保障</h2>
+          <p id="pd-delivery-note" style="margin:0 0 10px;font-size:13.5px;color:var(--ink-2);line-height:1.65;"></p>
+          <a href="/terms/" style="font-size:13px;font-weight:700;color:var(--clay-deep);">阅读完整《商店会员权益与售后保障说明》→</a>
+        </section>
+
+        <section id="pd-tutorial-card" class="card card-pad" hidden aria-label="关联使用教程">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+            <div>
+              <span class="tag tag-clay" style="margin-bottom:6px;">配套教程</span>
+              <h3 id="pd-tut-title" style="margin:0;font-size:15px;font-weight:800;"></h3>
+              <p id="pd-tut-summary" style="margin:4px 0 0;font-size:12.5px;color:var(--ink-2);"></p>
+            </div>
+            <a id="pd-tut-link" href="/tutorials/" class="btn btn-outline btn-sm">去阅读</a>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Same-Category Related Recommendations -->
+    <section id="pd-related-section" style="margin-top:20px;" hidden aria-label="同类商品推荐">
+      <div class="section-head">
+        <h2 class="section-title">同分类推荐</h2>
+        <a id="pd-related-more" href="/products/" class="section-link">更多 →</a>
+      </div>
+      <div id="pd-related-rail" class="related-rail"></div>
+    </section>
+  </div>
+
+  <!-- Fixed Bottom Mobile Dual CTA Bar -->
+  <div id="pd-mobile-bar" class="action-bar pd-mobile-bar" hidden>
+    <div class="action-bar-inner">
+      <div class="pd-action-left">
+        <a href="/cart/" class="topbar-icon-btn" style="flex-direction:column;gap:2px;font-size:10.5px;min-width:48px;" aria-label="查看购物车">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="20" r="1.5" />
+            <circle cx="18" cy="20" r="1.5" />
+            <path d="M2 3h3l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L21.5 7H6" />
+          </svg>
+          <span>购物车</span>
+        </a>
+      </div>
+      <div class="pd-action-btns">
+        <button type="button" id="pd-mob-add" class="btn btn-soft">加入购物车</button>
+        <button type="button" id="pd-mob-buy" class="btn btn-primary">立即购买</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    import { fetchCatalog, findSpuGroup } from '../../lib/catalog';
+    import { addToCart } from '../../lib/cart';
+    import {
+      buildProductArtworkDataUri,
+      escapeHtml,
+      formatCents,
+      mapCategoryLabel,
+      showToast,
+    } from '../../lib/format';
+    import { renderSafeMarkdown } from '../../lib/markdown';
+    import { renderSpuCardHtml } from '../../lib/render';
+    import { getSession } from '../../lib/session';
+    import type { StoreCatalogData, StoreProduct, StoreSessionState, StoreSpuGroup } from '../../lib/types';
+
+    let catalogData: StoreCatalogData | null = null;
+    let sessionState: StoreSessionState | null = null;
+    let currentGroup: StoreSpuGroup | null = null;
+    let selectedSku: StoreProduct | null = null;
+    let qty = 1;
+
+    const loadingEl = document.getElementById('pd-loading');
+    const notFoundEl = document.getElementById('pd-not-found');
+    const contentEl = document.getElementById('pd-content');
+    const mobBarEl = document.getElementById('pd-mobile-bar');
+
+    function isMemberActive(): boolean {
+      return Boolean(sessionState?.authenticated && sessionState.membership?.active);
+    }
+
+    function maxQtyForSku(sku: StoreProduct): number {
+      if (sku.skuId === 'store-pro') return 1;
+      if (sku.stockStatus === 'out_of_stock' || sku.stockRemaining <= 0) return 0;
+      return Math.min(20, sku.stockRemaining);
+    }
+
+    function renderSelectedSku() {
+      if (!currentGroup || !selectedSku || !catalogData) return;
+      const sku = selectedSku;
+      const member = isMemberActive();
+      const maxQ = maxQtyForSku(sku);
+      const soldOut = maxQ <= 0;
+      const lockedMemberOnly = sku.purchaseMode === 'member_only' && !member;
+
+      if (qty > Math.max(1, maxQ)) qty = Math.max(1, maxQ);
+      if (qty < 1) qty = 1;
+
+      const imgEl = document.getElementById('pd-img') as HTMLImageElement | null;
+      if (imgEl) {
+        imgEl.src = sku.imageUrl || currentGroup.imageUrl || buildProductArtworkDataUri(sku.skuId, sku.category, sku.name);
+        imgEl.alt = sku.name;
+      }
+
+      const titleEl = document.getElementById('pd-title');
+      if (titleEl) titleEl.textContent = sku.name;
+      const subEl = document.getElementById('pd-subtitle');
+      if (subEl) subEl.textContent = sku.subtitle || currentGroup.subtitle;
+
+      const tagsEl = document.getElementById('pd-tags');
+      if (tagsEl) {
+        const parts: string[] = [];
+        parts.push(`<span class="tag tag-guest">${escapeHtml(mapCategoryLabel(sku.category))}</span>`);
+        if (sku.purchaseMode === 'member_only') {
+          parts.push(`<span class="tag tag-vip">会员专享</span>`);
+        } else {
+          parts.push(`<span class="tag tag-success">游客可购</span>`);
+        }
+        if (sku.deliveryLabel) {
+          parts.push(`<span class="tag tag-clay">${escapeHtml(sku.deliveryLabel)}</span>`);
+        }
+        tagsEl.innerHTML = parts.join('');
+      }
+
+      const hasDiscount = sku.memberPriceCents > 0 && sku.memberPriceCents < sku.priceCents;
+      const priceBadge = document.getElementById('pd-price-badge');
+      const priceMain = document.getElementById('pd-price-main');
+      const priceOrig = document.getElementById('pd-price-orig');
+      const memberTip = document.getElementById('pd-member-tip');
+
+      if (priceBadge && priceMain && priceOrig && memberTip) {
+        if (sku.skuId === 'store-pro') {
+          priceBadge.textContent = '年度通卡';
+          priceMain.textContent = formatCents(sku.priceCents);
+          priceOrig.textContent = sku.originalPriceCents > sku.priceCents ? `原价 ${formatCents(sku.originalPriceCents)}` : '';
+          memberTip.textContent = '付款开通后 365 天有效，每月限享 3 单、全年上限 18 单会员专享价。';
+        } else if (hasDiscount) {
+          if (member) {
+            priceBadge.textContent = '当前已享会员价';
+            priceMain.textContent = formatCents(sku.memberPriceCents);
+            priceOrig.textContent = `非会员价 ${formatCents(sku.priceCents)}`;
+            const q = sessionState?.quota;
+            memberTip.textContent =
+              q && q.monthlyLimit > 0
+                ? `您当前会员有效，本月剩余享权 ${q.monthlyRemaining ?? 0}/${q.monthlyLimit} 单，本单立省 ${formatCents(sku.priceCents - sku.memberPriceCents)}。`
+                : `您当前会员有效，本单立省 ${formatCents(sku.priceCents - sku.memberPriceCents)}。`;
+          } else {
+            priceBadge.textContent = '会员价';
+            priceMain.textContent = formatCents(sku.memberPriceCents);
+            priceOrig.textContent = `非会员价 ${formatCents(sku.priceCents)}`;
+            memberTip.innerHTML = `非会员下单按 <strong>${formatCents(sku.priceCents)}</strong> 计价；开通 ¥99/年会员立省 <strong>${formatCents(sku.priceCents - sku.memberPriceCents)}</strong>（结算页可顺手加购）。`;
+          }
+        } else {
+          priceBadge.textContent = '售价';
+          priceMain.textContent = formatCents(sku.priceCents);
+          priceOrig.textContent = sku.originalPriceCents > sku.priceCents ? `原价 ${formatCents(sku.originalPriceCents)}` : '';
+          memberTip.textContent = sku.deliveryLabel ? `交付时效：${sku.deliveryLabel}` : '正规通道交付，下单后可在订单中心查看进度。';
+        }
+      }
+
+      const delPill = document.getElementById('pd-delivery-pill');
+      if (delPill) delPill.textContent = sku.deliveryLabel || '正规交付';
+
+      // Spec options
+      const specGrid = document.getElementById('pd-spec-grid');
+      if (specGrid) {
+        specGrid.innerHTML = currentGroup.skus
+          .map((item) => {
+            const isSel = item.skuId === sku.skuId;
+            const isOut = item.stockStatus === 'out_of_stock' || item.stockRemaining <= 0;
+            const stockTxt = isOut
+              ? '已售罄'
+              : item.stockStatus === 'low_stock'
+                ? `仅剩 ${item.stockRemaining} 件`
+                : '库存充足';
+            const showMemPrice = item.memberPriceCents > 0 && item.memberPriceCents < item.priceCents;
+            return `
+              <button
+                type="button"
+                role="radio"
+                aria-checked="${isSel ? 'true' : 'false'}"
+                class="spec-option ${isSel ? 'is-selected' : ''} ${isOut ? 'is-soldout' : ''}"
+                data-sku-pick="${escapeHtml(item.skuId)}"
+                ${isOut ? 'disabled' : ''}
+              >
+                <span class="spec-opt-left">
+                  <span class="spec-opt-name">${escapeHtml(item.specLabel || item.name)}</span>
+                  <span class="spec-opt-meta">
+                    <span>${stockTxt}</span>
+                    ${item.purchaseMode === 'member_only' ? '<span class="tag tag-vip">会员专享</span>' : ''}
+                  </span>
+                </span>
+                <span class="spec-opt-right num">
+                  <span class="spec-opt-price">${formatCents(showMemPrice ? item.memberPriceCents : item.priceCents)}</span>
+                  ${showMemPrice ? `<span class="spec-opt-orig">原价 ${formatCents(item.priceCents)}</span>` : ''}
+                </span>
+              </button>`;
+          })
+          .join('');
+      }
+
+      // Qty stepper
+      const qtyVal = document.getElementById('pd-qty-val');
+      const minusBtn = document.getElementById('pd-qty-minus') as HTMLButtonElement | null;
+      const plusBtn = document.getElementById('pd-qty-plus') as HTMLButtonElement | null;
+      const stockHint = document.getElementById('pd-stock-hint');
+      if (qtyVal) qtyVal.textContent = String(qty);
+      if (minusBtn) minusBtn.disabled = soldOut || qty <= 1;
+      if (plusBtn) plusBtn.disabled = soldOut || qty >= maxQ;
+      if (stockHint) {
+        stockHint.textContent = soldOut
+          ? '当前规格已售罄，可切换其他规格'
+          : sku.skuId === 'store-pro'
+            ? '年度会员单次限购 1 份'
+            : `当前可选 1–${maxQ} 件`;
+      }
+
+      // Member-only lock box
+      const lockBox = document.getElementById('pd-member-lock-box');
+      const lockDesc = document.getElementById('pd-member-lock-desc');
+      const lockPrimary = document.getElementById('pd-lock-action-primary') as HTMLAnchorElement | null;
+      if (lockBox && lockDesc && lockPrimary) {
+        lockBox.hidden = !lockedMemberOnly;
+        if (lockedMemberOnly) {
+          const backUrl = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+          if (sessionState?.authenticated) {
+            lockDesc.textContent = '您已登录，开通 ¥99/年商店会员权益后即可立即购买该专享规格。';
+            lockPrimary.textContent = '立即开通 ¥99/年会员';
+            lockPrimary.href = '/checkout/?sku=store-pro&qty=1';
+          } else {
+            lockDesc.textContent = '如您已是会员请先登录账号；未开通会员可先购买 ¥99/年商店会员权益。';
+            lockPrimary.textContent = '去登录会员账号';
+            lockPrimary.href = `/login/?redirect=${backUrl}`;
+          }
+        }
+      }
+
+      // Action buttons (desktop + mobile)
+      const addBtns = [
+        document.getElementById('pd-desk-add') as HTMLButtonElement | null,
+        document.getElementById('pd-mob-add') as HTMLButtonElement | null,
+      ];
+      const buyBtns = [
+        document.getElementById('pd-desk-buy') as HTMLButtonElement | null,
+        document.getElementById('pd-mob-buy') as HTMLButtonElement | null,
+      ];
+
+      addBtns.forEach((b) => {
+        if (!b) return;
+        b.disabled = soldOut || lockedMemberOnly;
+        b.textContent = soldOut ? '已售罄' : lockedMemberOnly ? '会员专享' : '加入购物车';
+      });
+      buyBtns.forEach((b) => {
+        if (!b) return;
+        b.disabled = soldOut;
+        if (soldOut) b.textContent = '暂不可购';
+        else if (lockedMemberOnly) b.textContent = sessionState?.authenticated ? '开通会员' : '登录开通';
+        else b.textContent = '立即购买';
+      });
+
+      // Detail markdown
+      const mdEl = document.getElementById('pd-detail-md');
+      if (mdEl) {
+        const md = sku.content.detailMd || sku.subtitle || '正规官方渠道协助服务，安全稳妥交付。';
+        mdEl.innerHTML = renderSafeMarkdown(md);
+      }
+
+      // Usage steps
+      const stepsCard = document.getElementById('pd-steps-card');
+      const stepsOl = document.getElementById('pd-usage-steps');
+      if (stepsCard && stepsOl) {
+        const steps = sku.content.usageSteps;
+        if (steps.length === 0) {
+          stepsCard.hidden = true;
+        } else {
+          stepsCard.hidden = false;
+          stepsOl.innerHTML = steps
+            .map(
+              (st, idx) =>
+                `<li><span class="step-badge-num">${idx + 1}</span><span>${escapeHtml(st)}</span></li>`,
+            )
+            .join('');
+        }
+      }
+
+      // Delivery note
+      const delNote = document.getElementById('pd-delivery-note');
+      if (delNote) {
+        delNote.textContent =
+          sku.content.deliveryNote ||
+          catalogData.settings.afterSaleNotice ||
+          '下单后请妥善保管订单号与查单凭证，售后请联系客服微信处理。';
+      }
+
+      // Related tutorial
+      const tutCard = document.getElementById('pd-tutorial-card');
+      const tutTitle = document.getElementById('pd-tut-title');
+      const tutSummary = document.getElementById('pd-tut-summary');
+      const tutLink = document.getElementById('pd-tut-link') as HTMLAnchorElement | null;
+      if (tutCard && tutTitle && tutSummary && tutLink) {
+        const tut =
+          catalogData.tutorials.find((t) => t.slug === sku.tutorialSlug) ||
+          catalogData.tutorials.find((t) => t.relatedSkus.includes(sku.skuId));
+        if (tut) {
+          tutCard.hidden = false;
+          tutTitle.textContent = tut.title;
+          tutSummary.textContent = tut.summary;
+          tutLink.href = `/tutorial/?slug=${encodeURIComponent(tut.slug)}`;
+        } else {
+          tutCard.hidden = true;
+        }
+      }
+
+      document.title = `${sku.name} · 电商策库独立商店`;
+    }
+
+    function renderRelated() {
+      if (!catalogData || !currentGroup) return;
+      const sec = document.getElementById('pd-related-section');
+      const rail = document.getElementById('pd-related-rail');
+      const more = document.getElementById('pd-related-more') as HTMLAnchorElement | null;
+      if (!sec || !rail) return;
+
+      const related = catalogData.spuGroups
+        .filter((g) => g.spuId !== currentGroup!.spuId && g.category === currentGroup!.category)
+        .slice(0, 6);
+      const fallbackRelated =
+        related.length > 0
+          ? related
+          : catalogData.spuGroups.filter((g) => g.spuId !== currentGroup!.spuId).slice(0, 4);
+
+      if (fallbackRelated.length === 0) {
+        sec.hidden = true;
+        return;
+      }
+      sec.hidden = false;
+      if (more) more.href = `/products/?cat=${encodeURIComponent(currentGroup.category)}`;
+      const member = isMemberActive();
+      rail.innerHTML = fallbackRelated.map((g) => renderSpuCardHtml(g, { isMember: member })).join('');
+    }
+
+    document.getElementById('pd-spec-grid')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sku-pick]');
+      if (!btn || btn.disabled || !currentGroup) return;
+      const picked = currentGroup.skus.find((s) => s.skuId === btn.dataset.skuPick);
+      if (picked) {
+        selectedSku = picked;
+        qty = 1;
+        renderSelectedSku();
+      }
+    });
+
+    document.getElementById('pd-qty-minus')?.addEventListener('click', () => {
+      if (qty > 1) {
+        qty -= 1;
+        renderSelectedSku();
+      }
+    });
+
+    document.getElementById('pd-qty-plus')?.addEventListener('click', () => {
+      if (!selectedSku) return;
+      const maxQ = maxQtyForSku(selectedSku);
+      if (qty < maxQ) {
+        qty += 1;
+        renderSelectedSku();
+      }
+    });
+
+    async function handleAddToCart() {
+      if (!selectedSku) return;
+      if (selectedSku.purchaseMode === 'member_only' && !isMemberActive()) {
+        showToast('该规格为会员专享，请先登录或开通会员');
+        return;
+      }
+      try {
+        await addToCart(selectedSku.skuId, qty);
+        showToast(`已加入购物车（${qty} 件）`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '加入购物车失败');
+      }
+    }
+
+    function handleBuyNow() {
+      if (!selectedSku) return;
+      if (selectedSku.purchaseMode === 'member_only' && !isMemberActive()) {
+        if (sessionState?.authenticated) {
+          window.location.href = '/checkout/?sku=store-pro&qty=1';
+        } else {
+          const back = encodeURIComponent(`${window.location.pathname}${window.location.search}`);
+          window.location.href = `/login/?redirect=${back}`;
+        }
+        return;
+      }
+      window.location.href = `/checkout/?sku=${encodeURIComponent(selectedSku.skuId)}&qty=${qty}`;
+    }
+
+    document.getElementById('pd-desk-add')?.addEventListener('click', handleAddToCart);
+    document.getElementById('pd-mob-add')?.addEventListener('click', handleAddToCart);
+    document.getElementById('pd-desk-buy')?.addEventListener('click', handleBuyNow);
+    document.getElementById('pd-mob-buy')?.addEventListener('click', handleBuyNow);
+
+    document.getElementById('pd-related-rail')?.addEventListener('click', async (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-quick-add]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const skuId = btn.dataset.quickAdd;
+      if (!skuId) return;
+      try {
+        await addToCart(skuId, 1);
+        showToast('已加入购物车');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '加入购物车失败');
+      }
+    });
+
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const idParam = params.get('id') || '';
+      const skuParam = params.get('sku') || '';
+
+      const [cat, sess] = await Promise.all([fetchCatalog(), getSession()]);
+      catalogData = cat;
+      sessionState = sess;
+
+      currentGroup = findSpuGroup(cat, idParam || skuParam) || cat.spuGroups[0] || null;
+      if (loadingEl) loadingEl.hidden = true;
+
+      if (!currentGroup) {
+        if (notFoundEl) notFoundEl.hidden = false;
+        return;
+      }
+
+      selectedSku =
+        (skuParam ? currentGroup.skus.find((s) => s.skuId === skuParam) : null) ||
+        currentGroup.skus.find((s) => s.skuId === currentGroup!.defaultSkuId) ||
+        currentGroup.skus[0];
+
+      if (contentEl) contentEl.hidden = false;
+      if (mobBarEl) mobBarEl.hidden = false;
+      renderSelectedSku();
+      renderRelated();
+    }
+
+    void init();
+  </script>
+</StoreLayout>

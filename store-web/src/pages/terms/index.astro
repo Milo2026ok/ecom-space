@@ -1,0 +1,187 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+import {
+  DEFAULT_AFTER_SALE_NOTICE,
+  DEFAULT_TERMS_CONTENT,
+  DEFAULT_TERMS_TITLE,
+  FALLBACK_TERMS,
+} from '../../lib/fallback-data';
+import { DEFAULT_WECHAT_ID, formatQuotaClause } from '../../lib/format';
+
+const defaultParagraphs = DEFAULT_TERMS_CONTENT.split(/\r?\n/)
+  .map((l) => l.trim())
+  .filter(Boolean);
+const defaultClause = formatQuotaClause(FALLBACK_TERMS.memberQuotaPolicy);
+---
+
+<StoreLayout
+  title={DEFAULT_TERMS_TITLE}
+  topbarMode="back"
+  topbarTitle="会员权益与售后说明"
+  backHref="/"
+  showTabBar={false}
+  showSearch={false}
+  canonicalPath="/terms/"
+>
+  <style is:global>
+    .tm-card {
+      max-width: 780px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    .tm-accent {
+      height: 4px;
+      background: linear-gradient(90deg, var(--clay), #df8760);
+    }
+    .tm-head {
+      padding: 18px 16px 14px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, #fcfaf6 0%, #ffffff 100%);
+    }
+    .tm-quota {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      background: #fffcf5;
+      display: grid;
+      gap: 7px;
+    }
+    .tm-body {
+      padding: 16px;
+      display: grid;
+      gap: 10px;
+    }
+    .tm-para {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.78;
+      color: var(--ink);
+      word-break: break-word;
+    }
+    .tm-para.is-clause {
+      padding: 12px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #fcfaf7;
+    }
+    .tm-foot {
+      padding: 14px 16px 18px;
+      border-top: 1px solid var(--line);
+      background: var(--surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+  </style>
+
+  <article class="card tm-card">
+    <div class="tm-accent" aria-hidden="true"></div>
+    <div class="tm-head">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span class="tag tag-clay">正式服务条款</span>
+        <span id="tm-updated" style="font-size:12px;color:var(--ink-3);">商店正式说明</span>
+      </div>
+      <h2 id="tm-title" style="margin:8px 0 0;font-size:21px;font-weight:800;line-height:1.3;">{DEFAULT_TERMS_TITLE}</h2>
+      <p id="tm-summary" class="alert alert-clay" style="margin:10px 0 0;font-size:13px;">{DEFAULT_AFTER_SALE_NOTICE}</p>
+    </div>
+
+    <section class="tm-quota" aria-label="年度会员享权限额规则">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <h3 style="margin:0;font-size:14.5px;font-weight:800;">年度会员享权限额与防共享规则</h3>
+        <div id="tm-quota-pills" style="display:flex;gap:6px;flex-wrap:wrap;">
+          <span class="tag tag-warn">每月限享 3 单</span>
+          <span class="tag tag-warn">全年上限 18 单</span>
+        </div>
+      </div>
+      <p id="tm-quota-clause" style="margin:0;font-size:13px;color:var(--ink-2);line-height:1.68;">{defaultClause}</p>
+    </section>
+
+    <div id="tm-content" class="tm-body">
+      {defaultParagraphs.map((line) => (
+        <p class:list={['tm-para', { 'is-clause': /^\d+\.\s*/.test(line) }]}>{line}</p>
+      ))}
+    </div>
+
+    <footer class="tm-foot">
+      <div style="font-size:13px;color:var(--ink-2);">
+        售后与人工核对微信：<strong id="tm-wechat" class="mono" style="color:var(--ink);">{DEFAULT_WECHAT_ID}</strong>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" id="tm-copy-wx" class="btn btn-outline btn-sm">复制客服微信</button>
+        <a href="/lookup/" class="btn btn-primary btn-sm">前往游客查单 →</a>
+      </div>
+    </footer>
+  </article>
+
+  <script>
+    import { requestStoreApi } from '../../lib/api';
+    import {
+      copyText,
+      DEFAULT_WECHAT_ID,
+      formatDateTime,
+      formatQuotaClause,
+      showToast,
+    } from '../../lib/format';
+    import type { StoreTermsData } from '../../lib/types';
+
+    let currentWx = DEFAULT_WECHAT_ID;
+
+    document.getElementById('tm-copy-wx')?.addEventListener('click', async () => {
+      if (await copyText(currentWx)) showToast(`已复制客服微信：${currentWx}`);
+    });
+
+    async function loadTerms() {
+      try {
+        const data = await requestStoreApi<Partial<StoreTermsData>>('/api/store/terms');
+        const titleEl = document.getElementById('tm-title');
+        const sumEl = document.getElementById('tm-summary');
+        const contentEl = document.getElementById('tm-content');
+        const wxEl = document.getElementById('tm-wechat');
+        const updEl = document.getElementById('tm-updated');
+
+        if (titleEl && data.termsTitle) titleEl.textContent = data.termsTitle;
+        if (sumEl && data.afterSaleNotice) {
+          sumEl.textContent = data.afterSaleNotice.replace(/\/store\/terms\//g, '本页条款');
+        }
+        if (wxEl && data.contactWechat) {
+          currentWx = data.contactWechat.trim() || currentWx;
+          wxEl.textContent = currentWx;
+        }
+        if (updEl && data.updatedAt) {
+          updEl.textContent = `最近更新：${formatDateTime(data.updatedAt)}`;
+        }
+        if (data.memberQuotaPolicy) {
+          const p = data.memberQuotaPolicy;
+          const pills = document.getElementById('tm-quota-pills');
+          const clause = document.getElementById('tm-quota-clause');
+          if (pills) {
+            pills.innerHTML =
+              `<span class="tag tag-warn">${p.monthlyLimit > 0 ? `每月限享 ${p.monthlyLimit} 单` : '每月不限次数'}</span>` +
+              `<span class="tag tag-warn">${p.annualLimit > 0 ? `全年上限 ${p.annualLimit} 单` : '全年不限次数'}</span>`;
+          }
+          if (clause) clause.textContent = formatQuotaClause(p);
+        }
+        if (contentEl && data.termsContent) {
+          const lines = data.termsContent
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+          if (lines.length > 0) {
+            contentEl.textContent = '';
+            for (const line of lines) {
+              const p = document.createElement('p');
+              p.className = /^\d+\.\s*/.test(line) ? 'tm-para is-clause' : 'tm-para';
+              p.textContent = line;
+              contentEl.appendChild(p);
+            }
+          }
+        }
+      } catch {
+        /* retain built-in official terms */
+      }
+    }
+
+    void loadTerms();
+  </script>
+</StoreLayout>

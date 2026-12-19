@@ -1,0 +1,97 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+import { FALLBACK_TUTORIALS } from '../../lib/fallback-data';
+---
+
+<StoreLayout
+  title="使用教程"
+  topbarMode="back"
+  topbarTitle="使用教程与指引"
+  backHref="/"
+  showTabBar={false}
+  showSearch={false}
+  canonicalPath="/tutorials/"
+>
+  <div style="max-width:780px;margin:0 auto;display:grid;gap:12px;">
+    <div style="position:relative;">
+      <input
+        id="tut-search"
+        type="search"
+        class="input"
+        placeholder="搜索教程关键词，如 ChatGPT、礼品卡、Claude、API..."
+        aria-label="搜索教程"
+      />
+    </div>
+
+    <div id="tut-list" style="display:grid;gap:10px;">
+      {FALLBACK_TUTORIALS.map((t) => (
+        <a class="card card-pad" href={`/tutorial/?slug=${encodeURIComponent(t.slug)}`} style="display:grid;gap:6px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span class="tag tag-clay">实战指南</span>
+            <span style="font-size:12px;color:var(--clay-deep);font-weight:700;">阅读全文 →</span>
+          </div>
+          <h2 style="margin:0;font-size:16px;font-weight:800;line-height:1.4;">{t.title}</h2>
+          <p style="margin:0;font-size:13px;color:var(--ink-2);line-height:1.6;">{t.summary}</p>
+        </a>
+      ))}
+    </div>
+  </div>
+
+  <script>
+    import { requestStoreApi } from '../../lib/api';
+    import { FALLBACK_TUTORIALS } from '../../lib/fallback-data';
+    import { escapeHtml } from '../../lib/format';
+    import type { StoreTutorialSummary } from '../../lib/types';
+
+    let tutorials: StoreTutorialSummary[] = FALLBACK_TUTORIALS.map(({ contentMd: _c, ...rest }) => rest);
+    const listEl = document.getElementById('tut-list');
+    const searchInput = document.getElementById('tut-search') as HTMLInputElement | null;
+
+    function render(q = '') {
+      if (!listEl) return;
+      const needle = q.trim().toLowerCase();
+      const filtered = needle
+        ? tutorials.filter((t) => `${t.title} ${t.summary} ${t.relatedSkus.join(' ')}`.toLowerCase().includes(needle))
+        : tutorials;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="empty-box">
+            <p class="empty-title">未找到相关教程</p>
+            <p class="empty-desc">换个关键词试试，或直接前往商品中心查看各商品说明。</p>
+          </div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered
+        .map(
+          (t) => `
+          <a class="card card-pad" href="/tutorial/?slug=${encodeURIComponent(t.slug)}" style="display:grid;gap:6px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="tag tag-clay">实战指南</span>
+              <span style="font-size:12px;color:var(--clay-deep);font-weight:700;">阅读全文 →</span>
+            </div>
+            <h2 style="margin:0;font-size:16px;font-weight:800;line-height:1.4;">${escapeHtml(t.title)}</h2>
+            <p style="margin:0;font-size:13px;color:var(--ink-2);line-height:1.6;">${escapeHtml(t.summary)}</p>
+          </a>`,
+        )
+        .join('');
+    }
+
+    searchInput?.addEventListener('input', () => render(searchInput.value));
+
+    async function init() {
+      try {
+        const res = await requestStoreApi<{ tutorials?: StoreTutorialSummary[] }>('/api/store/tutorials');
+        if (Array.isArray(res.tutorials) && res.tutorials.length > 0) {
+          tutorials = res.tutorials;
+          render(searchInput?.value || '');
+        }
+      } catch {
+        /* keep fallback */
+      }
+    }
+
+    void init();
+  </script>
+</StoreLayout>

@@ -1,0 +1,249 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+---
+
+<StoreLayout
+  title="注册账号"
+  topbarMode="back"
+  topbarTitle="注册账号"
+  backHref="/login/"
+  showTabBar={false}
+  showSearch={false}
+  showCartBtn={false}
+  canonicalPath="/register/"
+>
+  <style is:global>
+    .auth-wrap {
+      max-width: 440px;
+      margin: 12px auto 0;
+      display: grid;
+      gap: 14px;
+    }
+    .auth-card {
+      padding: 20px 18px;
+      display: grid;
+      gap: 14px;
+    }
+    .strength-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      margin-top: 4px;
+    }
+    .strength-seg {
+      height: 5px;
+      border-radius: 999px;
+      background: var(--line);
+      transition: background 180ms ease;
+    }
+    .strength-seg.is-weak { background: var(--danger); }
+    .strength-seg.is-mid { background: var(--warn); }
+    .strength-seg.is-strong { background: var(--success); }
+    .agree-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+    .agree-row input {
+      width: 19px;
+      height: 19px;
+      margin-top: 1px;
+      accent-color: var(--clay);
+      flex-shrink: 0;
+    }
+  </style>
+
+  <div class="auth-wrap">
+    <section class="card auth-card">
+      <div>
+        <span class="tag tag-clay" style="margin-bottom:8px;">新用户注册</span>
+        <h2 style="margin:0;font-size:20px;font-weight:800;">创建独立商店账号</h2>
+        <p style="margin:4px 0 0;font-size:13px;color:var(--ink-2);">
+          注册后自动登录，支持保存购物车、统一管理订单与历史订单归集。
+        </p>
+      </div>
+
+      <div id="reg-error" class="alert alert-danger" hidden role="alert"></div>
+
+      <form id="reg-form" style="display:grid;gap:12px;" novalidate>
+        <div class="field">
+          <label class="field-label" for="reg-email">常用邮箱 *</label>
+          <input
+            id="reg-email"
+            type="email"
+            class="input"
+            placeholder="建议使用之前下单相同的邮箱"
+            autocomplete="email"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="reg-password">
+            <span>设置密码 *</span>
+            <span id="reg-strength-label" style="font-size:11.5px;color:var(--ink-3);">8–64 位，含字母与数字</span>
+          </label>
+          <input
+            id="reg-password"
+            type="password"
+            class="input"
+            placeholder="请输入 8–64 位密码（含字母与数字）"
+            autocomplete="new-password"
+            required
+          />
+          <div class="strength-bar" aria-hidden="true">
+            <span id="seg-1" class="strength-seg"></span>
+            <span id="seg-2" class="strength-seg"></span>
+            <span id="seg-3" class="strength-seg"></span>
+          </div>
+          <p id="reg-strength-hint" class="field-hint">请勿与查单密码（4–6 位）设置成相同口令。</p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="reg-confirm">确认密码 *</label>
+          <input
+            id="reg-confirm"
+            type="password"
+            class="input"
+            placeholder="请再次输入密码"
+            autocomplete="new-password"
+            required
+          />
+        </div>
+
+        <div id="reg-code-wrap" class="field" hidden>
+          <label class="field-label" for="reg-code">邮箱验证码（6 位）*</label>
+          <input id="reg-code" type="text" class="input" maxlength="6" placeholder="请输入 6 位数字验证码" />
+        </div>
+
+        <label class="agree-row">
+          <input type="checkbox" id="reg-agree" />
+          <span>
+            我已阅读并同意
+            <a href="/terms/" target="_blank" style="color:var(--clay-deep);font-weight:700;text-decoration:underline;">《商店会员权益与售后保障说明》</a>
+          </span>
+        </label>
+
+        <button type="submit" id="reg-submit" class="btn btn-primary btn-lg btn-block">注册并登录</button>
+      </form>
+
+      <div style="text-align:center;font-size:13px;color:var(--ink-2);">
+        已有账号？
+        <a id="reg-to-login" href="/login/" style="color:var(--clay-deep);font-weight:700;">直接登录</a>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    import { StoreApiError } from '../../lib/api';
+    import { mergeGuestCartIntoServer } from '../../lib/cart';
+    import {
+      checkPasswordStrength,
+      isValidEmail,
+      sanitizeRedirectPath,
+      showToast,
+    } from '../../lib/format';
+    import { registerAccount } from '../../lib/session';
+
+    const form = document.getElementById('reg-form') as HTMLFormElement | null;
+    const emailInput = document.getElementById('reg-email') as HTMLInputElement | null;
+    const pwdInput = document.getElementById('reg-password') as HTMLInputElement | null;
+    const confirmInput = document.getElementById('reg-confirm') as HTMLInputElement | null;
+    const codeWrap = document.getElementById('reg-code-wrap');
+    const codeInput = document.getElementById('reg-code') as HTMLInputElement | null;
+    const agreeInput = document.getElementById('reg-agree') as HTMLInputElement | null;
+    const submitBtn = document.getElementById('reg-submit') as HTMLButtonElement | null;
+    const errBox = document.getElementById('reg-error');
+    const loginLink = document.getElementById('reg-to-login') as HTMLAnchorElement | null;
+
+    const params = new URLSearchParams(window.location.search);
+    const redirectTarget = sanitizeRedirectPath(params.get('redirect'), '/me/');
+    if (loginLink && params.get('redirect')) {
+      loginLink.href = `/login/?redirect=${encodeURIComponent(redirectTarget)}`;
+    }
+
+    pwdInput?.addEventListener('input', () => {
+      const res = checkPasswordStrength(pwdInput.value);
+      const lbl = document.getElementById('reg-strength-label');
+      const hint = document.getElementById('reg-strength-hint');
+      const s1 = document.getElementById('seg-1');
+      const s2 = document.getElementById('seg-2');
+      const s3 = document.getElementById('seg-3');
+      if (lbl) lbl.textContent = `强度：${res.label}`;
+      if (hint) hint.textContent = res.hint;
+      [s1, s2, s3].forEach((el) => {
+        if (el) el.className = 'strength-seg';
+      });
+      if (res.score === 1 && s1) s1.classList.add('is-weak');
+      if (res.score === 2 && s1 && s2) {
+        s1.classList.add('is-mid');
+        s2.classList.add('is-mid');
+      }
+      if (res.score === 3 && s1 && s2 && s3) {
+        s1.classList.add('is-strong');
+        s2.classList.add('is-strong');
+        s3.classList.add('is-strong');
+      }
+    });
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!emailInput || !pwdInput || !confirmInput || !submitBtn || !errBox) return;
+      errBox.hidden = true;
+
+      const email = emailInput.value.trim();
+      const pwd = pwdInput.value;
+      const pwd2 = confirmInput.value;
+
+      if (!isValidEmail(email)) {
+        errBox.hidden = false;
+        errBox.textContent = '请输入格式正确的邮箱地址';
+        emailInput.focus();
+        return;
+      }
+      const strength = checkPasswordStrength(pwd);
+      if (!strength.valid) {
+        errBox.hidden = false;
+        errBox.textContent = strength.hint;
+        pwdInput.focus();
+        return;
+      }
+      if (pwd !== pwd2) {
+        errBox.hidden = false;
+        errBox.textContent = '两次输入的密码不一致，请核对';
+        confirmInput.focus();
+        return;
+      }
+      if (!agreeInput?.checked) {
+        errBox.hidden = false;
+        errBox.textContent = '请先勾选同意《商店会员权益与售后保障说明》';
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = '正在注册...';
+
+      try {
+        await registerAccount(email, pwd, codeInput?.value.trim());
+        await mergeGuestCartIntoServer();
+        showToast('注册成功，已自动登录');
+        window.location.href = redirectTarget;
+      } catch (err) {
+        errBox.hidden = false;
+        if (err instanceof StoreApiError) {
+          errBox.textContent = err.message;
+          if (err.code === 'EMAIL_CODE_REQUIRED' && codeWrap) {
+            codeWrap.hidden = false;
+          }
+        } else {
+          errBox.textContent = err instanceof Error ? err.message : '注册失败，请稍后重试';
+        }
+        submitBtn.disabled = false;
+        submitBtn.textContent = '注册并登录';
+      }
+    });
+  </script>
+</StoreLayout>

@@ -1,0 +1,108 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+---
+
+<StoreLayout
+  title="教程详情"
+  topbarMode="back"
+  topbarTitle="使用教程"
+  backHref="/tutorials/"
+  showTabBar={false}
+  showSearch={false}
+  canonicalPath="/tutorial/"
+>
+  <div style="max-width:740px;margin:0 auto;display:grid;gap:14px;">
+    <div id="td-loading" class="card card-pad" style="display:grid;gap:10px;">
+      <div class="skeleton" style="height:26px;width:72%;"></div>
+      <div class="skeleton" style="height:120px;"></div>
+    </div>
+
+    <div id="td-not-found" class="empty-box" hidden>
+      <p class="empty-title">未找到该教程</p>
+      <a href="/tutorials/" class="btn btn-primary btn-sm">返回教程列表</a>
+    </div>
+
+    <article id="td-article" class="card card-pad" style="display:grid;gap:12px;" hidden>
+      <div>
+        <span class="tag tag-clay" style="margin-bottom:8px;">使用指引</span>
+        <h2 id="td-title" style="margin:0;font-size:20px;font-weight:800;line-height:1.35;"></h2>
+        <p id="td-summary" style="margin:6px 0 0;font-size:13.5px;color:var(--ink-2);line-height:1.6;"></p>
+      </div>
+      <hr style="border:0;border-top:1px solid var(--line);margin:2px 0;" />
+      <div id="td-body" class="md-body"></div>
+    </article>
+
+    <section id="td-related" hidden style="display:grid;gap:10px;">
+      <h3 class="section-title">关联商品直达</h3>
+      <div id="td-related-grid" class="product-grid"></div>
+    </section>
+  </div>
+
+  <script>
+    import { requestStoreApi } from '../../lib/api';
+    import { fetchCatalog, findSpuGroup } from '../../lib/catalog';
+    import { FALLBACK_TUTORIALS } from '../../lib/fallback-data';
+    import { renderSafeMarkdown } from '../../lib/markdown';
+    import { renderSpuCardHtml } from '../../lib/render';
+    import type { StoreSpuGroup, StoreTutorialDetail } from '../../lib/types';
+
+    const loadingEl = document.getElementById('td-loading');
+    const notFoundEl = document.getElementById('td-not-found');
+    const articleEl = document.getElementById('td-article');
+
+    async function init() {
+      const slug = new URLSearchParams(window.location.search).get('slug')?.trim() || '';
+      let tut: StoreTutorialDetail | null = null;
+
+      if (slug) {
+        try {
+          const res = await requestStoreApi<{ tutorial?: StoreTutorialDetail }>(
+            `/api/store/tutorials/${encodeURIComponent(slug)}`,
+          );
+          if (res.tutorial) tut = res.tutorial;
+        } catch {
+          tut = FALLBACK_TUTORIALS.find((t) => t.slug === slug) || null;
+        }
+      } else {
+        tut = FALLBACK_TUTORIALS[0] || null;
+      }
+
+      if (loadingEl) loadingEl.hidden = true;
+      if (!tut) {
+        if (notFoundEl) notFoundEl.hidden = false;
+        return;
+      }
+
+      if (articleEl) articleEl.hidden = false;
+      const titleEl = document.getElementById('td-title');
+      const sumEl = document.getElementById('td-summary');
+      const bodyEl = document.getElementById('td-body');
+      if (titleEl) titleEl.textContent = tut.title;
+      if (sumEl) sumEl.textContent = tut.summary;
+      if (bodyEl) bodyEl.innerHTML = renderSafeMarkdown(tut.contentMd);
+      document.title = `${tut.title} · 电商策库独立商店`;
+
+      // Render related products
+      if (Array.isArray(tut.relatedSkus) && tut.relatedSkus.length > 0) {
+        const cat = await fetchCatalog();
+        const seen = new Set<string>();
+        const groups: StoreSpuGroup[] = [];
+        for (const skuId of tut.relatedSkus) {
+          const g = findSpuGroup(cat, skuId);
+          if (g && !seen.has(g.spuId)) {
+            seen.add(g.spuId);
+            groups.push(g);
+          }
+        }
+        const relSec = document.getElementById('td-related');
+        const relGrid = document.getElementById('td-related-grid');
+        if (relSec && relGrid && groups.length > 0) {
+          relSec.hidden = false;
+          relGrid.innerHTML = groups.map((g) => renderSpuCardHtml(g)).join('');
+        }
+      }
+    }
+
+    void init();
+  </script>
+</StoreLayout>

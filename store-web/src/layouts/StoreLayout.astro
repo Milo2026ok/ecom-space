@@ -1,0 +1,127 @@
+---
+import '../styles/global.css';
+import TopBar from '../components/TopBar.astro';
+import TabBar from '../components/TabBar.astro';
+import { STORE_FOOTER_DISCLAIMER } from '../lib/fallback-data';
+import { MAIN_SITE_URL, STORE_NAME } from '../lib/format';
+
+export interface Props {
+  title: string;
+  description?: string;
+  activeTab?: 'home' | 'products' | 'cart' | 'me' | 'none';
+  topbarMode?: 'brand' | 'back';
+  topbarTitle?: string;
+  backHref?: string;
+  showTabBar?: boolean;
+  hasActionBar?: boolean;
+  showSearch?: boolean;
+  showCartBtn?: boolean;
+  showFooter?: boolean;
+  canonicalPath?: string;
+}
+
+const {
+  title,
+  description = '电商策库独立商店 · 提供海外 AI 自有账号合规代充、美区/港区 Apple 礼品卡与商店年度会员直供服务。',
+  activeTab = 'none',
+  topbarMode = 'brand',
+  topbarTitle,
+  backHref = '/',
+  showTabBar = true,
+  hasActionBar = false,
+  showSearch = true,
+  showCartBtn = true,
+  showFooter = true,
+  canonicalPath = Astro.url.pathname,
+} = Astro.props;
+
+const fullTitle = title.includes(STORE_NAME) ? title : `${title} · ${STORE_NAME}`;
+const canonicalUrl = new URL(canonicalPath, Astro.site || 'https://shop.quceku.app').href;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#faf8f4" />
+  </head>
+  <body class:list={[{ 'has-tabbar': showTabBar, 'has-actionbar': hasActionBar }]}>
+    <div class="app-shell">
+      <TopBar
+        mode={topbarMode}
+        title={topbarTitle || title}
+        backHref={backHref}
+        activeTab={activeTab}
+        showSearch={showSearch}
+        showCartBtn={showCartBtn}
+      />
+
+      <main class="app-main">
+        <slot />
+
+        {showFooter && (
+          <footer class="store-footer">
+            <div class="store-footer-links">
+              <a href="/terms/">会员与售后条款</a>
+              <a href="/tutorials/">使用教程</a>
+              <a href="/lookup/">游客查单</a>
+              <a href={MAIN_SITE_URL} target="_blank" rel="noopener noreferrer">电商策库主站 ↗</a>
+            </div>
+            <p style="margin:0;">{STORE_FOOTER_DISCLAIMER}</p>
+          </footer>
+        )}
+      </main>
+
+      {showTabBar && <TabBar activeTab={activeTab} />}
+    </div>
+
+    <script>
+      import { refreshCartBadge } from '../lib/cart';
+      import { isLocalMockEnabled } from '../lib/mock-adapter';
+
+      function syncBadges(count: number) {
+        const text = count > 99 ? '99+' : String(count);
+        document.querySelectorAll<HTMLElement>('[data-cart-badge]').forEach((el) => {
+          el.textContent = text;
+          el.hidden = count <= 0;
+        });
+      }
+
+      window.addEventListener('store:cart-changed', (ev) => {
+        const detail = (ev as CustomEvent<{ count?: number }>).detail;
+        if (detail && typeof detail.count === 'number') {
+          syncBadges(detail.count);
+        }
+      });
+
+      // Keep local preview flag active across navigation only on localhost
+      if (isLocalMockEnabled()) {
+        /* sessionStorage flag already set by isLocalMockEnabled */
+      }
+
+      // Smart back button fallback
+      document.querySelectorAll<HTMLAnchorElement>('[data-smart-back]').forEach((link) => {
+        link.addEventListener('click', (e) => {
+          const fallback = link.getAttribute('data-smart-back') || '/';
+          if (
+            document.referrer &&
+            document.referrer.startsWith(window.location.origin) &&
+            window.history.length > 1
+          ) {
+            e.preventDefault();
+            window.history.back();
+            return;
+          }
+          link.setAttribute('href', fallback);
+        });
+      });
+
+      void refreshCartBadge().then(syncBadges);
+    </script>
+  </body>
+</html>

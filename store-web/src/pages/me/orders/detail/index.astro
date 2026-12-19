@@ -1,0 +1,249 @@
+---
+import StoreLayout from '../../../../layouts/StoreLayout.astro';
+import { DEFAULT_WECHAT_ID } from '../../../../lib/format';
+---
+
+<StoreLayout
+  title="订单详情"
+  topbarMode="back"
+  topbarTitle="订单详情"
+  backHref="/me/orders/"
+  showTabBar={false}
+  showSearch={false}
+  canonicalPath="/me/orders/detail/"
+>
+  <div style="max-width:740px;margin:0 auto;display:grid;gap:12px;">
+    <div id="od-loading" style="display:grid;gap:10px;">
+      <div class="skeleton" style="height:110px;border-radius:12px;"></div>
+      <div class="skeleton" style="height:180px;border-radius:12px;"></div>
+    </div>
+
+    <div id="od-error" class="empty-box" hidden>
+      <p id="od-error-title" class="empty-title">无法查看该订单</p>
+      <p id="od-error-desc" class="empty-desc">请确认已登录归属账号，或返回订单列表重试。</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+        <a href="/me/orders/" class="btn btn-primary btn-sm">返回我的订单</a>
+        <a href="/login/?redirect=/me/orders/" class="btn btn-outline btn-sm">登录账号</a>
+      </div>
+    </div>
+
+    <div id="od-content" style="display:grid;gap:12px;" hidden>
+      <section class="card card-pad" style="display:grid;gap:8px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span id="od-status-tag" class="tag tag-neutral"></span>
+          <span id="od-created" style="font-size:12px;color:var(--ink-3);"></span>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="font-size:13.5px;color:var(--ink-2);">
+            订单号：<strong id="od-id" class="mono" style="color:var(--ink);"></strong>
+          </div>
+          <button type="button" id="od-copy-id" class="btn btn-outline btn-sm">复制订单号</button>
+        </div>
+      </section>
+
+      <section class="card card-pad" style="display:grid;gap:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <h2 class="section-title">商品明细与卡密交付</h2>
+          <span class="tag tag-guest">仅内存展示</span>
+        </div>
+        <div id="od-items" style="display:grid;gap:10px;"></div>
+      </section>
+
+      <section class="card card-pad" style="display:grid;gap:8px;font-size:13.5px;">
+        <h2 class="section-title" style="margin-bottom:4px;">金额与联系信息</h2>
+        <div style="display:flex;justify-content:space-between;">
+          <span style="color:var(--ink-2);">商品小计</span>
+          <span id="od-subtotal" class="num">¥0</span>
+        </div>
+        <div id="od-discount-row" style="display:flex;justify-content:space-between;" hidden>
+          <span style="color:var(--success);">优惠减免</span>
+          <span id="od-discount" class="num" style="color:var(--success);font-weight:700;">−¥0</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid var(--line);font-weight:800;font-size:15.5px;">
+          <span>实付总额</span>
+          <span id="od-total" class="num" style="color:var(--clay-deep);">¥0</span>
+        </div>
+        <div id="od-contact-row" style="font-size:12.5px;color:var(--ink-2);padding-top:6px;"></div>
+      </section>
+
+      <section class="card card-pad" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <div style="font-size:13px;color:var(--ink-2);">
+          售后或人工核对请联系客服微信：<strong class="mono" style="color:var(--ink);">{DEFAULT_WECHAT_ID}</strong>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="od-copy-wx" class="btn btn-outline btn-sm" data-wx={DEFAULT_WECHAT_ID}>复制微信</button>
+          <a href="/terms/" class="btn btn-soft btn-sm">查看售后条款</a>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    import { requestStoreApi } from '../../../../lib/api';
+    import {
+      copyText,
+      describeLineFulfillment,
+      describeOrderStatus,
+      escapeHtml,
+      formatCents,
+      formatDateTime,
+      showToast,
+    } from '../../../../lib/format';
+    import { getSession } from '../../../../lib/session';
+    import type { OrderDetail } from '../../../../lib/types';
+
+    const loadingEl = document.getElementById('od-loading');
+    const errorEl = document.getElementById('od-error');
+    const contentEl = document.getElementById('od-content');
+    const itemsEl = document.getElementById('od-items');
+
+    let currentOrderId = '';
+
+    function renderDetail(order: OrderDetail) {
+      if (loadingEl) loadingEl.hidden = true;
+      if (contentEl) contentEl.hidden = false;
+
+      currentOrderId = order.orderId;
+      const st = describeOrderStatus(order.status, order.fulfillmentStatus);
+      const tagCls =
+        st.tone === 'success'
+          ? 'tag-success'
+          : st.tone === 'warn'
+            ? 'tag-warn'
+            : st.tone === 'danger'
+              ? 'tag-danger'
+              : st.tone === 'clay'
+                ? 'tag-clay'
+                : 'tag-neutral';
+
+      const statusTag = document.getElementById('od-status-tag');
+      if (statusTag) {
+        statusTag.className = `tag ${tagCls}`;
+        statusTag.textContent = st.label;
+      }
+      const createdEl = document.getElementById('od-created');
+      if (createdEl) createdEl.textContent = formatDateTime(order.createdAt);
+      const idEl = document.getElementById('od-id');
+      if (idEl) idEl.textContent = order.orderId;
+
+      if (itemsEl) {
+        const lines = Array.isArray(order.items) && order.items.length > 0 ? order.items : [];
+        itemsEl.innerHTML = lines
+          .map((item) => {
+            const lf = describeLineFulfillment(item.fulfillmentStatus || order.fulfillmentStatus);
+            const lCls =
+              lf.tone === 'success'
+                ? 'tag-success'
+                : lf.tone === 'warn'
+                  ? 'tag-warn'
+                  : lf.tone === 'danger'
+                    ? 'tag-danger'
+                    : lf.tone === 'clay'
+                      ? 'tag-clay'
+                      : 'tag-neutral';
+            const code = st.canRevealCode ? item.deliveryCode || item.voucherCode || '' : '';
+            return `
+              <div style="padding:12px;border-radius:10px;border:1px solid var(--line);background:#fcfaf7;display:grid;gap:8px;">
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
+                  <div>
+                    <div style="font-size:14px;font-weight:700;">${escapeHtml(item.name)}</div>
+                    <div style="font-size:12px;color:var(--ink-2);margin-top:2px;">
+                      ${escapeHtml(item.specLabel || '')} × ${item.quantity} · <span class="num">${formatCents(item.lineAmountCents)}</span>
+                    </div>
+                  </div>
+                  <span class="tag ${lCls}">${escapeHtml(lf.label)}</span>
+                </div>
+                ${
+                  code
+                    ? `<div class="code-box">
+                         <span class="code-text">${escapeHtml(code)}</span>
+                         <button type="button" class="btn btn-soft btn-sm" data-copy-code="${escapeHtml(code)}">复制卡密</button>
+                       </div>`
+                    : st.isPaid
+                      ? `<div style="font-size:12px;color:var(--ink-2);">人工履约或补货处理中，完成后将在此处展示凭证。</div>`
+                      : ''
+                }
+                ${
+                  Array.isArray(item.usageSteps) && item.usageSteps.length > 0
+                    ? `<ol style="margin:2px 0 0;padding-left:18px;font-size:12.5px;color:var(--ink-2);line-height:1.6;">
+                         ${item.usageSteps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}
+                       </ol>`
+                    : ''
+                }
+                ${
+                  item.tutorialSlug
+                    ? `<a href="/tutorial/?slug=${encodeURIComponent(item.tutorialSlug)}" style="font-size:12.5px;font-weight:700;color:var(--clay-deep);">阅读配套使用教程 →</a>`
+                    : ''
+                }
+              </div>`;
+          })
+          .join('');
+      }
+
+      const subEl = document.getElementById('od-subtotal');
+      const discRow = document.getElementById('od-discount-row');
+      const discEl = document.getElementById('od-discount');
+      const totalEl = document.getElementById('od-total');
+      const contactEl = document.getElementById('od-contact-row');
+
+      if (subEl) subEl.textContent = formatCents(order.subtotalCents ?? order.amountCents);
+      if (discRow && discEl) {
+        const d = order.discountCents || 0;
+        discRow.hidden = d <= 0;
+        discEl.textContent = `−${formatCents(d)}`;
+      }
+      if (totalEl) totalEl.textContent = formatCents(order.amountCents);
+      if (contactEl) {
+        contactEl.textContent = [
+          order.contact ? `联系邮箱：${order.contact}` : '',
+          order.accountInfo ? `下单备注：${order.accountInfo}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      }
+    }
+
+    itemsEl?.addEventListener('click', async (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-copy-code]');
+      if (!btn) return;
+      const code = btn.dataset.copyCode || '';
+      if (await copyText(code)) showToast('已复制卡密');
+    });
+
+    document.getElementById('od-copy-id')?.addEventListener('click', async () => {
+      if (currentOrderId && (await copyText(currentOrderId))) showToast('已复制订单号');
+    });
+
+    document.getElementById('od-copy-wx')?.addEventListener('click', async (e) => {
+      const wx = (e.currentTarget as HTMLButtonElement).dataset.wx || '';
+      if (wx && (await copyText(wx))) showToast(`已复制客服微信：${wx}`);
+    });
+
+    async function init() {
+      const id = new URLSearchParams(window.location.search).get('id')?.trim() || '';
+      const sess = await getSession();
+      if (!sess.authenticated || !id) {
+        if (loadingEl) loadingEl.hidden = true;
+        if (errorEl) errorEl.hidden = false;
+        return;
+      }
+
+      try {
+        const res = await requestStoreApi<{ order?: OrderDetail }>(
+          `/api/store/account/orders/${encodeURIComponent(id)}`,
+        );
+        if (!res.order) throw new Error('未找到订单');
+        renderDetail(res.order);
+      } catch (err) {
+        if (loadingEl) loadingEl.hidden = true;
+        if (errorEl) {
+          errorEl.hidden = false;
+          const desc = document.getElementById('od-error-desc');
+          if (desc) desc.textContent = err instanceof Error ? err.message : '加载订单详情失败';
+        }
+      }
+    }
+
+    void init();
+  </script>
+</StoreLayout>

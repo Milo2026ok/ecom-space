@@ -1,0 +1,165 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+import { DEFAULT_WECHAT_ID } from '../../lib/format';
+---
+
+<StoreLayout
+  title="找回密码"
+  topbarMode="back"
+  topbarTitle="重置登录密码"
+  backHref="/login/"
+  showTabBar={false}
+  showSearch={false}
+  showCartBtn={false}
+  canonicalPath="/reset-password/"
+>
+  <div style="max-width:440px;margin:12px auto 0;display:grid;gap:14px;">
+    <section class="card card-pad" style="display:grid;gap:14px;">
+      <div>
+        <h2 style="margin:0;font-size:19px;font-weight:800;">通过邮箱验证码重置密码</h2>
+        <p style="margin:4px 0 0;font-size:13px;color:var(--ink-2);">
+          重置密码后，其他设备上的登录会话将自动失效，请使用新密码重新登录。
+        </p>
+      </div>
+
+      <div id="rp-msg" class="alert" hidden role="status"></div>
+
+      <form id="rp-form" style="display:grid;gap:12px;" novalidate>
+        <div class="field">
+          <label class="field-label" for="rp-email">注册邮箱</label>
+          <div class="input-group">
+            <input id="rp-email" type="email" class="input" placeholder="name@example.com" autocomplete="email" required />
+            <button type="button" id="rp-send-btn" class="btn btn-outline">发送验证码</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="rp-code">6 位邮箱验证码</label>
+          <input id="rp-code" type="text" class="input" maxlength="6" placeholder="请输入 6 位数字验证码" inputmode="numeric" required />
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="rp-new-pwd">新密码（8–64 位，含字母与数字）</label>
+          <input id="rp-new-pwd" type="password" class="input" placeholder="请输入新密码" autocomplete="new-password" required />
+        </div>
+
+        <button type="submit" id="rp-submit" class="btn btn-primary btn-lg btn-block">确认重置密码</button>
+      </form>
+    </section>
+
+    <div class="card card-pad" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <div style="font-size:12.5px;color:var(--ink-2);line-height:1.55;">
+        若未收到邮件验证码或无法登录原邮箱，请联系客服微信 <strong class="mono">{DEFAULT_WECHAT_ID}</strong> 人工核验协助。
+      </div>
+      <button type="button" id="rp-copy-wx" class="btn btn-outline btn-sm" data-wx={DEFAULT_WECHAT_ID}>复制客服微信</button>
+    </div>
+  </div>
+
+  <script>
+    import { requestStoreApi, StoreApiError } from '../../lib/api';
+    import { checkPasswordStrength, copyText, isValidEmail, showToast } from '../../lib/format';
+
+    const emailInput = document.getElementById('rp-email') as HTMLInputElement | null;
+    const sendBtn = document.getElementById('rp-send-btn') as HTMLButtonElement | null;
+    const codeInput = document.getElementById('rp-code') as HTMLInputElement | null;
+    const pwdInput = document.getElementById('rp-new-pwd') as HTMLInputElement | null;
+    const submitBtn = document.getElementById('rp-submit') as HTMLButtonElement | null;
+    const msgBox = document.getElementById('rp-msg');
+
+    function setMsg(text: string, tone: 'success' | 'danger' | 'clay') {
+      if (!msgBox) return;
+      msgBox.hidden = false;
+      msgBox.className = `alert alert-${tone}`;
+      msgBox.textContent = text;
+    }
+
+    let sendTimer: number | null = null;
+    function startSendCooldown(sec: number) {
+      if (!sendBtn) return;
+      if (sendTimer !== null) window.clearInterval(sendTimer);
+      let left = sec;
+      const tick = () => {
+        if (left <= 0) {
+          if (sendTimer !== null) window.clearInterval(sendTimer);
+          sendTimer = null;
+          sendBtn.disabled = false;
+          sendBtn.textContent = '重新发送';
+          return;
+        }
+        sendBtn.disabled = true;
+        sendBtn.textContent = `${left}s`;
+        left -= 1;
+      };
+      tick();
+      sendTimer = window.setInterval(tick, 1000);
+    }
+
+    sendBtn?.addEventListener('click', async () => {
+      const email = emailInput?.value.trim() || '';
+      if (!isValidEmail(email)) {
+        setMsg('请先输入有效的注册邮箱', 'danger');
+        emailInput?.focus();
+        return;
+      }
+      sendBtn.disabled = true;
+      try {
+        const res = await requestStoreApi<{ message?: string }>('/api/store/auth/password/reset/request', {
+          method: 'POST',
+          body: { email },
+        });
+        setMsg(res.message || '若该邮箱已注册，验证码已发送至邮箱，10 分钟内有效。', 'success');
+        startSendCooldown(60);
+      } catch (err) {
+        const retry = err instanceof StoreApiError && err.retryAfterSeconds > 0 ? err.retryAfterSeconds : 0;
+        setMsg(err instanceof Error ? err.message : '发送失败，请稍后重试', 'danger');
+        if (retry > 0) startSendCooldown(retry);
+        else sendBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('rp-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = emailInput?.value.trim() || '';
+      const code = codeInput?.value.trim() || '';
+      const newPassword = pwdInput?.value || '';
+
+      if (!isValidEmail(email)) {
+        setMsg('请输入有效的邮箱地址', 'danger');
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        setMsg('请输入 6 位数字验证码', 'danger');
+        return;
+      }
+      const strength = checkPasswordStrength(newPassword);
+      if (!strength.valid) {
+        setMsg(strength.hint, 'danger');
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '正在重置...';
+      }
+      try {
+        await requestStoreApi('/api/store/auth/password/reset/confirm', {
+          method: 'POST',
+          body: { email, code, newPassword },
+        });
+        showToast('密码已重置，请使用新密码登录');
+        window.location.href = '/login/';
+      } catch (err) {
+        setMsg(err instanceof Error ? err.message : '重置失败，请核对验证码后重试', 'danger');
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '确认重置密码';
+        }
+      }
+    });
+
+    document.getElementById('rp-copy-wx')?.addEventListener('click', async (e) => {
+      const wx = (e.currentTarget as HTMLButtonElement).dataset.wx || '';
+      if (wx && (await copyText(wx))) showToast(`已复制客服微信：${wx}`);
+    });
+  </script>
+</StoreLayout>

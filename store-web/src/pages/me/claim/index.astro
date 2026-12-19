@@ -1,0 +1,281 @@
+---
+import StoreLayout from '../../../layouts/StoreLayout.astro';
+---
+
+<StoreLayout
+  title="历史订单归集"
+  topbarMode="back"
+  topbarTitle="历史订单归集"
+  backHref="/me/"
+  showTabBar={false}
+  showSearch={false}
+  canonicalPath="/me/claim/"
+>
+  <style is:global>
+    .claim-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 4px;
+      border-radius: var(--radius-md);
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+    }
+    .claim-tab {
+      min-height: 40px;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-2);
+      text-align: center;
+      line-height: 1.25;
+    }
+    .claim-tab.is-active {
+      background: var(--surface);
+      color: var(--clay-deep);
+      font-weight: 700;
+      box-shadow: var(--shadow-xs);
+    }
+  </style>
+
+  <div style="max-width:540px;margin:0 auto;display:grid;gap:12px;">
+    <div class="alert alert-clay" style="font-size:12.5px;line-height:1.6;">
+      <strong>安全归集说明：</strong>为保护您的订单与卡密隐私，系统<strong>不会仅凭邮箱直接归集</strong>历史订单，必须通过「原查单密码」「同邮箱验证码」或「旧 QQ 号 + 原查单密码」完成核验后方可归属当前账号。
+    </div>
+
+    <div id="claim-need-login" class="empty-box" hidden>
+      <p class="empty-title">请先登录账号</p>
+      <p class="empty-desc">登录独立商店账号后，即可将此前免登录下单的历史订单与会员权益安全并入本账号。</p>
+      <a href="/login/?redirect=/me/claim/" class="btn btn-primary btn-sm">去登录账号</a>
+    </div>
+
+    <section id="claim-card" class="card card-pad" style="display:grid;gap:14px;" hidden>
+      <div style="font-size:13px;color:var(--ink-2);">
+        当前归属账号：<strong id="claim-user-email" style="color:var(--ink);"></strong>
+      </div>
+
+      <div id="claim-mode-tabs" class="claim-tabs" role="tablist" aria-label="归集核验方式">
+        <button type="button" class="claim-tab is-active" data-mode="pin" role="tab" aria-selected="true">同邮箱<br />原查单密码</button>
+        <button type="button" class="claim-tab" data-mode="email_code" role="tab" aria-selected="false">同邮箱<br />验证码</button>
+        <button type="button" class="claim-tab" data-mode="qq_pin" role="tab" aria-selected="false">旧 QQ 号<br />+ 查单密码</button>
+      </div>
+
+      <div id="claim-feedback" class="alert" hidden role="status"></div>
+
+      <!-- Mode 1: Same Email + Query PIN -->
+      <form id="claim-form-pin" style="display:grid;gap:12px;" novalidate>
+        <div class="field">
+          <label class="field-label" for="claim-pin-input">原查单密码（4–6 位）*</label>
+          <input
+            id="claim-pin-input"
+            type="password"
+            class="input"
+            maxlength="6"
+            placeholder="输入此前同邮箱下单时设置的 4–6 位查单密码"
+            required
+          />
+          <p class="field-hint">将自动匹配与当前登录邮箱一致且密码相符的全部历史订单。</p>
+        </div>
+        <button type="submit" id="claim-pin-submit" class="btn btn-primary btn-lg btn-block">验证并归集历史订单</button>
+      </form>
+
+      <!-- Mode 2: Same Email Verification Code -->
+      <form id="claim-form-code" style="display:grid;gap:12px;" hidden novalidate>
+        <div class="field">
+          <label class="field-label" for="claim-code-input">当前邮箱 6 位验证码 *</label>
+          <div class="input-group">
+            <input
+              id="claim-code-input"
+              type="text"
+              class="input"
+              maxlength="6"
+              inputmode="numeric"
+              placeholder="输入 6 位验证码"
+              required
+            />
+            <button type="button" id="claim-send-code" class="btn btn-outline">发送验证码</button>
+          </div>
+          <p class="field-hint">验证码仅发送至您当前登录账号的邮箱，验证后归集同邮箱历史订单。</p>
+        </div>
+        <button type="submit" id="claim-code-submit" class="btn btn-primary btn-lg btn-block">校验验证码并归集</button>
+      </form>
+
+      <!-- Mode 3: Old QQ + Query PIN -->
+      <form id="claim-form-qq" style="display:grid;gap:12px;" hidden novalidate>
+        <div class="field">
+          <label class="field-label" for="claim-qq-input">原下单 QQ 号（5–12 位数字）*</label>
+          <input
+            id="claim-qq-input"
+            type="text"
+            class="input"
+            inputmode="numeric"
+            placeholder="例如 123456789"
+            required
+          />
+        </div>
+        <div class="field">
+          <label class="field-label" for="claim-qq-pin">原查单密码（4–6 位）*</label>
+          <input
+            id="claim-qq-pin"
+            type="password"
+            class="input"
+            maxlength="6"
+            placeholder="输入当时设置的 4–6 位查单密码"
+            required
+          />
+        </div>
+        <button type="submit" id="claim-qq-submit" class="btn btn-primary btn-lg btn-block">核验 QQ 订单并归集</button>
+      </form>
+
+      <div id="claim-success-links" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;" hidden>
+        <a href="/me/orders/" class="btn btn-outline">查看我的订单</a>
+        <a href="/me/" class="btn btn-primary">返回个人中心</a>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    import { requestStoreApi, StoreApiError } from '../../../lib/api';
+    import { isValidPin, QQ_RE, showToast } from '../../../lib/format';
+    import { getSession } from '../../../lib/session';
+
+    const needLoginEl = document.getElementById('claim-need-login');
+    const cardEl = document.getElementById('claim-card');
+    const feedbackEl = document.getElementById('claim-feedback');
+    const successLinks = document.getElementById('claim-success-links');
+
+    const formPin = document.getElementById('claim-form-pin') as HTMLFormElement | null;
+    const formCode = document.getElementById('claim-form-code') as HTMLFormElement | null;
+    const formQq = document.getElementById('claim-form-qq') as HTMLFormElement | null;
+
+    function setFeedback(text: string, tone: 'success' | 'danger' | 'clay') {
+      if (!feedbackEl) return;
+      feedbackEl.hidden = false;
+      feedbackEl.className = `alert alert-${tone}`;
+      feedbackEl.textContent = text;
+    }
+
+    document.getElementById('claim-mode-tabs')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-mode]');
+      if (!btn) return;
+      const mode = btn.dataset.mode || 'pin';
+      document.querySelectorAll<HTMLButtonElement>('#claim-mode-tabs [data-mode]').forEach((el) => {
+        const active = el.dataset.mode === mode;
+        el.classList.toggle('is-active', active);
+        el.setAttribute('aria-selected', String(active));
+      });
+      if (formPin) formPin.hidden = mode !== 'pin';
+      if (formCode) formCode.hidden = mode !== 'email_code';
+      if (formQq) formQq.hidden = mode !== 'qq_pin';
+      if (feedbackEl) feedbackEl.hidden = true;
+    });
+
+    async function runClaim(body: Record<string, unknown>, submitBtn: HTMLButtonElement | null) {
+      if (feedbackEl) feedbackEl.hidden = true;
+      if (successLinks) successLinks.hidden = true;
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await requestStoreApi<{ claimedCount?: number; message?: string }>(
+          '/api/store/account/orders/claim',
+          { method: 'POST', body },
+        );
+        const count = typeof res.claimedCount === 'number' ? res.claimedCount : 1;
+        setFeedback(res.message || `归集成功！已将 ${count} 笔历史订单与关联会员权益并入当前账号。`, 'success');
+        if (successLinks) successLinks.hidden = false;
+        showToast('历史订单归集成功');
+      } catch (err) {
+        if (err instanceof StoreApiError && err.status === 429 && err.retryAfterSeconds > 0) {
+          setFeedback(`${err.message}（请约 ${err.retryAfterSeconds} 秒后再试）`, 'danger');
+        } else {
+          setFeedback(err instanceof Error ? err.message : '未找到匹配的历史订单，请核对后重试', 'danger');
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    }
+
+    formPin?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pin = (document.getElementById('claim-pin-input') as HTMLInputElement | null)?.value.trim() || '';
+      if (!isValidPin(pin)) {
+        setFeedback('请输入 4–6 位字母或数字查单密码', 'danger');
+        return;
+      }
+      void runClaim({ queryPin: pin }, document.getElementById('claim-pin-submit') as HTMLButtonElement | null);
+    });
+
+    let codeCooldown: number | null = null;
+    const sendCodeBtn = document.getElementById('claim-send-code') as HTMLButtonElement | null;
+    sendCodeBtn?.addEventListener('click', async () => {
+      if (!sendCodeBtn) return;
+      sendCodeBtn.disabled = true;
+      try {
+        const res = await requestStoreApi<{ message?: string }>('/api/store/account/orders/claim/email-code', {
+          method: 'POST',
+          body: {},
+        });
+        setFeedback(res.message || '归集验证码已发送至当前账号邮箱，10 分钟内有效。', 'success');
+        let left = 60;
+        const tick = () => {
+          if (left <= 0) {
+            if (codeCooldown !== null) window.clearInterval(codeCooldown);
+            codeCooldown = null;
+            sendCodeBtn.disabled = false;
+            sendCodeBtn.textContent = '重新发送';
+            return;
+          }
+          sendCodeBtn.disabled = true;
+          sendCodeBtn.textContent = `${left}s`;
+          left -= 1;
+        };
+        tick();
+        codeCooldown = window.setInterval(tick, 1000);
+      } catch (err) {
+        setFeedback(err instanceof Error ? err.message : '验证码发送失败，请稍后重试', 'danger');
+        sendCodeBtn.disabled = false;
+      }
+    });
+
+    formCode?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = (document.getElementById('claim-code-input') as HTMLInputElement | null)?.value.trim() || '';
+      if (!/^\d{6}$/.test(code)) {
+        setFeedback('请输入 6 位数字验证码', 'danger');
+        return;
+      }
+      void runClaim({ emailCode: code }, document.getElementById('claim-code-submit') as HTMLButtonElement | null);
+    });
+
+    formQq?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const qq = (document.getElementById('claim-qq-input') as HTMLInputElement | null)?.value.trim() || '';
+      const pin = (document.getElementById('claim-qq-pin') as HTMLInputElement | null)?.value.trim() || '';
+      if (!QQ_RE.test(qq)) {
+        setFeedback('请输入有效的 5–12 位 QQ 号', 'danger');
+        return;
+      }
+      if (!isValidPin(pin)) {
+        setFeedback('请输入 4–6 位字母或数字查单密码', 'danger');
+        return;
+      }
+      void runClaim(
+        { contact: qq, queryPin: pin },
+        document.getElementById('claim-qq-submit') as HTMLButtonElement | null,
+      );
+    });
+
+    async function init() {
+      const sess = await getSession();
+      if (!sess.authenticated || !sess.user) {
+        if (needLoginEl) needLoginEl.hidden = false;
+        return;
+      }
+      if (cardEl) cardEl.hidden = false;
+      const emailEl = document.getElementById('claim-user-email');
+      if (emailEl) emailEl.textContent = sess.user.email;
+    }
+
+    void init();
+  </script>
+</StoreLayout>

@@ -1,0 +1,24 @@
+---
+import StoreLayout from '../layouts/StoreLayout.astro';
+---
+
+<StoreLayout
+  title="页面未找到"
+  topbarMode="back"
+  topbarTitle="页面未找到"
+  backHref="/"
+  showTabBar={true}
+  activeTab="none"
+  showSearch={false}
+  canonicalPath="/404"
+>
+  <div class="empty-box" style="max-width:480px;margin:28px auto;">
+    <div class="empty-icon mono" style="font-size:18px;font-weight:800;color:var(--clay-deep);">404</div>
+    <h2 class="empty-title" style="font-size:18px;">没有找到这个页面</h2>
+    <p class="empty-desc">链接可能已调整或输入有误，请返回商店首页或前往商品中心挑选服务。</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:4px;">
+      <a href="/" class="btn btn-primary">返回商店首页</a>
+      <a href="/products/" class="btn btn-outline">逛逛商品中心</a>
+    </div>
+  </div>
+</StoreLayout>

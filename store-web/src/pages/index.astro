@@ -1,0 +1,545 @@
+---
+import StoreLayout from '../layouts/StoreLayout.astro';
+import { getFallbackCatalog } from '../lib/catalog';
+import { renderSpuCardHtml } from '../lib/render';
+import { formatCents } from '../lib/format';
+
+const fallback = getFallbackCatalog();
+const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).join('');
+---
+
+<StoreLayout
+  title="首页"
+  activeTab="home"
+  topbarMode="brand"
+  showTabBar={true}
+  showSearch={true}
+  canonicalPath="/"
+>
+  <style is:global>
+    .home-stack {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    .promo-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--clay-soft);
+      border: 1px solid var(--clay-border);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ink);
+    }
+    .promo-strip-main {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .promo-strip-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--clay);
+      flex-shrink: 0;
+    }
+    .promo-strip-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+    .promo-strip-cta {
+      flex-shrink: 0;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--clay-deep);
+      white-space: nowrap;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: #fff;
+      border: 1px solid var(--clay-border);
+    }
+    .promo-strip-close {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-3);
+      flex-shrink: 0;
+    }
+
+    .member-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--vip-bg-1);
+      color: var(--vip-ink);
+      border: 1px solid #3a312b;
+    }
+    .member-strip-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+    .member-strip-badge {
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--vip-gold-soft);
+      border: 1px solid var(--vip-gold-border);
+      color: var(--vip-gold);
+      font-size: 11px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+    .member-strip-text {
+      font-size: 12.5px;
+      line-height: 1.35;
+      color: var(--vip-ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .member-strip-sub {
+      color: var(--vip-muted);
+      font-size: 11.5px;
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .member-strip-cta {
+      flex-shrink: 0;
+      min-height: 34px;
+      padding: 0 11px;
+      border-radius: var(--radius-sm);
+      background: var(--clay);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .vip-banner-card {
+      display: grid;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    @media (min-width: 720px) {
+      .vip-banner-card {
+        grid-template-columns: 1.4fr 1fr;
+        align-items: center;
+        padding: 20px 22px;
+      }
+    }
+    .vip-price-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .vip-price-now {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--vip-gold);
+      letter-spacing: -0.02em;
+    }
+    .vip-price-orig {
+      font-size: 13px;
+      color: var(--vip-muted);
+      text-decoration: line-through;
+    }
+    .vip-perks {
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 5px;
+      font-size: 12.5px;
+      color: var(--vip-muted);
+    }
+    .vip-perks li {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .vip-perks strong {
+      color: var(--vip-ink);
+    }
+    .vip-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tutorials-rail {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      min-width: 0;
+      max-width: 100%;
+      padding-bottom: 4px;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .tutorials-rail::-webkit-scrollbar {
+      display: none;
+    }
+    .tut-mini-card {
+      flex: 0 0 248px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 140ms ease;
+    }
+    .tut-mini-card:hover {
+      border-color: var(--clay-border);
+    }
+    .tut-mini-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--clay-deep);
+    }
+    .tut-mini-title {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: var(--ink);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .tut-mini-summary {
+      margin: 0;
+      font-size: 12px;
+      color: var(--ink-2);
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .quick-entry-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .quick-entry-item {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 11px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-height: 60px;
+      transition: border-color 140ms ease;
+    }
+    .quick-entry-item:hover {
+      border-color: var(--line-strong);
+    }
+    .quick-entry-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .quick-entry-sub {
+      font-size: 11px;
+      color: var(--ink-3);
+    }
+  </style>
+
+  <div class="home-stack">
+    <!-- Dismissible Promo Strip -->
+    <div id="home-promo" class="promo-strip" role="region" aria-label="促销活动">
+      <div class="promo-strip-main">
+        <span class="promo-strip-dot" aria-hidden="true"></span>
+        <span id="home-promo-text" class="promo-strip-text">
+          商店年度会员限时 ¥99/年（立省 ¥100）· 解锁全店会员专享价与售后保障
+        </span>
+      </div>
+      <a id="home-promo-cta" href="/product/?id=store-pro" class="promo-strip-cta">查看权益</a>
+      <button type="button" id="home-promo-close" class="promo-strip-close" aria-label="关闭活动提示">✕</button>
+    </div>
+
+    <!-- Compact Member Status Strip -->
+    <a id="home-member-strip" href="/me/" class="member-strip">
+      <div class="member-strip-left">
+        <span id="home-member-badge" class="member-strip-badge">会员直供</span>
+        <div style="min-width:0;">
+          <span id="home-member-title" class="member-strip-text">登录享全店会员专享价 · ¥99/年</span>
+          <span id="home-member-sub" class="member-strip-sub">365 天有效 · 每月 3 单 / 全年 18 单</span>
+        </div>
+      </div>
+      <span id="home-member-cta" class="member-strip-cta">去登录</span>
+    </a>
+
+    <!-- Category Filter Chips -->
+    <div id="home-category-chips" class="chips-row" role="tablist" aria-label="商品分类">
+      <button type="button" class="chip is-active" role="tab" aria-selected="true" data-cat="all">全部精选</button>
+      <button type="button" class="chip" role="tab" aria-selected="false" data-cat="ai">AI 订阅</button>
+      <button type="button" class="chip" role="tab" aria-selected="false" data-cat="gift">礼品卡</button>
+      <button type="button" class="chip" role="tab" aria-selected="false" data-cat="cloud">云与 API</button>
+      <button type="button" class="chip" role="tab" aria-selected="false" data-cat="membership">会员权益</button>
+    </div>
+
+    <!-- Featured Products Grid (Immediately visible above the fold on 360x640) -->
+    <section aria-label="精选商品">
+      <div class="section-head" style="margin-top:4px;">
+        <h2 id="home-grid-heading" class="section-title">精选直供商品</h2>
+        <a href="/products/" class="section-link">全部商品 →</a>
+      </div>
+      <div id="home-product-grid" class="product-grid" set:html={initialCardsHtml} />
+    </section>
+
+    <!-- ¥99/Year Store Membership Entry Card -->
+    <section id="home-vip-section" aria-label="商店年度会员">
+      <div class="vip-card vip-banner-card">
+        <div>
+          <span class="vip-kicker">STORE MEMBER PASS · 365 DAYS</span>
+          <h2 style="margin:6px 0 0;font-size:18px;font-weight:800;line-height:1.3;">商店会员权益（年度通卡）</h2>
+          <div class="vip-price-row">
+            <span class="vip-price-now num">{formatCents(fallback.membershipSku?.priceCents ?? 9900)}</span>
+            <span style="font-size:12.5px;color:var(--vip-muted);">/ 365 天</span>
+            <span class="vip-price-orig num">原价 {formatCents(fallback.membershipSku?.originalPriceCents ?? 19900)}</span>
+          </div>
+          <ul class="vip-perks">
+            <li><span>✓</span><span><strong>全店会员专享价</strong>：AI 订阅代充、礼品卡、API 协助均享会员价</span></li>
+            <li><span>✓</span><span><strong>每月 3 单 · 全年 18 单</strong>享权额度，超限仍可按非会员价下单</span></li>
+            <li><span>✓</span><span><strong>专属售后保障</strong>：除 Claude 外，正常使用下单 7 天内异常退全款、超 7 天按剩余天数比例退款</span></li>
+          </ul>
+        </div>
+        <div class="vip-actions">
+          <a id="home-vip-buy-btn" href="/checkout/?sku=store-pro&qty=1" class="btn btn-primary btn-block">立即开通 ¥99/年</a>
+          <a href="/terms/" class="btn btn-outline btn-block" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.2);color:#faf5ec;">查看售后保障条款</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tutorials Horizontal Strip -->
+    <section aria-label="使用教程">
+      <div class="section-head">
+        <h2 class="section-title">使用教程与指引</h2>
+        <a href="/tutorials/" class="section-link">全部教程 →</a>
+      </div>
+      <div id="home-tutorials-rail" class="tutorials-rail">
+        {fallback.tutorials.map((t) => (
+          <a class="tut-mini-card" href={`/tutorial/?slug=${encodeURIComponent(t.slug)}`}>
+            <span class="tut-mini-kicker">实战指南</span>
+            <h3 class="tut-mini-title">{t.title}</h3>
+            <p class="tut-mini-summary">{t.summary}</p>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <!-- Quick Utility Entries -->
+    <section class="quick-entry-grid" aria-label="快捷入口">
+      <a href="/lookup/" class="quick-entry-item">
+        <span class="quick-entry-title">游客查单</span>
+        <span class="quick-entry-sub">邮箱/QQ + 密码</span>
+      </a>
+      <a href="/me/claim/" class="quick-entry-item">
+        <span class="quick-entry-title">历史归集</span>
+        <span class="quick-entry-sub">旧单并入账号</span>
+      </a>
+      <a href="/terms/" class="quick-entry-item">
+        <span class="quick-entry-title">售后说明</span>
+        <span class="quick-entry-sub">权益与保障口径</span>
+      </a>
+    </section>
+  </div>
+
+  <script>
+    import { fetchCatalog } from '../lib/catalog';
+    import { addToCart } from '../lib/cart';
+    import { escapeHtml, formatDateOnly, showToast } from '../lib/format';
+    import { renderSpuCardHtml } from '../lib/render';
+    import { getSession } from '../lib/session';
+    import type { StoreCatalogData, StoreSessionState } from '../lib/types';
+
+    let catalogData: StoreCatalogData | null = null;
+    let sessionState: StoreSessionState | null = null;
+    let selectedCategory = 'all';
+
+    const gridEl = document.getElementById('home-product-grid');
+    const headingEl = document.getElementById('home-grid-heading');
+    const vipSectionEl = document.getElementById('home-vip-section');
+    const promoEl = document.getElementById('home-promo');
+    const promoTextEl = document.getElementById('home-promo-text');
+    const promoCtaEl = document.getElementById('home-promo-cta') as HTMLAnchorElement | null;
+    const promoCloseBtn = document.getElementById('home-promo-close');
+    const tutRailEl = document.getElementById('home-tutorials-rail');
+
+    promoCloseBtn?.addEventListener('click', () => {
+      if (promoEl) promoEl.hidden = true;
+    });
+
+    function renderMemberStrip() {
+      const strip = document.getElementById('home-member-strip') as HTMLAnchorElement | null;
+      const badge = document.getElementById('home-member-badge');
+      const title = document.getElementById('home-member-title');
+      const sub = document.getElementById('home-member-sub');
+      const cta = document.getElementById('home-member-cta');
+      const vipBuyBtn = document.getElementById('home-vip-buy-btn') as HTMLAnchorElement | null;
+      if (!strip || !badge || !title || !sub || !cta) return;
+
+      if (sessionState?.authenticated) {
+        if (sessionState.membership?.active) {
+          const exp = formatDateOnly(sessionState.membership.expiresAt);
+          const q = sessionState.quota;
+          const remText =
+            q && q.monthlyLimit > 0
+              ? `本月剩余 ${q.monthlyRemaining ?? 0}/${q.monthlyLimit} 单 · 全年 ${q.annualUsed}/${q.annualLimit} 单`
+              : '全店会员专享价生效中';
+          strip.href = '/me/';
+          badge.textContent = '会员生效中';
+          title.textContent = `有效期至 ${exp}`;
+          sub.textContent = remText;
+          cta.textContent = '会员中心';
+          if (vipBuyBtn) {
+            vipBuyBtn.textContent = '查看会员有效期与额度';
+            vipBuyBtn.href = '/me/';
+          }
+        } else {
+          strip.href = '/product/?id=store-pro';
+          badge.textContent = '未开通会员';
+          title.textContent = '开通会员 ¥99/年 · 立享全店会员价';
+          sub.textContent = '每月 3 单 · 全年 18 单 · 专属售后保障';
+          cta.textContent = '立即开通';
+        }
+      } else {
+        strip.href = '/login/?redirect=/';
+        badge.textContent = '会员直供';
+        title.textContent = '登录享会员专享价 · ¥99/年';
+        sub.textContent = '365 天有效 · 每月 3 单 / 全年 18 单';
+        cta.textContent = '去登录';
+      }
+    }
+
+    function renderGrid() {
+      if (!gridEl || !catalogData) return;
+      const isMember = Boolean(sessionState?.authenticated && sessionState.membership?.active);
+
+      if (selectedCategory === 'membership') {
+        if (headingEl) headingEl.textContent = '商店会员权益';
+        gridEl.innerHTML = '';
+        if (vipSectionEl) vipSectionEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        return;
+      }
+
+      const filtered = catalogData.spuGroups.filter((g) => {
+        if (selectedCategory === 'all') return true;
+        return g.category.toLowerCase() === selectedCategory;
+      });
+
+      const titleMap: Record<string, string> = {
+        all: '精选直供商品',
+        ai: 'AI 订阅代充',
+        gift: '外区官方礼品卡',
+        cloud: '海外云与 API 协助',
+      };
+      if (headingEl) headingEl.textContent = titleMap[selectedCategory] || '精选直供商品';
+
+      if (filtered.length === 0) {
+        gridEl.innerHTML = `
+          <div class="empty-box" style="grid-column:1/-1;">
+            <p class="empty-title">该分类暂无商品</p>
+            <a href="/products/" class="btn btn-outline btn-sm">查看全部商品</a>
+          </div>
+        `;
+        return;
+      }
+
+      gridEl.innerHTML = filtered.map((g) => renderSpuCardHtml(g, { isMember })).join('');
+    }
+
+    document.getElementById('home-category-chips')?.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-cat]');
+      if (!btn) return;
+      selectedCategory = btn.dataset.cat || 'all';
+      document.querySelectorAll<HTMLButtonElement>('#home-category-chips [data-cat]').forEach((el) => {
+        const active = el.dataset.cat === selectedCategory;
+        el.classList.toggle('is-active', active);
+        el.setAttribute('aria-selected', String(active));
+      });
+      renderGrid();
+    });
+
+    gridEl?.addEventListener('click', async (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-quick-add]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const skuId = btn.dataset.quickAdd;
+      if (!skuId) return;
+      btn.disabled = true;
+      try {
+        await addToCart(skuId, 1);
+        showToast('已加入购物车');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '加入购物车失败');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    async function init() {
+      const [cat, sess] = await Promise.all([fetchCatalog(), getSession()]);
+      catalogData = cat;
+      sessionState = sess;
+
+      if (cat.promos.length > 0 && promoEl && promoTextEl) {
+        const p = cat.promos[0];
+        promoTextEl.textContent = p.text;
+        if (promoCtaEl) {
+          promoCtaEl.textContent = p.ctaText || '立即查看';
+          promoCtaEl.href = p.ctaHref || (p.ctaSku ? `/product/?id=${encodeURIComponent(p.ctaSku)}` : '/product/?id=store-pro');
+        }
+        promoEl.hidden = false;
+      }
+
+      if (tutRailEl && cat.tutorials.length > 0) {
+        tutRailEl.innerHTML = cat.tutorials
+          .slice(0, 6)
+          .map(
+            (t) => `
+            <a class="tut-mini-card" href="/tutorial/?slug=${encodeURIComponent(t.slug)}">
+              <span class="tut-mini-kicker">实战指南</span>
+              <h3 class="tut-mini-title">${escapeHtml(t.title)}</h3>
+              <p class="tut-mini-summary">${escapeHtml(t.summary)}</p>
+            </a>`,
+          )
+          .join('');
+      }
+
+      renderMemberStrip();
+      renderGrid();
+    }
+
+    void init();
+  </script>
+</StoreLayout>

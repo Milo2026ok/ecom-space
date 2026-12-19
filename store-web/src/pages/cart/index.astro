@@ -1,0 +1,477 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+import CheckoutSteps from '../../components/CheckoutSteps.astro';
+---
+
+<StoreLayout
+  title="购物车"
+  activeTab="cart"
+  topbarMode="brand"
+  showTabBar={true}
+  hasActionBar={true}
+  showSearch={false}
+  canonicalPath="/cart/"
+>
+  <style is:global>
+    .cart-list {
+      display: grid;
+      gap: 10px;
+    }
+    .cart-row {
+      display: grid;
+      grid-template-columns: 76px minmax(0, 1fr);
+      gap: 12px;
+      padding: 12px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      align-items: start;
+    }
+    .cart-row.is-unavailable {
+      opacity: 0.72;
+      background: #f8f5ef;
+      border-style: dashed;
+    }
+    .cart-thumb {
+      width: 76px;
+      height: 58px;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+    }
+    .cart-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .cart-info {
+      display: grid;
+      gap: 6px;
+      min-width: 0;
+    }
+    .cart-title-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .cart-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.35;
+      color: var(--ink);
+      word-break: break-word;
+    }
+    .cart-del-btn {
+      min-width: 34px;
+      height: 34px;
+      border-radius: 6px;
+      color: var(--ink-3);
+      font-size: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+      padding: 0 6px;
+    }
+    .cart-del-btn:hover {
+      background: var(--danger-soft);
+      color: var(--danger);
+    }
+    .cart-spec {
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+    .cart-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+    .cart-price-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .cart-price-now {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--clay-deep);
+    }
+    .cart-price-orig {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      text-decoration: line-through;
+    }
+    .summary-rows {
+      display: grid;
+      gap: 8px;
+      font-size: 13.5px;
+    }
+    .summary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .summary-total {
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      font-size: 16px;
+      font-weight: 800;
+    }
+    .cart-desktop-go {
+      display: none;
+    }
+    @media (min-width: 860px) {
+      .cart-mobile-bar {
+        display: none;
+      }
+      .cart-desktop-go {
+        display: block;
+      }
+    }
+  </style>
+
+  <CheckoutSteps currentStep={1} />
+
+  <div id="cart-loading" style="display:grid;gap:10px;">
+    <div class="skeleton" style="height:108px;border-radius:12px;"></div>
+    <div class="skeleton" style="height:108px;border-radius:12px;"></div>
+  </div>
+
+  <div id="cart-empty" class="empty-box" hidden>
+    <div class="empty-icon" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="9" cy="20" r="1.5" />
+        <circle cx="18" cy="20" r="1.5" />
+        <path d="M2 3h3l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L21.5 7H6" />
+      </svg>
+    </div>
+    <p class="empty-title">购物车还是空的</p>
+    <p class="empty-desc">挑选中意的海外 AI 订阅或外区礼品卡加入购物车，支持多件商品合并优惠结算。</p>
+    <a href="/products/" class="btn btn-primary btn-sm">去逛商品中心</a>
+  </div>
+
+  <div id="cart-content" class="split-layout" hidden>
+    <div style="display:grid;gap:10px;">
+      <div id="cart-guest-tip" class="alert alert-clay" hidden>
+        当前为游客购物车，仅保存在本机商品清单。
+        <a href="/login/?redirect=/cart/" style="font-weight:700;color:var(--clay-deep);text-decoration:underline;">登录账号</a>
+        后自动合并至云端并应用会员专享价。
+      </div>
+
+      <div id="cart-unavail-banner" class="alert alert-warn" hidden>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span id="cart-unavail-msg">清单中含有暂不可购或会员专享商品</span>
+          <button type="button" id="cart-clean-unavail" class="btn btn-outline btn-sm">移除失效项</button>
+        </div>
+      </div>
+
+      <div id="cart-items-list" class="cart-list"></div>
+    </div>
+
+    <aside class="split-sticky card card-pad" style="display:grid;gap:14px;">
+      <h2 class="section-title">金额预估与优惠券</h2>
+
+      <div class="field">
+        <label class="field-label" for="cart-coupon-input">优惠券码（选填）</label>
+        <div class="input-group">
+          <input id="cart-coupon-input" type="text" class="input" placeholder="输入优惠券码预览减免" autocomplete="off" />
+          <button type="button" id="cart-coupon-btn" class="btn btn-outline">预览</button>
+        </div>
+        <p id="cart-coupon-msg" class="field-hint" hidden></p>
+      </div>
+
+      <div class="summary-rows">
+        <div class="summary-row">
+          <span style="color:var(--ink-2);">可结算商品</span>
+          <span id="cart-sum-qty" class="num">0 件</span>
+        </div>
+        <div class="summary-row">
+          <span style="color:var(--ink-2);">商品小计</span>
+          <span id="cart-sum-sub" class="num">¥0</span>
+        </div>
+        <div id="cart-sum-coupon-row" class="summary-row" hidden>
+          <span style="color:var(--success);">优惠券减免</span>
+          <span id="cart-sum-coupon" class="num" style="color:var(--success);font-weight:700;">−¥0</span>
+        </div>
+        <div id="cart-member-save-box" class="alert alert-clay" style="font-size:12.5px;" hidden></div>
+        <div class="summary-row summary-total">
+          <span>预估应付</span>
+          <span id="cart-sum-total" class="num" style="color:var(--clay-deep);font-size:20px;">¥0</span>
+        </div>
+      </div>
+
+      <div class="cart-desktop-go">
+        <button type="button" id="cart-desk-checkout" class="btn btn-primary btn-lg btn-block">去结算 →</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Mobile Fixed Checkout Action Bar -->
+  <div id="cart-mobile-bar" class="action-bar cart-mobile-bar" hidden>
+    <div class="action-bar-inner">
+      <div>
+        <div style="font-size:11.5px;color:var(--ink-3);">预估合计</div>
+        <div id="cart-mob-total" class="num" style="font-size:19px;font-weight:800;color:var(--clay-deep);line-height:1.1;">¥0</div>
+      </div>
+      <button type="button" id="cart-mob-checkout" class="btn btn-primary" style="min-width:140px;">去结算</button>
+    </div>
+  </div>
+
+  <script>
+    import { requestStoreApi } from '../../lib/api';
+    import {
+      describeCartReason,
+      loadCart,
+      removeCartItem,
+      updateCartQuantity,
+    } from '../../lib/cart';
+    import {
+      buildProductArtworkDataUri,
+      escapeHtml,
+      formatCents,
+      showToast,
+    } from '../../lib/format';
+    import { getSession } from '../../lib/session';
+    import type { CartData, StoreSessionState } from '../../lib/types';
+
+    let currentCart: CartData | null = null;
+    let sessionState: StoreSessionState | null = null;
+    let appliedCouponCode = '';
+    let couponDiscountCents = 0;
+
+    const loadingEl = document.getElementById('cart-loading');
+    const emptyEl = document.getElementById('cart-empty');
+    const contentEl = document.getElementById('cart-content');
+    const mobBarEl = document.getElementById('cart-mobile-bar');
+    const listEl = document.getElementById('cart-items-list');
+
+    function renderCart() {
+      if (!currentCart || !listEl) return;
+      if (loadingEl) loadingEl.hidden = true;
+
+      if (currentCart.items.length === 0) {
+        if (emptyEl) emptyEl.hidden = false;
+        if (contentEl) contentEl.hidden = true;
+        if (mobBarEl) mobBarEl.hidden = true;
+        return;
+      }
+
+      if (emptyEl) emptyEl.hidden = true;
+      if (contentEl) contentEl.hidden = false;
+      if (mobBarEl) mobBarEl.hidden = false;
+
+      const guestTip = document.getElementById('cart-guest-tip');
+      if (guestTip) guestTip.hidden = Boolean(sessionState?.authenticated);
+
+      const unavailBanner = document.getElementById('cart-unavail-banner');
+      const unavailMsg = document.getElementById('cart-unavail-msg');
+      if (unavailBanner && unavailMsg) {
+        unavailBanner.hidden = currentCart.summary.unavailableCount <= 0;
+        unavailMsg.textContent = `当前有 ${currentCart.summary.unavailableCount} 件商品暂不可结算，结算时将自动跳过或建议先移除。`;
+      }
+
+      const isMember = Boolean(sessionState?.authenticated && sessionState.membership?.active);
+
+      listEl.innerHTML = currentCart.items
+        .map((item) => {
+          const thumb =
+            item.imageUrl || buildProductArtworkDataUri(item.skuId, item.category, item.name);
+          const href = `/product/?id=${encodeURIComponent(item.spuId)}&sku=${encodeURIComponent(item.skuId)}`;
+          const showOrig = item.originalUnitPriceCents > item.appliedUnitPriceCents;
+          const reasonText = !item.available ? describeCartReason(item.reason) : '';
+          const maxQ = item.skuId === 'store-pro' ? 1 : Math.min(20, Math.max(1, item.stockRemaining || 20));
+          return `
+            <article class="cart-row ${item.available ? '' : 'is-unavailable'}" data-sku-id="${escapeHtml(item.skuId)}">
+              <a href="${href}" class="cart-thumb">
+                <img src="${escapeHtml(thumb)}" alt="${escapeHtml(item.name)}" loading="lazy" />
+              </a>
+              <div class="cart-info">
+                <div class="cart-title-row">
+                  <a href="${href}" class="cart-title">${escapeHtml(item.name)}</a>
+                  <button type="button" class="cart-del-btn" data-remove="${escapeHtml(item.skuId)}" aria-label="删除商品">删除</button>
+                </div>
+                <div class="cart-spec">
+                  ${escapeHtml(item.specLabel || '')}
+                  ${item.purchaseMode === 'member_only' ? '<span class="tag tag-vip" style="margin-left:4px;">会员专享</span>' : ''}
+                  ${isMember && item.memberPriceCents < item.unitPriceCents ? '<span class="tag tag-clay" style="margin-left:4px;">会员价</span>' : ''}
+                </div>
+                ${reasonText ? `<div class="field-error">${escapeHtml(reasonText)}${item.reason === 'MEMBER_ONLY' ? ' · <a href="/product/?id=store-pro" style="text-decoration:underline;">去开通会员</a>' : ''}</div>` : ''}
+                <div class="cart-bottom">
+                  <div class="cart-price-wrap num">
+                    <span class="cart-price-now">${formatCents(item.appliedUnitPriceCents)}</span>
+                    ${showOrig ? `<span class="cart-price-orig">${formatCents(item.originalUnitPriceCents)}</span>` : ''}
+                  </div>
+                  <div class="stepper">
+                    <button type="button" class="stepper-btn" data-dec="${escapeHtml(item.skuId)}" ${item.quantity <= 1 ? 'disabled' : ''} aria-label="减少数量">−</button>
+                    <span class="stepper-val">${item.quantity}</span>
+                    <button type="button" class="stepper-btn" data-inc="${escapeHtml(item.skuId)}" ${!item.available || item.quantity >= maxQ ? 'disabled' : ''} aria-label="增加数量">+</button>
+                  </div>
+                </div>
+              </div>
+            </article>`;
+        })
+        .join('');
+
+      const availCount = currentCart.summary.totalQuantity;
+      const subtotal = currentCart.summary.subtotalCents;
+      const finalTotal = Math.max(0, subtotal - couponDiscountCents);
+
+      const qtyEl = document.getElementById('cart-sum-qty');
+      const subEl = document.getElementById('cart-sum-sub');
+      const couponRow = document.getElementById('cart-sum-coupon-row');
+      const couponAmt = document.getElementById('cart-sum-coupon');
+      const totalEl = document.getElementById('cart-sum-total');
+      const mobTotal = document.getElementById('cart-mob-total');
+      const saveBox = document.getElementById('cart-member-save-box');
+
+      if (qtyEl) qtyEl.textContent = `${availCount} 件`;
+      if (subEl) subEl.textContent = formatCents(subtotal);
+      if (couponRow && couponAmt) {
+        couponRow.hidden = couponDiscountCents <= 0;
+        couponAmt.textContent = `−${formatCents(couponDiscountCents)}`;
+      }
+      if (totalEl) totalEl.textContent = formatCents(finalTotal);
+      if (mobTotal) mobTotal.textContent = formatCents(finalTotal);
+
+      if (saveBox) {
+        const potentialSave = currentCart.summary.guestSubtotalCents - currentCart.summary.memberSubtotalCents;
+        if (!isMember && potentialSave > 0) {
+          saveBox.hidden = false;
+          saveBox.textContent = `开通 ¥99/年会员，本车商品即可立省 ${formatCents(potentialSave)}（结算页支持顺手加购）。`;
+        } else {
+          saveBox.hidden = true;
+        }
+      }
+
+      const deskGo = document.getElementById('cart-desk-checkout') as HTMLButtonElement | null;
+      const mobGo = document.getElementById('cart-mob-checkout') as HTMLButtonElement | null;
+      const canCheckout = availCount > 0;
+      if (deskGo) deskGo.disabled = !canCheckout;
+      if (mobGo) {
+        mobGo.disabled = !canCheckout;
+        mobGo.textContent = canCheckout ? `去结算 (${availCount})` : '暂无可结算商品';
+      }
+    }
+
+    listEl?.addEventListener('click', async (e) => {
+      const target = e.target as HTMLElement;
+      const decBtn = target.closest<HTMLButtonElement>('[data-dec]');
+      const incBtn = target.closest<HTMLButtonElement>('[data-inc]');
+      const delBtn = target.closest<HTMLButtonElement>('[data-remove]');
+      if (!currentCart) return;
+
+      if (delBtn) {
+        const skuId = delBtn.dataset.remove!;
+        try {
+          currentCart = await removeCartItem(skuId);
+          couponDiscountCents = 0;
+          appliedCouponCode = '';
+          renderCart();
+          showToast('已从购物车移除');
+        } catch (err) {
+          showToast(err instanceof Error ? err.message : '操作失败');
+        }
+        return;
+      }
+
+      const skuId = decBtn?.dataset.dec || incBtn?.dataset.inc;
+      if (!skuId) return;
+      const row = currentCart.items.find((i) => i.skuId === skuId);
+      if (!row) return;
+      const nextQty = decBtn ? row.quantity - 1 : row.quantity + 1;
+      if (nextQty < 1 || nextQty > 20) return;
+
+      const prevCart = currentCart;
+      row.quantity = nextQty;
+      renderCart();
+
+      try {
+        currentCart = await updateCartQuantity(skuId, nextQty);
+        couponDiscountCents = 0;
+        renderCart();
+      } catch (err) {
+        currentCart = prevCart;
+        renderCart();
+        showToast(err instanceof Error ? err.message : '更新数量失败');
+      }
+    });
+
+    document.getElementById('cart-clean-unavail')?.addEventListener('click', async () => {
+      if (!currentCart) return;
+      const toRemove = currentCart.items.filter((i) => !i.available);
+      for (const item of toRemove) {
+        currentCart = await removeCartItem(item.skuId);
+      }
+      renderCart();
+      showToast('已清理失效商品');
+    });
+
+    document.getElementById('cart-coupon-btn')?.addEventListener('click', async () => {
+      const input = document.getElementById('cart-coupon-input') as HTMLInputElement | null;
+      const msgEl = document.getElementById('cart-coupon-msg');
+      if (!input || !msgEl || !currentCart) return;
+      const code = input.value.trim().toUpperCase();
+      if (!code) {
+        appliedCouponCode = '';
+        couponDiscountCents = 0;
+        msgEl.hidden = true;
+        renderCart();
+        return;
+      }
+      const availItems = currentCart.items
+        .filter((i) => i.available)
+        .map((i) => ({ skuId: i.skuId, quantity: i.quantity }));
+      if (availItems.length === 0) return;
+
+      try {
+        const res = await requestStoreApi<{ quote?: { coupon?: { valid?: boolean; discountCents?: number; title?: string; reason?: string }; productDiscountCents?: number } }>(
+          '/api/store/checkout/quote',
+          { method: 'POST', body: { items: availItems, couponCode: code } },
+        );
+        const c = res.quote?.coupon;
+        if (c && c.valid) {
+          appliedCouponCode = code;
+          couponDiscountCents = c.discountCents || res.quote?.productDiscountCents || 0;
+          msgEl.hidden = false;
+          msgEl.style.color = 'var(--success)';
+          msgEl.textContent = `已应用：${c.title || code}（减 ${formatCents(couponDiscountCents)}）`;
+        } else {
+          appliedCouponCode = '';
+          couponDiscountCents = 0;
+          msgEl.hidden = false;
+          msgEl.style.color = 'var(--danger)';
+          msgEl.textContent = c?.reason || '该优惠券暂不可用或未达门槛';
+        }
+      } catch (err) {
+        appliedCouponCode = '';
+        couponDiscountCents = 0;
+        msgEl.hidden = false;
+        msgEl.style.color = 'var(--danger)';
+        msgEl.textContent = err instanceof Error ? err.message : '优惠券校验失败';
+      }
+      renderCart();
+    });
+
+    function goToCheckout() {
+      const qs = appliedCouponCode ? `?coupon=${encodeURIComponent(appliedCouponCode)}` : '';
+      window.location.href = `/checkout/${qs}`;
+    }
+
+    document.getElementById('cart-desk-checkout')?.addEventListener('click', goToCheckout);
+    document.getElementById('cart-mob-checkout')?.addEventListener('click', goToCheckout);
+
+    async function init() {
+      const [sess, cart] = await Promise.all([getSession(), loadCart()]);
+      sessionState = sess;
+      currentCart = cart;
+      renderCart();
+    }
+
+    void init();
+  </script>
+</StoreLayout>

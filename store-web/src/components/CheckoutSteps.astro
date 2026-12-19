@@ -1,0 +1,27 @@
+---
+export interface Props {
+  currentStep: 1 | 2 | 3;
+}
+
+const { currentStep } = Astro.props;
+const steps = [
+  { num: 1, label: '购物车' },
+  { num: 2, label: '订单结算' },
+  { num: 3, label: '发起支付' },
+];
+---
+
+<ol class="steps-bar" aria-label="下单进度">
+  {steps.map((s) => (
+    <li
+      class:list={[
+        'step-node',
+        { 'is-active': currentStep === s.num, 'is-done': currentStep > s.num },
+      ]}
+      aria-current={currentStep === s.num ? 'step' : undefined}
+    >
+      <span class="step-num">{currentStep > s.num ? '✓' : s.num}</span>
+      <span>{s.label}</span>
+    </li>
+  ))}
+</ol>

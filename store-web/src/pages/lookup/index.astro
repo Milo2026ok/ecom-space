@@ -1,0 +1,312 @@
+---
+import StoreLayout from '../../layouts/StoreLayout.astro';
+---
+
+<StoreLayout
+  title="游客查单"
+  topbarMode="back"
+  topbarTitle="游客查单"
+  backHref="/"
+  showTabBar={false}
+  showSearch={false}
+  canonicalPath="/lookup/"
+>
+  <div style="max-width:680px;margin:0 auto;display:grid;gap:14px;">
+    <section class="card card-pad" style="display:grid;gap:12px;">
+      <div>
+        <span class="tag tag-guest" style="margin-bottom:6px;">免登录查单通道</span>
+        <h2 style="margin:0;font-size:19px;font-weight:800;">凭邮箱 / QQ 号与查单密码查询订单</h2>
+        <p style="margin:4px 0 0;font-size:13px;color:var(--ink-2);line-height:1.55;">
+          支持查询名下全部免登录订单、多商品行交付卡密、年度会员有效期及本月/全年享权额度；查询结果仅保存在当前页面内存。
+        </p>
+      </div>
+
+      <div id="lk-error" class="alert alert-danger" hidden role="alert"></div>
+
+      <form id="lk-form" style="display:grid;gap:12px;" novalidate>
+        <div class="field">
+          <label class="field-label" for="lk-contact">下单邮箱或 QQ 号 *</label>
+          <input
+            id="lk-contact"
+            type="text"
+            class="input"
+            placeholder="例如 buyer@example.com 或 123456789"
+            autocomplete="email"
+            required
+          />
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="lk-pin">查单密码（4–6 位）*</label>
+          <input
+            id="lk-pin"
+            type="password"
+            class="input"
+            maxlength="6"
+            placeholder="下单时自设的 4–6 位字母或数字密码"
+            required
+          />
+        </div>
+
+        <button type="submit" id="lk-submit" class="btn btn-primary btn-lg btn-block">查询名下订单与会员</button>
+      </form>
+
+      <div style="font-size:12.5px;color:var(--ink-2);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span>希望自动保存并跨设备管理？</span>
+        <a href="/register/" style="color:var(--clay-deep);font-weight:700;">注册账号并归集历史订单 →</a>
+      </div>
+    </section>
+
+    <!-- Lookup Results (Memory Only) -->
+    <div id="lk-result" style="display:grid;gap:12px;" hidden>
+      <section id="lk-member-card" class="vip-card" style="display:grid;gap:10px;"></section>
+
+      <section style="display:grid;gap:10px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <h3 class="section-title">名下全部订单</h3>
+          <span id="lk-order-count" class="tag tag-clay">0 笔</span>
+        </div>
+        <div id="lk-orders-list" style="display:grid;gap:10px;"></div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    import { requestStoreApi, StoreApiError } from '../../lib/api';
+    import {
+      calcRemainingDays,
+      copyText,
+      describeLineFulfillment,
+      describeOrderStatus,
+      escapeHtml,
+      formatCents,
+      formatDateOnly,
+      formatDateTime,
+      formatYuan,
+      isValidContact,
+      isValidPin,
+      normalizeQuotaState,
+      showToast,
+    } from '../../lib/format';
+    import type { OrderLineItem } from '../../lib/types';
+
+    const form = document.getElementById('lk-form') as HTMLFormElement | null;
+    const contactInput = document.getElementById('lk-contact') as HTMLInputElement | null;
+    const pinInput = document.getElementById('lk-pin') as HTMLInputElement | null;
+    const submitBtn = document.getElementById('lk-submit') as HTMLButtonElement | null;
+    const errBox = document.getElementById('lk-error');
+    const resultWrap = document.getElementById('lk-result');
+    const memberCard = document.getElementById('lk-member-card');
+    const ordersList = document.getElementById('lk-orders-list');
+    const countBadge = document.getElementById('lk-order-count');
+
+    let cooldownTimer: number | null = null;
+    function startCooldown(sec: number) {
+      if (!submitBtn) return;
+      if (cooldownTimer !== null) window.clearInterval(cooldownTimer);
+      let left = Math.max(1, Math.floor(sec));
+      const tick = () => {
+        if (left <= 0) {
+          if (cooldownTimer !== null) window.clearInterval(cooldownTimer);
+          cooldownTimer = null;
+          submitBtn.disabled = false;
+          submitBtn.textContent = '查询名下订单与会员';
+          return;
+        }
+        submitBtn.disabled = true;
+        submitBtn.textContent = `请稍候 (${left}s)`;
+        left -= 1;
+      };
+      tick();
+      cooldownTimer = window.setInterval(tick, 1000);
+    }
+
+    function renderLookupResult(data: Record<string, unknown>) {
+      if (!resultWrap || !memberCard || !ordersList) return;
+      resultWrap.hidden = false;
+
+      const mem = (data.membership && typeof data.membership === 'object'
+        ? data.membership
+        : {}) as Record<string, unknown>;
+      const active = mem.active === true;
+      const exp = typeof mem.expiresAt === 'string' ? mem.expiresAt : null;
+      const quota = normalizeQuotaState(mem.quota);
+
+      if (active) {
+        const days = calcRemainingDays(exp);
+        const mPct = quota.monthlyLimit > 0 ? Math.min(100, Math.round((quota.monthlyUsed / quota.monthlyLimit) * 100)) : 20;
+        const yPct = quota.annualLimit > 0 ? Math.min(100, Math.round((quota.annualUsed / quota.annualLimit) * 100)) : 20;
+        memberCard.innerHTML = `
+          <div>
+            <span class="vip-kicker">ACTIVE MEMBER</span>
+            <h3 style="margin:4px 0 0;font-size:17px;font-weight:800;">商店年度会员 · 有效中</h3>
+            <p style="margin:4px 0 0;font-size:12.5px;color:var(--vip-muted);">有效期至 ${escapeHtml(formatDateOnly(exp))}（剩余 ${days} 天）</p>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.12);">
+            <div style="display:grid;gap:5px;">
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--vip-muted);">
+                <span>本月已享</span>
+                <strong class="num" style="color:var(--vip-ink);">${quota.monthlyLimit > 0 ? `${quota.monthlyUsed}/${quota.monthlyLimit} 单` : `${quota.monthlyUsed} 单`}</strong>
+              </div>
+              <div class="vip-progress-track"><div class="vip-progress-fill" style="width:${mPct}%;"></div></div>
+            </div>
+            <div style="display:grid;gap:5px;">
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--vip-muted);">
+                <span>全年已享</span>
+                <strong class="num" style="color:var(--vip-ink);">${quota.annualLimit > 0 ? `${quota.annualUsed}/${quota.annualLimit} 单` : `${quota.annualUsed} 单`}</strong>
+              </div>
+              <div class="vip-progress-track"><div class="vip-progress-fill" style="width:${yPct}%;"></div></div>
+            </div>
+          </div>`;
+      } else {
+        memberCard.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div>
+              <span class="vip-kicker">GUEST STATUS</span>
+              <h3 style="margin:4px 0 0;font-size:16px;font-weight:800;">当前联系方式未开通年度会员</h3>
+              <p style="margin:3px 0 0;font-size:12px;color:var(--vip-muted);">开通 ¥99/年会员，解锁全店会员专享价与专属售后保障</p>
+            </div>
+            <a href="/product/?id=store-pro" class="btn btn-primary btn-sm">了解会员</a>
+          </div>`;
+      }
+
+      const orders = Array.isArray(data.orders) ? (data.orders as Record<string, unknown>[]) : [];
+      if (countBadge) countBadge.textContent = `${orders.length} 笔`;
+
+      if (orders.length === 0) {
+        ordersList.innerHTML = `
+          <div class="empty-box">
+            <p class="empty-title">暂未查询到订单</p>
+          </div>`;
+        return;
+      }
+
+      ordersList.innerHTML = orders
+        .map((o) => {
+          const id = String(o.orderId || o.orderNo || '');
+          const st = describeOrderStatus(String(o.status || ''), String(o.fulfillmentStatus || ''));
+          const tagCls =
+            st.tone === 'success'
+              ? 'tag-success'
+              : st.tone === 'warn'
+                ? 'tag-warn'
+                : st.tone === 'danger'
+                  ? 'tag-danger'
+                  : st.tone === 'clay'
+                    ? 'tag-clay'
+                    : 'tag-neutral';
+          const amtText =
+            typeof o.amountCents === 'number'
+              ? formatCents(o.amountCents)
+              : formatYuan(o.amount as number | string);
+
+          const rawItems = Array.isArray(o.items) ? (o.items as OrderLineItem[]) : [];
+          const singleCode = String(o.deliveryCode || o.voucherCode || '');
+          const items: OrderLineItem[] =
+            rawItems.length > 0
+              ? rawItems
+              : [
+                  {
+                    skuId: String(o.skuId || ''),
+                    name: String(o.skuName || '商店商品'),
+                    specLabel: '',
+                    quantity: Number(o.quantity) || 1,
+                    unitPriceCents: 0,
+                    lineAmountCents: typeof o.amountCents === 'number' ? o.amountCents : 0,
+                    fulfillmentStatus: String(o.fulfillmentStatus || ''),
+                    deliveryCode: singleCode || undefined,
+                  },
+                ];
+
+          const linesHtml = items
+            .map((line) => {
+              const lf = describeLineFulfillment(line.fulfillmentStatus || String(o.fulfillmentStatus || ''));
+              const code = st.canRevealCode ? line.deliveryCode || line.voucherCode || '' : '';
+              return `
+                <div style="padding:10px;border-radius:8px;background:#fcfaf7;border:1px solid var(--line);display:grid;gap:6px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <span style="font-size:13.5px;font-weight:700;">${escapeHtml(line.name)} ${line.specLabel ? `· ${escapeHtml(line.specLabel)}` : ''} × ${line.quantity}</span>
+                    <span class="tag tag-guest">${escapeHtml(lf.label)}</span>
+                  </div>
+                  ${
+                    code
+                      ? `<div class="code-box">
+                           <span class="code-text">${escapeHtml(code)}</span>
+                           <button type="button" class="btn btn-soft btn-sm" data-copy-code="${escapeHtml(code)}">复制卡密</button>
+                         </div>`
+                      : ''
+                  }
+                </div>`;
+            })
+            .join('');
+
+          return `
+            <article class="card card-pad" style="display:grid;gap:10px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span class="mono" style="font-size:12px;color:var(--ink-3);">${escapeHtml(id)}</span>
+                <span class="tag ${tagCls}">${escapeHtml(st.label)}</span>
+              </div>
+              <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+                <strong style="font-size:14.5px;">${escapeHtml(String(o.skuName || items[0]?.name || ''))}</strong>
+                <strong class="num" style="font-size:16px;color:var(--clay-deep);">${amtText}</strong>
+              </div>
+              <div style="font-size:11.5px;color:var(--ink-3);">下单时间：${escapeHtml(formatDateTime(String(o.createdAt || '')))}</div>
+              <div style="display:grid;gap:8px;">${linesHtml}</div>
+            </article>`;
+        })
+        .join('');
+    }
+
+    ordersList?.addEventListener('click', async (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-copy-code]');
+      if (!btn) return;
+      const code = btn.dataset.copyCode || '';
+      if (await copyText(code)) showToast('已复制交付凭证');
+    });
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!contactInput || !pinInput || !submitBtn || !errBox) return;
+      errBox.hidden = true;
+      if (resultWrap) resultWrap.hidden = true;
+
+      const contact = contactInput.value.trim();
+      const queryPin = pinInput.value.trim();
+      if (!isValidContact(contact)) {
+        errBox.hidden = false;
+        errBox.textContent = '请输入正确的下单邮箱或 5–12 位 QQ 号';
+        contactInput.focus();
+        return;
+      }
+      if (!isValidPin(queryPin)) {
+        errBox.hidden = false;
+        errBox.textContent = '请输入 4–6 位字母或数字查单密码';
+        pinInput.focus();
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = '正在查询...';
+      try {
+        const res = await requestStoreApi<Record<string, unknown>>('/api/store/account/lookup', {
+          method: 'POST',
+          body: { contact, queryPin },
+        });
+        renderLookupResult(res);
+      } catch (err) {
+        errBox.hidden = false;
+        if (err instanceof StoreApiError && err.status === 429 && err.retryAfterSeconds > 0) {
+          errBox.textContent = `${err.message}（约 ${err.retryAfterSeconds} 秒后可重试）`;
+          startCooldown(err.retryAfterSeconds);
+          return;
+        }
+        errBox.textContent = err instanceof Error ? err.message : '未找到匹配订单，请核对后重试';
+      } finally {
+        if (!cooldownTimer) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '查询名下订单与会员';
+        }
+      }
+    });
+  </script>
+</StoreLayout>
