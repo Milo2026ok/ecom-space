@@ -17,7 +17,7 @@ import StoreLayout from '../../layouts/StoreLayout.astro';
         <span class="tag tag-guest" style="margin-bottom:6px;">免登录查单通道</span>
         <h2 style="margin:0;font-size:19px;font-weight:800;">凭邮箱 / QQ 号与查单密码查询订单</h2>
         <p style="margin:4px 0 0;font-size:13px;color:var(--ink-2);line-height:1.55;">
-          支持查询名下全部免登录订单、多商品行交付卡密、年度会员有效期及本月/全年享权额度；查询结果仅保存在当前页面内存。
+          支持查询名下全部免登录订单、各商品交付卡密、年度会员有效期及本月/全年享权额度；为保障隐私，查询结果仅在当前页面临时展示，关闭或刷新后不留存。
         </p>
       </div>
 
@@ -138,8 +138,8 @@ import StoreLayout from '../../layouts/StoreLayout.astro';
         const yPct = quota.annualLimit > 0 ? Math.min(100, Math.round((quota.annualUsed / quota.annualLimit) * 100)) : 20;
         memberCard.innerHTML = `
           <div>
-            <span class="vip-kicker">ACTIVE MEMBER</span>
-            <h3 style="margin:4px 0 0;font-size:17px;font-weight:800;">商店年度会员 · 有效中</h3>
+            <span class="vip-kicker">有效会员</span>
+            <h3 style="margin:4px 0 0;font-size:17px;font-weight:800;">商店年度会员 · 生效中</h3>
             <p style="margin:4px 0 0;font-size:12.5px;color:var(--vip-muted);">有效期至 ${escapeHtml(formatDateOnly(exp))}（剩余 ${days} 天）</p>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.12);">
@@ -162,7 +162,7 @@ import StoreLayout from '../../layouts/StoreLayout.astro';
         memberCard.innerHTML = `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
             <div>
-              <span class="vip-kicker">GUEST STATUS</span>
+              <span class="vip-kicker">未开通会员</span>
               <h3 style="margin:4px 0 0;font-size:16px;font-weight:800;">当前联系方式未开通年度会员</h3>
               <p style="margin:3px 0 0;font-size:12px;color:var(--vip-muted);">开通 ¥99/年会员，解锁全店会员专享价与专属售后保障</p>
             </div>

@@ -405,6 +405,16 @@ import StoreLayout from '../../layouts/StoreLayout.astro';
       return Boolean(sessionState?.authenticated && sessionState.membership?.active);
     }
 
+    function isMemberQuotaEligible(): boolean {
+      if (!isMemberActive()) return false;
+      const q = sessionState?.quota;
+      if (!q) return true;
+      if (q.eligible === false) return false;
+      if (q.monthlyLimit > 0 && q.monthlyRemaining !== null && q.monthlyRemaining <= 0) return false;
+      if (q.annualLimit > 0 && q.annualRemaining !== null && q.annualRemaining <= 0) return false;
+      return true;
+    }
+
     function maxQtyForSku(sku: StoreProduct): number {
       if (sku.skuId === 'store-pro') return 1;
       if (sku.stockStatus === 'out_of_stock' || sku.stockRemaining <= 0) return 0;
@@ -449,27 +459,38 @@ import StoreLayout from '../../layouts/StoreLayout.astro';
       }
 
       const hasDiscount = sku.memberPriceCents > 0 && sku.memberPriceCents < sku.priceCents;
+      const quotaEligible = isMemberQuotaEligible();
       const priceBadge = document.getElementById('pd-price-badge');
       const priceMain = document.getElementById('pd-price-main');
       const priceOrig = document.getElementById('pd-price-orig');
       const memberTip = document.getElementById('pd-member-tip');
 
       if (priceBadge && priceMain && priceOrig && memberTip) {
+        memberTip.className = 'alert alert-clay';
         if (sku.skuId === 'store-pro') {
           priceBadge.textContent = '年度通卡';
           priceMain.textContent = formatCents(sku.priceCents);
           priceOrig.textContent = sku.originalPriceCents > sku.priceCents ? `原价 ${formatCents(sku.originalPriceCents)}` : '';
-          memberTip.textContent = '付款开通后 365 天有效，每月限享 3 单、全年上限 18 单会员专享价。';
+          memberTip.textContent = '付款开通后 365 天有效，每月限享 3 单、全年上限 18 单会员专享价；老会员续费自动顺延 365 天。';
         } else if (hasDiscount) {
-          if (member) {
+          if (member && quotaEligible) {
             priceBadge.textContent = '当前已享会员价';
             priceMain.textContent = formatCents(sku.memberPriceCents);
             priceOrig.textContent = `非会员价 ${formatCents(sku.priceCents)}`;
             const q = sessionState?.quota;
             memberTip.textContent =
               q && q.monthlyLimit > 0
-                ? `您当前会员有效，本月剩余享权 ${q.monthlyRemaining ?? 0}/${q.monthlyLimit} 单，本单立省 ${formatCents(sku.priceCents - sku.memberPriceCents)}。`
+                ? `您当前会员有效，本月已享 ${q.monthlyUsed}/${q.monthlyLimit} 单、全年已享 ${q.annualUsed}/${q.annualLimit} 单，本单立省 ${formatCents(sku.priceCents - sku.memberPriceCents)}。`
                 : `您当前会员有效，本单立省 ${formatCents(sku.priceCents - sku.memberPriceCents)}。`;
+          } else if (member && !quotaEligible) {
+            const q = sessionState?.quota;
+            const mLimit = q?.monthlyLimit || 3;
+            const aLimit = q?.annualLimit || 18;
+            priceBadge.textContent = '非会员价';
+            priceMain.textContent = formatCents(sku.priceCents);
+            priceOrig.textContent = '';
+            memberTip.className = 'alert alert-warn';
+            memberTip.textContent = `您本期会员享权额度已用完（每月 ${mLimit} 单 / 全年 ${aLimit} 单），本单将自动按非会员价结算，仍可正常下单。`;
           } else {
             priceBadge.textContent = '会员价';
             priceMain.textContent = formatCents(sku.memberPriceCents);
@@ -479,7 +500,7 @@ import StoreLayout from '../../layouts/StoreLayout.astro';
         } else {
           priceBadge.textContent = '售价';
           priceMain.textContent = formatCents(sku.priceCents);
-          priceOrig.textContent = sku.originalPriceCents > sku.priceCents ? `原价 ${formatCents(sku.originalPriceCents)}` : '';
+          priceOrig.textContent = sku.originalPriceCents > sku.priceCents ? `非会员价 ${formatCents(sku.originalPriceCents)}` : '';
           memberTip.textContent = sku.deliveryLabel ? `交付时效：${sku.deliveryLabel}` : '正规通道交付，下单后可在订单中心查看进度。';
         }
       }
@@ -499,7 +520,7 @@ import StoreLayout from '../../layouts/StoreLayout.astro';
               : item.stockStatus === 'low_stock'
                 ? `仅剩 ${item.stockRemaining} 件`
                 : '库存充足';
-            const showMemPrice = item.memberPriceCents > 0 && item.memberPriceCents < item.priceCents;
+            const showMemPrice = item.memberPriceCents > 0 && item.memberPriceCents < item.priceCents && (!member || quotaEligible);
             return `
               <button
                 type="button"
@@ -518,7 +539,7 @@ import StoreLayout from '../../layouts/StoreLayout.astro';
                 </span>
                 <span class="spec-opt-right num">
                   <span class="spec-opt-price">${formatCents(showMemPrice ? item.memberPriceCents : item.priceCents)}</span>
-                  ${showMemPrice ? `<span class="spec-opt-orig">原价 ${formatCents(item.priceCents)}</span>` : ''}
+                  ${showMemPrice ? `<span class="spec-opt-orig">非会员价 ${formatCents(item.priceCents)}</span>` : ''}
                 </span>
               </button>`;
           })

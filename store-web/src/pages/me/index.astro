@@ -135,7 +135,7 @@ import { DEFAULT_WECHAT_ID } from '../../lib/format';
       </section>
 
       <section class="vip-card" style="display:grid;gap:10px;">
-        <span class="vip-kicker">STORE MEMBER PASS · ¥99 / 365 DAYS</span>
+        <span class="vip-kicker">商店年度会员 · ¥99 / 365 天</span>
         <h3 style="margin:0;font-size:17px;font-weight:800;">开通商店年度会员，畅享全店会员专享价</h3>
         <p style="margin:0;font-size:12.5px;color:var(--vip-muted);line-height:1.55;">
           每月限享 3 单、全年上限 18 单会员专享价订单；除 Claude 外，正常使用下单 7 天内异常退全款、超 7 天按剩余天数比例退款。
@@ -170,7 +170,7 @@ import { DEFAULT_WECHAT_ID } from '../../lib/format';
           <div id="me-avatar" class="me-avatar" aria-hidden="true">U</div>
           <div style="min-width:0;">
             <div id="me-email" style="font-size:15px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
-            <div id="me-sub-status" style="font-size:12px;color:var(--ink-3);margin-top:2px;">独立商店注册会员</div>
+            <div id="me-sub-status" style="font-size:12px;color:var(--ink-3);margin-top:2px;">独立商店账号</div>
           </div>
         </div>
         <button type="button" id="me-logout-btn" class="btn btn-outline btn-sm">退出登录</button>
@@ -180,11 +180,14 @@ import { DEFAULT_WECHAT_ID } from '../../lib/format';
       <section class="vip-card" aria-label="商店会员权益与额度">
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
           <div>
-            <span class="vip-kicker">STORE MEMBERSHIP</span>
+            <span class="vip-kicker">商店年度会员</span>
             <h2 id="me-vip-title" style="margin:4px 0 0;font-size:18px;font-weight:800;">商店年度会员</h2>
             <p id="me-vip-expiry" style="margin:4px 0 0;font-size:12.5px;color:var(--vip-muted);"></p>
           </div>
-          <a id="me-vip-cta" href="/checkout/?sku=store-pro&qty=1" class="btn btn-primary btn-sm">立即开通 ¥99/年</a>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <a id="me-vip-cta" href="/checkout/?sku=store-pro&qty=1" class="btn btn-primary btn-sm">立即开通 ¥99/年</a>
+            <a id="me-vip-terms" href="/terms/" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.22);color:#faf5ec;">权益说明</a>
+          </div>
         </div>
 
         <div id="me-quota-grid" class="quota-grid" hidden>
@@ -228,7 +231,7 @@ import { DEFAULT_WECHAT_ID } from '../../lib/format';
         </a>
         <a href="/tutorials/" class="me-menu-item">
           <span class="me-menu-title">使用教程 <span>→</span></span>
-          <span class="me-menu-sub">代充与兑换图文指引</span>
+          <span class="me-menu-sub">代充与兑换操作指引</span>
         </a>
         <a href="/terms/" class="me-menu-item">
           <span class="me-menu-title">售后条款 <span>→</span></span>
@@ -284,8 +287,10 @@ import { DEFAULT_WECHAT_ID } from '../../lib/format';
 
       const avatar = document.getElementById('me-avatar');
       const emailEl = document.getElementById('me-email');
+      const subStatusEl = document.getElementById('me-sub-status');
       if (avatar) avatar.textContent = (email[0] || 'U').toUpperCase();
       if (emailEl) emailEl.textContent = email;
+      if (subStatusEl) subStatusEl.textContent = membership?.active ? '商店年度会员' : '独立商店账号';
 
       const vipTitle = document.getElementById('me-vip-title');
       const vipExpiry = document.getElementById('me-vip-expiry');
@@ -298,8 +303,8 @@ import { DEFAULT_WECHAT_ID } from '../../lib/format';
         if (vipTitle) vipTitle.textContent = '商店年度会员 · 生效中';
         if (vipExpiry) vipExpiry.textContent = `有效期至 ${expDate}（剩余 ${days} 天）`;
         if (vipCta) {
-          vipCta.textContent = '权益说明 / 续费';
-          vipCta.href = '/terms/';
+          vipCta.textContent = '立即续费';
+          vipCta.href = '/checkout/?sku=store-pro&qty=1';
         }
         if (quotaGrid && quota) {
           quotaGrid.hidden = false;

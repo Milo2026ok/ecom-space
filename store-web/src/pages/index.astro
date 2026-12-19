@@ -51,11 +51,8 @@ const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).joi
       flex-shrink: 0;
     }
     .promo-strip-text {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
+      line-height: 1.45;
+      word-break: break-word;
     }
     .promo-strip-cta {
       flex-shrink: 0;
@@ -108,19 +105,18 @@ const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).joi
     }
     .member-strip-text {
       font-size: 12.5px;
-      line-height: 1.35;
+      line-height: 1.38;
       color: var(--vip-ink);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      display: block;
+      word-break: break-word;
     }
     .member-strip-sub {
       color: var(--vip-muted);
       font-size: 11.5px;
+      line-height: 1.4;
       display: block;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      margin-top: 2px;
+      word-break: break-word;
     }
     .member-strip-cta {
       flex-shrink: 0;
@@ -278,7 +274,7 @@ const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).joi
       <div class="promo-strip-main">
         <span class="promo-strip-dot" aria-hidden="true"></span>
         <span id="home-promo-text" class="promo-strip-text">
-          商店年度会员限时 ¥99/年（立省 ¥100）· 解锁全店会员专享价与售后保障
+          年度会员限时 ¥99/年（省 ¥100）· 享全店会员价与售后保障
         </span>
       </div>
       <a id="home-promo-cta" href="/product/?id=store-pro" class="promo-strip-cta">查看权益</a>
@@ -291,7 +287,7 @@ const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).joi
         <span id="home-member-badge" class="member-strip-badge">会员直供</span>
         <div style="min-width:0;">
           <span id="home-member-title" class="member-strip-text">登录享全店会员专享价 · ¥99/年</span>
-          <span id="home-member-sub" class="member-strip-sub">365 天有效 · 每月 3 单 / 全年 18 单</span>
+          <span id="home-member-sub" class="member-strip-sub">365 天有效 · 月 3 单 / 年 18 单</span>
         </div>
       </div>
       <span id="home-member-cta" class="member-strip-cta">去登录</span>
@@ -319,7 +315,7 @@ const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).joi
     <section id="home-vip-section" aria-label="商店年度会员">
       <div class="vip-card vip-banner-card">
         <div>
-          <span class="vip-kicker">STORE MEMBER PASS · 365 DAYS</span>
+          <span class="vip-kicker">商店年度会员 · 365 天有效</span>
           <h2 style="margin:6px 0 0;font-size:18px;font-weight:800;line-height:1.3;">商店会员权益（年度通卡）</h2>
           <div class="vip-price-row">
             <span class="vip-price-now num">{formatCents(fallback.membershipSku?.priceCents ?? 9900)}</span>
@@ -411,31 +407,33 @@ const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).joi
         if (sessionState.membership?.active) {
           const exp = formatDateOnly(sessionState.membership.expiresAt);
           const q = sessionState.quota;
-          const remText =
-            q && q.monthlyLimit > 0
-              ? `本月剩余 ${q.monthlyRemaining ?? 0}/${q.monthlyLimit} 单 · 全年 ${q.annualUsed}/${q.annualLimit} 单`
-              : '全店会员专享价生效中';
+          let quotaText = '全店会员专享价生效中';
+          if (q) {
+            const mPart = q.monthlyLimit > 0 ? `本月已享 ${q.monthlyUsed}/${q.monthlyLimit} 单` : `本月已享 ${q.monthlyUsed} 单`;
+            const aPart = q.annualLimit > 0 ? `全年已享 ${q.annualUsed}/${q.annualLimit} 单` : `全年已享 ${q.annualUsed} 单`;
+            quotaText = `${mPart} · ${aPart}`;
+          }
           strip.href = '/me/';
           badge.textContent = '会员生效中';
           title.textContent = `有效期至 ${exp}`;
-          sub.textContent = remText;
+          sub.textContent = quotaText;
           cta.textContent = '会员中心';
           if (vipBuyBtn) {
-            vipBuyBtn.textContent = '查看会员有效期与额度';
-            vipBuyBtn.href = '/me/';
+            vipBuyBtn.textContent = '立即续费 ¥99/年';
+            vipBuyBtn.href = '/checkout/?sku=store-pro&qty=1';
           }
         } else {
           strip.href = '/product/?id=store-pro';
           badge.textContent = '未开通会员';
           title.textContent = '开通会员 ¥99/年 · 立享全店会员价';
-          sub.textContent = '每月 3 单 · 全年 18 单 · 专属售后保障';
+          sub.textContent = '365 天有效 · 月 3 单 / 年 18 单';
           cta.textContent = '立即开通';
         }
       } else {
         strip.href = '/login/?redirect=/';
         badge.textContent = '会员直供';
         title.textContent = '登录享会员专享价 · ¥99/年';
-        sub.textContent = '365 天有效 · 每月 3 单 / 全年 18 单';
+        sub.textContent = '365 天有效 · 月 3 单 / 年 18 单';
         cta.textContent = '去登录';
       }
     }

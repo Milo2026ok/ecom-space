@@ -444,7 +444,7 @@ export async function handleLocalMockRequest(
           {
             id: 'member-annual-save',
             enabled: true,
-            text: '商店年度会员限时 ¥99/年（立省 ¥100）· 全店享会员专享价与售后保障',
+            text: '年度会员限时 ¥99/年（省 ¥100）· 享全店会员价与售后保障',
             ctaText: '开通会员',
             ctaHref: '/product/?id=store-pro',
           },
@@ -532,6 +532,14 @@ export async function handleLocalMockRequest(
     }
     state.loggedInEmail = email;
     state.isMember = !email.startsWith('guest');
+    if (email.startsWith('quota-full')) {
+      state.isMember = true;
+      state.monthlyUsed = 3;
+      state.annualUsed = 18;
+    } else if (state.isMember) {
+      state.monthlyUsed = 1;
+      state.annualUsed = 4;
+    }
     state.loginFailures = 0;
     saveState(state);
     return {
@@ -710,7 +718,13 @@ export async function handleLocalMockRequest(
         tutorialSlug: null,
       });
       state.isMember = true;
-      state.memberExpiresAt = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString();
+      const baseMs = state.memberExpiresAt ? Math.max(Date.now(), Date.parse(state.memberExpiresAt)) : Date.now();
+      state.memberExpiresAt = new Date(baseMs + 365 * 24 * 3600 * 1000).toISOString();
+    }
+    if (orderItems.some((i) => i.skuId === 'store-pro') && !quote.bundleMembershipIncluded) {
+      state.isMember = true;
+      const baseMs = state.memberExpiresAt ? Math.max(Date.now(), Date.parse(state.memberExpiresAt)) : Date.now();
+      state.memberExpiresAt = new Date(baseMs + 365 * 24 * 3600 * 1000).toISOString();
     }
 
     const newOrder: OrderDetail = {

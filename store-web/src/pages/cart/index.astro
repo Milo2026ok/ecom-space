@@ -158,9 +158,9 @@ import CheckoutSteps from '../../components/CheckoutSteps.astro';
   <div id="cart-content" class="split-layout" hidden>
     <div style="display:grid;gap:10px;">
       <div id="cart-guest-tip" class="alert alert-clay" hidden>
-        当前为游客购物车，仅保存在本机商品清单。
+        当前为游客购物车，仅暂存在当前设备。
         <a href="/login/?redirect=/cart/" style="font-weight:700;color:var(--clay-deep);text-decoration:underline;">登录账号</a>
-        后自动合并至云端并应用会员专享价。
+        后自动同步至您的账号并应用会员专享价。
       </div>
 
       <div id="cart-unavail-banner" class="alert alert-warn" hidden>

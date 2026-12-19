@@ -132,7 +132,7 @@ import CheckoutSteps from '../../components/CheckoutSteps.astro';
 
         <div id="co-guest-contact" style="display:grid;gap:12px;" hidden>
           <div class="alert alert-clay" style="font-size:12.5px;">
-            游客下单需填写邮箱或 QQ 号并自设 4–6 位查单密码，本商店不在浏览器本地保存卡密，凭该信息随时跨设备查单。
+            游客下单需填写邮箱或 QQ 号并自设 4–6 位查单密码，本商店不会在当前设备本地留存订单与卡密，凭该信息随时跨设备查单。
           </div>
 
           <div class="field">
@@ -238,7 +238,7 @@ import CheckoutSteps from '../../components/CheckoutSteps.astro';
 
       <div class="co-breakdown">
         <div class="co-brow">
-          <span style="color:var(--ink-2);">商品小计</span>
+          <span id="co-subtotal-label" style="color:var(--ink-2);">商品原价小计</span>
           <span id="co-subtotal" class="num">¥0</span>
         </div>
         <div id="co-member-save-row" class="co-brow" hidden>
@@ -250,7 +250,7 @@ import CheckoutSteps from '../../components/CheckoutSteps.astro';
           <span id="co-discount" class="num" style="color:var(--success);font-weight:700;">−¥0</span>
         </div>
         <div id="co-membership-row" class="co-brow" hidden>
-          <span style="color:var(--ink-2);">顺手加购 · 商店年度会员</span>
+          <span style="color:var(--ink-2);">顺手加购年度会员</span>
           <span id="co-membership-amt" class="num">+¥99</span>
         </div>
         <div class="co-brow co-brow-total">
@@ -289,7 +289,7 @@ import CheckoutSteps from '../../components/CheckoutSteps.astro';
     <div class="modal-sheet" style="display:grid;gap:14px;">
       <h3 id="co-price-modal-title" style="margin:0;font-size:17px;font-weight:800;">订单报价已更新</h3>
       <p id="co-price-modal-desc" style="margin:0;font-size:13.5px;color:var(--ink-2);line-height:1.6;">
-        商品价格、会员额度或优惠券状态发生变化，服务端最新应付金额如下，请确认是否按新报价继续提交：
+        商品价格、会员额度或优惠券状态发生变化，最新应付金额如下，请确认是否按新报价继续提交：
       </p>
       <div class="alert alert-clay" style="display:flex;align-items:center;justify-content:space-between;">
         <span>最新应付总额</span>
@@ -507,7 +507,8 @@ import CheckoutSteps from '../../components/CheckoutSteps.astro';
         }
       }
 
-      // Breakdown
+      // Breakdown (Option A: original pre-member subtotal - memberSavings - coupon + membership = total)
+      const subLabelEl = document.getElementById('co-subtotal-label');
       const subEl = document.getElementById('co-subtotal');
       const saveRow = document.getElementById('co-member-save-row');
       const saveEl = document.getElementById('co-member-save');
@@ -525,8 +526,10 @@ import CheckoutSteps from '../../components/CheckoutSteps.astro';
               (acc, i) => acc + Math.max(0, (i.originalUnitPriceCents - i.unitPriceCents) * i.quantity),
               0,
             );
+      const originalSubtotalCents = q.subtotalCents + Math.max(0, memberSavings);
 
-      if (subEl) subEl.textContent = formatCents(q.subtotalCents);
+      if (subLabelEl) subLabelEl.textContent = memberSavings > 0 ? '商品原价小计' : '商品小计';
+      if (subEl) subEl.textContent = formatCents(originalSubtotalCents);
       if (saveRow && saveEl) {
         saveRow.hidden = memberSavings <= 0;
         saveEl.textContent = `−${formatCents(memberSavings)}`;

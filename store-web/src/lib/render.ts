@@ -72,7 +72,7 @@ export function renderSpuCardHtml(
               ${hasMemberDiscount ? '<span class="p-price-label">会员</span>' : ''}
               <span class="p-price-num">${formatCents(hasMemberDiscount ? memberCents : regularCents)}</span>
             </span>
-            ${hasMemberDiscount ? `<span class="p-price-sub">原价 ${formatCents(regularCents)}</span>` : ''}
+            ${hasMemberDiscount ? `<span class="p-price-sub">非会员价 ${formatCents(regularCents)}</span>` : ''}
           </div>
         </div>
       </a>

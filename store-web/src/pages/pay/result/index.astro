@@ -74,7 +74,7 @@ import { DEFAULT_WECHAT_ID } from '../../../lib/format';
     </div>
 
     <div id="pr-missing" class="empty-box" hidden>
-      <p class="empty-title">未检测到待核验的订单会话</p>
+      <p class="empty-title">暂未获取到待核验的订单信息</p>
       <p class="empty-desc">如果您刚刚完成支付，可登录账号查看「我的订单」，或前往「游客查单」凭邮箱/QQ 与查单密码查询。</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
         <a href="/me/orders/" class="btn btn-primary btn-sm">查看我的订单</a>
@@ -101,7 +101,7 @@ import { DEFAULT_WECHAT_ID } from '../../../lib/format';
       <section class="card card-pad" style="display:grid;gap:10px;">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <h3 class="section-title">商品清单与交付凭证</h3>
-          <span class="tag tag-guest">仅本页内存展示</span>
+          <span class="tag tag-guest">仅本次展示</span>
         </div>
         <div id="pr-lines" style="display:grid;gap:10px;"></div>
       </section>
@@ -200,7 +200,7 @@ import { DEFAULT_WECHAT_ID } from '../../../lib/format';
         if (desc.isPaid && statusRaw === 'PAID_WAIT_RESTOCK') {
           descEl.textContent = '收款已确认，部分规格正在补货队列中，补齐后将第一时间交付并在订单中心展示。';
         } else if (desc.isPaid) {
-          descEl.textContent = '收款已确认。卡密与凭证仅在当前页面内存展示，不会写入浏览器本地存储，请及时保存或登录账号查看。';
+          descEl.textContent = '收款已确认。为保障安全，卡密与交付凭证仅在当前页面临时展示，不会保存在当前设备本地，请及时保存，或登录账号随时查看。';
         } else if (desc.isRevoked) {
           descEl.textContent = '该订单已关闭或已退款，不再发放交付凭证。';
         } else {
@@ -286,6 +286,17 @@ import { DEFAULT_WECHAT_ID } from '../../../lib/format';
       if (instCard && instEl && typeof data.instructions === 'string' && data.instructions.trim()) {
         instCard.hidden = false;
         instEl.textContent = data.instructions.trim();
+      }
+
+      // Mark step 3 done when payment is confirmed
+      const step3 = document.querySelector<HTMLElement>('[data-step-node="3"]');
+      if (step3) {
+        if (desc.isPaid) {
+          step3.classList.remove('is-active');
+          step3.classList.add('is-done');
+          const num = step3.querySelector<HTMLElement>('[data-step-num]');
+          if (num) num.textContent = '✓';
+        }
       }
 
       // Stop polling once settled

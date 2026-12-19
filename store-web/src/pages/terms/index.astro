@@ -142,7 +142,9 @@ const defaultClause = formatQuotaClause(FALLBACK_TERMS.memberQuotaPolicy);
 
         if (titleEl && data.termsTitle) titleEl.textContent = data.termsTitle;
         if (sumEl && data.afterSaleNotice) {
-          sumEl.textContent = data.afterSaleNotice.replace(/\/store\/terms\//g, '本页条款');
+          sumEl.textContent = data.afterSaleNotice
+            .replace(/具体以\s*(?:\/store\/terms\/|条款说明页)\s*(?:说明)?为准/g, '具体以本页条款为准')
+            .replace(/\/store\/terms\//g, '本页条款');
         }
         if (wxEl && data.contactWechat) {
           currentWx = data.contactWechat.trim() || currentWx;

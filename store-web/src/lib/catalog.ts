@@ -194,7 +194,7 @@ export function getFallbackCatalog(): StoreCatalogData {
       afterSaleNotice: DEFAULT_AFTER_SALE_NOTICE,
       promoBanner: {
         enabled: true,
-        text: '商店年度会员限时 ¥99/年（立省 ¥100）· 解锁全店会员专享价与售后保障',
+        text: '年度会员限时 ¥99/年（省 ¥100）· 享全店会员价与售后保障',
         ctaText: '立即查看',
         ctaHref: '/product/?id=store-pro',
       },
@@ -202,7 +202,7 @@ export function getFallbackCatalog(): StoreCatalogData {
     promos: [
       {
         enabled: true,
-        text: '商店年度会员限时 ¥99/年（立省 ¥100）· 解锁全店会员专享价与售后保障',
+        text: '年度会员限时 ¥99/年（省 ¥100）· 享全店会员价与售后保障',
         ctaText: '立即查看',
         ctaHref: '/product/?id=store-pro',
       },
