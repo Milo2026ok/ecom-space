@@ -106,3 +106,16 @@ MSYS_NO_PATHCONV=1 ASTRO_BASE=/ecom-space npm run build
 git add -A && git commit -m "feat(p1): 问题入口、ROI 计算器、24h 早鸟定价与独立商店"
 git push origin main
 ```
+
+- [2026-12-20 Stage1] 新增 workers/alipay-store-api/migrations/0010_store_accounts_cart.sql（账号/会话/验证码/购物车/订单行/商品扩展/教程/订单归集列/默认设置）。下一步：本地 wrangler d1 migrations apply --local 校验 0001~0010，并开始写 src/accounts.ts。
+- [2026-12-20 Stage1] 新增 src/store-v2-schema.ts（0010 结构就绪检测/降级）、src/order-items.ts（订单行读写/状态汇总/对外视图）。下一步：npm run typecheck。
+- [2026-12-20 Stage1] 新增 src/accounts.ts（PBKDF2/会话/Cookie-Bearer/限流/验证码/归集/个人中心）、src/tutorials.ts（教程公开+后台 CRUD）、src/checkout-quote.ts（多商品统一报价）、src/cart.ts（服务端购物车）。下一步：改 types.ts/store-access.ts 并接入 index.ts 路由。
+- [2026-12-20] 本地 wrangler d1 migrations apply --local 验证 0001~0010 全部通过（临时 persist 目录在仓库外）。下一步：修改 src/catalog-promo.ts 商品新字段/内容/教程装饰。
+- [2026-12-20] src/catalog-promo.ts：StoreProductRow/toPublicProductView 追加 purchaseMode/memberOnly/deliveryLabel/tutorialSlug/spec/active/stockStatus/badges/content/tutorials；目录与后台列表装饰内容+教程；products upsert/SPU 新建写入 0010 新列与 store_product_content；运营设置支持 0010 键；typecheck 通过。下一步：改 src/store.ts 多商品订单与履约。
+- [2026-12-20] src/store.ts：订单行写入（item_count/checkout_source）、登录会员续费顺延、多行逐行履约、管理端 lineNo 履约、退款/关闭行级 REVOKED+优惠券回退一次、查单返回 items[]/userIdBound、member-check 支持 items[] 报价；同步更新 account-lookup-terms-test 期望（lookup 新键/settings 扩展键）；typecheck 与 account-lookup-terms-test 23/23 通过。下一步：改 src/index.ts 路由/ASSETS/CORS/多商品下单。
+- [2026-12-20] src/index.ts：多 Origin 清洗与 CORS 扩展、returnUrl 路径白名单、多商品下单与单商品登录/游客开关/member_only/items 记录、订单状态回填 D1 订单行、健康检查新字段、auth/account/cart/checkout-quote/tutorials 路由、非 /api 请求交 env.ASSETS；同步更新 self-test/catalog-promo-test/console-test 的 CORS 与 returnUrl 期望；既有 10 套测试全绿、typecheck 通过。下一步：改 console.ts/feishu-notify.ts/ai-api.ts、MCP 与发布脚本，再写 6 套新测试。
+- [2026-12-20] console.ts 订单详情返回 items[]；feishu-notify.ts 已付款卡片支持多商品摘要（前 3 件+等 N 件）；ai-commerce/ai-api 增加商品内容快照与回滚；store-ops-mcp 商品 schema 支持新字段与 lineNo、README 更新；store-release-lib/mjs/test 支持多 Origin 白名单（quceku.app,shop.quceku.app）与 0010 迁移校验，103 项通过；typecheck 与 MCP 自检通过。下一步：写 6 套新测试。
+- [2026-12-20] tests/store-migration-0010.test.mjs：10/10 通过（全量 0001–0010、新表/列/索引/默认设置、0001–0009 存量升级保留数据与默认值、非 ALTER 幂等、CHECK/UNIQUE/PK 约束）。下一步：写 tests/store-accounts.test.mjs。
+- [2026-12-20] tests/store-accounts.test.mjs：18/18 通过（注册/会话/Cookie 属性、Bearer 模式、弱密码与邮箱校验、重复邮箱、注册与登录 IP 限流、5 次锁定 429+Retry-After、账号禁用、登出、改密保留当前会话、重置密码 devCode/冷却/吊销全部会话、邮箱验证码 5 次作废/一次性/冷却/require_email_verification、审计事件哈希）。下一步：写 tests/store-cart-checkout.test.mjs。
+- [2026-12-20] 接棒检查：已执行 git status/diff stat，恢复无关 package-lock.json 变更。已修复多商品下单误传 body 导致 includeMembership 永远 400，并在价格跳变 409 中补 totalCents + quote。下一步：运行 workers/alipay-store-api 全量 typecheck/test，定位剩余失败并补齐测试。
+- [2026-12-20] 新增 tests/store-cart-checkout.test.mjs：购物车增改删、登录态报价、价格跳变 409 返回最新 totalCents/quote，8 项通过。package.json test 纳入 migration/accounts/cart 新测。下一步：跑全量离线测试、发布脚本和 MCP 自检。

@@ -276,8 +276,31 @@ const BASE_ORDER_KEYS = [
   'paidAt',
   'deliveredAt',
   'expiresAt',
+  'items',
+  'itemCount',
+  'userIdBound',
 ].sort();
 const PAID_ORDER_KEYS = [...BASE_ORDER_KEYS, 'voucherCode', 'deliveryCode'].sort();
+
+const EXTENDED_SETTINGS_KEYS = [
+  'accountsEnabled',
+  'cartMaxQtyPerSku',
+  'cartMaxSkus',
+  'confirmedSkus',
+  'cookieMode',
+  'guestCheckoutEnabled',
+  'memberQuotaPolicy',
+  'onlineEnabled',
+  'requireEmailVerification',
+  'tutorialsEnabled',
+];
+const pickCoreSettings = (settings) => {
+  const core = {};
+  for (const key of Object.keys(settings)) {
+    if (!EXTENDED_SETTINGS_KEYS.includes(key)) core[key] = settings[key];
+  }
+  return core;
+};
 
 const SETTINGS_KEYS = [
   'afterSaleNotice',
@@ -289,6 +312,7 @@ const SETTINGS_KEYS = [
   'showSoldCount',
   'termsContent',
   'termsTitle',
+  ...EXTENDED_SETTINGS_KEYS,
 ].sort();
 const DB_SETTING_KEY_MAP = {
   promoBanner: 'promo_banner',
@@ -864,7 +888,7 @@ await test('新库 GET /api/store/catalog：store-pro 为 ¥99 年卡（原价 �
   assert.equal(res.status, 200, res.text);
   assert.equal(res.json.ok, true);
   assert.equal(res.headers.get('access-control-allow-origin'), ALLOWED_ORIGIN);
-  assert.deepEqual(res.json.settings, DEFAULT_SETTINGS);
+  assert.deepEqual(pickCoreSettings(res.json.settings), DEFAULT_SETTINGS);
   assert.equal(res.json.onlineGlobalEnabled, false);
   assert.equal(res.json.products.length, 7);
   assert.deepEqual(
@@ -1633,7 +1657,7 @@ await test('邮箱/QQ + 查单密码返回订单与会员凭证；REFUNDED/REVOK
   assert.equal(res.status, 200, res.text);
   assert.equal(res.headers.get('access-control-allow-origin'), ALLOWED_ORIGIN);
   assert.equal(res.json.ok, true);
-  assert.deepEqual(Object.keys(res.json).sort(), ['contact', 'membership', 'ok', 'orders']);
+  assert.deepEqual(Object.keys(res.json).sort(), ['contact', 'membership', 'ok', 'orders', 'userIdBound']);
   assert.equal(res.json.contact, 'Buyer@Example.COM');
   assert.deepEqual(Object.keys(res.json.membership).sort(), [
     'active',
@@ -3400,12 +3424,12 @@ await test('默认条款与设置读取；公开条款接口只读、同源保�
 
   const catalog = await call(env, 'GET', '/api/store/catalog', { origin: ALLOWED_ORIGIN });
   assert.equal(catalog.status, 200, catalog.text);
-  assert.deepEqual(catalog.json.settings, DEFAULT_SETTINGS);
+  assert.deepEqual(pickCoreSettings(catalog.json.settings), DEFAULT_SETTINGS);
 
   const adminGet = await adminCall(env, '/api/admin/settings/get', {});
   assert.equal(adminGet.status, 200, adminGet.text);
   assert.equal(adminGet.json.ok, true);
-  assert.deepEqual(adminGet.json.settings, DEFAULT_SETTINGS);
+  assert.deepEqual(pickCoreSettings(adminGet.json.settings), DEFAULT_SETTINGS);
 
   const rows = dbRows(env, 'SELECT key, value_json, updated_at FROM store_settings ORDER BY key');
   assert.deepEqual(rows.map((row) => row.key), DB_SETTING_KEYS);

@@ -19,12 +19,12 @@ Node.js 22.13+，纯 ESM，无第三方运行依赖。用 dsh 或 Orca 的 stdio
 | --- | --- | --- |
 | `store_brief` | GET `/brief` | `today`、`last7Days`（上海自然日的 `orderCount`、实付扣退款 `revenueCents`、`estimatedProfitCents`、`actualProfitCents`），`pendingFulfillmentCount`、`pendingApprovalsCount`、`lowStockSkus`、`outOfStockSkus`、`autoOfflineSkus`、`lowMarginSkus`、`recentEvents` |
 | `store_orders_list` | POST `/orders` | 可选 `status,search,limit`，返回商店 `orders[]` |
-| `store_order_detail` | POST `/orders/detail` | `orderId`，返回 `order,events,membership` |
+| `store_order_detail` | POST `/orders/detail` | `orderId`，返回 `order,items[],events,membership`；`items[]` 含每行 SKU/规格/数量/金额/履约状态与已发卡密 |
 | `store_order_record_actual_sourcing` | POST `/orders/:orderId/sourcing-actual` | `sourceId` 或 `sourceName`、整单 `actualCostCents`、可选 `note`，返回 `actualSourcing` 含 `actualProfitCents` |
-| `store_order_fulfill` | POST `/orders/fulfill` | `orderId,action`，可选 `note,requestId`，支持 `start,complete,after_sale`，核款仍由管理员操作 |
+| `store_order_fulfill` | POST `/orders/fulfill` | `orderId,action`，可选 `lineNo,note,requestId`，支持 `start,complete,after_sale`，传 `lineNo` 只更新该订单行，核款仍由管理员操作 |
 | `store_order_request_refund` | POST `/approvals` | `orderId`、可选 `amountCents`，省略退剩余全额，工具组装 `refund_order` |
-| `store_products_list` | GET `/products` | `products[]`、`spuGroups[].skus[]`，含 `sources[]` |
-| `store_product_upsert` | POST `/products/upsert` | `skuId` 加变化字段，新建需 `name,priceCents`。支持 `memberPriceCents,active,checkoutMode,spuId,specLabel` 等商品字段。返回 `preview` 和执行后的 `product` |
+| `store_products_list` | GET `/products` | `products[]`、`spuGroups[].skus[]`，含 `sources[]` 与 `purchaseMode,memberOnly,deliveryLabel,tutorialSlug,content,tutorials[]` |
+| `store_product_upsert` | POST `/products/upsert` | `skuId` 加变化字段，新建需 `name,priceCents`。支持 `memberPriceCents,active,checkoutMode,spuId,specLabel,purchaseMode,deliveryLabel,tutorialSlug,detailMd,usageSteps,deliveryNote` 等商品字段。返回 `preview` 和执行后的 `product` |
 | `store_spu_add_sku` | POST `/spus/:spuId/skus` | `spuId,skuId,specLabel,priceCents`，可选其它商品字段 |
 | `store_sources_list` | GET `/sources` | 可选 `?skuId=`，返回 `sources[]`，旧渠道用 `legacy:SKU` 作为 ID |
 | `store_source_upsert` | POST `/sources/upsert` | `skuId`，新增给 `name`，更新给 `id` 或 `sourceId`。返回 `source,sources,primarySourceId,switched,autoOffline,readyToRelist,memberMarginPct,lowMargin` |

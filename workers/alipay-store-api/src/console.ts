@@ -18,6 +18,7 @@ import {
   type MembershipCodeRow,
 } from './membership.ts';
 import { loadOrderMetaSafe, loadOrderMetasSafe } from './catalog-promo.ts';
+import { loadOrderItemsSafe, toPublicOrderItemView } from './order-items.ts';
 import {
   buildQuotaSummary,
   computeMemberQuota,
@@ -1162,11 +1163,13 @@ export async function handleConsoleOrderDetail(env: import('./types.ts').Env, bo
       const access = await loadOrderAccessSafe(env, orderId);
       const memberPricing = await loadOrderMemberPricingSafe(env, orderId);
       const sourcing = await getSourcingForSku(env, row.sku_id);
+      const lineRows = await loadOrderItemsSafe(env, orderId);
       return {
         ok: true,
         source: 'store',
         orderId,
         order: toAdminOrderView(row, events, membershipRow, orderMeta, access, memberPricing, sourcing),
+        items: lineRows.map((line) => toPublicOrderItemView(line, { includeCodes: true })),
         events: eventViews,
         membership: membershipView,
         generatedAt: nowIso,

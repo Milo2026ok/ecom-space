@@ -44,6 +44,9 @@ import {
   type MemberQuotaSummary,
   type QuotaFallbackReason,
 } from './member-quota.ts';
+import { isProductContentSchemaReady, isProductV2ColumnsReady } from './store-v2-schema.ts';
+import { loadTutorialCatalogIndex, TUTORIAL_SLUG_PATTERN, type TutorialCatalogIndex } from './tutorials.ts';
+import { getStoreCookieMode, isAccountsEnabled } from './accounts.ts';
 
 /* -------------------------------------------------------------------------- */
 /* 常量与类型                                                                  */
@@ -82,6 +85,10 @@ export interface StoreProductRow {
   active: number;
   created_at: string;
   updated_at: string;
+  /** 0010 新增列（旧库可能不存在） */
+  purchase_mode?: string | null;
+  delivery_label?: string | null;
+  tutorial_slug?: string | null;
 }
 
 export interface DynamicProduct extends StoreProductRow {
@@ -1084,6 +1091,90 @@ function soldCountOf(stats: ProductStats, skuId: string): number {
   return stats.soldBySku.get(skuId) ?? 0;
 }
 
+export interface ProductContentView {
+  detailMd: string;
+  usageSteps: string[];
+  deliveryNote: string;
+}
+
+interface ProductContentRow {
+  sku_id: string;
+  detail_md: string | null;
+  usage_steps_json: string | null;
+  delivery_note: string | null;
+}
+
+export function parseUsageStepsJson(raw: unknown): string[] {
+  let value: unknown = raw;
+  if (typeof raw === 'string') {
+    if (!raw.trim()) return [];
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+    .slice(0, 20);
+}
+
+export async function loadProductContentMap(env: Env): Promise<Map<string, ProductContentView>> {
+  const map = new Map<string, ProductContentView>();
+  if (!(await isProductContentSchemaReady(env))) return map;
+  try {
+    const rows = await dbAllLocal<ProductContentRow>(
+      env,
+      'SELECT sku_id, detail_md, usage_steps_json, delivery_note FROM store_product_content'
+    );
+    for (const row of rows) {
+      map.set(String(row.sku_id), {
+        detailMd: String(row.detail_md ?? ''),
+        usageSteps: parseUsageStepsJson(row.usage_steps_json),
+        deliveryNote: String(row.delivery_note ?? ''),
+      });
+    }
+  } catch {
+    // ignore
+  }
+  return map;
+}
+
+export function decorateProductViews(
+  views: Record<string, unknown>[],
+  contentMap: Map<string, ProductContentView>,
+  tutorialIndex: TutorialCatalogIndex
+): void {
+  for (const view of views) {
+    const skuId = String(view.skuId ?? '');
+    view.content = contentMap.get(skuId) ?? { detailMd: '', usageSteps: [], deliveryNote: '' };
+    const slug = typeof view.tutorialSlug === 'string' ? view.tutorialSlug : '';
+    const related = tutorialIndex.bySku.get(skuId) ?? [];
+    const list = related.slice();
+    if (slug) {
+      const direct = tutorialIndex.bySlug.get(slug);
+      if (direct && !list.some((t) => t.slug === direct.slug)) list.unshift(direct);
+    }
+    view.tutorials = list;
+  }
+}
+
+function decorateSpuGroups(
+  groups: Record<string, unknown>[],
+  contentMap: Map<string, ProductContentView>,
+  tutorialIndex: TutorialCatalogIndex
+): void {
+  for (const group of groups) {
+    const skus = group.skus;
+    if (Array.isArray(skus)) {
+      decorateProductViews(skus as Record<string, unknown>[], contentMap, tutorialIndex);
+    }
+  }
+}
+
 function toPublicProductView(
   env: Env,
   row: StoreProductRow,
@@ -1103,6 +1194,21 @@ function toPublicProductView(
     specSortOrder: Number(row.sort_order) || 0,
     isDefaultSpec: true,
   };
+  const purchaseMode = row.purchase_mode === 'member_only' ? 'member_only' : 'guest';
+  const deliveryLabel = typeof row.delivery_label === 'string' ? row.delivery_label : '';
+  const tutorialSlug =
+    typeof row.tutorial_slug === 'string' && row.tutorial_slug ? row.tutorial_slug : null;
+  const stockStatus =
+    (row.fulfillment_kind as string) === 'instant_code'
+      ? stockRemaining <= 0
+        ? 'out_of_stock'
+        : lowStock
+          ? 'low_stock'
+          : 'in_stock'
+      : 'unlimited';
+  const badges = [row.badge, row.promo_tag]
+    .map((item) => String(item || '').trim())
+    .filter((item) => item.length > 0);
   return {
     skuId: row.sku_id,
     name: row.name,
@@ -1127,9 +1233,19 @@ function toPublicProductView(
     accountInputLabel: row.account_input_label || '',
     sortOrder: Number(row.sort_order) || 0,
     spuId: eff.spuId,
+    spec: eff.specLabel,
     specLabel: eff.specLabel,
     specSortOrder: eff.specSortOrder,
     isDefaultSpec: eff.isDefaultSpec,
+    purchaseMode,
+    memberOnly: purchaseMode === 'member_only',
+    deliveryLabel,
+    tutorialSlug,
+    active: Number(row.active) === 1,
+    stockStatus,
+    badges,
+    content: { detailMd: '', usageSteps: [], deliveryNote: '' },
+    tutorials: [],
     stockRemaining,
     lowStock,
     soldCount: soldCountOf(stats, row.sku_id),
@@ -1433,22 +1549,30 @@ export async function handlePublicStoreCatalog(env: Env): Promise<Record<string,
      ORDER BY sort_order ASC, created_at ASC, sku_id ASC`
   );
   const stats = await loadProductStats(env);
-  const settings = await getStoreSettings(env);
+  const baseSettings = await getStoreSettings(env);
+  const settings = await buildExtendedStoreSettings(env, baseSettings);
   const spuCtx = await loadSpuContext(env);
   const products = rows.map((row) =>
     toPublicProductView(env, row, stats, effectiveSpuFor(row, spuCtx.mapBySku))
   );
   const spuGroups = buildSpuGroups(env, rows, stats, spuCtx, { includeInactive: false });
+  const contentMap = await loadProductContentMap(env);
+  const tutorialIndex = await loadTutorialCatalogIndex(env);
+  decorateProductViews(products, contentMap, tutorialIndex);
+  decorateSpuGroups(spuGroups, contentMap, tutorialIndex);
+  const memberQuotaPolicy = {
+    monthlyLimit: baseSettings.memberMonthlyOrderLimit,
+    annualLimit: baseSettings.memberAnnualOrderLimit,
+  };
+  const onlineEnabled = isPublicOnlineFlagOn(env);
   return {
     ok: true,
     products,
     spuGroups,
     settings,
-    memberQuotaPolicy: {
-      monthlyLimit: settings.memberMonthlyOrderLimit,
-      annualLimit: settings.memberAnnualOrderLimit,
-    },
-    onlineGlobalEnabled: isPublicOnlineFlagOn(env),
+    memberQuotaPolicy,
+    onlineGlobalEnabled: onlineEnabled,
+    promos: [],
   };
 }
 
@@ -1899,7 +2023,11 @@ export async function loadSingleAdminProduct(
   const stats = await loadProductStats(env);
   const spuCtx = await loadSpuContext(env);
   const sourcing = await getSourcingForSku(env, skuId);
-  return toAdminProductView(env, row, stats, effectiveSpuFor(row, spuCtx.mapBySku), sourcing);
+  const view = toAdminProductView(env, row, stats, effectiveSpuFor(row, spuCtx.mapBySku), sourcing);
+  const contentMap = await loadProductContentMap(env);
+  const tutorialIndex = await loadTutorialCatalogIndex(env);
+  decorateProductViews([view], contentMap, tutorialIndex);
+  return view;
 }
 
 export async function handleAdminProductsList(
@@ -1932,6 +2060,10 @@ export async function handleAdminProductsList(
     { includeInactive: true },
     sourcingMap
   );
+  const contentMap = await loadProductContentMap(env);
+  const tutorialIndex = await loadTutorialCatalogIndex(env);
+  decorateProductViews(products, contentMap, tutorialIndex);
+  decorateSpuGroups(spuGroups, contentMap, tutorialIndex);
   return { ok: true, products, total: products.length, spuGroups };
 }
 
@@ -2326,72 +2458,159 @@ export async function handleAdminProductsUpsert(
     );
   }
 
+  const productV2Ready = await isProductV2ColumnsReady(env);
+  const contentSchemaReady = await isProductContentSchemaReady(env);
+
+  let purchaseMode: 'guest' | 'member_only' =
+    existing && existing.purchase_mode === 'member_only' ? 'member_only' : 'guest';
+  if (hasOwn(body, 'purchaseMode') && body.purchaseMode !== undefined && body.purchaseMode !== null) {
+    if (
+      typeof body.purchaseMode !== 'string' ||
+      !['guest', 'member_only'].includes(body.purchaseMode.trim())
+    ) {
+      throw new ApiError(400, 'INVALID_PURCHASE_MODE', 'purchaseMode 仅支持 guest / member_only');
+    }
+    purchaseMode = body.purchaseMode.trim() as 'guest' | 'member_only';
+  }
+  let deliveryLabel =
+    existing && typeof existing.delivery_label === 'string' ? existing.delivery_label : '';
+  if (hasOwn(body, 'deliveryLabel') && body.deliveryLabel !== undefined && body.deliveryLabel !== null) {
+    deliveryLabel = parseStringField(
+      body.deliveryLabel,
+      'INVALID_DELIVERY_LABEL',
+      'deliveryLabel 必须为字符串',
+      80
+    );
+  }
+  let tutorialSlug: string | null =
+    existing && typeof existing.tutorial_slug === 'string' && existing.tutorial_slug
+      ? existing.tutorial_slug
+      : null;
+  if (hasOwn(body, 'tutorialSlug')) {
+    const rawSlug = body.tutorialSlug;
+    if (rawSlug === null || rawSlug === '') {
+      tutorialSlug = null;
+    } else if (typeof rawSlug !== 'string') {
+      throw new ApiError(400, 'INVALID_TUTORIAL_SLUG', 'tutorialSlug 必须为字符串或 null');
+    } else {
+      const slug = rawSlug.trim();
+      if (!TUTORIAL_SLUG_PATTERN.test(slug)) {
+        throw new ApiError(
+          400,
+          'INVALID_TUTORIAL_SLUG',
+          'tutorialSlug 必须为 2–64 位小写字母、数字或连字符'
+        );
+      }
+      tutorialSlug = slug;
+    }
+  }
+
+  const readAliasField = (camel: string, snake: string): { present: boolean; value: unknown } => {
+    if (hasOwn(body, camel)) return { present: true, value: body[camel] };
+    if (hasOwn(body, snake)) return { present: true, value: body[snake] };
+    return { present: false, value: undefined };
+  };
+  const detailField = readAliasField('detailMd', 'detail_md');
+  const stepsField = readAliasField('usageSteps', 'usage_steps');
+  const noteField = readAliasField('deliveryNote', 'delivery_note');
+  const contentProvided = detailField.present || stepsField.present || noteField.present;
+  let contentDetailMd: string | undefined;
+  let contentUsageSteps: string[] | undefined;
+  let contentDeliveryNote: string | undefined;
+  if (detailField.present && detailField.value !== undefined && detailField.value !== null) {
+    if (typeof detailField.value !== 'string') {
+      throw new ApiError(400, 'INVALID_DETAIL_MD', 'detailMd 必须为字符串');
+    }
+    if (detailField.value.length > 20000) {
+      throw new ApiError(400, 'INVALID_DETAIL_MD', 'detailMd 长度不能超过 20000 字符');
+    }
+    contentDetailMd = detailField.value;
+  }
+  if (noteField.present && noteField.value !== undefined && noteField.value !== null) {
+    if (typeof noteField.value !== 'string') {
+      throw new ApiError(400, 'INVALID_DELIVERY_NOTE', 'deliveryNote 必须为字符串');
+    }
+    if (noteField.value.length > 2000) {
+      throw new ApiError(400, 'INVALID_DELIVERY_NOTE', 'deliveryNote 长度不能超过 2000 字符');
+    }
+    contentDeliveryNote = noteField.value;
+  }
+  if (stepsField.present && stepsField.value !== undefined && stepsField.value !== null) {
+    let rawSteps: unknown = stepsField.value;
+    if (typeof rawSteps === 'string') {
+      rawSteps = rawSteps.split(/\r?\n/);
+    }
+    if (!Array.isArray(rawSteps)) {
+      throw new ApiError(400, 'INVALID_USAGE_STEPS', 'usageSteps 必须为字符串数组');
+    }
+    const steps: string[] = [];
+    for (const item of rawSteps) {
+      if (typeof item !== 'string') {
+        throw new ApiError(400, 'INVALID_USAGE_STEPS', 'usageSteps 必须为字符串数组');
+      }
+      const trimmed = item.trim();
+      if (!trimmed) continue;
+      if (trimmed.length > 200) {
+        throw new ApiError(400, 'INVALID_USAGE_STEPS', 'usageSteps 每项不能超过 200 字符');
+      }
+      steps.push(trimmed);
+    }
+    if (steps.length > 20) {
+      throw new ApiError(400, 'INVALID_USAGE_STEPS', 'usageSteps 最多 20 项');
+    }
+    contentUsageSteps = steps;
+  }
+
   const featuresJson = JSON.stringify(features);
   const createdAt = existing?.created_at ?? nowIso;
 
+  const productColumns = [
+    'sku_id', 'name', 'subtitle', 'category', 'badge', 'promo_tag', 'description', 'features_json',
+    'image_url', 'price_cents', 'member_price_cents', 'original_price_cents', 'checkout_mode',
+    'fulfillment_kind', 'bundle_target_sku', 'requires_account_input', 'account_input_label',
+    'stock_threshold', 'sort_order', 'active', 'created_at', 'updated_at',
+  ];
+  const productValues: unknown[] = [
+    skuId, name, subtitle, category, badge, promoTag, description, featuresJson, imageUrl,
+    priceCents, memberPriceCents, originalPriceCents, checkoutMode, fulfillmentKind,
+    bundleTargetSku, requiresAccountInput, accountInputLabel, stockThreshold, sortOrder, active,
+    createdAt, nowIso,
+  ];
+  if (productV2Ready) {
+    productColumns.push('purchase_mode', 'delivery_label', 'tutorial_slug');
+    productValues.push(purchaseMode, deliveryLabel, tutorialSlug);
+  }
   const productStatement = creating
     ? prepareLocal(
         env,
-        `INSERT INTO store_products
-          (sku_id, name, subtitle, category, badge, promo_tag, description, features_json, image_url,
-           price_cents, member_price_cents, original_price_cents, checkout_mode, fulfillment_kind,
-           bundle_target_sku, requires_account_input, account_input_label, stock_threshold,
-           sort_order, active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        skuId,
-        name,
-        subtitle,
-        category,
-        badge,
-        promoTag,
-        description,
-        featuresJson,
-        imageUrl,
-        priceCents,
-        memberPriceCents,
-        originalPriceCents,
-        checkoutMode,
-        fulfillmentKind,
-        bundleTargetSku,
-        requiresAccountInput,
-        accountInputLabel,
-        stockThreshold,
-        sortOrder,
-        active,
-        createdAt,
-        nowIso
+        `INSERT INTO store_products (${productColumns.join(', ')})
+         VALUES (${productColumns.map(() => '?').join(', ')})`,
+        ...productValues
       )
-    : prepareLocal(
-        env,
-        `UPDATE store_products SET
-           name = ?, subtitle = ?, category = ?, badge = ?, promo_tag = ?, description = ?,
-           features_json = ?, image_url = ?, price_cents = ?, member_price_cents = ?,
-           original_price_cents = ?, checkout_mode = ?, fulfillment_kind = ?, bundle_target_sku = ?,
-           requires_account_input = ?, account_input_label = ?, stock_threshold = ?, sort_order = ?,
-           active = ?, updated_at = ?
-         WHERE sku_id = ?`,
-        name,
-        subtitle,
-        category,
-        badge,
-        promoTag,
-        description,
-        featuresJson,
-        imageUrl,
-        priceCents,
-        memberPriceCents,
-        originalPriceCents,
-        checkoutMode,
-        fulfillmentKind,
-        bundleTargetSku,
-        requiresAccountInput,
-        accountInputLabel,
-        stockThreshold,
-        sortOrder,
-        active,
-        nowIso,
-        skuId
-      );
+    : (() => {
+        const updateColumns = [
+          'name', 'subtitle', 'category', 'badge', 'promo_tag', 'description', 'features_json',
+          'image_url', 'price_cents', 'member_price_cents', 'original_price_cents', 'checkout_mode',
+          'fulfillment_kind', 'bundle_target_sku', 'requires_account_input', 'account_input_label',
+          'stock_threshold', 'sort_order', 'active', 'updated_at',
+        ];
+        const updateValues: unknown[] = [
+          name, subtitle, category, badge, promoTag, description, featuresJson, imageUrl,
+          priceCents, memberPriceCents, originalPriceCents, checkoutMode, fulfillmentKind,
+          bundleTargetSku, requiresAccountInput, accountInputLabel, stockThreshold, sortOrder,
+          active, nowIso,
+        ];
+        if (productV2Ready) {
+          updateColumns.push('purchase_mode', 'delivery_label', 'tutorial_slug');
+          updateValues.push(purchaseMode, deliveryLabel, tutorialSlug);
+        }
+        return prepareLocal(
+          env,
+          `UPDATE store_products SET ${updateColumns.map((c) => `${c} = ?`).join(', ')} WHERE sku_id = ?`,
+          ...updateValues,
+          skuId
+        );
+      })();
   // 显式保存标记：此后该 SKU 的 checkout_mode 以 D1 为权威，不再受旧白名单环境兼容分支影响
   const overrideStatement = prepareLocal(
     env,
@@ -2413,9 +2632,54 @@ export async function handleAdminProductsUpsert(
   }
   const extraStatements: D1PreparedStatement[] = [...mapStatements];
   if (sourcingStatement) extraStatements.push(sourcingStatement);
+  if (contentSchemaReady && contentProvided) {
+    const existingContent = await dbFirstLocal<ProductContentRow>(
+      env,
+      'SELECT sku_id, detail_md, usage_steps_json, delivery_note FROM store_product_content WHERE sku_id = ?',
+      skuId
+    );
+    const finalDetailMd =
+      contentDetailMd !== undefined ? contentDetailMd : String(existingContent?.detail_md ?? '');
+    const finalUsageSteps =
+      contentUsageSteps !== undefined
+        ? contentUsageSteps
+        : parseUsageStepsJson(existingContent?.usage_steps_json);
+    const finalDeliveryNote =
+      contentDeliveryNote !== undefined
+        ? contentDeliveryNote
+        : String(existingContent?.delivery_note ?? '');
+    extraStatements.push(
+      prepareLocal(
+        env,
+        `INSERT INTO store_product_content (sku_id, detail_md, usage_steps_json, delivery_note, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(sku_id) DO UPDATE SET
+           detail_md = excluded.detail_md,
+           usage_steps_json = excluded.usage_steps_json,
+           delivery_note = excluded.delivery_note,
+           updated_at = excluded.updated_at`,
+        skuId,
+        finalDetailMd,
+        JSON.stringify(finalUsageSteps),
+        finalDeliveryNote,
+        nowIso
+      )
+    );
+  }
   if (plan) {
     plan.statements.push(productStatement, overrideStatement, ...extraStatements);
-    return { skuId, name, priceCents, memberPriceCents, checkoutMode, active: !!active, updatedAt: nowIso };
+    return {
+      skuId,
+      name,
+      priceCents,
+      memberPriceCents,
+      checkoutMode,
+      active: !!active,
+      updatedAt: nowIso,
+      purchaseMode,
+      deliveryLabel,
+      tutorialSlug,
+    };
   }
   if (extraStatements.length > 0) {
     const db = env.STORE_DB;
@@ -2476,12 +2740,18 @@ export async function handleAdminProductsDelete(
     if (sourcingReady) {
       statements.push(prepareLocal(env, 'DELETE FROM store_sku_sourcing WHERE sku_id = ?', skuId));
     }
+    if (await isProductContentSchemaReady(env)) {
+      statements.push(prepareLocal(env, 'DELETE FROM store_product_content WHERE sku_id = ?', skuId));
+    }
     await db.batch(statements);
   } else {
     await dbRunLocal(env, 'DELETE FROM store_products WHERE sku_id = ?', skuId);
     await dbRunLocal(env, 'DELETE FROM store_product_overrides WHERE sku_id = ?', skuId);
     if (sourcingReady) {
       await dbRunLocal(env, 'DELETE FROM store_sku_sourcing WHERE sku_id = ?', skuId);
+    }
+    if (await isProductContentSchemaReady(env)) {
+      await dbRunLocal(env, 'DELETE FROM store_product_content WHERE sku_id = ?', skuId);
     }
   }
   return { ok: true, skuId, deleted: true };
@@ -2728,37 +2998,66 @@ export async function handleAdminSpuCreateSku(
 
   const nowIso = new Date().toISOString();
   const featuresJson = JSON.stringify(features);
+  const spuV2Ready = await isProductV2ColumnsReady(env);
+  let spuPurchaseMode: 'guest' | 'member_only' =
+    base && base.purchase_mode === 'member_only' ? 'member_only' : 'guest';
+  if (hasOwn(body, 'purchaseMode') && body.purchaseMode !== undefined && body.purchaseMode !== null) {
+    if (
+      typeof body.purchaseMode !== 'string' ||
+      !['guest', 'member_only'].includes(body.purchaseMode.trim())
+    ) {
+      throw new ApiError(400, 'INVALID_PURCHASE_MODE', 'purchaseMode 仅支持 guest / member_only');
+    }
+    spuPurchaseMode = body.purchaseMode.trim() as 'guest' | 'member_only';
+  }
+  let spuDeliveryLabel =
+    base && typeof base.delivery_label === 'string' ? base.delivery_label : '';
+  if (hasOwn(body, 'deliveryLabel') && body.deliveryLabel !== undefined && body.deliveryLabel !== null) {
+    spuDeliveryLabel = parseStringField(
+      body.deliveryLabel,
+      'INVALID_DELIVERY_LABEL',
+      'deliveryLabel 必须为字符串',
+      80
+    );
+  }
+  let spuTutorialSlug: string | null =
+    base && typeof base.tutorial_slug === 'string' && base.tutorial_slug ? base.tutorial_slug : null;
+  if (hasOwn(body, 'tutorialSlug')) {
+    const rawSlug = body.tutorialSlug;
+    if (rawSlug === null || rawSlug === '') {
+      spuTutorialSlug = null;
+    } else if (typeof rawSlug !== 'string') {
+      throw new ApiError(400, 'INVALID_TUTORIAL_SLUG', 'tutorialSlug 必须为字符串或 null');
+    } else {
+      const slug = rawSlug.trim();
+      if (!TUTORIAL_SLUG_PATTERN.test(slug)) {
+        throw new ApiError(400, 'INVALID_TUTORIAL_SLUG', 'tutorialSlug 必须为 2–64 位小写字母、数字或连字符');
+      }
+      spuTutorialSlug = slug;
+    }
+  }
+  const spuColumns = [
+    'sku_id', 'name', 'subtitle', 'category', 'badge', 'promo_tag', 'description', 'features_json',
+    'image_url', 'price_cents', 'member_price_cents', 'original_price_cents', 'checkout_mode',
+    'fulfillment_kind', 'bundle_target_sku', 'requires_account_input', 'account_input_label',
+    'stock_threshold', 'sort_order', 'active', 'created_at', 'updated_at',
+  ];
+  const spuValues: unknown[] = [
+    skuId, name, subtitle, category, badge, promoTag, description, featuresJson, imageUrl,
+    priceCents, memberPriceCents, originalPriceCents, checkoutMode, fulfillmentKind,
+    bundleTargetSku, requiresAccountInput, accountInputLabel, stockThreshold, sortOrder, active,
+    nowIso, nowIso,
+  ];
+  if (spuV2Ready) {
+    spuColumns.push('purchase_mode', 'delivery_label', 'tutorial_slug');
+    spuValues.push(spuPurchaseMode, spuDeliveryLabel, spuTutorialSlug);
+  }
   const statements: D1PreparedStatement[] = [
     prepareLocal(
       env,
-      `INSERT INTO store_products
-        (sku_id, name, subtitle, category, badge, promo_tag, description, features_json, image_url,
-         price_cents, member_price_cents, original_price_cents, checkout_mode, fulfillment_kind,
-         bundle_target_sku, requires_account_input, account_input_label, stock_threshold,
-         sort_order, active, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      skuId,
-      name,
-      subtitle,
-      category,
-      badge,
-      promoTag,
-      description,
-      featuresJson,
-      imageUrl,
-      priceCents,
-      memberPriceCents,
-      originalPriceCents,
-      checkoutMode,
-      fulfillmentKind,
-      bundleTargetSku,
-      requiresAccountInput,
-      accountInputLabel,
-      stockThreshold,
-      sortOrder,
-      active,
-      nowIso,
-      nowIso
+      `INSERT INTO store_products (${spuColumns.join(', ')})
+       VALUES (${spuColumns.map(() => '?').join(', ')})`,
+      ...spuValues
     ),
     prepareLocal(
       env,
@@ -3281,13 +3580,98 @@ export async function handleAdminCouponsToggle(
 /* 管理端：运营设置                                                             */
 /* -------------------------------------------------------------------------- */
 
+const V2_SETTING_DEFAULTS = {
+  accountsEnabled: true,
+  guestCheckoutEnabled: true,
+  cartMaxSkus: 20,
+  cartMaxQtyPerSku: 20,
+  tutorialsEnabled: true,
+  requireEmailVerification: false,
+} as const;
+
+const V2_SETTING_KEYS = {
+  accountsEnabled: 'store_accounts_enabled',
+  guestCheckoutEnabled: 'guest_checkout_enabled',
+  cartMaxSkus: 'cart_max_skus',
+  cartMaxQtyPerSku: 'cart_max_qty_per_sku',
+  tutorialsEnabled: 'store_tutorials_enabled',
+  requireEmailVerification: 'require_email_verification',
+} as const;
+
+export async function getStoreV2Settings(env: Env): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = { ...V2_SETTING_DEFAULTS };
+  try {
+    const keys = Object.values(V2_SETTING_KEYS);
+    const placeholders = keys.map(() => '?').join(', ');
+    const rows = await dbAllLocal<{ key: string; value_json: string }>(
+      env,
+      `SELECT key, value_json FROM store_settings WHERE key IN (${placeholders})`,
+      ...keys
+    );
+    for (const row of rows) {
+      const value = parseJsonSafe(row.value_json, undefined);
+      if (row.key === V2_SETTING_KEYS.accountsEnabled && typeof value === 'boolean') {
+        out.accountsEnabled = value;
+      } else if (row.key === V2_SETTING_KEYS.guestCheckoutEnabled && typeof value === 'boolean') {
+        out.guestCheckoutEnabled = value;
+      } else if (row.key === V2_SETTING_KEYS.tutorialsEnabled && typeof value === 'boolean') {
+        out.tutorialsEnabled = value;
+      } else if (row.key === V2_SETTING_KEYS.requireEmailVerification && typeof value === 'boolean') {
+        out.requireEmailVerification = value;
+      } else if (
+        row.key === V2_SETTING_KEYS.cartMaxSkus &&
+        typeof value === 'number' &&
+        Number.isSafeInteger(value) &&
+        value >= 1 &&
+        value <= 50
+      ) {
+        out.cartMaxSkus = value;
+      } else if (
+        row.key === V2_SETTING_KEYS.cartMaxQtyPerSku &&
+        typeof value === 'number' &&
+        Number.isSafeInteger(value) &&
+        value >= 1 &&
+        value <= 50
+      ) {
+        out.cartMaxQtyPerSku = value;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return out;
+}
+
+async function buildExtendedStoreSettings(
+  env: Env,
+  baseSettings?: StoreSettings
+): Promise<Record<string, unknown>> {
+  const base = baseSettings ?? (await getStoreSettings(env));
+  const v2 = await getStoreV2Settings(env);
+  const rows = await dbAllLocal<{ sku_id: string }>(
+    env,
+    "SELECT sku_id FROM store_products WHERE active = 1 AND checkout_mode = 'online' ORDER BY sort_order ASC, sku_id ASC"
+  ).catch(() => [] as { sku_id: string }[]);
+  return {
+    ...base,
+    ...v2,
+    memberQuotaPolicy: {
+      monthlyLimit: base.memberMonthlyOrderLimit,
+      annualLimit: base.memberAnnualOrderLimit,
+    },
+    onlineEnabled: isPublicOnlineFlagOn(env),
+    confirmedSkus: rows.map((row) => String(row.sku_id)),
+    cookieMode: getStoreCookieMode(env),
+  };
+}
+
 export async function handleAdminSettingsGet(
   env: Env,
   _body: Record<string, unknown> = {}
 ): Promise<Record<string, unknown>> {
   await requireCatalogSchema(env);
   await ensureCatalogSeeded(env);
-  const settings = await getStoreSettings(env);
+  const settings = await buildExtendedStoreSettings(env);
   return { ok: true, settings };
 }
 
@@ -3450,8 +3834,42 @@ export async function handleAdminSettingsUpdate(
     next.memberAnnualOrderLimit = nextAnnualLimit;
   }
 
+  const v2Patch: [string, unknown][] = [];
+  const parseV2Bool = (camel: keyof typeof V2_SETTING_KEYS): boolean | undefined => {
+    const key = V2_SETTING_KEYS[camel];
+    if (!hasOwn(patch, camel) && !hasOwn(patch, key)) return undefined;
+    const raw = hasOwn(patch, camel) ? patch[camel] : patch[key];
+    if (typeof raw !== 'boolean') {
+      throw new ApiError(400, 'INVALID_SETTINGS', `${camel} 必须为布尔值`);
+    }
+    return raw;
+  };
+  const parseV2Int = (camel: 'cartMaxSkus' | 'cartMaxQtyPerSku'): number | undefined => {
+    const key = V2_SETTING_KEYS[camel];
+    if (!hasOwn(patch, camel) && !hasOwn(patch, key)) return undefined;
+    const raw = hasOwn(patch, camel) ? patch[camel] : patch[key];
+    if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw < 1 || raw > 50) {
+      throw new ApiError(400, 'INVALID_SETTINGS', `${camel} 必须为 1–50 的整数`);
+    }
+    return raw;
+  };
+  for (const camel of [
+    'accountsEnabled',
+    'guestCheckoutEnabled',
+    'tutorialsEnabled',
+    'requireEmailVerification',
+  ] as const) {
+    const val = parseV2Bool(camel);
+    if (val !== undefined) v2Patch.push([V2_SETTING_KEYS[camel], val]);
+  }
+  for (const camel of ['cartMaxSkus', 'cartMaxQtyPerSku'] as const) {
+    const val = parseV2Int(camel);
+    if (val !== undefined) v2Patch.push([V2_SETTING_KEYS[camel], val]);
+  }
+
   const nowIso = new Date().toISOString();
   const kvMap = new Map<string, unknown>([
+    ...v2Patch,
     [SETTINGS_KEYS.promoBanner, next.promoBanner],
     [SETTINGS_KEYS.contactWechat, next.contactWechat],
     [SETTINGS_KEYS.afterSaleNotice, next.afterSaleNotice],
@@ -3475,7 +3893,7 @@ export async function handleAdminSettingsUpdate(
     )
   );
   await db.batch(statements);
-  const settings = await getStoreSettings(env);
+  const settings = await buildExtendedStoreSettings(env);
   return { ok: true, settings };
 }
 

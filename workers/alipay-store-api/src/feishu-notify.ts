@@ -571,6 +571,7 @@ export interface OrderPaidCardInput {
   skuName: string;
   specLabel?: string;
   quantity: number;
+  items?: Array<{ name?: string; skuName?: string; specLabel?: string; quantity: number }>;
   paidCents: number;
   priceLabel: string;
   estimatedCostCents: number | null;
@@ -587,9 +588,23 @@ export function buildOrderPaidCard(input: OrderPaidCardInput): Record<string, un
   const title = `新订单已付款｜${input.skuName} ${formatYuanSigned(input.paidCents)}`;
   const lines: string[] = [];
   lines.push(`**订单号**：${input.orderId}`);
-  lines.push(
-    `**商品规格**：${input.skuName}${input.specLabel ? `（${input.specLabel}）` : ''} × ${input.quantity}`
-  );
+  const cardItems = (input.items || []).filter((it) => Number(it.quantity) > 0);
+  if (cardItems.length > 1) {
+    const preview = cardItems
+      .slice(0, 3)
+      .map(
+        (it) =>
+          `${it.name || it.skuName || '商品'}${it.specLabel ? `（${it.specLabel}）` : ''} × ${it.quantity}`
+      )
+      .join('、');
+    lines.push(
+      `**商品规格**：${preview}${cardItems.length > 3 ? ` 等 ${cardItems.length} 件` : ` 共 ${cardItems.length} 件`}`
+    );
+  } else {
+    lines.push(
+      `**商品规格**：${input.skuName}${input.specLabel ? `（${input.specLabel}）` : ''} × ${input.quantity}`
+    );
+  }
   lines.push(`**实付金额**：${formatYuanSigned(input.paidCents)}（${input.priceLabel}）`);
   if (input.estimatedCostCents !== null && input.estimatedProfitCents !== null) {
     const productPaid = input.estimatedCostCents + input.estimatedProfitCents;
@@ -943,6 +958,7 @@ interface OrderNotifyContext {
   estimatedCostCents: number | null;
   estimatedProfitCents: number | null;
   upstreamUrl: string;
+  items?: Array<{ skuName: string; specLabel: string; quantity: number }>;
 }
 
 async function safeFirst<T = Record<string, unknown>>(
@@ -1064,6 +1080,31 @@ async function loadOrderNotifyContext(env: Env, orderId: string): Promise<OrderN
     (typeof row.created_at === 'string' && row.created_at) ||
     new Date().toISOString();
 
+  let notifyItems: Array<{ skuName: string; specLabel: string; quantity: number }> = [];
+  const itemDb = getStoreDb(env);
+  if (itemDb) {
+    try {
+      const itemResult = await itemDb
+        .prepare(
+          'SELECT sku_name, spec_label, quantity FROM store_order_items WHERE order_id = ? ORDER BY line_no ASC'
+        )
+        .bind(orderId)
+        .all<{ sku_name?: unknown; spec_label?: unknown; quantity?: unknown }>();
+      const rawRows = Array.isArray((itemResult as { results?: unknown[] })?.results)
+        ? ((itemResult as { results?: unknown[] }).results as Array<Record<string, unknown>>)
+        : [];
+      notifyItems = rawRows
+        .map((it) => ({
+          skuName: typeof it.sku_name === 'string' ? it.sku_name : '',
+          specLabel: typeof it.spec_label === 'string' ? it.spec_label : '',
+          quantity: Math.max(0, Math.trunc(Number(it.quantity) || 0)),
+        }))
+        .filter((it) => it.skuName && it.quantity > 0);
+    } catch {
+      notifyItems = [];
+    }
+  }
+
   return {
     orderId,
     skuId,
@@ -1081,6 +1122,7 @@ async function loadOrderNotifyContext(env: Env, orderId: string): Promise<OrderN
     estimatedCostCents: metrics.estimatedCostCents,
     estimatedProfitCents: metrics.estimatedProfitCents,
     upstreamUrl: metrics.sourcing?.upstreamUrl || '',
+    ...(notifyItems.length > 1 ? { items: notifyItems } : {}),
   };
 }
 
@@ -1117,6 +1159,7 @@ async function notifyStoreOrderPaid(
         fulfillmentLabel: ctx.fulfillmentLabel,
         timeIso: ctx.timeIso,
         upstreamUrl: ctx.upstreamUrl,
+        items: ctx.items,
       }),
   });
 }

@@ -219,6 +219,10 @@ export interface OrderAccessWrite {
   contactRaw: string;
   pinSalt: string;
   pinHash: string;
+  /** 0010：登录账号归集（仅当库已迁移 0010 且调用方显式传入时写入） */
+  userId?: string | null;
+  claimSource?: string | null;
+  claimedAt?: string | null;
 }
 
 /**
@@ -241,6 +245,26 @@ export async function buildOrderAccessCredential(
   };
 }
 
+/** 登录态下单且未设置查单密码时写入的占位凭据：绑定 user_id，但查单密码不可匹配（仅账号内可见） */
+export async function buildUserBoundOrderAccess(
+  contactRaw: unknown,
+  userId: string,
+  claimSource = 'checkout'
+): Promise<OrderAccessWrite> {
+  const contact = requireBuyerContact(contactRaw);
+  const pinSalt = randomHex(QUERY_PIN_SALT_BYTES);
+  const pinHash = randomHex(32);
+  return {
+    contactNorm: contact.normalized,
+    contactRaw: contact.raw,
+    pinSalt,
+    pinHash,
+    userId,
+    claimSource,
+    claimedAt: new Date().toISOString(),
+  };
+}
+
 export interface StoreOrderAccessRow {
   order_id: string;
   buyer_contact_norm: string;
@@ -258,6 +282,28 @@ export function buildOrderAccessInsertStmt(
   access: OrderAccessWrite,
   nowIso: string
 ): D1PreparedStatement {
+  const hasV2 =
+    access.userId !== undefined || access.claimSource !== undefined || access.claimedAt !== undefined;
+  if (hasV2) {
+    return db
+      .prepare(
+        `INSERT OR IGNORE INTO store_order_access
+          (order_id, buyer_contact_norm, buyer_contact_raw, pin_salt, pin_hash, created_at, updated_at, user_id, claim_source, claimed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        orderId,
+        access.contactNorm,
+        access.contactRaw,
+        access.pinSalt,
+        access.pinHash,
+        nowIso,
+        nowIso,
+        access.userId ?? null,
+        access.claimSource ?? null,
+        access.claimedAt ?? null
+      );
+  }
   return db
     .prepare(
       `INSERT OR IGNORE INTO store_order_access
@@ -282,6 +328,37 @@ export function buildOrderAccessUpsertStmt(
   access: OrderAccessWrite,
   nowIso: string
 ): D1PreparedStatement {
+  const hasV2 =
+    access.userId !== undefined || access.claimSource !== undefined || access.claimedAt !== undefined;
+  if (hasV2) {
+    return db
+      .prepare(
+        `INSERT INTO store_order_access
+          (order_id, buyer_contact_norm, buyer_contact_raw, pin_salt, pin_hash, created_at, updated_at, user_id, claim_source, claimed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(order_id) DO UPDATE SET
+           buyer_contact_norm = excluded.buyer_contact_norm,
+           buyer_contact_raw = excluded.buyer_contact_raw,
+           pin_salt = excluded.pin_salt,
+           pin_hash = excluded.pin_hash,
+           user_id = COALESCE(excluded.user_id, store_order_access.user_id),
+           claim_source = COALESCE(excluded.claim_source, store_order_access.claim_source),
+           claimed_at = COALESCE(excluded.claimed_at, store_order_access.claimed_at),
+           updated_at = excluded.updated_at`
+      )
+      .bind(
+        orderId,
+        access.contactNorm,
+        access.contactRaw,
+        access.pinSalt,
+        access.pinHash,
+        nowIso,
+        nowIso,
+        access.userId ?? null,
+        access.claimSource ?? null,
+        access.claimedAt ?? null
+      );
+  }
   return db
     .prepare(
       `INSERT INTO store_order_access

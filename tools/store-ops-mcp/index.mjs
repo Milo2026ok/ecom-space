@@ -47,6 +47,12 @@ const product = {
   fulfillmentKind: choice('manual_service', 'membership_annual', 'voucher_topup', 'bundle_pro_plus_sku'),
   bundleTargetSku: string(48),
   checkoutMode: choice('manual', 'online', 'inquiry'),
+  purchaseMode: choice('guest', 'member_only'),
+  deliveryLabel: string(60),
+  tutorialSlug: { type: ['string', 'null'], maxLength: 64, pattern: '^[a-z0-9][a-z0-9-]{1,63}$' },
+  detailMd: string(20000),
+  usageSteps: { type: 'array', items: string(200), maxItems: 20 },
+  deliveryNote: string(2000),
   ...changes,
 };
 const monitorConfig = obj({
@@ -88,9 +94,13 @@ tool('orders_list', '查询商店订单 / List store orders', 'orders', {
   status: string(40),
   limit: { ...int, minimum: 1, maximum: 200 },
 });
-tool('order_detail', '查看商店订单与实际进价 / Inspect order and sourcing', 'orders/detail', { orderId }, [
-  'orderId',
-]);
+tool(
+  'order_detail',
+  '查看商店订单（含 items[] 商品行与每行履约/卡密）与实际进价 / Inspect order with items[] and sourcing',
+  'orders/detail',
+  { orderId },
+  ['orderId'],
+);
 tool(
   'order_record_actual_sourcing',
   '登记整单实际采购成本（分） / Record total procurement cost in cents',
@@ -112,6 +122,7 @@ tool(
   {
     orderId,
     action: choice('start', 'complete', 'after_sale'),
+    lineNo: { type: 'integer', minimum: 1, maximum: 999 },
     requestId: string(64),
     note: string(1000),
     ...changes,
@@ -209,7 +220,11 @@ tool(
 tool('audit_logs_list', '查询操作审计 / List operation history', 'audit-logs', {}, [], 'GET');
 
 function valid(schema, value) {
-  if (Array.isArray(schema.type)) return schema.type.includes(typeof value);
+  if (Array.isArray(schema.type)) {
+    if (value === null) return schema.type.includes('null');
+    return schema.type.some((t) => valid({ ...schema, type: t }, value));
+  }
+  if (value === null) return schema.type === 'null';
   switch (schema.type) {
     case 'object':
       return (
@@ -224,8 +239,8 @@ function valid(schema, value) {
     case 'array':
       return (
         Array.isArray(value) &&
-        value.length >= schema.minItems &&
-        value.length <= schema.maxItems &&
+        value.length >= (schema.minItems ?? 0) &&
+        value.length <= (schema.maxItems ?? Infinity) &&
         value.every((v) => valid(schema.items, v))
       );
     case 'string':

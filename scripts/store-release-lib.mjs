@@ -26,6 +26,59 @@ export const STORE_ONLINE_ENABLED_ENV = 'PUBLIC_STORE_ONLINE_ENABLED';
 export const MAIN_PAYMENT_API_BASE_ENV = 'PUBLIC_PAYMENT_API_BASE';
 export const UNLOCK_API_BASE_ENV = 'PUBLIC_UNLOCK_API_BASE';
 export const DEFAULT_SITE_URL = 'https://quceku.app';
+export const PRODUCTION_SITE_ORIGIN = 'https://quceku.app';
+export const PRODUCTION_SHOP_ORIGIN = 'https://shop.quceku.app';
+export const PRODUCTION_ALLOWED_ORIGINS = [PRODUCTION_SITE_ORIGIN, PRODUCTION_SHOP_ORIGIN];
+
+/**
+ * 生产回跳/跨域 Origin 白名单校验：
+ * - 必须为逗号分隔的规范化 https 源（无路径、无查询、无锚点、无 userinfo、无通配符）；
+ * - 每一项都必须在 PRODUCTION_ALLOWED_ORIGINS 内，且必须包含 https://quceku.app；
+ * - 拒绝通配符、http、带路径或其它未登记域。
+ * @param {string} raw
+ * @returns {{ ok: boolean, origins: string[], error?: string }}
+ */
+export function validateProductionOriginList(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) {
+    return { ok: false, origins: [], error: '不能为空' };
+  }
+  const parts = raw.split(',').map((part) => part.trim());
+  if (!parts.length || parts.some((part) => !part)) {
+    return { ok: false, origins: [], error: '存在空白的来源项' };
+  }
+  const seen = new Set();
+  for (const part of parts) {
+    if (part.includes('*')) {
+      return { ok: false, origins: [], error: `不允许通配符来源（${part}）` };
+    }
+    let parsed;
+    try {
+      parsed = new URL(part);
+    } catch {
+      return { ok: false, origins: [], error: `不是合法来源（${part}）` };
+    }
+    if (parsed.protocol !== 'https:') {
+      return { ok: false, origins: [], error: `仅允许 https 来源（${part}）` };
+    }
+    if (parsed.username || parsed.password) {
+      return { ok: false, origins: [], error: `来源不能包含用户名或密码（${part}）` };
+    }
+    if (parsed.origin !== part) {
+      return { ok: false, origins: [], error: `来源必须为规范化 origin，不能带路径、端口、查询或锚点（${part}）` };
+    }
+    if (!PRODUCTION_ALLOWED_ORIGINS.includes(parsed.origin)) {
+      return { ok: false, origins: [], error: `不在生产白名单内（${part}）` };
+    }
+    if (seen.has(parsed.origin)) {
+      return { ok: false, origins: [], error: `来源重复（${part}）` };
+    }
+    seen.add(parsed.origin);
+  }
+  if (!seen.has(PRODUCTION_SITE_ORIGIN)) {
+    return { ok: false, origins: [], error: `必须包含 ${PRODUCTION_SITE_ORIGIN}` };
+  }
+  return { ok: true, origins: parts };
+}
 
 /** 商店专属路径 / 配置标记：即使同域共享 Worker 也绝不允许出现在主站 HTML 或递归 JS 依赖图中 */
 export const STORE_SPECIFIC_MARKERS = [
@@ -559,6 +612,7 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
     hasContactLookupMigration: false,
     hasSpuMultiSkuMigration: false,
     hasUpstreamNotifyMigration: false,
+    hasAccountsCartMigration: false,
     safeDefaults: false,
     returnConfigOk: false,
     returnConfig: {
@@ -671,6 +725,51 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
       errors.push(
         '0005_store_contact_lookup_and_terms.sql 缺少 buyer_contact_norm 幂等索引（CREATE INDEX IF NOT EXISTS ... ON store_order_access(buyer_contact_norm, ...)）'
       );
+    }
+    const v2SqlPath = path.join(migrationsDir, '0010_store_accounts_cart.sql');
+    if (sqlFiles.includes('0010_store_accounts_cart.sql')) {
+      const v2Sql = fs.readFileSync(v2SqlPath, 'utf8').replace(/--[^\n]*/g, '');
+      const requiredV2Tables = [
+        'store_users',
+        'store_sessions',
+        'store_email_codes',
+        'store_cart_items',
+        'store_order_items',
+        'store_product_content',
+        'store_tutorials',
+      ];
+      const missingV2Tables = requiredV2Tables.filter(
+        (table) =>
+          !new RegExp(`CREATE\\s+TABLE\\s+IF\\s+NOT\\s+EXISTS\\s+${table}\\b`, 'i').test(v2Sql)
+      );
+      const requiredV2Columns = [
+        ['store_products', 'purchase_mode'],
+        ['store_products', 'delivery_label'],
+        ['store_products', 'tutorial_slug'],
+        ['store_order_access', 'user_id'],
+        ['store_order_access', 'claim_source'],
+        ['store_order_access', 'claimed_at'],
+        ['store_orders', 'item_count'],
+        ['store_orders', 'checkout_source'],
+      ];
+      const missingV2Columns = requiredV2Columns.filter(
+        ([table, column]) =>
+          !new RegExp(`ALTER\\s+TABLE\\s+${table}\\s+ADD\\s+COLUMN\\s+${column}\\b`, 'i').test(v2Sql)
+      );
+      stats.hasAccountsCartMigration =
+        missingV2Tables.length === 0 && missingV2Columns.length === 0;
+      if (missingV2Tables.length) {
+        errors.push(
+          `0010_store_accounts_cart.sql 缺少幂等建表（CREATE TABLE IF NOT EXISTS）：${missingV2Tables.join(', ')}`
+        );
+      }
+      if (missingV2Columns.length) {
+        errors.push(
+          `0010_store_accounts_cart.sql 缺少新增列（ALTER TABLE ... ADD COLUMN）：${missingV2Columns
+            .map(([table, column]) => `${table}.${column}`)
+            .join(', ')}`
+        );
+      }
     }
     const spuSql = sqlFiles.includes('0007_spu_multi_sku.sql')
       ? fs.readFileSync(path.join(migrationsDir, '0007_spu_multi_sku.sql'), 'utf8')
@@ -789,27 +888,37 @@ export function verifyStoreBackendContract({ repoRoot = process.cwd() } = {}) {
         defaultsOk = false;
       }
     }
-    const expectedOrigin = 'https://quceku.app';
-    const expectedReturnVars = {
-      PUBLIC_SITE_URL: expectedOrigin,
-      ALLOWED_ORIGINS: expectedOrigin,
-      ALLOWED_RETURN_ORIGINS: expectedOrigin,
-    };
+    const expectedOrigin = PRODUCTION_SITE_ORIGIN;
+    const expectedOriginHint = `${PRODUCTION_SITE_ORIGIN}" 或 "${PRODUCTION_ALLOWED_ORIGINS.join(',')}`;
     stats.returnConfig = {
       publicSiteUrl: vars.get('PUBLIC_SITE_URL') ?? '',
       allowedOrigins: vars.get('ALLOWED_ORIGINS') ?? '',
       allowedReturnOrigins: vars.get('ALLOWED_RETURN_ORIGINS') ?? '',
     };
     let returnConfigOk = true;
-    for (const [key, expected] of Object.entries(expectedReturnVars)) {
+    if (!vars.has('PUBLIC_SITE_URL')) {
+      errors.push(
+        `生产模板 wrangler.toml 缺少生产回跳配置 PUBLIC_SITE_URL="${expectedOrigin}"（须显式设置，不得依赖内置默认或被注释）`
+      );
+      returnConfigOk = false;
+    } else if (vars.get('PUBLIC_SITE_URL') !== expectedOrigin) {
+      errors.push(
+        `生产模板 wrangler.toml 的 PUBLIC_SITE_URL 必须为 "${expectedOrigin}"（当前 "${vars.get('PUBLIC_SITE_URL')}"）；不得放宽到其它来源、通配符或非 https://quceku.app 地址`
+      );
+      returnConfigOk = false;
+    }
+    for (const key of ['ALLOWED_ORIGINS', 'ALLOWED_RETURN_ORIGINS']) {
       if (!vars.has(key)) {
         errors.push(
-          `生产模板 wrangler.toml 缺少生产回跳配置 ${key}="${expected}"（须显式设置，不得依赖内置默认或被注释）`
+          `生产模板 wrangler.toml 缺少生产回跳配置 ${key}="${expectedOrigin}"（须显式设置，不得依赖内置默认或被注释）`
         );
         returnConfigOk = false;
-      } else if (vars.get(key) !== expected) {
+        continue;
+      }
+      const validated = validateProductionOriginList(vars.get(key));
+      if (!validated.ok) {
         errors.push(
-          `生产模板 wrangler.toml 的 ${key} 必须为 "${expected}"（当前 "${vars.get(key)}"）；不得放宽到其它来源、通配符或非 https://quceku.app 地址`
+          `生产模板 wrangler.toml 的 ${key} 必须为 "${expectedOriginHint}"（仅允许白名单内 https 来源，禁止通配符、http、带路径或其它域；当前 "${vars.get(key)}"：${validated.error}）`
         );
         returnConfigOk = false;
       }

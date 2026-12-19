@@ -131,6 +131,26 @@ export interface Env {
   FEISHU_BOT_WEBHOOK_URL?: string;
   /** 可选：飞书机器人签名密钥兜底值（与 FEISHU_BOT_WEBHOOK_URL 配套使用） */
   FEISHU_BOT_SIGNING_SECRET?: string;
+  /** Cloudflare Workers Static Assets 绑定（独立商店前端同域托管）；未绑定时非 API 路径保持 404 */
+  ASSETS?: { fetch(request: Request): Promise<Response> };
+  /** 商店独立站点地址（如 https://shop.quceku.app），用于默认 returnUrl 与健康检查 */
+  STORE_PUBLIC_SITE_URL?: string;
+  /** 商店账号体系开关（"false" 关闭），默认开启 */
+  STORE_ACCOUNTS_ENABLED?: string;
+  /** 会话传输模式："cookie"（默认，__Host-store_session）| "bearer"（跨域降级） */
+  STORE_COOKIE_MODE?: string;
+  /** 可选：Cookie Domain（__Host- 前缀 Cookie 不允许设置 Domain，保留字段但不使用） */
+  STORE_COOKIE_DOMAIN?: string;
+  /** 游客结算开关（"false" 关闭），默认开启 */
+  STORE_GUEST_CHECKOUT_ENABLED?: string;
+  /** 邮件服务提供方（Resend 兼容 HTTP API），未配置时非生产环境返回 devCode */
+  MAIL_PROVIDER?: string;
+  /** 邮件服务 API Key（wrangler secret 注入） */
+  MAIL_API_KEY?: string;
+  /** 发件人地址 */
+  MAIL_FROM?: string;
+  /** 是否强制注册邮箱验证（覆盖 store_settings 默认值，可选） */
+  STORE_REQUIRE_EMAIL_VERIFICATION?: string;
 }
 
 export interface CatalogItem {
@@ -201,4 +221,41 @@ export interface OrderRecord {
   refundedAmountCents?: number;
   refunds?: RefundRecord[];
   closedAt?: string;
+  /** 多商品订单行（单商品订单为 1 行；旧订单可缺省） */
+  items?: OrderRecordItem[];
+  /** 订单行数 */
+  itemCount?: number;
+  /** 下单来源：single | cart */
+  checkoutSource?: string;
+  /** 登录账号 id（未登录游客订单为空） */
+  userId?: string;
+  /** 多商品订单的合计优惠（分） */
+  discountCents?: number;
+  /** 会员计价档位：member | non_member | guest_fallback */
+  pricingTier?: string;
+  /** 额度回退原因：MONTHLY_LIMIT_REACHED | ANNUAL_LIMIT_REACHED | null */
+  quotaFallbackReason?: string | null;
+  /** 是否包含顺手加购年度会员 */
+  bundleMembershipIncluded?: boolean;
+}
+
+export interface OrderRecordItem {
+  lineNo?: number;
+  skuId: string;
+  spuId?: string;
+  name?: string;
+  skuName?: string;
+  specLabel?: string;
+  quantity: number;
+  unitPriceCents: number;
+  originalUnitPriceCents?: number;
+  memberPriced?: boolean;
+  lineSubtotalCents?: number;
+  lineDiscountCents?: number;
+  lineAmountCents?: number;
+  fulfillmentKind?: string;
+  fulfillmentStatus?: string;
+  deliveryCode?: string;
+  voucherCode?: string;
+  deliveredAt?: string;
 }

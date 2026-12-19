@@ -240,9 +240,16 @@ export async function planProduct(op: Operation, body: Body, spuId?: string): Pr
   const patch = parseSourcingPatch(body);
   const oldMap = await stmt(db, 'SELECT * FROM store_sku_spu_map WHERE sku_id=?', skuId).first();
   const group = String(spuId ?? body.spuId ?? oldMap?.spu_id ?? skuId).trim();
+  let contentSnapshot: unknown = undefined;
+  try {
+    contentSnapshot = await stmt(db, 'SELECT * FROM store_product_content WHERE sku_id=?', skuId).first();
+  } catch {
+    contentSnapshot = undefined;
+  }
   const before = {
     product: old,
     map: oldMap,
+    ...(contentSnapshot !== undefined ? { content: contentSnapshot } : {}),
     defaults: await rows(db, 'SELECT * FROM store_sku_spu_map WHERE spu_id=? AND is_default_spec=1', group),
     anchor: await stmt(db, 'SELECT * FROM store_sku_spu_map WHERE sku_id=?', group).first(),
     group,

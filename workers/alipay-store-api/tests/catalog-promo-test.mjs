@@ -231,16 +231,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const PUBLIC_PRODUCT_KEYS = [
   'accountInputLabel',
+  'active',
   'badge',
+  'badges',
   'bundleTargetSku',
   'category',
   'checkoutMode',
+  'content',
+  'deliveryLabel',
   'description',
   'features',
   'fulfillmentKind',
   'imageUrl',
   'isDefaultSpec',
   'lowStock',
+  'memberOnly',
   'memberPrice',
   'memberPriceCents',
   'name',
@@ -250,17 +255,39 @@ const PUBLIC_PRODUCT_KEYS = [
   'price',
   'priceCents',
   'promoTag',
+  'purchaseMode',
   'requiresAccountInput',
   'skuId',
   'soldCount',
   'sortOrder',
+  'spec',
   'specLabel',
   'specSortOrder',
   'spuId',
   'stockRemaining',
+  'stockStatus',
   'subtitle',
+  'tutorialSlug',
+  'tutorials',
 ].sort();
-const ADMIN_PRODUCT_KEYS = [...PUBLIC_PRODUCT_KEYS, 'active', 'createdAt', 'stockThreshold', 'updatedAt', 'sourcing', 'regularProfitCents', 'regularMarginPct', 'memberProfitCents', 'memberMarginPct'].sort();
+const ADMIN_PRODUCT_KEYS = [...new Set([...PUBLIC_PRODUCT_KEYS, 'createdAt', 'stockThreshold', 'updatedAt', 'sourcing', 'regularProfitCents', 'regularMarginPct', 'memberProfitCents', 'memberMarginPct'])].sort();
+const EXTENDED_SETTINGS_KEYS = ['accountsEnabled', 'cartMaxQtyPerSku', 'cartMaxSkus', 'confirmedSkus', 'cookieMode', 'guestCheckoutEnabled', 'memberQuotaPolicy', 'onlineEnabled', 'requireEmailVerification', 'tutorialsEnabled'];
+const EXTENDED_SETTINGS_DEFAULTS = {
+  accountsEnabled: true,
+  guestCheckoutEnabled: true,
+  cartMaxSkus: 20,
+  cartMaxQtyPerSku: 20,
+  tutorialsEnabled: true,
+  requireEmailVerification: false,
+  memberQuotaPolicy: { monthlyLimit: 3, annualLimit: 18 },
+  onlineEnabled: false,
+  cookieMode: 'cookie',
+};
+function pickCoreSettings(settings) {
+  const out = { ...settings };
+  for (const key of EXTENDED_SETTINGS_KEYS) delete out[key];
+  return out;
+}
 const COUPON_KEYS = [
   'active',
   'applicableSkus',
@@ -826,6 +853,7 @@ await test('首次读取自动种子 7 个商品、公开视图精确 25 键、�
     'ok',
     'onlineGlobalEnabled',
     'products',
+    'promos',
     'settings',
     'spuGroups',
   ]);
@@ -838,7 +866,7 @@ await test('首次读取自动种子 7 个商品、公开视图精确 25 键、�
 
   for (const product of res.json.products) {
     assert.deepEqual(Object.keys(product).sort(), PUBLIC_PRODUCT_KEYS, `公开视图字段漂移：${product.skuId}`);
-    assert.equal(product.active, undefined);
+    assert.equal(product.active, true);
     assert.equal(product.stockThreshold, undefined);
     assert.equal(product.createdAt, undefined);
     assert.equal(product.updatedAt, undefined);
@@ -919,8 +947,13 @@ await test('首次读取自动种子 7 个商品、公开视图精确 25 键、�
   }
 
   // 默认设置与公开视图一致
-  assert.deepEqual(res.json.settings, DEFAULT_SETTINGS);
-  assert.deepEqual(Object.keys(res.json.settings).sort(), SETTINGS_KEYS);
+  assert.deepEqual(pickCoreSettings(res.json.settings), DEFAULT_SETTINGS);
+  assert.deepEqual(Object.keys(res.json.settings).sort(), [...SETTINGS_KEYS, ...EXTENDED_SETTINGS_KEYS].sort());
+  assert.deepEqual(
+    { ...Object.fromEntries(EXTENDED_SETTINGS_KEYS.filter((k) => k !== 'confirmedSkus').map((k) => [k, res.json.settings[k]])) },
+    EXTENDED_SETTINGS_DEFAULTS
+  );
+  assert.ok(Array.isArray(res.json.settings.confirmedSkus));
   assert.deepEqual(Object.keys(res.json.settings.promoBanner).sort(), PROMO_BANNER_KEYS);
 
   // 种子不会写入 store_product_overrides（未显式保存，兼容旧目录分支）
@@ -1127,8 +1160,8 @@ await test('来源校验：公开敏感接口/管理端跨站 403 CORS_FORBIDDEN
   assert.equal(preflight.status, 204);
   assert.equal(preflight.text, '');
   assert.equal(preflight.headers.get('access-control-allow-origin'), ALLOWED_ORIGIN);
-  assert.equal(preflight.headers.get('access-control-allow-methods'), 'GET, POST, OPTIONS');
-  assert.equal(preflight.headers.get('access-control-allow-headers'), 'Content-Type, Authorization');
+  assert.equal(preflight.headers.get('access-control-allow-methods'), 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  assert.equal(preflight.headers.get('access-control-allow-headers'), 'Content-Type, Authorization, X-AI-Actor, X-Store-Require-Review');
   assert.equal(preflight.headers.get('access-control-max-age'), '86400');
   assert.match(String(preflight.headers.get('vary') || ''), /Origin/i);
 
@@ -5135,10 +5168,10 @@ await test('运营设置：默认值、扁平/嵌套局部更新、持久化回�
   const initial = await adminCall(env, '/api/admin/settings/get', {});
   assert.equal(initial.status, 200, initial.text);
   assert.equal(initial.json.ok, true);
-  assert.deepEqual(Object.keys(initial.json.settings).sort(), SETTINGS_KEYS);
+  assert.deepEqual(Object.keys(initial.json.settings).sort(), [...SETTINGS_KEYS, ...EXTENDED_SETTINGS_KEYS].sort());
   assert.deepEqual(Object.keys(initial.json.settings.promoBanner).sort(), PROMO_BANNER_KEYS);
-  assert.deepEqual(initial.json.settings, DEFAULT_SETTINGS);
-  assert.deepEqual(initial.json.settings, {
+  assert.deepEqual(pickCoreSettings(initial.json.settings), DEFAULT_SETTINGS);
+  assert.deepEqual(pickCoreSettings(initial.json.settings), {
     promoBanner: { enabled: false, text: '', endsAt: '', ctaText: '', ctaSku: '' },
     contactWechat: 'zhangfacai_ecom',
     afterSaleNotice: DEFAULT_SETTINGS.afterSaleNotice,
@@ -5164,7 +5197,7 @@ await test('运营设置：默认值、扁平/嵌套局部更新、持久化回�
   });
   assert.equal(updated.status, 200, updated.text);
   assert.equal(updated.json.ok, true);
-  assert.deepEqual(updated.json.settings, {
+  assert.deepEqual(pickCoreSettings(updated.json.settings), {
     promoBanner: {
       enabled: true,
       text: '双十二大促',
@@ -5188,7 +5221,7 @@ await test('运营设置：默认值、扁平/嵌套局部更新、持久化回�
   });
   assert.equal(nested.status, 200, nested.text);
   assert.equal(nested.json.ok, true);
-  assert.deepEqual(nested.json.settings, {
+  assert.deepEqual(pickCoreSettings(nested.json.settings), {
     promoBanner: {
       enabled: true,
       text: '双十二大促',
@@ -5481,8 +5514,8 @@ await test('CORS 来源校验、OPTIONS 预检与隐藏后台/普通 404 不泄�
   assert.equal(preflight.status, 204);
   assert.equal(preflight.text, '');
   assert.equal(preflight.headers.get('access-control-allow-origin'), ALLOWED_ORIGIN);
-  assert.equal(preflight.headers.get('access-control-allow-methods'), 'GET, POST, OPTIONS');
-  assert.equal(preflight.headers.get('access-control-allow-headers'), 'Content-Type, Authorization');
+  assert.equal(preflight.headers.get('access-control-allow-methods'), 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  assert.equal(preflight.headers.get('access-control-allow-headers'), 'Content-Type, Authorization, X-AI-Actor, X-Store-Require-Review');
   assert.equal(preflight.headers.get('access-control-max-age'), '86400');
   assert.equal(preflight.headers.get('vary'), 'Origin');
 
@@ -5496,7 +5529,7 @@ await test('CORS 来源校验、OPTIONS 预检与隐藏后台/普通 404 不泄�
   const preflightNoOrigin = await call(env, 'OPTIONS', '/api/admin/products/upsert');
   assert.equal(preflightNoOrigin.status, 204);
   assert.equal(preflightNoOrigin.headers.get('access-control-allow-origin'), null);
-  assert.equal(preflightNoOrigin.headers.get('access-control-allow-methods'), 'GET, POST, OPTIONS');
+  assert.equal(preflightNoOrigin.headers.get('access-control-allow-methods'), 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
 
   // 普通 404：隐藏入口探测一律纯文本 404
   const plainPaths = [
@@ -5554,7 +5587,9 @@ await test('健康检查不泄露密钥与隐藏路径；生产锁：demo-confir
   assert.equal(health.status, 200, health.text);
   assert.deepEqual(Object.keys(health.json).sort(), [
     'activeSkuCount',
+    'cookieMode',
     'cors',
+    'features',
     'gateway',
     'membership',
     'mode',
@@ -5565,6 +5600,8 @@ await test('健康检查不泄露密钥与隐藏路径；生产锁：demo-confir
     'service',
     'skuCount',
     'store',
+    'storeAccountsEnabled',
+    'storePublicSiteUrl',
     'time',
     'version',
   ]);
@@ -5660,7 +5697,7 @@ await test('健康检查不泄露密钥与隐藏路径；生产锁：demo-confir
   const prodSettings = await adminCall(prod, '/api/admin/settings/get', {});
   assert.equal(prodSettings.status, 200, prodSettings.text);
   assert.equal(prodSettings.json.ok, true);
-  assert.deepEqual(prodSettings.json.settings, DEFAULT_SETTINGS);
+  assert.deepEqual(pickCoreSettings(prodSettings.json.settings), DEFAULT_SETTINGS);
   const prodCatalog = await call(prod, 'GET', '/api/store/catalog', { origin: ALLOWED_ORIGIN });
   assert.equal(prodCatalog.status, 200, prodCatalog.text);
   assert.equal(prodCatalog.json.ok, true);

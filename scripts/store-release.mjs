@@ -347,6 +347,11 @@ function runPreflight(options, flags) {
     }；0003 主站会员卡密表: ${backendResult.stats.hasMembershipCodesMigration ? '是' : '否'}`
   );
   console.log(
+    `  - 0010 账号/购物车/订单行/教程: ${
+      backendResult.stats.hasAccountsCartMigration ? '是' : '否（未包含 0010 或结构不完整）'
+    }`
+  );
+  console.log(
     `  - 生产/仅人工安全默认: ${backendResult.stats.safeDefaults ? '通过' : '未通过'}；[vars] 敏感项: ${
       backendResult.stats.secretKeysInVars.length
         ? backendResult.stats.secretKeysInVars.join(', ')

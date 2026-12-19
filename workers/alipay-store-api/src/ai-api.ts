@@ -388,6 +388,10 @@ async function rollback(op: Operation, id: string): Promise<Body> {
       op.statements.push(stmt(db, `DELETE FROM ${table} WHERE sku_id=?`, sku));
     restore('store_product_overrides', before.override);
     restore('store_sku_spu_map', before.map);
+    if ('content' in before) {
+      op.statements.push(stmt(db, 'DELETE FROM store_product_content WHERE sku_id=?', sku));
+      restore('store_product_content', before.content);
+    }
     if (!before.anchor && before.group !== sku)
       op.statements.push(
         stmt(

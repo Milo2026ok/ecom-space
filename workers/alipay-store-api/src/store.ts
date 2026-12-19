@@ -98,6 +98,23 @@ import {
   scheduleStoreOrderPaidNotify,
   type WaitUntilLike,
 } from './feishu-notify.ts';
+import {
+  buildOrderItemInsertStmt,
+  loadOrderItemsMapSafe,
+  loadOrderItemsSafe,
+  orderFulfillmentToPublicStatus,
+  rollupOrderFulfillmentStatus,
+  synthesizeOrderItemFromRow,
+  toPublicOrderItemView,
+  type OrderItemInput,
+  type OrderItemRow,
+} from './order-items.ts';
+import {
+  isOrderAccessV2ColumnsReady,
+  isOrderHeaderV2ColumnsReady,
+  isOrderItemsSchemaReady,
+} from './store-v2-schema.ts';
+import { parseQuoteItems, quoteStoreCheckout, toPublicQuote } from './checkout-quote.ts';
 
 /* -------------------------------------------------------------------------- */
 /* 常量与类型                                                                  */
@@ -1690,20 +1707,32 @@ export async function lookupAccountOrders(
   }
 
   const db = requireStoreDb(env);
+  const accessV2Ready = await isOrderAccessV2ColumnsReady(env);
   const result = await db
     .prepare(
-      `SELECT a.buyer_contact_raw AS a_buyer_contact_raw,
-              a.pin_salt AS a_pin_salt,
-              a.pin_hash AS a_pin_hash,
-              o.*
-       FROM store_order_access a
-       JOIN store_orders o ON o.order_id = a.order_id
-       WHERE a.buyer_contact_norm = ?
-       ORDER BY o.created_at DESC, o.order_id DESC
-       LIMIT 50`
+      accessV2Ready
+        ? `SELECT a.buyer_contact_raw AS a_buyer_contact_raw,
+                  a.pin_salt AS a_pin_salt,
+                  a.pin_hash AS a_pin_hash,
+                  a.user_id AS a_user_id,
+                  o.*
+           FROM store_order_access a
+           JOIN store_orders o ON o.order_id = a.order_id
+           WHERE a.buyer_contact_norm = ?
+           ORDER BY o.created_at DESC, o.order_id DESC
+           LIMIT 50`
+        : `SELECT a.buyer_contact_raw AS a_buyer_contact_raw,
+                  a.pin_salt AS a_pin_salt,
+                  a.pin_hash AS a_pin_hash,
+                  o.*
+           FROM store_order_access a
+           JOIN store_orders o ON o.order_id = a.order_id
+           WHERE a.buyer_contact_norm = ?
+           ORDER BY o.created_at DESC, o.order_id DESC
+           LIMIT 50`
     )
     .bind(contact.normalized)
-    .all<AccessJoinOrderRow>();
+    .all<AccessJoinOrderRow & { a_user_id?: string | null }>();
   const rows = Array.isArray(result?.results) ? result.results : [];
 
   const matchedRows: AccessJoinOrderRow[] = [];
@@ -1759,6 +1788,15 @@ export async function lookupAccountOrders(
     env,
     currentRows.map((row) => row.order_id)
   );
+  const itemsByOrder = await loadOrderItemsMapSafe(
+    env,
+    currentRows.map((row) => row.order_id)
+  );
+  const userIdByOrder = new Map<string, string | null>();
+  for (const row of matchedRows) {
+    const uid = (row as AccessJoinOrderRow & { a_user_id?: string | null }).a_user_id;
+    if (uid) userIdByOrder.set(String(row.order_id), String(uid));
+  }
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
 
@@ -1821,6 +1859,30 @@ export async function lookupAccountOrders(
       view.voucherCode = row.voucher_code || '';
       view.deliveryCode = row.delivery_code || '';
     }
+    const revealCodes = row.status === 'PAID' && row.fulfillment_status !== 'REVOKED';
+    const lineRows = itemsByOrder.get(row.order_id) ?? [];
+    view.items =
+      lineRows.length > 0
+        ? lineRows.map((item) => toPublicOrderItemView(item, { includeCodes: revealCodes }))
+        : [
+            synthesizeOrderItemFromRow(
+              {
+                sku_id: row.sku_id,
+                sku_name: row.sku_name,
+                quantity: Number(row.quantity),
+                unit_price_cents: Number(row.unit_price_cents),
+                amount_cents: amountCents,
+                fulfillment_status: row.fulfillment_status,
+                fulfillment_kind: effectiveFulfillmentKindOf(row, meta),
+                delivery_code: row.delivery_code,
+                voucher_code: row.voucher_code,
+                delivered_at: row.delivered_at,
+              },
+              { includeCodes: revealCodes }
+            ),
+          ];
+    view.itemCount = lineRows.length > 0 ? lineRows.length : 1;
+    view.userIdBound = userIdByOrder.has(row.order_id);
     return view;
   });
 
@@ -1829,6 +1891,7 @@ export async function lookupAccountOrders(
     contact: matchedRows[0]?.a_buyer_contact_raw || contact.raw,
     membership,
     orders,
+    userIdBound: currentRows.some((row) => userIdByOrder.has(row.order_id)),
   };
 }
 
@@ -2166,6 +2229,50 @@ export async function checkoutMemberCheck(
     response.pricing = pricing;
   }
 
+  if (Array.isArray(body.items) && body.items.length > 0) {
+    const itemsInput = parseQuoteItems(body.items);
+    const quote = await quoteStoreCheckout(
+      env,
+      {
+        items: itemsInput,
+        couponCode: couponCodeInput || undefined,
+        includeMembership,
+        nowMs,
+        strictCoupon: false,
+      },
+      {
+        userId: null,
+        memberActive: isMember && quotaEligible,
+        membershipId,
+        membershipExpiresAt: expiresAt,
+        source: recognized ? 'member_contact' : 'none',
+        quota: quota ?? undefined,
+      }
+    );
+    response.quote = toPublicQuote(quote);
+    response.items = quote.items.map((line) => ({
+      skuId: line.skuId,
+      spuId: line.spuId,
+      name: line.name,
+      specLabel: line.specLabel,
+      quantity: line.quantity,
+      unitPriceCents: line.unitPriceCents,
+      originalUnitPriceCents: line.originalUnitPriceCents,
+      memberPriced: line.memberPriced,
+      lineSubtotalCents: line.lineSubtotalCents,
+      lineDiscountCents: line.lineDiscountCents,
+      lineAmountCents: line.lineAmountCents,
+      available: line.available,
+      reason: line.reason,
+      purchaseMode: line.purchaseMode,
+      deliveryLabel: line.deliveryLabel,
+    }));
+    response.memberOnlyBlocked = quote.items.some((line) => line.reason === 'MEMBER_ONLY');
+    response.totalCents = quote.totalCents;
+    response.pricingTier = quote.pricingTier;
+    response.bundleMembershipIncluded = quote.bundleMembershipIncluded;
+  }
+
   return response;
 }
 
@@ -2200,6 +2307,9 @@ export async function registerOnlineStoreOrder(
     couponCode?: string;
     accountInfo?: string;
     orderAccess?: OrderAccessWrite | null;
+    items?: OrderItemInput[];
+    userId?: string | null;
+    checkoutSource?: string;
   } = {}
 ): Promise<void> {
   const db = requireStoreDb(env);
@@ -2228,30 +2338,80 @@ export async function registerOnlineStoreOrder(
         : options.memberProofOrderId ?? null;
   const quotaFallbackReason = options.quotaFallbackReason ?? null;
 
-  const insertOrder = dbStmt(
-    env,
-    `INSERT INTO store_orders
-      (order_id, query_token, sku_id, sku_name, quantity, unit_price_cents, amount_cents, currency,
-       kind, mode, status, fulfillment_status, fulfillment_kind, member_priced, member_proof_order_id,
-       contact, fulfillment_note, request_id, created_at, updated_at, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'CNY', 'online', ?, 'PENDING', 'UNFULFILLED', ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
-    order.orderNo,
-    order.queryToken,
-    order.skuId,
-    order.skuName || order.skuTitle || order.skuId,
-    order.quantity,
-    order.unitPriceCents,
-    order.amountCents,
-    order.mode,
-    fulfillmentKind,
-    order.isStorePro === true ? 1 : 0,
-    options.memberProofOrderId ?? (bundleMembershipIncluded ? order.orderNo : null),
-    order.contact || '',
-    accountInfo || null,
-    order.createdAt,
-    order.createdAt,
-    order.expiresAt
-  );
+  const headerV2Ready = await isOrderHeaderV2ColumnsReady(env);
+  const itemsSchemaReady = await isOrderItemsSchemaReady(env);
+  const orderItems: OrderItemInput[] =
+    options.items && options.items.length > 0
+      ? options.items
+      : [
+          {
+            skuId: order.skuId,
+            spuId: order.skuId,
+            skuName: order.skuName || order.skuTitle || order.skuId,
+            specLabel: '',
+            quantity: order.quantity,
+            unitPriceCents: order.unitPriceCents,
+            originalUnitPriceCents: order.unitPriceCents,
+            memberPriced: order.isStorePro === true,
+            lineSubtotalCents: subtotalCents,
+            lineDiscountCents: discountCents,
+            lineAmountCents: order.amountCents,
+            fulfillmentKind: effectiveKind,
+          },
+        ];
+  const itemCount = orderItems.length;
+  const checkoutSource = options.checkoutSource || (itemCount > 1 ? 'cart' : 'single');
+  const insertOrder = headerV2Ready
+    ? dbStmt(
+        env,
+        `INSERT INTO store_orders
+          (order_id, query_token, sku_id, sku_name, quantity, unit_price_cents, amount_cents, currency,
+           kind, mode, status, fulfillment_status, fulfillment_kind, member_priced, member_proof_order_id,
+           contact, fulfillment_note, request_id, created_at, updated_at, expires_at, item_count, checkout_source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'CNY', 'online', ?, 'PENDING', 'UNFULFILLED', ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
+        order.orderNo,
+        order.queryToken,
+        order.skuId,
+        order.skuName || order.skuTitle || order.skuId,
+        order.quantity,
+        order.unitPriceCents,
+        order.amountCents,
+        order.mode,
+        fulfillmentKind,
+        order.isStorePro === true ? 1 : 0,
+        options.memberProofOrderId ?? (bundleMembershipIncluded ? order.orderNo : null),
+        order.contact || '',
+        accountInfo || null,
+        order.createdAt,
+        order.createdAt,
+        order.expiresAt,
+        itemCount,
+        checkoutSource
+      )
+    : dbStmt(
+        env,
+        `INSERT INTO store_orders
+          (order_id, query_token, sku_id, sku_name, quantity, unit_price_cents, amount_cents, currency,
+           kind, mode, status, fulfillment_status, fulfillment_kind, member_priced, member_proof_order_id,
+           contact, fulfillment_note, request_id, created_at, updated_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'CNY', 'online', ?, 'PENDING', 'UNFULFILLED', ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+        order.orderNo,
+        order.queryToken,
+        order.skuId,
+        order.skuName || order.skuTitle || order.skuId,
+        order.quantity,
+        order.unitPriceCents,
+        order.amountCents,
+        order.mode,
+        fulfillmentKind,
+        order.isStorePro === true ? 1 : 0,
+        options.memberProofOrderId ?? (bundleMembershipIncluded ? order.orderNo : null),
+        order.contact || '',
+        accountInfo || null,
+        order.createdAt,
+        order.createdAt,
+        order.expiresAt
+      );
   const insertEventStmt = makeEventStmt(env, {
     orderId: order.orderNo,
     action: 'create_online',
@@ -2295,6 +2455,11 @@ export async function registerOnlineStoreOrder(
   if (memberPricingStmt) statements.push(memberPricingStmt);
   if (options.orderAccess) {
     statements.push(buildOrderAccessInsertStmt(db, order.orderNo, options.orderAccess, order.createdAt));
+  }
+  if (itemsSchemaReady) {
+    orderItems.forEach((item, index) => {
+      statements.push(buildOrderItemInsertStmt(env, order.orderNo, index + 1, item, order.createdAt));
+    });
   }
   await db.batch(statements);
 }
@@ -2359,7 +2524,35 @@ async function grantMembershipLocked(
   const targetFulfillment = options.targetFulfillment || 'COMPLETED';
   const isBundle = targetFulfillment === 'PENDING_FULFILLMENT';
   const bundleTargetSku = sanitizeText(options.bundleTargetSku || '', 64);
-  const startsAt = row.paid_at || nowIso;
+  let startsAt = row.paid_at || nowIso;
+  // 已登录会员续费 store-pro：从当前有效到期日顺延
+  try {
+    if (row.sku_id === 'store-pro' && (await isOrderAccessV2ColumnsReady(env))) {
+      const access = await dbFirst<{ user_id: string | null }>(
+        env,
+        'SELECT user_id FROM store_order_access WHERE order_id = ?',
+        row.order_id
+      );
+      if (access && access.user_id) {
+        const existing = await dbFirst<{ expires_at: string }>(
+          env,
+          `SELECT m.expires_at AS expires_at
+           FROM store_memberships m
+           JOIN store_orders o ON o.order_id = m.order_id
+           JOIN store_order_access a ON a.order_id = m.order_id
+           WHERE a.user_id = ? AND m.order_id <> ? AND o.status = 'PAID'
+             AND m.active = 1 AND m.revoked_at IS NULL AND m.expires_at > ?
+           ORDER BY m.expires_at DESC LIMIT 1`,
+          access.user_id,
+          row.order_id,
+          nowIso
+        );
+        if (existing && existing.expires_at > startsAt) startsAt = existing.expires_at;
+      }
+    }
+  } catch {
+    // 续期查询失败时保持默认起点
+  }
   const expiresAt = addDaysIso(startsAt, getMemberDurationDays(env));
   const voucherCode = row.voucher_code || `SPRO-${row.order_id}`;
 
@@ -2689,6 +2882,141 @@ async function allocateStockLocked(
 }
 
 /** 支付确认后首次履约（调用方需持有 store-order 锁；仅处理 UNFULFILLED） */
+async function syncSingleLineFromHeader(env: Env, row: StoreOrderRow): Promise<void> {
+  if (!(await isOrderItemsSchemaReady(env))) return;
+  try {
+    await dbRun(
+      env,
+      `UPDATE store_order_items
+       SET fulfillment_status = ?, delivery_code = COALESCE(?, delivery_code),
+           voucher_code = COALESCE(?, voucher_code), delivered_at = COALESCE(?, delivered_at),
+           note = COALESCE(?, note)
+       WHERE order_id = ? AND line_no = 1`,
+      row.fulfillment_status,
+      row.delivery_code ?? null,
+      row.voucher_code ?? null,
+      row.delivered_at ?? null,
+      row.fulfillment_note ?? null,
+      row.order_id
+    );
+  } catch {
+    // ignore
+  }
+}
+
+async function fulfillMultiLinesLocked(
+  env: Env,
+  row: StoreOrderRow,
+  actor: string
+): Promise<StoreOrderRow> {
+  const nowIso = new Date().toISOString();
+  const items = await loadOrderItemsSafe(env, row.order_id);
+  if (items.length === 0) return row;
+  let membershipGranted = false;
+  for (const item of items) {
+    if (item.fulfillment_status !== 'UNFULFILLED' && item.fulfillment_status !== 'WAIT_RESTOCK') continue;
+    const kind = String(item.fulfillment_kind || resolveFulfillmentKind(String(item.sku_id)));
+    if (kind === 'membership_annual') {
+      if (!membershipGranted) {
+        await grantMembershipLocked(env, row, nowIso, { targetFulfillment: 'COMPLETED' });
+        membershipGranted = true;
+      }
+      const fresh = await loadOrderRow(env, row.order_id);
+      await dbRun(
+        env,
+        `UPDATE store_order_items
+         SET fulfillment_status = 'COMPLETED', voucher_code = ?, delivered_at = ?, updated_at = ?
+         WHERE order_id = ? AND line_no = ?`,
+        fresh?.voucher_code || `SPRO-${row.order_id}`,
+        nowIso,
+        nowIso,
+        row.order_id,
+        item.line_no
+      );
+      continue;
+    }
+    if (kind === 'instant_code') {
+      const need = Math.max(1, Number(item.quantity) || 1);
+      const avail = await dbAll<{ code: string }>(
+        env,
+        `SELECT code FROM store_stock_codes WHERE sku_id = ? AND status = 'AVAILABLE'
+         ORDER BY created_at ASC, id ASC LIMIT ?`,
+        item.sku_id,
+        need
+      );
+      if (avail.length < need) {
+        await dbRun(
+          env,
+          `UPDATE store_order_items SET fulfillment_status = 'WAIT_RESTOCK', updated_at = ?
+           WHERE order_id = ? AND line_no = ?`,
+          nowIso,
+          row.order_id,
+          item.line_no
+        );
+        continue;
+      }
+      const codes = avail.map((r) => String(r.code));
+      for (const code of codes) {
+        await dbRun(
+          env,
+          `UPDATE store_stock_codes SET status = 'USED', order_id = ?, updated_at = ?
+           WHERE sku_id = ? AND code = ? AND status = 'AVAILABLE'`,
+          row.order_id,
+          nowIso,
+          item.sku_id,
+          code
+        );
+      }
+      await dbRun(
+        env,
+        `UPDATE store_order_items
+         SET fulfillment_status = 'COMPLETED', delivery_code = ?, delivered_at = ?, updated_at = ?
+         WHERE order_id = ? AND line_no = ?`,
+        codes.join('\n'),
+        nowIso,
+        nowIso,
+        row.order_id,
+        item.line_no
+      );
+      continue;
+    }
+    // voucher_topup / manual_service / bundle_pro_plus_sku：待人工履约
+    await dbRun(
+      env,
+      `UPDATE store_order_items SET fulfillment_status = 'PENDING_FULFILLMENT', updated_at = ?
+       WHERE order_id = ? AND line_no = ?`,
+      nowIso,
+      row.order_id,
+      item.line_no
+    );
+  }
+  const freshItems = await loadOrderItemsSafe(env, row.order_id);
+  const headerStatus = rollupOrderFulfillmentStatus(freshItems.map((i) => String(i.fulfillment_status)));
+  await dbRun(
+    env,
+    `UPDATE store_orders
+     SET fulfillment_status = ?, delivered_at = CASE WHEN ? = 'COMPLETED' THEN COALESCE(delivered_at, ?) ELSE delivered_at END,
+         updated_at = ?
+     WHERE order_id = ? AND status = 'PAID'`,
+    headerStatus,
+    headerStatus,
+    nowIso,
+    nowIso,
+    row.order_id
+  );
+  await insertEvent(env, {
+    orderId: row.order_id,
+    action: 'fulfill_lines',
+    note: `多商品订单逐行履约（${freshItems.length} 行）`,
+    actor,
+    toFulfillment: headerStatus as StoreFulfillmentStatus,
+    detail: { lines: freshItems.map((i) => ({ lineNo: i.line_no, status: i.fulfillment_status })) },
+    createdAt: nowIso,
+  });
+  const fresh = await loadOrderRow(env, row.order_id);
+  return fresh ?? row;
+}
+
 async function fulfillAfterPaidLocked(
   env: Env,
   row: StoreOrderRow,
@@ -2697,10 +3025,17 @@ async function fulfillAfterPaidLocked(
 ): Promise<StoreOrderRow> {
   if (row.status !== 'PAID') return row;
   if (row.fulfillment_status !== 'UNFULFILLED') return row;
+  if (await isOrderItemsSchemaReady(env)) {
+    const lineItems = await loadOrderItemsSafe(env, row.order_id);
+    if (lineItems.length > 1 || row.sku_id === '__multi__') {
+      return fulfillMultiLinesLocked(env, row, actor);
+    }
+  }
   const meta = await loadOrderMetaSafe(env, row.order_id);
   const effectiveKind = effectiveFulfillmentKindOf(row, meta);
   if (effectiveKind === 'membership_annual') {
     const updated = await grantMembershipLocked(env, row, new Date().toISOString());
+    await syncSingleLineFromHeader(env, updated);
     await syncKvOrderFromStore(env, row.order_id);
     return updated;
   }
@@ -2710,10 +3045,13 @@ async function fulfillAfterPaidLocked(
       bundle: true,
       bundleTargetSku: meta?.bundleTargetSku || '',
     });
+    await syncSingleLineFromHeader(env, updated);
     await syncKvOrderFromStore(env, row.order_id);
     return updated;
   }
-  return allocateStockLocked(env, row, actor, ctx);
+  const allocated = await allocateStockLocked(env, row, actor, ctx);
+  await syncSingleLineFromHeader(env, allocated);
+  return allocated;
 }
 
 /**
@@ -3403,6 +3741,86 @@ export async function adminFulfillStoreOrder(
       );
     }
 
+    if (await isOrderItemsSchemaReady(env)) {
+      const orderItems = await loadOrderItemsSafe(env, orderId);
+      const requestedLineNo =
+        body.lineNo !== undefined && body.lineNo !== null ? Number(body.lineNo) : null;
+      if (orderItems.length > 1 || requestedLineNo !== null) {
+        if (row.status !== 'PAID') {
+          throw new ApiError(409, 'ORDER_NOT_PAID', '订单尚未核款/支付，不能执行履约动作');
+        }
+        const targets =
+          requestedLineNo !== null
+            ? orderItems.filter((i) => Number(i.line_no) === requestedLineNo)
+            : orderItems;
+        if (targets.length === 0) {
+          throw new ApiError(404, 'ORDER_LINE_NOT_FOUND', '订单行不存在');
+        }
+        const updatedLines: number[] = [];
+        for (const line of targets) {
+          const from = String(line.fulfillment_status);
+          let to: string | null = null;
+          if (action === 'start') {
+            if (from === 'PENDING_FULFILLMENT' || from === 'WAIT_RESTOCK') to = 'IN_PROGRESS';
+            else if (from === 'IN_PROGRESS') to = 'IN_PROGRESS';
+            else if (from === 'COMPLETED') continue;
+            else throw new ApiError(409, 'INVALID_STATE', `订单行 ${line.line_no} 当前状态不可开始履约`);
+          } else if (action === 'complete') {
+            if (from === 'IN_PROGRESS') to = 'COMPLETED';
+            else if (from === 'COMPLETED') continue;
+            else throw new ApiError(409, 'INVALID_STATE', `订单行 ${line.line_no} 需先开始履约`);
+          } else if (action === 'after_sale') {
+            if (from === 'REVOKED') throw new ApiError(409, 'INVALID_STATE', '订单行已撤销');
+            if (from === 'AFTER_SALE') continue;
+            to = 'AFTER_SALE';
+          }
+          if (!to) continue;
+          await dbRun(
+            env,
+            `UPDATE store_order_items
+             SET fulfillment_status = ?, delivered_at = CASE WHEN ? = 'COMPLETED' THEN COALESCE(delivered_at, ?) ELSE delivered_at END,
+                 note = CASE WHEN ? = '' THEN note ELSE ? END, updated_at = ?
+             WHERE order_id = ? AND line_no = ?`,
+            to,
+            to,
+            nowIso,
+            note,
+            note,
+            nowIso,
+            orderId,
+            line.line_no
+          );
+          updatedLines.push(Number(line.line_no));
+          await insertEvent(env, {
+            orderId,
+            action: `fulfill_line:${action}`,
+            note: note || `订单行 ${line.line_no} ${action}`,
+            actor: 'admin',
+            fromFulfillment: from as StoreFulfillmentStatus,
+            toFulfillment: to as StoreFulfillmentStatus,
+            detail: { lineNo: line.line_no, from, to, requestId },
+            createdAt: nowIso,
+          });
+        }
+        const freshItems = await loadOrderItemsSafe(env, orderId);
+        const rollup = rollupOrderFulfillmentStatus(freshItems.map((i) => String(i.fulfillment_status)));
+        await dbRun(
+          env,
+          `UPDATE store_orders SET fulfillment_status = ?, updated_at = ? WHERE order_id = ?`,
+          rollup,
+          nowIso,
+          orderId
+        );
+        await syncKvOrderFromStore(env, orderId);
+        const view = await reloadAdminView(env, orderId, action, requestId);
+        return {
+          ...view,
+          lineResult: { lineNo: requestedLineNo, updatedLines, fulfillmentStatus: rollup },
+          items: freshItems.map((i) => toPublicOrderItemView(i, { includeCodes: true })),
+        };
+      }
+    }
+
     if (action === 'start') {
       if (row.status !== 'PAID') {
         throw new ApiError(409, 'ORDER_NOT_PAID', '订单尚未核款/支付，不能开始履约');
@@ -3619,6 +4037,43 @@ export async function adminFulfillStoreOrder(
 /* 退款 / 撤权 / 关单镜像                                                       */
 /* -------------------------------------------------------------------------- */
 
+async function revokeAllOrderItemLines(env: Env, orderId: string, nowIso: string): Promise<void> {
+  if (!(await isOrderItemsSchemaReady(env))) return;
+  try {
+    await dbRun(
+      env,
+      `UPDATE store_order_items SET fulfillment_status = 'REVOKED', updated_at = ?
+       WHERE order_id = ? AND fulfillment_status <> 'REVOKED'`,
+      nowIso,
+      orderId
+    );
+  } catch {
+    // ignore
+  }
+}
+
+async function releaseOrderCouponOnce(env: Env, orderId: string, nowIso: string): Promise<void> {
+  try {
+    const meta = await loadOrderMetaSafe(env, orderId);
+    const code = meta?.couponCode ? normalizeCouponCode(meta.couponCode) : '';
+    if (!code) return;
+    const released = await findEventByRequestId(env, `coupon_release:${orderId}`);
+    if (released) return;
+    await releaseCouponRedemption(env, code, nowIso);
+    await insertEvent(env, {
+      orderId,
+      action: 'coupon_released',
+      requestId: `coupon_release:${orderId}`,
+      note: `优惠券 ${code} 已回退`,
+      actor: 'system',
+      detail: { couponCode: code },
+      createdAt: nowIso,
+    });
+  } catch {
+    // ignore
+  }
+}
+
 async function applyRefundToStoreRowLocked(
   env: Env,
   row: StoreOrderRow,
@@ -3652,6 +4107,8 @@ async function applyRefundToStoreRowLocked(
       row.order_id
     );
     await revokeMembershipLocked(env, row.order_id, input.reason || '订单退款，会员权益已撤销', nowIso);
+    await revokeAllOrderItemLines(env, row.order_id, nowIso);
+    await releaseOrderCouponOnce(env, row.order_id, nowIso);
   } else {
     await dbRun(
       env,
@@ -3739,6 +4196,8 @@ export async function onLegacyStoreOrderClosed(env: Env, orderId: string, closed
     );
     if (changesOf(result) === 1) {
       await revokeMembershipLocked(env, orderId, '订单已关闭，会员权益已撤销', nowIso);
+      await revokeAllOrderItemLines(env, orderId, nowIso);
+      await releaseOrderCouponOnce(env, orderId, nowIso);
       await insertEvent(env, {
         orderId,
         action: 'closed',

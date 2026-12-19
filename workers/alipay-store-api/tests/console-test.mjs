@@ -511,7 +511,7 @@ await test('OPTIONS 预检与 /api/redeem 兼容性保持', async () => {
     headers: { 'Access-Control-Request-Method': 'POST' },
   });
   assert.equal(preflightSame.status, 204);
-  assert.equal(preflightSame.headers.get('access-control-allow-methods'), 'GET, POST, OPTIONS');
+  assert.equal(preflightSame.headers.get('access-control-allow-methods'), 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
 
   const preflightAllowed = await call(env, 'OPTIONS', '/api/admin/console/summary', { origin: ALLOWED_ORIGIN });
   assert.equal(preflightAllowed.status, 204);

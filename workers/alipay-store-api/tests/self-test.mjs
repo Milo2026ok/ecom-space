@@ -831,7 +831,9 @@ await test('resolveReturnUrl：白名单内 Origin 允许并保留原 query/hash
 
 await test('ALLOWED_RETURN_ORIGINS 环境变量可覆盖默认白名单（缺省 returnUrl 仍走 PUBLIC_SITE_URL）', () => {
   const env = makeEnv({ ALLOWED_RETURN_ORIGINS: 'https://pay.example.com', PUBLIC_SITE_URL: 'https://site.example.com/app' });
-  assert.equal(resolveReturnUrl(env, 'https://pay.example.com/result', 'EC1'), 'https://pay.example.com/result?orderNo=EC1');
+  assert.equal(resolveReturnUrl(env, 'https://pay.example.com/pay/result/', 'EC1'), 'https://pay.example.com/pay/result/?orderNo=EC1');
+  assert.throws(() => resolveReturnUrl(env, 'https://pay.example.com/result', 'EC1'));
+  assert.throws(() => resolveReturnUrl(env, 'https://pay.example.com/store/', 'EC1'));
   assert.throws(() => resolveReturnUrl(env, 'https://milo2026ok.github.io/pay/result/', 'EC1'));
   assert.equal(resolveReturnUrl(env, undefined, 'EC1'), 'https://site.example.com/app/pay/result/?orderNo=EC1');
 });

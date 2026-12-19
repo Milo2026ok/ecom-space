@@ -36,6 +36,7 @@ import type {
   Env,
   KVNamespace,
   OrderRecord,
+  OrderRecordItem,
   OrderStatus,
   PaymentMode,
   RefundRecord,
@@ -108,7 +109,52 @@ import {
 } from './feishu-notify.ts';
 import {
   buildOrderAccessCredential,
+  buildUserBoundOrderAccess,
+  type OrderAccessWrite,
 } from './store-access.ts';
+import {
+  getOptionalStoreSession,
+  getStoreCookieMode,
+  handleAccountOrderDetail,
+  handleAccountOrders,
+  handleAccountOverview,
+  handleAuthLogin,
+  handleAuthLogout,
+  handleAuthRegister,
+  handleAuthSession,
+  handleClaimEmailCode,
+  handleClaimOrders,
+  handlePasswordChange,
+  handlePasswordResetConfirm,
+  handlePasswordResetRequest,
+  isAccountsEnabled,
+  normalizeStoreEmail,
+  resolveMembershipForUser,
+  type StoreSessionUser,
+} from './accounts.ts';
+import {
+  STORE_PRO_SKU_ID as CART_STORE_PRO_SKU_ID,
+  handleCartAdd,
+  handleCartClear,
+  handleCartDeleteItem,
+  handleCartGet,
+  handleCartMerge,
+  handleCartUpdate,
+} from './cart.ts';
+import {
+  parseQuoteItems,
+  quoteStoreCheckout,
+  toPublicQuote,
+  type QuoteIdentity,
+} from './checkout-quote.ts';
+import {
+  handleAdminTutorialsDelete,
+  handleAdminTutorialsList,
+  handleAdminTutorialsToggle,
+  handleAdminTutorialsUpsert,
+  handlePublicTutorialDetail,
+  handlePublicTutorials,
+} from './tutorials.ts';
 import {
   findDynamicProduct,
   handleAdminCouponsList,
@@ -124,6 +170,7 @@ import {
   handlePublicStoreCatalog,
   handlePublicStoreTerms,
   handleStoreMediaRequest,
+  getStoreV2Settings,
   normalizeCouponCode,
   parseAccountInfoField,
   releaseCouponRedemption,
@@ -168,6 +215,10 @@ import { aiApi } from './ai-api.ts';
 import { adminProduct } from './ai-commerce.ts';
 import { audit, enrichOps, hasOps } from './ai-data.ts';
 import { runSourcesMonitorCheck } from './ai-ops.ts';
+import {
+  loadOrderItemsSafe,
+  rollupOrderFulfillmentStatus,
+} from './order-items.ts';
 
 export { ApiError };
 
@@ -282,25 +333,36 @@ function isOriginAllowed(origin: string | null, requestUrl: URL, env: Env): bool
   return getAllowedOrigins(env).includes(origin);
 }
 
+/** 严格解析 Origin 白名单：仅接受具体 https Origin（本地 localhost 允许 http），拒绝通配符/路径/用户信息 */
+function sanitizeOriginList(raw: string): string[] {
+  const out: string[] = [];
+  for (const piece of raw.split(',')) {
+    const trimmed = piece.trim().replace(/\/+$/, '');
+    if (!trimmed || trimmed.includes('*')) continue;
+    try {
+      const url = new URL(trimmed);
+      if (url.username || url.password) continue;
+      if (url.search || url.hash) continue;
+      if (url.pathname !== '/' && url.pathname !== '') continue;
+      if (url.protocol !== 'https:' && !(url.protocol === 'http:' && isLocalHostname(url.hostname))) continue;
+      if (url.origin !== trimmed) continue;
+      if (!out.includes(url.origin)) out.push(url.origin);
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
 function getAllowedOrigins(env: Env): string[] {
   const raw = env && typeof env.ALLOWED_ORIGINS === 'string' ? env.ALLOWED_ORIGINS.trim() : '';
-  if (raw) {
-    return raw
-      .split(',')
-      .map((origin) => origin.trim().replace(/\/+$/, ''))
-      .filter(Boolean);
-  }
+  if (raw) return sanitizeOriginList(raw);
   return DEFAULT_ALLOWED_ORIGINS.slice();
 }
 
 function getAllowedReturnOrigins(env: Env): string[] {
   const raw = env && typeof env.ALLOWED_RETURN_ORIGINS === 'string' ? env.ALLOWED_RETURN_ORIGINS.trim() : '';
-  if (raw) {
-    return raw
-      .split(',')
-      .map((origin) => origin.trim().replace(/\/+$/, ''))
-      .filter(Boolean);
-  }
+  if (raw) return sanitizeOriginList(raw);
   return DEFAULT_ALLOWED_RETURN_ORIGINS.slice();
 }
 
@@ -309,11 +371,11 @@ function applyCors(response: Response, request: Request, env: Env): Response {
   const allowed = getAllowedOrigins(env);
   if (origin && allowed.includes(origin)) {
     response.headers.set('Access-Control-Allow-Origin', origin);
+    response.headers.set('Access-Control-Allow-Credentials', 'true');
   }
   response.headers.set('Vary', 'Origin');
-  const ops = new URL(request.url).pathname.startsWith('/api/ai/');
-  response.headers.set('Access-Control-Allow-Methods', ops ? 'GET, POST, DELETE, OPTIONS' : 'GET, POST, OPTIONS');
-  response.headers.set('Access-Control-Allow-Headers', ops ? 'Content-Type, Authorization, X-AI-Actor' : 'Content-Type, Authorization');
+  response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-AI-Actor, X-Store-Require-Review');
   response.headers.set('Access-Control-Max-Age', '86400');
   return response;
 }
@@ -455,7 +517,8 @@ function resolveNotifyUrl(env: Env, request: Request): string {
 }
 
 function getPublicSiteUrl(env: Env): string {
-  const raw = trimEnv(env.PUBLIC_SITE_URL).replace(/\/+$/, '');
+  const storeSite = trimEnv(env.STORE_PUBLIC_SITE_URL).replace(/\/+$/, '');
+  const raw = (storeSite || trimEnv(env.PUBLIC_SITE_URL)).replace(/\/+$/, '');
   if (raw) {
     try {
       const url = new URL(raw);
@@ -514,6 +577,14 @@ export function resolveReturnUrl(env: Env, rawReturnUrl: unknown, orderNo: strin
   const allowed = getAllowedReturnOrigins(env);
   if (!allowed.includes(url.origin)) {
     throw new ApiError(400, 'INVALID_RETURN_URL', 'returnUrl 不在允许的域名白名单内');
+  }
+  const returnPath = url.pathname || '/';
+  const pathAllowed =
+    returnPath === '/' ||
+    /^\/pay\/result(?:\/|$)/.test(returnPath) ||
+    /\/pay\/result\/?$/.test(returnPath);
+  if (!pathAllowed) {
+    throw new ApiError(400, 'INVALID_RETURN_URL', 'returnUrl 路径仅允许 / 或 /pay/result');
   }
   url.searchParams.set('orderNo', orderNo);
   return url.toString();
@@ -751,6 +822,10 @@ interface PublicOrderView {
   message?: string;
   refundedAmount?: string;
   closedAt?: string;
+  items?: OrderRecordItem[];
+  totalCents?: number;
+  itemCount?: number;
+  fulfillmentStatus?: string;
 }
 
 function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): PublicOrderView {
@@ -763,6 +838,43 @@ function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): P
     isStorePro: order.isStorePro,
     instructions: order.instructions || '',
   });
+  const baseItems: OrderRecordItem[] =
+    order.items && order.items.length > 0
+      ? order.items.map((item, index) => ({
+          ...item,
+          lineNo: item.lineNo ?? index + 1,
+          name: item.name || item.skuName || item.skuId,
+          skuName: item.skuName || item.name || item.skuId,
+        }))
+      : [
+          {
+            lineNo: 1,
+            skuId: order.skuId,
+            spuId: order.skuId,
+            name: order.skuName,
+            skuName: order.skuName,
+            specLabel: '',
+            quantity: order.quantity,
+            unitPriceCents: order.unitPriceCents,
+            originalUnitPriceCents: order.unitPriceCents,
+            memberPriced: order.isStorePro === true,
+            lineSubtotalCents: order.unitPriceCents * order.quantity,
+            lineDiscountCents: 0,
+            lineAmountCents: order.amountCents,
+            fulfillmentKind: resolveFulfillmentKind(order.skuId),
+            ...(order.status === 'PAID' && order.activationCode
+              ? { deliveryCode: order.activationCode }
+              : {}),
+          },
+        ];
+  const baseFulfillmentStatus =
+    order.status === 'PENDING'
+      ? 'UNFULFILLED'
+      : order.status === 'PAID'
+        ? 'COMPLETED'
+        : order.status === 'PAID_WAIT_RESTOCK'
+          ? 'WAIT_RESTOCK'
+          : 'REVOKED';
   const base: PublicOrderView = {
     ok: true,
     orderNo: order.orderNo,
@@ -777,6 +889,10 @@ function buildPublicOrderView(order: OrderRecord, nowMs: number = Date.now()): P
     // 存量旧单可能存入非布尔值（如字符串 "true"），仅严格布尔 true 才回显为已确认会员，与售后条款的严格核验保持一致
     isStorePro: order.isStorePro === true,
     expiresAt: order.expiresAt,
+    items: baseItems,
+    totalCents: order.amountCents,
+    itemCount: baseItems.length,
+    fulfillmentStatus: baseFulfillmentStatus,
   };
   const refundedAmount =
     typeof order.refundedAmountCents === 'number' && order.refundedAmountCents > 0
@@ -1067,9 +1183,401 @@ async function queryAlipayAndSync(
 /* 接口实现                                                                    */
 /* -------------------------------------------------------------------------- */
 
+function buildPublicOrderItemsFromInput(
+  items: Array<{
+    skuId: string;
+    spuId?: string;
+    skuName: string;
+    specLabel?: string;
+    quantity: number;
+    unitPriceCents: number;
+    originalUnitPriceCents?: number;
+    memberPriced?: boolean;
+    lineSubtotalCents: number;
+    lineDiscountCents?: number;
+    lineAmountCents: number;
+    fulfillmentKind: string;
+  }>
+): Record<string, unknown>[] {
+  return items.map((item, index) => ({
+    lineNo: index + 1,
+    skuId: item.skuId,
+    spuId: item.spuId || item.skuId,
+    name: item.skuName,
+    skuName: item.skuName,
+    specLabel: item.specLabel || '',
+    quantity: item.quantity,
+    unitPriceCents: item.unitPriceCents,
+    originalUnitPriceCents: item.originalUnitPriceCents ?? item.unitPriceCents,
+    memberPriced: item.memberPriced === true,
+    lineSubtotalCents: item.lineSubtotalCents,
+    lineDiscountCents: item.lineDiscountCents || 0,
+    lineAmountCents: item.lineAmountCents,
+    fulfillmentKind: item.fulfillmentKind,
+  }));
+}
+
+/** POST /api/orders/create（items[] 多商品 / 购物车结算路径） */
+async function handleCreateMultiItemOrder(
+  request: Request,
+  env: Env,
+  body: Record<string, unknown>
+): Promise<Response> {
+  const kv = requireKv(env);
+  if (!isStoreDbEnabled(env)) {
+    throw new ApiError(503, 'STORE_NOT_CONFIGURED', '商店数据库尚未配置，暂不支持多商品结算');
+  }
+  const now = new Date();
+  const nowMs = now.getTime();
+  const session = await getOptionalStoreSession(request, env, nowMs);
+  const v2Settings = await getStoreV2Settings(env);
+  if (!session && v2Settings.guestCheckoutEnabled === false) {
+    throw new ApiError(403, 'GUEST_CHECKOUT_DISABLED', '当前仅支持登录后下单，请先登录');
+  }
+
+  const itemsInput = parseQuoteItems(body.items);
+  let contact = typeof body.contact === 'string' ? sanitizeText(body.contact, 200) : '';
+  if (session) {
+    if (contact) {
+      if (normalizeStoreEmail(contact) !== session.emailNorm) {
+        throw new ApiError(400, 'CONTACT_MISMATCH', '联系邮箱需与登录账号邮箱一致');
+      }
+    } else {
+      contact = session.emailRaw;
+    }
+  }
+  const queryPinInput = extractQueryPinInput(body);
+  if (!session) {
+    if (!contact) {
+      throw new ApiError(400, 'INVALID_BUYER_CONTACT', '请填写有效的邮箱地址或 QQ 号');
+    }
+    if (queryPinInput === undefined || queryPinInput === null || queryPinInput === '') {
+      throw new ApiError(400, 'INVALID_QUERY_PIN', '查单密码必须为 4–6 位数字或字母');
+    }
+    // 校验 contact 与 queryPin 格式（非法抛 400 INVALID_BUYER_CONTACT / INVALID_QUERY_PIN）
+    await buildOrderAccessCredential(contact, queryPinInput);
+  }
+  const accountInfo = parseAccountInfoField(body);
+  const expectedAmountCents = parseExpectedTotalCents(body, parseAmountToCents);
+  const includeMembership = parseIncludeMembershipFlag(body.includeMembership);
+  let couponCodeInput = '';
+  if (body.couponCode !== undefined && body.couponCode !== null && body.couponCode !== '') {
+    if (typeof body.couponCode !== 'string') {
+      throw new ApiError(400, 'COUPON_INVALID', 'couponCode 必须为字符串');
+    }
+    couponCodeInput = normalizeCouponCode(body.couponCode);
+  }
+
+  let identity: QuoteIdentity;
+  if (session) {
+    const userMembership = await resolveMembershipForUser(env, session.userId, nowMs);
+    const active = userMembership.active && Boolean(userMembership.orderId);
+    identity = {
+      userId: session.userId,
+      memberActive: active,
+      membershipId: userMembership.orderId,
+      membershipExpiresAt: userMembership.expiresAt,
+      source: active ? 'session' : 'none',
+    };
+  } else {
+    const resolved = await resolveStoreMemberIdentityForCheckout(env, body, {
+      skuId: '__multi__',
+      queryPinInput,
+      includeMembership,
+      strictExplicitMemberProofErrorStatus: 403,
+      requireProofWhenIsStorePro: false,
+      nowMs,
+    });
+    identity = {
+      userId: null,
+      memberActive: resolved.recognized && Boolean(resolved.membershipId),
+      membershipId: resolved.membershipId,
+      membershipExpiresAt: resolved.expiresAt,
+      source: resolved.recognized ? (resolved.source === 'none' ? 'none' : resolved.source) : 'none',
+    };
+  }
+
+  if (includeMembership && identity.memberActive && identity.membershipId) {
+    throw new ApiError(409, 'ALREADY_ACTIVE_MEMBER', '您已是有效商店会员，无需重复开通年度会员');
+  }
+
+  const quote = await quoteStoreCheckout(
+    env,
+    {
+      items: itemsInput,
+      couponCode: couponCodeInput || undefined,
+      includeMembership,
+      nowMs,
+      guestCheckoutEnabled: v2Settings.guestCheckoutEnabled !== false,
+      strictCoupon: true,
+    },
+    identity
+  );
+
+  const memberOnlyLines = quote.items.filter((line) => line.reason === 'MEMBER_ONLY');
+  if (memberOnlyLines.length > 0) {
+    throw new ApiError(403, 'MEMBER_ONLY_SKU', '该商品仅限有效商店会员购买', undefined, {
+      skus: memberOnlyLines.map((line) => line.skuId),
+    });
+  }
+  if (quote.hasUnavailable) {
+    const unavailable = quote.items.filter((line) => !line.available);
+    throw new ApiError(409, 'CART_ITEM_UNAVAILABLE', '存在暂不可购买的商品', undefined, {
+      items: unavailable.map((line) => ({ skuId: line.skuId, reason: line.reason })),
+    });
+  }
+
+  const finalCents = quote.totalCents;
+  if (expectedAmountCents !== null && expectedAmountCents !== finalCents) {
+    throw new ApiError(
+      409,
+      'EXPECTED_AMOUNT_MISMATCH',
+      `订单应付金额 ${formatCents(finalCents)} 元与 expectedAmount ${formatCents(expectedAmountCents)} 元不一致`,
+      undefined,
+      {
+        expectedTotalCents: expectedAmountCents,
+        actualTotalCents: finalCents,
+        finalTotalCents: finalCents,
+        totalCents: finalCents,
+        amount: formatCents(finalCents),
+        quote,
+        pricingTier: quote.pricingTier,
+        quotaFallbackReason: quote.quotaFallbackReason,
+        quota: quote.quota,
+        subtotalCents: quote.subtotalCents,
+        membershipCents: quote.membershipCents,
+        discountCents: quote.productDiscountCents,
+        bundleMembershipIncluded: quote.bundleMembershipIncluded,
+      }
+    );
+  }
+
+  const orderItems = quote.items.map((line) => ({
+    skuId: line.skuId,
+    spuId: line.spuId,
+    skuName: line.name,
+    specLabel: line.specLabel,
+    quantity: line.quantity,
+    unitPriceCents: line.unitPriceCents,
+    originalUnitPriceCents: line.originalUnitPriceCents,
+    memberPriced: line.memberPriced,
+    lineSubtotalCents: line.lineSubtotalCents,
+    lineDiscountCents: line.lineDiscountCents,
+    lineAmountCents: line.lineAmountCents,
+    fulfillmentKind: line.fulfillmentKind || resolveFulfillmentKind(line.skuId),
+  }));
+
+  const productLines = quote.items.filter((line) => !line.isMembershipLine);
+  const totalQuantity = quote.items.reduce((sum, line) => sum + line.quantity, 0);
+  const firstLine = quote.items[0];
+  const singleLine = quote.items.length === 1;
+  const skuId = singleLine ? firstLine.skuId : '__multi__';
+  const skuTitle = singleLine
+    ? firstLine.name
+    : `${productLines[0]?.name || firstLine.name} 等${quote.items.length}件`;
+  const headerFulfillmentKind = singleLine
+    ? firstLine.fulfillmentKind || resolveFulfillmentKind(firstLine.skuId)
+    : 'multi';
+  const appliedCouponCode = quote.coupon.valid ? quote.coupon.code : '';
+  const amount = formatCents(finalCents);
+
+  let orderAccess: OrderAccessWrite | null = null;
+  if (queryPinInput !== undefined && queryPinInput !== null && queryPinInput !== '') {
+    const baseAccess = await buildOrderAccessCredential(contact, queryPinInput);
+    orderAccess = session && baseAccess
+      ? { ...baseAccess, userId: session.userId, claimSource: 'checkout', claimedAt: now.toISOString() }
+      : baseAccess;
+  } else if (session) {
+    orderAccess = await buildUserBoundOrderAccess(contact || session.emailRaw, session.userId, 'checkout');
+  }
+
+  const orderNo = generateOrderNo(now);
+  const queryToken = randomHex(24);
+  const ttlSeconds = getOrderTtlSeconds(env);
+  const expiresAt = new Date(nowMs + ttlSeconds * 1000).toISOString();
+  const returnUrl = resolveReturnUrl(env, body.returnUrl, orderNo);
+  const mode = getPaymentMode(env);
+  const workerBase = resolveWorkerBase(env, request);
+  const payRedirectUrl = `${workerBase}/api/orders/pay?orderNo=${encodeURIComponent(orderNo)}&token=${encodeURIComponent(queryToken)}`;
+  const notifyUrl = resolveNotifyUrl(env, request);
+  const subject = sanitizeText(`电商策库-${skuTitle}`, 200);
+
+  let payFormHtml: string;
+  if (mode === 'demo') {
+    payFormHtml = buildDemoPayFormHtml(workerBase, orderNo, queryToken, skuTitle, amount);
+  } else {
+    const appId = trimEnv(env.ALIPAY_APP_ID);
+    const privateKey = trimEnv(env.ALIPAY_PRIVATE_KEY);
+    if (!appId || !privateKey) {
+      throw new ApiError(500, 'PAYMENT_NOT_CONFIGURED', '支付服务尚未配置，请联系管理员');
+    }
+    let params: Record<string, string>;
+    try {
+      params = await buildPagePayParams({
+        appId,
+        privateKeyPem: privateKey,
+        outTradeNo: orderNo,
+        amount,
+        subject,
+        returnUrl,
+        notifyUrl: notifyUrl || undefined,
+        timeoutExpress: `${Math.max(1, Math.ceil(ttlSeconds / 60))}m`,
+      });
+    } catch (error) {
+      console.error('构造支付宝 page.pay 签名失败:', error instanceof Error ? error.message : error);
+      throw new ApiError(500, 'PAYMENT_SIGN_ERROR', '支付签名配置异常，请联系管理员');
+    }
+    const gateway = resolveGatewayUrl(env, mode);
+    payFormHtml = buildAutoSubmitFormHtml(gateway, params);
+  }
+
+  const order: OrderRecord = {
+    orderNo,
+    queryToken,
+    skuId,
+    skuName: skuTitle,
+    skuTitle,
+    bizType: 'store',
+    quantity: totalQuantity,
+    unitPriceCents: firstLine.unitPriceCents,
+    amountCents: finalCents,
+    amount,
+    contact,
+    isStorePro: false,
+    status: 'PENDING',
+    createdAt: now.toISOString(),
+    expiresAt,
+    mode,
+    payMethod: PAY_METHOD_PAGE_PAY,
+    returnUrl,
+    notifyUrl: notifyUrl || undefined,
+    instructions: resolveOrderInstructions({
+      skuId,
+      bizType: 'store',
+      isStorePro: false,
+      instructions: '',
+    }),
+    items: orderItems.map((item) => ({ ...item, name: item.skuName })),
+    itemCount: orderItems.length,
+    checkoutSource: 'cart',
+    userId: session?.userId,
+    discountCents: quote.productDiscountCents,
+    pricingTier: quote.pricingTier,
+    quotaFallbackReason: quote.quotaFallbackReason,
+    bundleMembershipIncluded: quote.bundleMembershipIncluded,
+  };
+
+  let couponRedeemed = false;
+  if (appliedCouponCode) {
+    const redeemed = await redeemCouponAtomic(env, appliedCouponCode, now.toISOString());
+    if (!redeemed) {
+      throw new ApiError(409, 'COUPON_EXHAUSTED', '优惠券使用次数已达上限');
+    }
+    couponRedeemed = true;
+  }
+  try {
+    await saveOrder(kv, order, ttlSeconds);
+  } catch (error) {
+    if (couponRedeemed) {
+      await releaseCouponRedemption(env, appliedCouponCode, new Date().toISOString());
+    }
+    throw error;
+  }
+
+  try {
+    await registerOnlineStoreOrder(env, order, {
+      memberProofOrderId: identity.membershipId,
+      memberPricingApplied: quote.pricingTier === 'member' && identity.memberActive,
+      membershipId: quote.bundleMembershipIncluded ? orderNo : identity.membershipId,
+      bundleMembershipIncluded: quote.bundleMembershipIncluded,
+      quotaFallbackReason:
+        quote.quotaFallbackReason === 'ANNUAL_LIMIT_REACHED'
+          ? 'annual_limit'
+          : quote.quotaFallbackReason === 'MONTHLY_LIMIT_REACHED'
+            ? 'monthly_limit'
+            : null,
+      fulfillmentKind: headerFulfillmentKind,
+      bundleTargetSku: '',
+      subtotalCents: quote.subtotalCents + quote.membershipCents,
+      discountCents: quote.productDiscountCents,
+      couponCode: appliedCouponCode,
+      accountInfo,
+      orderAccess,
+      items: orderItems,
+      userId: session?.userId ?? null,
+      checkoutSource: 'cart',
+    });
+  } catch (error) {
+    try {
+      await kv.delete(orderKey(orderNo));
+    } catch {
+      // 清理失败不覆盖原始错误
+    }
+    if (couponRedeemed) {
+      await releaseCouponRedemption(env, appliedCouponCode, new Date().toISOString());
+    }
+    console.error('登记 D1 多商品订单失败:', error instanceof Error ? error.message : error);
+    throw new ApiError(500, 'STORE_PERSIST_FAILED', '订单保存失败，请稍后重试');
+  }
+
+  const responseBody: Record<string, unknown> = {
+    ok: true,
+    orderNo,
+    queryToken,
+    skuId,
+    skuTitle,
+    skuName: skuTitle,
+    bizType: 'store',
+    quantity: totalQuantity,
+    unitPrice: formatCents(firstLine.unitPriceCents),
+    amount,
+    amountCents: finalCents,
+    totalCents: finalCents,
+    subtotalCents: quote.subtotalCents + quote.membershipCents,
+    subtotal: formatCents(quote.subtotalCents + quote.membershipCents),
+    discountCents: quote.productDiscountCents,
+    discount: formatCents(quote.productDiscountCents),
+    membershipCents: quote.membershipCents,
+    status: 'PENDING',
+    mode,
+    payMethod: PAY_METHOD_PAGE_PAY,
+    payRedirectUrl,
+    payFormHtml,
+    returnUrl,
+    expiresAt,
+    isStorePro: false,
+    pricingTier: quote.pricingTier,
+    quotaFallbackReason: quote.quotaFallbackReason,
+    bundleMembershipIncluded: quote.bundleMembershipIncluded,
+    items: buildPublicOrderItemsFromInput(orderItems),
+    itemCount: orderItems.length,
+    quota: quote.quota,
+  };
+  if (appliedCouponCode) {
+    responseBody.couponCode = appliedCouponCode;
+    responseBody.coupon = quote.coupon;
+  }
+  return jsonResponse(responseBody);
+}
+
 async function handleCreateOrder(request: Request, env: Env): Promise<Response> {
   const kv = requireKv(env);
   const body = asObject(await readJsonBody(request));
+
+  if (body.items !== undefined && body.items !== null) {
+    if (!Array.isArray(body.items) || body.items.length === 0) {
+      throw new ApiError(400, 'INVALID_ITEMS', 'items 必须为非空数组');
+    }
+  }
+  const hasItems = Array.isArray(body.items) && body.items.length > 0;
+  const rawSkuProvided =
+    body.skuId !== undefined && body.skuId !== null && String(body.skuId).trim() !== '';
+  if (hasItems && rawSkuProvided) {
+    throw new ApiError(400, 'AMBIGUOUS_ITEMS', 'items 与 skuId 不能同时传入');
+  }
+  if (hasItems) {
+    return handleCreateMultiItemOrder(request, env, body);
+  }
 
   const skuId = sanitizeText(body.skuId, 64);
   if (!skuId) {
@@ -1197,10 +1705,43 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     legacySkuItem = legacySku;
   }
 
-  // 商店订单可选查单凭据：兼容 queryPin / queryPassword；未提供兼容旧客户端，提供则严格校验
-  const orderAccess = isStoreSku
-    ? await buildOrderAccessCredential(body.contact, queryPinInput)
-    : null;
+  const now = new Date();
+  const nowMs = now.getTime();
+
+  // 登录态识别 + 游客结算开关 + 查单凭据（兼容 queryPin / queryPassword；登录态自动绑定 user_id）
+  const session =
+    isStoreSku && storeDbAvailable ? await getOptionalStoreSession(request, env, nowMs) : null;
+  if (isStoreSku && storeDbAvailable) {
+    const v2Settings = await getStoreV2Settings(env);
+    if (!session && v2Settings.guestCheckoutEnabled === false) {
+      throw new ApiError(403, 'GUEST_CHECKOUT_DISABLED', '当前仅支持登录后下单，请先登录');
+    }
+  }
+  if (session) {
+    if (contact) {
+      if (normalizeStoreEmail(contact) !== session.emailNorm) {
+        throw new ApiError(400, 'CONTACT_MISMATCH', '联系邮箱需与登录账号邮箱一致');
+      }
+    } else {
+      contact = session.emailRaw;
+    }
+  }
+  let orderAccess: OrderAccessWrite | null = null;
+  if (isStoreSku) {
+    if (queryPinInput !== undefined && queryPinInput !== null && queryPinInput !== '') {
+      const baseAccess = await buildOrderAccessCredential(contact, queryPinInput);
+      orderAccess =
+        session && baseAccess
+          ? { ...baseAccess, userId: session.userId, claimSource: 'checkout', claimedAt: now.toISOString() }
+          : baseAccess;
+    } else if (session) {
+      orderAccess = await buildUserBoundOrderAccess(
+        contact || session.emailRaw,
+        session.userId,
+        'checkout'
+      );
+    }
+  }
 
   if (includeMembership) {
     if (!isStoreSku) {
@@ -1217,21 +1758,46 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
     }
   }
 
-  const now = new Date();
-  const nowMs = now.getTime();
+  // 会员身份服务端核验：绝不信任前端 isStorePro / isMember；
+  // 登录态优先按账号归集会员判定，游客支持 memberProof、memberContact+Pin 与 contact+queryPin 静默识别
+  let identity: {
+    recognized: boolean;
+    membershipId: string | null;
+    expiresAt: string | null;
+    source: 'member_proof' | 'member_contact' | 'auto_contact' | 'none';
+  } = { recognized: false, membershipId: null, expiresAt: null, source: 'none' };
+  if (isStoreSku && storeDbAvailable) {
+    if (session) {
+      const userMembership = await resolveMembershipForUser(env, session.userId, nowMs);
+      if (userMembership.active && userMembership.orderId) {
+        identity = {
+          recognized: true,
+          membershipId: userMembership.orderId,
+          expiresAt: userMembership.expiresAt,
+          source: 'none',
+        };
+      }
+    } else {
+      identity = await resolveStoreMemberIdentityForCheckout(env, body, {
+        skuId,
+        queryPinInput,
+        includeMembership,
+        strictExplicitMemberProofErrorStatus: 403,
+        requireProofWhenIsStorePro: true,
+        nowMs,
+      });
+    }
+  }
 
-  // 会员身份服务端核验：绝不信任前端 isStorePro / isMember，支持 memberProof、memberContact+Pin 与免登录 contact+queryPin 静默识别
-  const identity =
-    isStoreSku && storeDbAvailable
-      ? await resolveStoreMemberIdentityForCheckout(env, body, {
-          skuId,
-          queryPinInput,
-          includeMembership,
-          strictExplicitMemberProofErrorStatus: 403,
-          requireProofWhenIsStorePro: true,
-          nowMs,
-        })
-      : { recognized: false, membershipId: null, expiresAt: null, source: 'none' as const };
+  // 会员专享商品：需登录且为有效会员（或游客凭有效会员凭证识别）
+  if (
+    isStoreSku &&
+    explicitDynamic &&
+    (explicitDynamic.purchase_mode || 'guest') === 'member_only' &&
+    !(identity.recognized && identity.membershipId)
+  ) {
+    throw new ApiError(403, 'MEMBER_ONLY_SKU', '该商品仅限有效商店会员购买');
+  }
 
   // 已是有效会员却传 includeMembership=true：拒绝重复收取 ¥99
   if (includeMembership && identity.recognized && identity.membershipId) {
@@ -1414,6 +1980,38 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
       payFormHtml = buildAutoSubmitFormHtml(gateway, params);
     }
 
+    const singleOrderItems = [
+      {
+        skuId,
+        spuId: skuId,
+        skuName: finalSkuTitle,
+        specLabel: '',
+        quantity,
+        unitPriceCents,
+        originalUnitPriceCents: unitPriceCents,
+        memberPriced: memberPricingApplied,
+        lineSubtotalCents: productSubtotalCents,
+        lineDiscountCents: discountCents,
+        lineAmountCents: productFinalCents,
+        fulfillmentKind: finalFulfillmentKind,
+      },
+    ];
+    if (bundleMembershipIncluded && membershipPriceCents > 0) {
+      singleOrderItems.push({
+        skuId: 'store-pro',
+        spuId: 'store-pro',
+        skuName: '商店年度会员',
+        specLabel: '',
+        quantity: 1,
+        unitPriceCents: membershipPriceCents,
+        originalUnitPriceCents: membershipPriceCents,
+        memberPriced: false,
+        lineSubtotalCents: membershipPriceCents,
+        lineDiscountCents: 0,
+        lineAmountCents: membershipPriceCents,
+        fulfillmentKind: 'membership_annual',
+      });
+    }
     const orderIdempotent: OrderRecord = {
       orderNo,
       queryToken,
@@ -1440,6 +2038,14 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
         isStorePro: effectiveIsStorePro,
         instructions: legacySkuItem?.instructions || (explicitDynamic ? explicitDynamic.description : '') || '',
       }),
+      items: singleOrderItems.map((item) => ({ ...item, name: item.skuName })),
+      itemCount: singleOrderItems.length,
+      checkoutSource: 'single',
+      userId: session?.userId,
+      discountCents,
+      pricingTier,
+      quotaFallbackReason,
+      bundleMembershipIncluded,
     };
     const order: OrderRecord = orderIdempotent;
 
@@ -1475,6 +2081,9 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
           couponCode: appliedCouponCode,
           accountInfo,
           orderAccess,
+          items: singleOrderItems,
+          userId: session?.userId ?? null,
+          checkoutSource: 'single',
         });
       } catch (error) {
         try {
@@ -1524,6 +2133,9 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
       pricingTier,
       quotaFallbackReason,
       bundleMembershipIncluded,
+      totalCents: finalCents,
+      itemCount: singleOrderItems.length,
+      items: buildPublicOrderItemsFromInput(singleOrderItems),
     };
     if (membershipPriceCents > 0) {
       responseBody.membershipPriceCents = membershipPriceCents;
@@ -1754,7 +2366,50 @@ async function handleOrderStatus(
   ) {
     current = await queryAlipayAndSync(env, current, ctx);
   }
-  return jsonResponse(buildPublicOrderView(current));
+  let fulfillmentStatus: string | undefined;
+  if (isStoreDbEnabled(env) && current.bizType === 'store') {
+    try {
+      const lineRows = await loadOrderItemsSafe(env, current.orderNo);
+      if (lineRows.length > 0) {
+        const revealCodes = current.status === 'PAID';
+        current = {
+          ...current,
+          items: lineRows.map((row) => ({
+            lineNo: Number(row.line_no),
+            skuId: String(row.sku_id),
+            spuId: String(row.spu_id || row.sku_id),
+            name: String(row.sku_name),
+            skuName: String(row.sku_name),
+            specLabel: String(row.spec_label || ''),
+            quantity: Number(row.quantity),
+            unitPriceCents: Number(row.unit_price_cents),
+            originalUnitPriceCents: Number(row.original_unit_price_cents ?? row.unit_price_cents),
+            memberPriced: Number(row.member_priced) === 1,
+            lineSubtotalCents: Number(row.line_subtotal_cents),
+            lineDiscountCents: Number(row.line_discount_cents),
+            lineAmountCents: Number(row.line_amount_cents),
+            fulfillmentKind: String(row.fulfillment_kind || ''),
+            fulfillmentStatus: String(row.fulfillment_status || ''),
+            ...(revealCodes && row.fulfillment_status !== 'REVOKED'
+              ? {
+                  deliveryCode: row.delivery_code || undefined,
+                  voucherCode: row.voucher_code || undefined,
+                  deliveredAt: row.delivered_at || undefined,
+                }
+              : {}),
+          })),
+        };
+        fulfillmentStatus = rollupOrderFulfillmentStatus(
+          lineRows.map((row) => String(row.fulfillment_status))
+        );
+      }
+    } catch {
+      // D1 行读取失败时保持 KV 镜像视图
+    }
+  }
+  const view = buildPublicOrderView(current);
+  if (fulfillmentStatus) view.fulfillmentStatus = fulfillmentStatus;
+  return jsonResponse(view);
 }
 
 async function handleAlipayNotify(
@@ -2764,6 +3419,14 @@ async function handleHealth(env: Env): Promise<Response> {
     notifyUrlConfigured: Boolean(trimEnv(env.ALIPAY_NOTIFY_URL) || trimEnv(env.WORKER_PUBLIC_URL)),
     store: getStoreHealthInfo(env),
     membership: getMembershipHealthInfo(env),
+    storeAccountsEnabled: isAccountsEnabled(env),
+    cookieMode: getStoreCookieMode(env),
+    storePublicSiteUrl: getPublicSiteUrl(env),
+    features: {
+      cart: true,
+      accounts: isAccountsEnabled(env),
+      tutorials: true,
+    },
     cors: {
       configured: Boolean(originConfig),
       allowedOrigins: getAllowedOrigins(env),
@@ -2854,6 +3517,193 @@ async function routeApi(
   }
   if (pathname === '/api/orders/status' && method === 'GET') {
     return handleOrderStatus(request, env, ctx);
+  }
+  if (pathname === '/api/store/auth/register') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    const body = asObject(await readJsonBody(request));
+    return handleAuthRegister(request, env, body, getClientIp(request));
+  }
+  if (pathname === '/api/store/auth/login') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    const body = asObject(await readJsonBody(request));
+    return handleAuthLogin(request, env, body, getClientIp(request));
+  }
+  if (pathname === '/api/store/auth/logout') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    return handleAuthLogout(request, env);
+  }
+  if (pathname === '/api/store/auth/session') {
+    if (method !== 'GET') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET');
+    return handleAuthSession(request, env);
+  }
+  if (pathname === '/api/store/auth/password/change') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    const body = asObject(await readJsonBody(request));
+    return handlePasswordChange(request, env, body, getClientIp(request));
+  }
+  if (pathname === '/api/store/auth/password/reset/request') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    const body = asObject(await readJsonBody(request));
+    return handlePasswordResetRequest(env, body, getClientIp(request));
+  }
+  if (pathname === '/api/store/auth/password/reset/confirm') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    const body = asObject(await readJsonBody(request));
+    return handlePasswordResetConfirm(env, body, getClientIp(request));
+  }
+  if (pathname === '/api/store/account/orders/claim/email-code') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    return handleClaimEmailCode(request, env, getClientIp(request));
+  }
+  if (pathname === '/api/store/account/orders/claim') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    const body = asObject(await readJsonBody(request));
+    return handleClaimOrders(request, env, body, getClientIp(request));
+  }
+  if (pathname === '/api/store/account/overview') {
+    if (method !== 'GET') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET');
+    return handleAccountOverview(request, env);
+  }
+  if (pathname === '/api/store/account/orders') {
+    if (method !== 'GET') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET');
+    return handleAccountOrders(request, env, new URL(request.url));
+  }
+  const accountOrderDetailMatch = /^\/api\/store\/account\/orders\/([^/]+)$/.exec(pathname);
+  if (accountOrderDetailMatch) {
+    if (method !== 'GET') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET');
+    let orderId: string;
+    try {
+      orderId = decodeURIComponent(accountOrderDetailMatch[1]);
+    } catch {
+      throw new ApiError(404, 'ORDER_NOT_FOUND', '订单不存在');
+    }
+    return handleAccountOrderDetail(request, env, orderId);
+  }
+  if (pathname === '/api/store/cart') {
+    if (method === 'GET') return handleCartGet(request, env);
+    if (method === 'DELETE') return handleCartClear(request, env);
+    throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET / DELETE');
+  }
+  if (pathname === '/api/store/cart/items') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    const body = asObject(await readJsonBody(request));
+    return handleCartAdd(request, env, body);
+  }
+  const cartItemMatch = /^\/api\/store\/cart\/items\/([^/]+)$/.exec(pathname);
+  if (cartItemMatch) {
+    let rawSkuId: string;
+    try {
+      rawSkuId = decodeURIComponent(cartItemMatch[1]);
+    } catch {
+      throw new ApiError(400, 'INVALID_SKU', 'skuId 编码不合法');
+    }
+    if (method === 'PATCH') {
+      const body = asObject(await readJsonBody(request));
+      return handleCartUpdate(request, env, rawSkuId, body);
+    }
+    if (method === 'DELETE') return handleCartDeleteItem(request, env, rawSkuId);
+    throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 PATCH / DELETE');
+  }
+  if (pathname === '/api/store/cart/merge') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    const body = asObject(await readJsonBody(request));
+    return handleCartMerge(request, env, body);
+  }
+  if (pathname === '/api/store/checkout/quote') {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    const quoteBody = asObject(await readJsonBody(request));
+    const nowMs = Date.now();
+    const session = await getOptionalStoreSession(request, env, nowMs);
+    const v2Settings = await getStoreV2Settings(env);
+    const includeMembership = parseIncludeMembershipFlag(quoteBody.includeMembership);
+    const queryPinInput = extractQueryPinInput(quoteBody);
+    let identity: QuoteIdentity;
+    if (session) {
+      const userMembership = await resolveMembershipForUser(env, session.userId, nowMs);
+      const active = userMembership.active && Boolean(userMembership.orderId);
+      identity = {
+        userId: session.userId,
+        memberActive: active,
+        membershipId: userMembership.orderId,
+        membershipExpiresAt: userMembership.expiresAt,
+        source: active ? 'session' : 'none',
+      };
+    } else {
+      const resolved = await resolveStoreMemberIdentityForCheckout(env, quoteBody, {
+        skuId: '__multi__',
+        queryPinInput,
+        includeMembership,
+        strictExplicitMemberProofErrorStatus: 403,
+        requireProofWhenIsStorePro: false,
+        nowMs,
+      });
+      identity = {
+        userId: null,
+        memberActive: resolved.recognized && Boolean(resolved.membershipId),
+        membershipId: resolved.membershipId,
+        membershipExpiresAt: resolved.expiresAt,
+        source: resolved.recognized ? (resolved.source === 'none' ? 'none' : resolved.source) : 'none',
+      };
+    }
+    let couponCode = '';
+    if (quoteBody.couponCode !== undefined && quoteBody.couponCode !== null && quoteBody.couponCode !== '') {
+      if (typeof quoteBody.couponCode !== 'string') {
+        throw new ApiError(400, 'COUPON_INVALID', 'couponCode 必须为字符串');
+      }
+      couponCode = normalizeCouponCode(quoteBody.couponCode);
+    }
+    const quote = await quoteStoreCheckout(
+      env,
+      {
+        items: parseQuoteItems(quoteBody.items),
+        couponCode: couponCode || undefined,
+        includeMembership,
+        nowMs,
+        guestCheckoutEnabled: v2Settings.guestCheckoutEnabled !== false,
+        strictCoupon: false,
+      },
+      identity
+    );
+    return jsonResponse({
+      ok: true,
+      quote: toPublicQuote(quote),
+      memberOnlyBlocked: quote.items.some((line) => line.reason === 'MEMBER_ONLY'),
+    });
+  }
+  if (pathname === '/api/store/tutorials') {
+    if (method !== 'GET') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET');
+    return jsonResponse(await handlePublicTutorials(env));
+  }
+  const tutorialDetailMatch = /^\/api\/store\/tutorials\/([^/]+)$/.exec(pathname);
+  if (tutorialDetailMatch) {
+    if (method !== 'GET') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 GET');
+    let slug: string;
+    try {
+      slug = decodeURIComponent(tutorialDetailMatch[1]);
+    } catch {
+      throw new ApiError(404, 'TUTORIAL_NOT_FOUND', '教程不存在');
+    }
+    return jsonResponse(await handlePublicTutorialDetail(env, slug));
+  }
+  if (
+    pathname === '/api/admin/tutorials/list' ||
+    pathname === '/api/admin/tutorials/upsert' ||
+    pathname === '/api/admin/tutorials/toggle' ||
+    pathname === '/api/admin/tutorials/delete'
+  ) {
+    if (method !== 'POST') throw new ApiError(405, 'METHOD_NOT_ALLOWED', '该接口仅支持 POST JSON');
+    await requireAdminWithRateLimit(request, env);
+    const tutorialBody = asObject(await readJsonBody(request));
+    if (pathname === '/api/admin/tutorials/list') {
+      return jsonResponse(await handleAdminTutorialsList(env, tutorialBody));
+    }
+    if (pathname === '/api/admin/tutorials/upsert') {
+      return jsonResponse(await handleAdminTutorialsUpsert(env, tutorialBody));
+    }
+    if (pathname === '/api/admin/tutorials/toggle') {
+      return jsonResponse(await handleAdminTutorialsToggle(env, tutorialBody));
+    }
+    return jsonResponse(await handleAdminTutorialsDelete(env, tutorialBody));
   }
   if (pathname === '/api/store/catalog') {
     if (method !== 'GET') {
@@ -3195,8 +4045,11 @@ export async function handleRequest(
     return consoleHtmlResponse();
   }
 
-  // 2) 非 /api 路径（/admin、/admin/、/console、/ops 等）一律普通 404
+  // 2) 非 /api 路径：若存在 Static Assets 绑定则交给同域静态站点；否则保持普通 404
   if (pathname !== '/api' && !pathname.startsWith('/api/')) {
+    if (env && env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+      return env.ASSETS.fetch(request);
+    }
     return plainNotFoundResponse();
   }
 
@@ -3222,7 +4075,14 @@ export async function handleRequest(
     pathname === '/api/store/account/lookup' ||
     pathname === '/api/store/orders/lookup' ||
     pathname === '/api/store/checkout/member-check' ||
-    pathname === '/api/store/terms';
+    pathname === '/api/store/terms' ||
+    pathname.startsWith('/api/store/auth/') ||
+    pathname.startsWith('/api/store/account/') ||
+    pathname === '/api/store/cart' ||
+    pathname.startsWith('/api/store/cart/') ||
+    pathname === '/api/store/checkout/quote' ||
+    pathname === '/api/store/tutorials' ||
+    pathname.startsWith('/api/store/tutorials/');
   if ((isAdminPath || isStorePublicProtected || pathname === '/api/health') && !isOriginAllowed(origin, url, env)) {
     return applyCors(
       jsonResponse({ ok: false, error: '不允许的跨域来源', code: 'CORS_FORBIDDEN' }, 403),

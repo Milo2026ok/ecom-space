@@ -19,6 +19,7 @@ import {
   validateStoreReleaseConfig,
   verifyBuiltSite,
   verifyStoreBackendContract,
+  validateProductionOriginList,
 } from './store-release-lib.mjs';
 
 let passed = 0;
@@ -956,7 +957,7 @@ CREATE TABLE IF NOT EXISTS store_product_overrides (sku_id TEXT PRIMARY KEY);`;
 const CONTACT_SQL = `CREATE TABLE IF NOT EXISTS store_order_access (order_id TEXT PRIMARY KEY, buyer_contact_norm TEXT NOT NULL, buyer_contact_raw TEXT NOT NULL, pin_salt TEXT NOT NULL, pin_hash TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_store_order_access_contact ON store_order_access(buyer_contact_norm, created_at DESC);`;
 
-check('后端契约：仓库内迁移 0001 至 0009、仅人工安全默认与生产回跳配置通过', () => {
+check('后端契约：仓库内迁移 0001 至 0010、仅人工安全默认与生产回跳配置通过', () => {
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const result = verifyStoreBackendContract({ repoRoot });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
@@ -970,6 +971,7 @@ check('后端契约：仓库内迁移 0001 至 0009、仅人工安全默认与�
     '0007_spu_multi_sku.sql',
     '0008_upstream_sourcing_and_feishu_notify.sql',
     '0009_ai_ops_multi_sources.sql',
+    '0010_store_accounts_cart.sql',
   ]);
   assert.equal(result.stats.hasTradeNoUniqueIndex, true);
   assert.equal(result.stats.hasMembershipCodesMigration, true);
@@ -977,6 +979,7 @@ check('后端契约：仓库内迁移 0001 至 0009、仅人工安全默认与�
   assert.equal(result.stats.hasContactLookupMigration, true);
   assert.equal(result.stats.hasSpuMultiSkuMigration, true);
   assert.equal(result.stats.hasUpstreamNotifyMigration, true);
+  assert.equal(result.stats.hasAccountsCartMigration, true);
   assert.equal(result.stats.safeDefaults, true);
   assert.equal(result.stats.returnConfigOk, true);
   assert.deepEqual(result.stats.returnConfig, {
@@ -1316,6 +1319,55 @@ check('后端契约：错误生产回跳配置、额外来源、通配符或非 
       }
     );
   }
+});
+
+check('生产 Origin 白名单：允许 quceku.app 单源或加入 shop.quceku.app，拒绝通配符/http/带路径/其它域', () => {
+  for (const okValue of ['https://quceku.app', 'https://quceku.app,https://shop.quceku.app']) {
+    const validated = validateProductionOriginList(okValue);
+    assert.equal(validated.ok, true, okValue);
+    assert.deepEqual(validated.origins, okValue.split(','));
+  }
+  const badValues = [
+    '',
+    '*',
+    'https://*.quceku.app',
+    'https://quceku.app,*',
+    'https://quceku.app,https://*.quceku.app',
+    'http://quceku.app',
+    'https://quceku.app,http://localhost:4321',
+    'https://quceku.app,https://evil.example.com',
+    'https://quceku.app/pay/result/',
+    'https://quceku.app,',
+    'https://quceku.app,https://quceku.app',
+    'https://shop.quceku.app',
+    'https://user@quceku.app',
+  ];
+  for (const badValue of badValues) {
+    assert.equal(validateProductionOriginList(badValue).ok, false, badValue);
+  }
+});
+
+check('后端契约：生产模板允许 ALLOWED_ORIGINS / ALLOWED_RETURN_ORIGINS 为 quceku.app,shop.quceku.app 双源', () => {
+  withTempRepo(
+    {
+      'workers/alipay-store-api/migrations/0001_store_core.sql': CORE_SQL,
+      'workers/alipay-store-api/migrations/0002_manual_trade_no_unique.sql': TRADE_UNIQUE_SQL,
+      'workers/alipay-store-api/migrations/0003_membership_codes.sql': MEMBERSHIP_SQL,
+      'workers/alipay-store-api/migrations/0004_store_catalog_promo.sql': PROMO_SQL,
+      'workers/alipay-store-api/migrations/0005_store_contact_lookup_and_terms.sql': CONTACT_SQL,
+      'workers/alipay-store-api/wrangler.toml': makeSafeWranglerToml({
+        ALLOWED_ORIGINS: 'https://quceku.app,https://shop.quceku.app',
+        ALLOWED_RETURN_ORIGINS: 'https://quceku.app,https://shop.quceku.app',
+      }),
+    },
+    (repoRoot) => {
+      const result = verifyStoreBackendContract({ repoRoot });
+      assert.equal(result.ok, true, JSON.stringify(result.errors));
+      assert.equal(result.stats.returnConfigOk, true);
+      assert.equal(result.stats.returnConfig.allowedOrigins, 'https://quceku.app,https://shop.quceku.app');
+      assert.equal(result.stats.returnConfig.allowedReturnOrigins, 'https://quceku.app,https://shop.quceku.app');
+    }
+  );
 });
 
 check('后端契约：wrangler.toml [vars] 写入管理员令牌或支付宝密钥失败', () => {
