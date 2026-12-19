@@ -427,7 +427,7 @@ export const CONSOLE_HTML = `<!doctype html>
     border: 0;
     background: transparent;
     color: var(--muted);
-    padding: 6px 12px;
+    padding: 6px 10px;
     border-radius: 7px;
     font-size: 13px;
     font-weight: 600;
@@ -456,6 +456,9 @@ export const CONSOLE_HTML = `<!doctype html>
     font-size: 11px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+  }
+  .nav-dot-badge.is-danger {
+    background: var(--danger);
   }
   .topbar-right {
     display: flex;
@@ -1630,7 +1633,256 @@ export const CONSOLE_HTML = `<!doctype html>
     overflow-wrap: anywhere;
   }
 
-  /* ==================== Bottom Mobile Navigation (5 Tabs) ==================== */
+  /* ==================== Multi-Source Pool & AI Ops Center ==================== */
+  .sku-source-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
+  }
+  .source-pool-list {
+    display: grid;
+    gap: 10px;
+  }
+  .source-pool-item {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    padding: 12px;
+    min-width: 0;
+  }
+  .source-pool-item.is-primary {
+    border-color: var(--accent-border);
+    background: #FFFBF8;
+  }
+  .source-pool-item.is-out {
+    border-color: var(--danger-border);
+    background: #FFFDFD;
+  }
+  .source-pool-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .source-pool-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .source-pool-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    overflow-wrap: anywhere;
+  }
+  .source-pool-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+  }
+  .monitor-config-box {
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    border: 1px dashed var(--line-strong);
+    background: #FBF8F3;
+    margin-bottom: 12px;
+  }
+  .order-sources-list {
+    display: grid;
+    gap: 7px;
+    margin: 10px 0 12px;
+  }
+  .order-source-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .order-source-row.is-primary {
+    border-color: var(--accent-border);
+    background: #FFFBF8;
+  }
+  .order-source-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+    font-size: 12.5px;
+  }
+  .actual-sourcing-box {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line-strong);
+  }
+  .ai-ops-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .ai-risk-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .ai-risk-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    min-width: 0;
+  }
+  .ai-risk-card.is-warn {
+    border-color: var(--warn-border);
+    background: #FFFDF8;
+  }
+  .ai-risk-card.is-danger {
+    border-color: var(--danger-border);
+    background: #FFFBFB;
+  }
+  .ai-risk-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .ai-sku-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .approval-list, .audit-list {
+    display: grid;
+    gap: 10px;
+  }
+  .approval-card, .audit-card {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    padding: 12px;
+    min-width: 0;
+  }
+  .approval-card.is-pending {
+    border-color: var(--danger-border);
+    background: #FFFDFC;
+  }
+  .approval-head, .audit-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .approval-summary {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    margin-bottom: 4px;
+  }
+  .approval-meta, .audit-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .approval-diff-list {
+    margin-top: 6px;
+    padding: 7px 9px;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--ink);
+    display: grid;
+    gap: 3px;
+    overflow-wrap: anywhere;
+  }
+  .approval-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--line);
+  }
+  .audit-json-details {
+    margin-top: 8px;
+  }
+  .audit-json-details summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    user-select: none;
+  }
+  .audit-json-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .audit-json-pre {
+    margin: 0;
+    padding: 9px 10px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.45;
+    max-height: 220px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-width: 100%;
+  }
+  .token-reveal-box {
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    border: 1px solid var(--accent-border);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    word-break: break-all;
+    user-select: all;
+  }
+  .check-summary-card {
+    margin-bottom: 14px;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--info-border);
+    background: #F8FBFF;
+  }
+
+  /* ==================== Bottom Mobile Navigation (6 Tabs) ==================== */
   .bottom-nav {
     position: fixed;
     left: 0;
@@ -1643,12 +1895,12 @@ export const CONSOLE_HTML = `<!doctype html>
     border-top: 1px solid var(--line);
     padding-bottom: env(safe-area-inset-bottom);
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
   .bottom-nav-btn {
     position: relative;
     min-height: 54px;
-    padding: 6px 2px;
+    padding: 6px 1px;
     border: 0;
     background: transparent;
     color: var(--muted);
@@ -1656,26 +1908,28 @@ export const CONSOLE_HTML = `<!doctype html>
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    font-size: 11px;
+    gap: 2px;
+    font-size: 10.5px;
     font-weight: 600;
     min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
   }
   .bottom-nav-btn.active { color: var(--accent); }
   .bottom-nav-btn.active::before {
     content: '';
     position: absolute;
     top: 0;
-    left: 20%;
-    right: 20%;
+    left: 18%;
+    right: 18%;
     height: 2.5px;
     border-radius: 0 0 4px 4px;
     background: var(--accent);
   }
   .bottom-nav-badge {
     position: absolute;
-    top: 4px;
-    right: calc(50% - 20px);
+    top: 3px;
+    right: calc(50% - 19px);
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
@@ -1687,6 +1941,9 @@ export const CONSOLE_HTML = `<!doctype html>
     display: inline-flex;
     align-items: center;
     justify-content: center;
+  }
+  .bottom-nav-badge.is-danger {
+    background: var(--danger);
   }
 
   /* ==================== Empty / Loading / Toast ==================== */
@@ -1832,6 +2089,9 @@ export const CONSOLE_HTML = `<!doctype html>
     .kpi-value { font-size: 28px; }
     .quick-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     .overview-two-col { grid-template-columns: 1.1fr 0.9fr; gap: 16px; }
+    .ai-risk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .ai-ops-grid { grid-template-columns: 1.15fr 0.85fr; gap: 16px; align-items: start; }
+    .audit-json-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .settings-grid { grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
     .settings-span-2 { grid-column: 1 / -1; }
     .filter-top { flex-direction: row; align-items: center; }
@@ -1950,6 +2210,10 @@ export const CONSOLE_HTML = `<!doctype html>
         <button type="button" class="desktop-nav-btn" data-tab="products">商品管理</button>
         <button type="button" class="desktop-nav-btn" data-tab="coupons">优惠券</button>
         <button type="button" class="desktop-nav-btn" data-tab="promo">促销与说明</button>
+        <button type="button" class="desktop-nav-btn" data-tab="ai-ops">
+          AI 运营
+          <span id="desktop-ai-badge" class="nav-dot-badge is-danger hidden">0</span>
+        </button>
         <button type="button" class="desktop-nav-btn" data-tab="memberships">会员与库存</button>
       </nav>
 
@@ -1989,6 +2253,7 @@ export const CONSOLE_HTML = `<!doctype html>
             <button type="button" class="pill" data-quick-filter="in_progress">履约中</button>
             <button type="button" class="pill" data-quick-filter="after_sale">售后中</button>
             <button type="button" class="pill" data-tab="products">商品管理</button>
+            <button type="button" class="pill" data-tab="ai-ops">AI 运营中心</button>
             <button type="button" class="pill" data-tab="coupons">优惠券</button>
             <button type="button" class="pill" data-tab="promo">促销与说明</button>
           </div>
@@ -2364,30 +2629,109 @@ export const CONSOLE_HTML = `<!doctype html>
         </div>
       </div>
     </section>
+
+    <!-- ========== Tab 7: AI Operations Center (Boss Cockpit & Approval Desk) ========== -->
+    <section id="tab-ai-ops" class="tab-panel hidden" aria-label="AI 运营中心">
+      <div id="ai-ops-schema-alert" class="alert alert-warn hidden" role="alert"></div>
+
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">AI 经营简报与合规巡检</h2>
+          <span class="section-sub">上海自然日口径 · 独立监控多货源缺货自动切源、低毛利告警与高危待审批队列</span>
+        </div>
+        <div class="action-row">
+          <button type="button" id="btn-ai-check-all" class="btn btn-sm btn-primary">立即巡检全部合规货源</button>
+          <button type="button" id="btn-ai-refresh" class="btn btn-sm">刷新简报</button>
+        </div>
+      </div>
+
+      <div id="ai-check-result-box" class="check-summary-card hidden"></div>
+      <div id="ai-brief-kpis" class="kpi-grid"></div>
+      <div id="ai-brief-risks" class="ai-risk-grid"></div>
+
+      <div class="ai-ops-grid">
+        <!-- Left: High-Risk Approval Queue -->
+        <div class="card card-pad" id="ai-approvals-card">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">高危提案待审批队列 <span class="badge badge-danger" style="vertical-align:middle">仅老板可批</span></h2>
+              <span class="section-sub">原路退款、降价超 25%、切换收款模式与批量调价必须由老板确认后执行</span>
+            </div>
+            <div class="segmented" role="group" aria-label="提案状态筛选">
+              <button type="button" class="seg-btn active" data-approval-filter="pending">待审批</button>
+              <button type="button" class="seg-btn" data-approval-filter="all">全部</button>
+            </div>
+          </div>
+          <div id="ai-approvals-list" class="approval-list">
+            <div class="empty-state">加载审批队列中…</div>
+          </div>
+        </div>
+
+        <!-- Right: Scoped AI Token Management -->
+        <div class="card card-pad" id="ai-token-card">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title">独立 AI 运营令牌</h2>
+              <span class="section-sub">供 dsh / 商店 AI 店长 MCP 连接，不含老板审批与回滚权限</span>
+            </div>
+            <div id="ai-token-badges" class="feishu-status-badges">
+              <span class="badge badge-neutral">加载中…</span>
+            </div>
+          </div>
+          <div id="ai-token-kv" class="kv-list" style="margin-bottom:12px"></div>
+          <div class="alert alert-info" style="margin-bottom:12px;font-size:12.5px">
+            轮换后会立即覆盖环境变量令牌，新令牌明文<strong>仅在生成弹窗中展示一次</strong>，关闭后服务端仅保留脱敏前缀与加盐摘要。
+          </div>
+          <div class="action-row">
+            <button type="button" id="btn-ai-token-rotate" class="btn btn-sm btn-primary">生成 / 轮换 AI 令牌</button>
+            <button type="button" id="btn-ai-token-revoke" class="btn btn-sm btn-danger-outline hidden">吊销令牌</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom: AI Audit Logs & One-Click Rollback -->
+      <div class="card card-pad" id="ai-audit-card" style="margin-top:14px">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">AI 操作审计账本 & 一键回滚</h2>
+            <span class="section-sub">记录每次切源、自动下架、调价、商品变更与审批动作；支持按变更前快照一键还原</span>
+          </div>
+          <button type="button" id="btn-ai-audit-refresh" class="btn btn-xs">刷新账本</button>
+        </div>
+        <div id="ai-audit-list" class="audit-list">
+          <div class="empty-state">加载审计日志中…</div>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <!-- ==================== Mobile Fixed Bottom Nav (5 Main Tabs) ==================== -->
+  <!-- ==================== Mobile Fixed Bottom Nav (6 Main Tabs) ==================== -->
   <nav class="bottom-nav" aria-label="底部导航">
     <button type="button" class="bottom-nav-btn active" data-tab="overview">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
       <span>概览</span>
     </button>
     <button type="button" class="bottom-nav-btn" data-tab="orders">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
       <span>订单</span>
       <span id="mobile-pending-badge" class="bottom-nav-badge hidden">0</span>
     </button>
     <button type="button" class="bottom-nav-btn" data-tab="products">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
       <span>商品</span>
     </button>
     <button type="button" class="bottom-nav-btn" data-tab="coupons" data-mobile-group="marketing">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
       <span>营销</span>
     </button>
+    <button type="button" class="bottom-nav-btn" data-tab="ai-ops">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 1 4 4v2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4z"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg>
+      <span>AI运营</span>
+      <span id="mobile-ai-badge" class="bottom-nav-badge is-danger hidden">0</span>
+    </button>
     <button type="button" class="bottom-nav-btn" data-tab="memberships">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-      <span>会员库存</span>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+      <span>会员</span>
     </button>
   </nav>
 </div>
@@ -2433,6 +2777,52 @@ export const CONSOLE_HTML = `<!doctype html>
   </div>
 </div>
 
+<!-- ==================== AI Action Confirm Modal (Approve/Reject/Rollback/Revoke/Delete) ==================== -->
+<div id="ai-action-modal" class="confirm-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title">
+  <div class="confirm-modal-card">
+    <div class="confirm-modal-head">
+      <h3 id="ai-modal-title" class="confirm-modal-title">二次确认</h3>
+      <button type="button" id="ai-modal-close-btn" class="drawer-close" aria-label="关闭弹窗">×</button>
+    </div>
+    <form id="ai-action-form">
+      <div class="confirm-modal-body">
+        <div id="ai-modal-target" class="confirm-modal-target"></div>
+        <div id="ai-modal-error" class="alert alert-danger hidden" style="margin-bottom:0" role="alert"></div>
+        <div id="ai-modal-note-wrap" class="form-row hidden" style="margin-bottom:0">
+          <label class="field-label" for="ai-modal-note">审批备注（选填）</label>
+          <input id="ai-modal-note" class="input" type="text" maxlength="300" placeholder="可选填写审批意见或拒绝原因">
+        </div>
+      </div>
+      <div class="confirm-modal-foot">
+        <button type="button" id="ai-modal-cancel-btn" class="btn btn-sm">取消</button>
+        <button type="submit" id="ai-modal-confirm-btn" class="btn btn-sm btn-primary">确认执行</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== One-Time AI Token Reveal Modal ==================== -->
+<div id="ai-token-modal" class="confirm-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ai-token-modal-title">
+  <div class="confirm-modal-card">
+    <div class="confirm-modal-head">
+      <h3 id="ai-token-modal-title" class="confirm-modal-title">新 AI 运营令牌已生成（仅展示一次）</h3>
+      <button type="button" id="ai-token-modal-close-btn" class="drawer-close" aria-label="关闭弹窗">×</button>
+    </div>
+    <div class="confirm-modal-body">
+      <div class="alert alert-warn" style="margin-bottom:0">
+        <strong>请立刻复制保存：</strong>关闭后将不再显示明文，请立刻填入本地 MCP 环境配置（<span class="mono">STORE_AI_TOKEN</span>）。
+      </div>
+      <div id="ai-token-plaintext" class="token-reveal-box"></div>
+      <div class="action-row">
+        <button type="button" id="btn-copy-ai-token" class="btn btn-primary btn-block">一键复制新令牌</button>
+      </div>
+    </div>
+    <div class="confirm-modal-foot">
+      <button type="button" id="ai-token-modal-done-btn" class="btn btn-sm">我已保存，关闭窗口</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function () {
   'use strict';
@@ -2466,6 +2856,20 @@ export const CONSOLE_HTML = `<!doctype html>
     editingSpuId: '',
     addingSkuSpuId: '',
     editingCouponCode: '',
+    sourcesDrawerSku: '',
+    sourcesDrawerList: [],
+    sourcesDrawerEditId: '',
+    sourcesDrawerReadyToRelist: false,
+    sourcesDrawerLastCheck: null,
+    aiOpsSchemaNotReady: false,
+    aiBrief: null,
+    aiApprovals: [],
+    aiApprovalFilter: 'pending',
+    aiTokenStatus: null,
+    aiAuditLogs: [],
+    aiLastCheckResult: null,
+    aiActionModal: { open: false, kind: '', id: '', extra: null },
+    aiTokenModalValue: '',
     memberStatusModal: { open: false, membershipId: '', targetStatus: '', contact: '' },
     lockTimer: null,
     lockRemain: 0,
@@ -2566,9 +2970,12 @@ export const CONSOLE_HTML = `<!doctype html>
   }
 
   function renderProductMarginStripHtml(p) {
+    var sources = Array.isArray(p && p.sources) ? p.sources : [];
+    var primary = sources.find(function (item) { return item && item.isPrimary; }) || null;
     var s = p && p.sourcing ? p.sourcing : null;
-    var costCents = s ? Math.max(0, Math.round(Number(s.costCents) || 0)) : 0;
-    if (costCents <= 0) return '';
+    var costCents = primary ? Math.max(0, Math.round(Number(primary.costCents) || 0)) : (s ? Math.max(0, Math.round(Number(s.costCents) || 0)) : 0);
+    var primaryName = primary ? String(primary.name || '').trim() : (s ? String(s.upstreamName || '').trim() : '');
+    if (costCents <= 0 && !primaryName) return '';
     var memProfit = p.memberProfitCents !== undefined && p.memberProfitCents !== null ? Number(p.memberProfitCents) : null;
     var memPct = p.memberMarginPct !== undefined && p.memberMarginPct !== null ? Number(p.memberMarginPct) : null;
     var regProfit = p.regularProfitCents !== undefined && p.regularProfitCents !== null ? Number(p.regularProfitCents) : null;
@@ -2582,23 +2989,79 @@ export const CONSOLE_HTML = `<!doctype html>
     var regPart = regProfit !== null
       ? '<span>常规毛利 ' + escapeHtml(formatYuanFromCents(regProfit)) + (regPct !== null ? ' (' + escapeHtml(formatMarginPct(regPct)) + ')' : '') + '</span>'
       : '';
-    return '<div class="margin-strip num">' +
-      '<span>拿货 <strong>' + escapeHtml(formatYuanFromCents(costCents)) + '</strong></span>' +
-      (memPart ? '<span class="margin-strip-sep">·</span>' + memPart : '') +
-      (regPart ? '<span class="margin-strip-sep">·</span>' + regPart : '') +
-    '</div>';
+    var parts = [];
+    if (primaryName) parts.push('<span>主选 <strong>' + escapeHtml(primaryName) + '</strong></span>');
+    if (costCents > 0) parts.push('<span>拿货 <strong>' + escapeHtml(formatYuanFromCents(costCents)) + '</strong></span>');
+    if (memPart) parts.push(memPart);
+    if (regPart) parts.push(regPart);
+    return '<div class="margin-strip num">' + parts.join('<span class="margin-strip-sep">·</span>') + '</div>';
+  }
+
+  function sourceStockMeta(status) {
+    if (status === 'in_stock') return { text: '有货', cls: 'badge-ok' };
+    if (status === 'out_of_stock') return { text: '缺货', cls: 'badge-danger' };
+    if (status === 'disabled') return { text: '停用', cls: 'badge-neutral' };
+    return { text: status || '未知', cls: 'badge-neutral' };
+  }
+
+  function sourceMonitorMeta(mode) {
+    if (mode === 'api_poll') return { text: 'API 巡检', cls: 'badge-info' };
+    if (mode === 'public_http') return { text: '公开页巡检', cls: 'badge-accent' };
+    return { text: '人工喂价', cls: 'badge-neutral' };
+  }
+
+  function sourceCheckMeta(status) {
+    if (status === 'challenge_blocked') return { text: '需人工喂价', cls: 'badge-warn' };
+    if (status === 'ok') return { text: '巡检有货', cls: 'badge-ok' };
+    if (status === 'out_of_stock') return { text: '巡检缺货', cls: 'badge-danger' };
+    if (status === 'error') return { text: '巡检异常', cls: 'badge-warn' };
+    return { text: '手动维护', cls: 'badge-neutral' };
+  }
+
+  function renderProductSourcesSummaryHtml(p) {
+    var sources = Array.isArray(p && p.sources) ? p.sources : [];
+    if (sources.length === 0) return '';
+    var inStock = sources.filter(function (s) { return s.stockStatus === 'in_stock'; });
+    var primary = sources.find(function (s) { return s.isPrimary; }) || inStock[0] || null;
+    var hasChallenge = sources.some(function (s) { return s.lastCheckStatus === 'challenge_blocked'; });
+    var hasError = !hasChallenge && sources.some(function (s) { return s.lastCheckStatus === 'error'; });
+    var countText = sources.length > 1 ? ('多货源 · ' + sources.length + ' 家') : '货源 · 1 家';
+    var badges = '<span class="badge badge-neutral">' + escapeHtml(countText) + '</span>';
+    if (primary && inStock.length > 0) {
+      badges += '<span class="badge badge-ok">主选有货</span>';
+    } else {
+      badges += '<span class="badge badge-danger">全断货</span>';
+    }
+    if (hasChallenge) {
+      badges += '<span class="badge badge-warn">需人工喂价</span>';
+    } else if (hasError) {
+      badges += '<span class="badge badge-warn">巡检异常</span>';
+    }
+    return '<div class="sku-source-badges">' + badges + '</div>';
   }
 
   function renderProductUpstreamLinkHtml(p) {
+    var sources = Array.isArray(p && p.sources) ? p.sources : [];
+    var primary = sources.find(function (item) { return item && item.isPrimary && isSafeHttpUrl(item.url); }) || null;
     var s = p && p.sourcing ? p.sourcing : null;
-    if (!s || !isSafeHttpUrl(s.upstreamUrl)) return '';
-    var name = String(s.upstreamName || '').trim();
+    var url = primary ? primary.url.trim() : (s && isSafeHttpUrl(s.upstreamUrl) ? s.upstreamUrl.trim() : '');
+    if (!url) return '';
+    var name = primary ? String(primary.name || '').trim() : (s ? String(s.upstreamName || '').trim() : '');
     var label = name ? ('去上游（' + name + '）↗') : '去上游拿货 ↗';
-    return '<a class="btn btn-xs btn-upstream" href="' + escapeHtml(s.upstreamUrl.trim()) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(label) + '</a>';
+    return '<a class="btn btn-xs btn-upstream" href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(label) + '</a>';
   }
 
   function renderOrderProfitBadgeHtml(o) {
-    if (!o || o.estimatedProfitCents === null || o.estimatedProfitCents === undefined) return '';
+    if (!o) return '';
+    var actual = o.actualSourcing && typeof o.actualSourcing === 'object' ? o.actualSourcing : null;
+    if (actual && actual.actualProfitCents !== null && actual.actualProfitCents !== undefined && isFinite(Number(actual.actualProfitCents))) {
+      var realProfit = Number(actual.actualProfitCents);
+      var rCls = 'order-profit-badge num';
+      if (realProfit < 0) rCls += ' is-danger';
+      else if (realProfit === 0) rCls += ' is-warn';
+      return '<span class="' + rCls + '" title="单笔真实净赚毛利（' + escapeHtml(actual.sourceName || '实际拿货') + '）">实利 ' + escapeHtml(formatYuanFromCents(realProfit)) + '</span>';
+    }
+    if (o.estimatedProfitCents === null || o.estimatedProfitCents === undefined) return '';
     var profit = Number(o.estimatedProfitCents);
     if (!isFinite(profit)) return '';
     var cls = 'order-profit-badge num';
@@ -2767,6 +3230,19 @@ export const CONSOLE_HTML = `<!doctype html>
     state.editingProductSku = '';
     state.editingSpuId = '';
     state.addingSkuSpuId = '';
+    state.sourcesDrawerSku = '';
+    state.sourcesDrawerList = [];
+    state.sourcesDrawerEditId = '';
+    state.sourcesDrawerReadyToRelist = false;
+    state.sourcesDrawerLastCheck = null;
+    state.aiOpsSchemaNotReady = false;
+    state.aiBrief = null;
+    state.aiApprovals = [];
+    state.aiTokenStatus = null;
+    state.aiAuditLogs = [];
+    state.aiLastCheckResult = null;
+    state.aiActionModal = { open: false, kind: '', id: '', extra: null };
+    state.aiTokenModalValue = '';
     try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   }
@@ -3083,6 +3559,10 @@ export const CONSOLE_HTML = `<!doctype html>
       loadSettings();
       loadFeishuConfig();
     }
+    if (tab === 'ai-ops') {
+      if (state.products.length === 0) loadProducts();
+      loadAiOpsAll();
+    }
     if (tab === 'memberships') renderMembershipsSection();
   }
 
@@ -3098,15 +3578,20 @@ export const CONSOLE_HTML = `<!doctype html>
   function refreshAllData(silent) {
     if (!state.token) return Promise.resolve();
     setRefreshing(true);
-    return Promise.all([
+    var tasks = [
       loadSummary(),
       loadOrders(),
       loadMemberships(),
       loadProducts(),
       loadCoupons(),
       loadSettings(),
-      loadFeishuConfig()
-    ]).then(function () {
+      loadFeishuConfig(),
+      loadAiBrief(true)
+    ];
+    if (state.activeTab === 'ai-ops') {
+      tasks.push(loadAiApprovals(true), loadAiTokenStatus(true), loadAiAuditLogs(true));
+    }
+    return Promise.all(tasks).then(function () {
       setRefreshing(false);
       var el = $('last-sync-time');
       if (el) el.textContent = '更新于 ' + formatBeijingTime(new Date().toISOString()).slice(11);
@@ -3660,6 +4145,11 @@ export const CONSOLE_HTML = `<!doctype html>
           : '';
         var marginStripHtml = isPro ? '' : renderProductMarginStripHtml(p);
         var upstreamLinkHtml = isPro ? '' : renderProductUpstreamLinkHtml(p);
+        var sourcesSummaryHtml = isPro ? '' : renderProductSourcesSummaryHtml(p);
+        var sourceCount = Array.isArray(p.sources) ? p.sources.length : 0;
+        var multiSourceBtnHtml = isPro
+          ? ''
+          : '<button type="button" class="btn btn-xs btn-upstream" data-manage-sources="' + escapeHtml(p.skuId) + '">多货源（' + escapeHtml(sourceCount) + '）</button>';
 
         deskRows +=
           '<tr data-admin-sku-row="' + escapeHtml(p.skuId) + '">' +
@@ -3670,6 +4160,7 @@ export const CONSOLE_HTML = `<!doctype html>
                 '<span style="font-weight:600">' + escapeHtml(p.name) + '</span>' +
               '</div>' +
               '<span class="cell-sub mono">' + escapeHtml(p.skuId) + (isPro ? '' : ' · 规格排序 ' + escapeHtml(p.specSortOrder !== undefined ? p.specSortOrder : p.sortOrder)) + '</span>' +
+              sourcesSummaryHtml +
             '</td>' +
             '<td class="num">' +
               '<div>常规 <strong>¥' + escapeHtml(formatMoney(p.price)) + '</strong></div>' +
@@ -3685,6 +4176,7 @@ export const CONSOLE_HTML = `<!doctype html>
             '<td>' + statusBadge + '</td>' +
             '<td>' +
               '<div class="action-row">' +
+                multiSourceBtnHtml +
                 upstreamLinkHtml +
                 directLinkBtn +
                 '<button type="button" class="btn btn-xs" data-edit-product="' + escapeHtml(p.skuId) + '">编辑</button>' +
@@ -3712,9 +4204,11 @@ export const CONSOLE_HTML = `<!doctype html>
               '<span>库存 ' + escapeHtml(p.stockRemaining) + '</span>' +
               '<span>已售 ' + escapeHtml(p.soldCount) + '</span>' +
             '</div>' +
+            sourcesSummaryHtml +
             marginStripHtml +
             '<div class="order-card-foot" style="margin-top:6px;padding-top:6px">' +
               '<div class="action-row">' +
+                multiSourceBtnHtml +
                 upstreamLinkHtml +
                 directLinkBtn +
                 '<button type="button" class="btn btn-xs" data-toggle-product="' + escapeHtml(p.skuId) + '">' + (p.active ? '下架' : '上架') + '</button>' +
@@ -4687,6 +5181,522 @@ export const CONSOLE_HTML = `<!doctype html>
     }
   }
 
+  /* ==================== Multi-Source Pool Drawer ==================== */
+  function parseInStockValuesText(raw) {
+    var parts = String(raw || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var item = parts[i];
+      if (item === 'true') out.push(true);
+      else if (item === 'false') out.push(false);
+      else if (/^-?\\d+(?:\\.\\d+)?$/.test(item)) out.push(Number(item));
+      else out.push(item);
+    }
+    return out;
+  }
+
+  function openSourcesDrawer(skuId) {
+    if (!skuId || skuId === 'store-pro') return;
+    var p = state.products.find(function (x) { return x.skuId === skuId; }) || null;
+    state.drawerMode = 'sources';
+    state.drawerOrderId = '';
+    state.editingProductSku = '';
+    state.editingSpuId = '';
+    state.addingSkuSpuId = '';
+    state.editingCouponCode = '';
+    state.sourcesDrawerSku = skuId;
+    state.sourcesDrawerEditId = '';
+    state.sourcesDrawerReadyToRelist = false;
+    state.sourcesDrawerLastCheck = null;
+    state.sourcesDrawerList = p && Array.isArray(p.sources) ? p.sources.slice() : [];
+
+    $('drawer-backdrop').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    renderSourcesDrawer();
+    loadSourcesForDrawer(skuId);
+  }
+
+  function loadSourcesForDrawer(skuId) {
+    return apiCall('/api/ai/sources?skuId=' + encodeURIComponent(skuId), undefined, { method: 'GET' }).then(function (res) {
+      if (state.drawerMode !== 'sources' || state.sourcesDrawerSku !== skuId) return;
+      if (!res.ok || !res.json) {
+        if (res.code === 'OPS_SCHEMA_NOT_READY') {
+          showDrawerActionError('数据库尚未应用 0009 迁移，请先执行迁移后再使用多货源池。');
+        } else if (res.status !== 401 && res.status !== 429) {
+          showDrawerActionError(res.error || '加载货源清单失败');
+        }
+        return;
+      }
+      state.sourcesDrawerList = Array.isArray(res.json.sources) ? res.json.sources : [];
+      renderSourcesDrawer();
+    });
+  }
+
+  function handleSourceMutationFeedback(res, fallbackMsg) {
+    var data = (res && res.json) || {};
+    var sources = Array.isArray(data.sources) ? data.sources : [];
+    if (data.autoOffline) {
+      showToast('所有货源均断货，该商品已自动下架！', 'danger');
+    } else if (data.switched) {
+      var nextPrimary = sources.find(function (s) { return s.id === data.primarySourceId; }) || sources.find(function (s) { return s.isPrimary; });
+      showToast('已自动切换主货源为 ' + (nextPrimary ? nextPrimary.name : '备选渠道'), 'ok');
+    } else if (data.readyToRelist) {
+      showToast('货源已恢复有货，可核对价格后一键重新上架', 'ok');
+    } else {
+      showToast(fallbackMsg || '货源已更新', 'ok');
+    }
+  }
+
+  function renderSourcesDrawer() {
+    var skuId = state.sourcesDrawerSku;
+    var p = state.products.find(function (x) { return x.skuId === skuId; }) || null;
+    var list = Array.isArray(state.sourcesDrawerList) ? state.sourcesDrawerList : [];
+    var editing = state.sourcesDrawerEditId
+      ? list.find(function (s) { return s.id === state.sourcesDrawerEditId; }) || null
+      : null;
+    var inStockCount = list.filter(function (s) { return s.stockStatus === 'in_stock'; }).length;
+
+    $('drawer-order-heading').textContent = '多货源池 · ' + (p ? p.name : skuId);
+    $('drawer-badges').innerHTML =
+      '<span class="badge badge-neutral mono">' + escapeHtml(skuId) + '</span>' +
+      (p ? (p.active ? '<span class="badge badge-ok">上架中</span>' : '<span class="badge badge-danger">已下架</span>') : '') +
+      '<span class="badge ' + (inStockCount > 0 ? 'badge-ok' : (list.length > 0 ? 'badge-danger' : 'badge-neutral')) + '">' +
+        (inStockCount > 0 ? ('有货 ' + inStockCount + ' / 共 ' + list.length + ' 家') : (list.length > 0 ? '全断货' : '暂无货源')) +
+      '</span>';
+
+    var priceYuan = p ? Number(p.price || 0) : 0;
+    var memberYuan = p ? Number(p.memberPrice || 0) : 0;
+
+    var relistBannerHtml = '';
+    if (p && !p.active && (state.sourcesDrawerReadyToRelist || inStockCount > 0)) {
+      relistBannerHtml =
+        '<div class="alert alert-ok" id="sources-relist-banner" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
+          '<span><strong>货源已恢复有货：</strong>当前商品处于下架状态，核对售价与进价后可一键重新上架。</span>' +
+          '<button type="button" id="btn-drawer-relist-sku" class="btn btn-xs btn-ok">一键重新上架</button>' +
+        '</div>';
+    }
+
+    var checkBannerHtml = '';
+    if (state.sourcesDrawerLastCheck) {
+      var chk = state.sourcesDrawerLastCheck;
+      var chkList = Array.isArray(chk.checks) ? chk.checks : [];
+      var blockedCnt = chkList.filter(function (c) { return c.lastCheckStatus === 'challenge_blocked'; }).length;
+      checkBannerHtml =
+        '<div class="alert ' + (blockedCnt > 0 ? 'alert-warn' : 'alert-info') + '">' +
+          '<strong>合规巡检完成：</strong>本次巡检 ' + escapeHtml(chk.checked || 0) + ' 家可自动巡检货源' +
+          (blockedCnt > 0 ? ('，其中 ' + escapeHtml(blockedCnt) + ' 家遇到人机验证已自动暂停，请改用人工喂价或正规 API。') : '。') +
+        '</div>';
+    }
+
+    var topSummaryHtml =
+      '<div class="drawer-section">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">' +
+          '<div>' +
+            '<div style="font-size:14.5px;font-weight:700;color:var(--ink)">' + escapeHtml(p ? p.name : skuId) + '</div>' +
+            '<div class="num" style="font-size:12.5px;color:var(--muted);margin-top:3px">' +
+              '常规价 <strong>¥' + escapeHtml(formatMoney(priceYuan)) + '</strong> · 会员价 <strong style="color:var(--accent)">¥' + escapeHtml(formatMoney(memberYuan > 0 ? memberYuan : priceYuan)) + '</strong>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" id="btn-drawer-check-sku-sources" class="btn btn-sm">立即巡检本商品合规货源</button>' +
+        '</div>' +
+      '</div>';
+
+    var listItemsHtml = '';
+    if (list.length === 0) {
+      listItemsHtml = '<div class="empty-state" style="padding:20px 14px"><div class="empty-title" style="font-size:13.5px">尚未配置多货源</div><div style="font-size:12.5px">在下方添加主选和备选货源，主货源断货时系统会自动切换备选，全断货自动下架防卖超。</div></div>';
+    } else {
+      for (var i = 0; i < list.length; i++) {
+        var s = list[i];
+        var stM = sourceStockMeta(s.stockStatus);
+        var monM = sourceMonitorMeta(s.monitorMode);
+        var chkM = sourceCheckMeta(s.lastCheckStatus);
+        var costYuan = (Number(s.costCents) || 0) / 100;
+        var margin = computeLocalMargin(priceYuan, memberYuan, costYuan);
+        var memMarginTxt = margin.hasCost && margin.memberMarginPct !== null
+          ? ('会员毛利 ' + formatYuanFromCents(margin.memberProfitCents) + ' (' + formatMarginPct(margin.memberMarginPct) + ')')
+          : '未计毛利';
+        var regMarginTxt = margin.hasCost && margin.regularMarginPct !== null
+          ? ('常规毛利 ' + formatYuanFromCents(margin.regularProfitCents) + ' (' + formatMarginPct(margin.regularMarginPct) + ')')
+          : '';
+        var itemCls = 'source-pool-item' + (s.isPrimary ? ' is-primary' : (s.stockStatus !== 'in_stock' ? ' is-out' : ''));
+        var checkTimeTxt = s.lastCheckedAt ? formatBeijingTime(s.lastCheckedAt) : '尚未巡检';
+
+        listItemsHtml +=
+          '<div class="' + itemCls + '" data-source-item-id="' + escapeHtml(s.id) + '">' +
+            '<div class="source-pool-head">' +
+              '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0">' +
+                (s.isPrimary ? '<span class="badge badge-accent">主选</span>' : '') +
+                '<span class="source-pool-title">' + escapeHtml(s.name) + '</span>' +
+                '<span class="badge ' + stM.cls + '">' + escapeHtml(stM.text) + '</span>' +
+                '<span class="badge ' + monM.cls + '">' + escapeHtml(monM.text) + '</span>' +
+                (s.lastCheckStatus === 'challenge_blocked' || s.lastCheckStatus === 'error'
+                  ? '<span class="badge ' + chkM.cls + '">' + escapeHtml(chkM.text) + '</span>'
+                  : '') +
+              '</div>' +
+              '<div class="num" style="font-size:15px;font-weight:700;color:var(--ink)">' + escapeHtml(formatYuanFromCents(s.costCents)) + '</div>' +
+            '</div>' +
+            '<div class="source-pool-meta num">' +
+              '<span>优先级：' + escapeHtml(s.priority) + '</span>' +
+              '<span>' + escapeHtml(memMarginTxt) + '</span>' +
+              (regMarginTxt ? '<span>' + escapeHtml(regMarginTxt) + '</span>' : '') +
+            '</div>' +
+            '<div class="source-pool-meta">' +
+              '<span class="num">最近巡检：' + escapeHtml(checkTimeTxt) + '（' + escapeHtml(chkM.text) + '）</span>' +
+              (s.lastCheckMessage ? '<span style="color:var(--warn)">' + escapeHtml(s.lastCheckMessage) + '</span>' : '') +
+            '</div>' +
+            (s.note ? '<div style="font-size:12px;color:var(--muted);margin-bottom:4px;overflow-wrap:anywhere">备注：' + escapeHtml(s.note) + '</div>' : '') +
+            '<div class="source-pool-actions">' +
+              (isSafeHttpUrl(s.url) ? '<a class="btn btn-xs btn-upstream" href="' + escapeHtml(s.url.trim()) + '" target="_blank" rel="noopener noreferrer">去拿货 ↗</a>' : '') +
+              (s.stockStatus !== 'out_of_stock'
+                ? '<button type="button" class="btn btn-xs btn-danger-outline" data-source-mark-out="' + escapeHtml(s.id) + '">设为缺货</button>'
+                : '') +
+              (s.stockStatus !== 'in_stock'
+                ? '<button type="button" class="btn btn-xs btn-ok" data-source-mark-in="' + escapeHtml(s.id) + '">标为有货</button>'
+                : '') +
+              (s.stockStatus === 'in_stock' && !s.isPrimary
+                ? '<button type="button" class="btn btn-xs" data-source-set-primary="' + escapeHtml(s.id) + '">设为主选</button>'
+                : '') +
+              '<button type="button" class="btn btn-xs" data-source-edit="' + escapeHtml(s.id) + '">编辑</button>' +
+              '<button type="button" class="btn btn-xs btn-ghost" style="color:var(--danger)" data-source-delete="' + escapeHtml(s.id) + '" data-source-name="' + escapeHtml(s.name) + '">删除</button>' +
+            '</div>' +
+          '</div>';
+      }
+    }
+
+    var eCfg = editing && editing.monitorConfig && typeof editing.monitorConfig === 'object' ? editing.monitorConfig : {};
+    var eMode = editing ? (editing.monitorMode || 'manual_feed') : 'manual_feed';
+    var eStock = editing ? (editing.stockStatus || 'in_stock') : 'in_stock';
+    var eCostStr = editing ? String((Number(editing.costCents) || 0) / 100) : '';
+    var eInStockVals = Array.isArray(eCfg.inStockValues) ? eCfg.inStockValues.join(', ') : '';
+    var showMonitorBox = eMode === 'api_poll' || eMode === 'public_http';
+
+    var formHtml =
+      '<div class="drawer-section" id="source-upsert-section">' +
+        '<h3 class="drawer-section-title">' +
+          '<span>' + (editing ? ('编辑货源 · ' + escapeHtml(editing.name)) : '新增货源') + '</span>' +
+          (editing ? '<button type="button" id="btn-source-cancel-edit" class="btn btn-xs">取消编辑</button>' : '<span class="badge badge-neutral">按优先级/进价排序</span>') +
+        '</h3>' +
+        '<form id="form-source-upsert" autocomplete="off">' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="sf-name">货源名称（必填）</label>' +
+              '<input id="sf-name" class="input" type="text" maxlength="64" required value="' + escapeHtml(editing ? editing.name : '') + '" placeholder="如：水塔 / 备用卡盟B">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="sf-cost-yuan">拿货成本价（元）</label>' +
+              '<input id="sf-cost-yuan" class="input num" type="number" step="0.01" min="0" value="' + escapeHtml(eCostStr) + '" placeholder="如：92" required>' +
+            '</div>' +
+          '</div>' +
+          '<div id="sf-margin-preview" class="margin-preview-box" style="margin-top:0;margin-bottom:12px"></div>' +
+          '<div class="form-row">' +
+            '<label class="field-label" for="sf-url">采购链接（选填；启用自动巡检时必填或填下方检测 URL）</label>' +
+            '<input id="sf-url" class="input mono" type="text" maxlength="500" value="' + escapeHtml(editing ? (editing.url || '') : '') + '" placeholder="https://supplier.example.org/sku/...">' +
+          '</div>' +
+          '<div class="form-grid-3">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="sf-priority">优先级（越小越靠前）</label>' +
+              '<input id="sf-priority" class="input num" type="number" step="1" value="' + escapeHtml(editing ? editing.priority : 100) + '">' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="sf-stock-status">库存状态</label>' +
+              '<select id="sf-stock-status" class="select">' +
+                '<option value="in_stock"' + (eStock === 'in_stock' ? ' selected' : '') + '>有货 (in_stock)</option>' +
+                '<option value="out_of_stock"' + (eStock === 'out_of_stock' ? ' selected' : '') + '>缺货 (out_of_stock)</option>' +
+                '<option value="disabled"' + (eStock === 'disabled' ? ' selected' : '') + '>停用 (disabled)</option>' +
+              '</select>' +
+            '</div>' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="sf-monitor-mode">监控模式</label>' +
+              '<select id="sf-monitor-mode" class="select">' +
+                '<option value="manual_feed"' + (eMode === 'manual_feed' ? ' selected' : '') + '>人工喂价 (manual_feed)</option>' +
+                '<option value="api_poll"' + (eMode === 'api_poll' ? ' selected' : '') + '>API 巡检 (api_poll)</option>' +
+                '<option value="public_http"' + (eMode === 'public_http' ? ' selected' : '') + '>公开页巡检 (public_http)</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+
+          '<div id="sf-monitor-config-box" class="monitor-config-box' + (showMonitorBox ? '' : ' hidden') + '">' +
+            '<div class="alert alert-warn" style="margin-bottom:10px;font-size:12px">' +
+              '<strong>合规巡检提醒：</strong>仅用于已获许可的公开接口/页面，遇人机验证（如 Turnstile / Captcha）将自动中止并暂停，绝不绕过。' +
+            '</div>' +
+            '<div class="form-grid-2">' +
+              '<div class="form-row">' +
+                '<label class="field-label" for="sf-check-url">检测 URL（留空默认用采购链接）</label>' +
+                '<input id="sf-check-url" class="input mono" type="text" maxlength="500" value="' + escapeHtml(eCfg.checkUrl || '') + '" placeholder="https://supplier.example.org/api/stock">' +
+              '</div>' +
+              '<div class="form-row">' +
+                '<label class="field-label" for="sf-check-method">请求方法</label>' +
+                '<select id="sf-check-method" class="select">' +
+                  '<option value="GET"' + ((eCfg.method || 'GET') === 'GET' ? ' selected' : '') + '>GET</option>' +
+                  '<option value="POST"' + (eCfg.method === 'POST' ? ' selected' : '') + '>POST（只读查询）</option>' +
+                '</select>' +
+              '</div>' +
+            '</div>' +
+            '<div id="sf-api-fields" class="' + (eMode === 'api_poll' ? '' : 'hidden') + '">' +
+              '<div class="form-grid-2">' +
+                '<div class="form-row">' +
+                  '<label class="field-label" for="sf-price-json-path">价格 JSON 路径（元）</label>' +
+                  '<input id="sf-price-json-path" class="input mono" type="text" maxlength="160" value="' + escapeHtml(eCfg.priceJsonPath || '') + '" placeholder="如：$.data.price">' +
+                '</div>' +
+                '<div class="form-row">' +
+                  '<label class="field-label" for="sf-instock-json-path">库存 JSON 路径</label>' +
+                  '<input id="sf-instock-json-path" class="input mono" type="text" maxlength="160" value="' + escapeHtml(eCfg.inStockJsonPath || '') + '" placeholder="如：data.available">' +
+                '</div>' +
+              '</div>' +
+              '<div class="form-row" style="margin-bottom:0">' +
+                '<label class="field-label" for="sf-instock-values">有货判定值（逗号分隔，可选）</label>' +
+                '<input id="sf-instock-values" class="input mono" type="text" maxlength="160" value="' + escapeHtml(eInStockVals) + '" placeholder="如：true, 1, available">' +
+              '</div>' +
+            '</div>' +
+            '<div id="sf-http-fields" class="' + (eMode === 'public_http' ? '' : 'hidden') + '">' +
+              '<div class="form-grid-2">' +
+                '<div class="form-row" style="margin-bottom:0">' +
+                  '<label class="field-label" for="sf-price-regex">价格提取正则（末尾为数字捕获组）</label>' +
+                  '<input id="sf-price-regex" class="input mono" type="text" maxlength="160" value="' + escapeHtml(eCfg.priceRegex || '') + '" placeholder="如：¥\\\\s*([0-9.]+)">' +
+                '</div>' +
+                '<div class="form-row" style="margin-bottom:0">' +
+                  '<label class="field-label" for="sf-oos-text">缺货关键词</label>' +
+                  '<input id="sf-oos-text" class="input" type="text" maxlength="160" value="' + escapeHtml(eCfg.outOfStockText || '') + '" placeholder="如：售罄">' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="form-row">' +
+            '<label class="field-label" for="sf-note">采购备注（最多 300 字）</label>' +
+            '<input id="sf-note" class="input" type="text" maxlength="300" value="' + escapeHtml(editing ? (editing.note || '') : '') + '" placeholder="如：暗号 / 结算方式 / 供货时效">' +
+          '</div>' +
+          '<div class="form-row">' +
+            '<label class="check-row">' +
+              '<input id="sf-is-primary" type="checkbox"' + ((editing ? editing.isPrimary : list.length === 0) && eStock === 'in_stock' ? ' checked' : '') + (eStock !== 'in_stock' ? ' disabled' : '') + '>' +
+              '<span>设为主选货源（仅「有货」状态可选）</span>' +
+            '</label>' +
+          '</div>' +
+          '<button type="submit" id="btn-submit-source" class="btn btn-primary btn-block">' + (editing ? '保存货源修改' : '添加货源到池中') + '</button>' +
+        '</form>' +
+      '</div>';
+
+    $('drawer-body').innerHTML =
+      '<div id="drawer-action-error" class="alert alert-danger hidden" role="alert"></div>' +
+      topSummaryHtml +
+      relistBannerHtml +
+      checkBannerHtml +
+      '<div class="drawer-section">' +
+        '<h3 class="drawer-section-title">货源清单（' + escapeHtml(list.length) + ' 家）<span class="section-sub">主选 → 优先级 → 进价</span></h3>' +
+        '<div class="source-pool-list">' + listItemsHtml + '</div>' +
+      '</div>' +
+      formHtml;
+
+    bindSourcesDrawerEvents(priceYuan, memberYuan);
+  }
+
+  function bindSourcesDrawerEvents(priceYuan, memberYuan) {
+    var skuId = state.sourcesDrawerSku;
+    var costInp = $('sf-cost-yuan');
+    var previewBox = $('sf-margin-preview');
+    var syncSrcMargin = function () {
+      if (!previewBox) return;
+      var raw = costInp ? String(costInp.value || '').trim() : '';
+      var val = raw === '' ? 0 : Number(raw);
+      if (!raw || !isFinite(val) || val <= 0) {
+        previewBox.className = 'margin-preview-box';
+        previewBox.textContent = '填写进价后实时预览该货源对应毛利率（会员毛利率低于 15% 将标黄预警）。';
+        return;
+      }
+      var m = computeLocalMargin(priceYuan, memberYuan, val);
+      var warn = m.memberMarginPct !== null ? m.memberMarginPct < 15 : (m.memberProfitCents !== null && m.memberProfitCents < 0);
+      previewBox.className = 'margin-preview-box num ' + (warn ? 'is-warn' : 'is-ok');
+      previewBox.textContent =
+        '货源毛利预览：进价 ' + formatYuanFromCents(m.costCents) +
+        ' · 会员毛利 ' + formatYuanFromCents(m.memberProfitCents) + (m.memberMarginPct !== null ? ' (' + formatMarginPct(m.memberMarginPct) + ')' : '') +
+        ' · 常规毛利 ' + formatYuanFromCents(m.regularProfitCents) + (m.regularMarginPct !== null ? ' (' + formatMarginPct(m.regularMarginPct) + ')' : '') +
+        (warn ? ' · ⚠ 低毛利预警' : '');
+    };
+    if (costInp) costInp.addEventListener('input', syncSrcMargin);
+    syncSrcMargin();
+
+    var modeSel = $('sf-monitor-mode');
+    var cfgBox = $('sf-monitor-config-box');
+    var apiFields = $('sf-api-fields');
+    var httpFields = $('sf-http-fields');
+    if (modeSel && cfgBox) {
+      modeSel.addEventListener('change', function () {
+        var m = modeSel.value;
+        cfgBox.classList.toggle('hidden', m === 'manual_feed');
+        if (apiFields) apiFields.classList.toggle('hidden', m !== 'api_poll');
+        if (httpFields) httpFields.classList.toggle('hidden', m !== 'public_http');
+      });
+    }
+
+    var stSel = $('sf-stock-status');
+    var primChk = $('sf-is-primary');
+    if (stSel && primChk) {
+      stSel.addEventListener('change', function () {
+        var canPrimary = stSel.value === 'in_stock';
+        primChk.disabled = !canPrimary;
+        if (!canPrimary) primChk.checked = false;
+      });
+    }
+
+    var cancelBtn = $('btn-source-cancel-edit');
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', function () {
+        state.sourcesDrawerEditId = '';
+        renderSourcesDrawer();
+      });
+    }
+
+    var checkBtn = $('btn-drawer-check-sku-sources');
+    if (checkBtn) {
+      checkBtn.addEventListener('click', function () {
+        checkBtn.disabled = true;
+        checkBtn.textContent = '巡检中…';
+        apiCall('/api/ai/sources/check', { skuId: skuId }, { method: 'POST' }).then(function (res) {
+          checkBtn.disabled = false;
+          checkBtn.textContent = '立即巡检本商品合规货源';
+          if (!res.ok || !res.json || !res.json.ok) {
+            showDrawerActionError(res.error || '合规巡检失败');
+            return;
+          }
+          state.sourcesDrawerLastCheck = res.json;
+          showToast('本商品合规货源巡检完成（共巡检 ' + (res.json.checked || 0) + ' 家）', 'ok');
+          Promise.all([loadProducts(), loadSourcesForDrawer(skuId), loadAiBrief(true)]);
+        });
+      });
+    }
+
+    var relistBtn = $('btn-drawer-relist-sku');
+    if (relistBtn) {
+      relistBtn.addEventListener('click', function () {
+        relistBtn.disabled = true;
+        relistBtn.textContent = '正在上架…';
+        apiCall('/api/admin/products/upsert', { skuId: skuId, active: true }, { method: 'POST' }).then(function (res) {
+          relistBtn.disabled = false;
+          relistBtn.textContent = '一键重新上架';
+          if (!res.ok || !res.json || !res.json.ok) {
+            showDrawerActionError(res.error || '重新上架失败');
+            return;
+          }
+          state.sourcesDrawerReadyToRelist = false;
+          showToast('商品已重新上架，公开商店已恢复展示', 'ok');
+          Promise.all([loadProducts(), loadSummary(), loadAiBrief(true)]).then(function () {
+            if (state.drawerMode === 'sources' && state.sourcesDrawerSku === skuId) renderSourcesDrawer();
+          });
+        });
+      });
+    }
+
+    var form = $('form-source-upsert');
+    if (form) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var name = ($('sf-name').value || '').trim();
+        var url = ($('sf-url').value || '').trim();
+        var costRaw = ($('sf-cost-yuan').value || '').trim();
+        var costNum = costRaw === '' ? 0 : Number(costRaw);
+        var priority = parseInt($('sf-priority').value, 10);
+        var stockStatus = $('sf-stock-status').value;
+        var monitorMode = $('sf-monitor-mode').value;
+        var note = ($('sf-note').value || '').trim();
+        var isPrimary = $('sf-is-primary').checked && stockStatus === 'in_stock';
+
+        if (!name) {
+          showDrawerActionError('请填写货源名称');
+          return;
+        }
+        if (!isFinite(costNum) || costNum < 0) {
+          showDrawerActionError('拿货成本价必须为大于等于 0 的数字');
+          return;
+        }
+        if (url && !isSafeHttpUrl(url)) {
+          showDrawerActionError('采购链接必须为合法的公网 http:// 或 https:// 地址');
+          return;
+        }
+
+        var monitorConfig = {};
+        if (monitorMode !== 'manual_feed') {
+          var checkUrl = ($('sf-check-url').value || '').trim();
+          var method = $('sf-check-method').value;
+          if (!checkUrl && !url) {
+            showDrawerActionError('启用自动巡检时请填写采购链接或检测 URL');
+            return;
+          }
+          if (checkUrl) monitorConfig.checkUrl = checkUrl;
+          if (method && method !== 'GET') monitorConfig.method = method;
+          if (monitorMode === 'api_poll') {
+            var pPath = ($('sf-price-json-path').value || '').trim();
+            var sPath = ($('sf-instock-json-path').value || '').trim();
+            var sValsRaw = ($('sf-instock-values').value || '').trim();
+            if (pPath) monitorConfig.priceJsonPath = pPath;
+            if (sPath) monitorConfig.inStockJsonPath = sPath;
+            if (sValsRaw) {
+              var parsedVals = parseInStockValuesText(sValsRaw);
+              if (parsedVals.length > 0) monitorConfig.inStockValues = parsedVals;
+            }
+          } else if (monitorMode === 'public_http') {
+            var pRegex = ($('sf-price-regex').value || '').trim();
+            var oosText = ($('sf-oos-text').value || '').trim();
+            if (pRegex) monitorConfig.priceRegex = pRegex;
+            if (oosText) monitorConfig.outOfStockText = oosText;
+          }
+        }
+
+        var payload = {
+          skuId: skuId,
+          name: name,
+          url: url,
+          costCents: Math.round(costNum * 100),
+          priority: isFinite(priority) ? priority : 100,
+          stockStatus: stockStatus,
+          monitorMode: monitorMode,
+          monitorConfig: monitorConfig,
+          note: note,
+          isPrimary: isPrimary
+        };
+        if (state.sourcesDrawerEditId) {
+          payload.id = state.sourcesDrawerEditId;
+        }
+
+        var btn = $('btn-submit-source');
+        btn.disabled = true;
+        btn.textContent = '正在保存货源…';
+        apiCall('/api/ai/sources/upsert', payload, { method: 'POST' }).then(function (res) {
+          btn.disabled = false;
+          btn.textContent = state.sourcesDrawerEditId ? '保存货源修改' : '添加货源到池中';
+          if (!res.ok || !res.json || !res.json.ok) {
+            showDrawerActionError(res.error || '保存货源失败');
+            return;
+          }
+          state.sourcesDrawerEditId = '';
+          state.sourcesDrawerList = Array.isArray(res.json.sources) ? res.json.sources : [];
+          state.sourcesDrawerReadyToRelist = !!res.json.readyToRelist;
+          handleSourceMutationFeedback(res, payload.id ? '货源已更新' : '货源已添加');
+          Promise.all([loadProducts(), loadSummary(), loadAiBrief(true)]).then(function () {
+            if (state.drawerMode === 'sources' && state.sourcesDrawerSku === skuId) renderSourcesDrawer();
+          });
+        });
+      });
+    }
+  }
+
+  function submitSourceQuickPatch(sourceId, patch, fallbackMsg) {
+    var skuId = state.sourcesDrawerSku;
+    if (!skuId || !sourceId) return;
+    var payload = Object.assign({ skuId: skuId, id: sourceId }, patch);
+    apiCall('/api/ai/sources/upsert', payload, { method: 'POST' }).then(function (res) {
+      if (!res.ok || !res.json || !res.json.ok) {
+        showDrawerActionError(res.error || '更新货源状态失败');
+        return;
+      }
+      state.sourcesDrawerList = Array.isArray(res.json.sources) ? res.json.sources : [];
+      state.sourcesDrawerReadyToRelist = !!res.json.readyToRelist;
+      handleSourceMutationFeedback(res, fallbackMsg);
+      Promise.all([loadProducts(), loadSummary(), loadAiBrief(true)]).then(function () {
+        if (state.drawerMode === 'sources' && state.sourcesDrawerSku === skuId) renderSourcesDrawer();
+      });
+    });
+  }
+
   /* ==================== Render: Coupons ==================== */
   function formatCouponDiscount(c) {
     if (c.discountType === 'percent') {
@@ -5495,6 +6505,11 @@ export const CONSOLE_HTML = `<!doctype html>
     state.editingSpuId = '';
     state.addingSkuSpuId = '';
     state.editingCouponCode = '';
+    state.sourcesDrawerSku = '';
+    state.sourcesDrawerList = [];
+    state.sourcesDrawerEditId = '';
+    state.sourcesDrawerReadyToRelist = false;
+    state.sourcesDrawerLastCheck = null;
     var bd = $('drawer-backdrop');
     if (bd) bd.classList.add('hidden');
     document.body.style.overflow = '';
@@ -5573,20 +6588,41 @@ export const CONSOLE_HTML = `<!doctype html>
 
     sections.push('<div class="drawer-section"><h3 class="drawer-section-title">订单基础信息</h3><div class="kv-list">' + infoRows + '</div></div>');
 
-    /* 1b. Sourcing & Estimated Profit (store orders, admin only) */
+    /* 1b. Multi-Source Quick Purchase & Actual Sourcing Profit (store orders, admin only) */
     if (source === 'store') {
       var oSourcing = o.sourcing && typeof o.sourcing === 'object' ? o.sourcing : null;
+      var oSources = Array.isArray(o.sources) ? o.sources : [];
+      var inStockSources = oSources.filter(function (s) { return s && s.stockStatus === 'in_stock'; });
+      var oActual = o.actualSourcing && typeof o.actualSourcing === 'object' ? o.actualSourcing : null;
       var hasOrderUpstream = Boolean(oSourcing && isSafeHttpUrl(oSourcing.upstreamUrl));
       var hasOrderCost = o.estimatedCostCents !== null && o.estimatedCostCents !== undefined && isFinite(Number(o.estimatedCostCents));
       var hasOrderProfit = o.estimatedProfitCents !== null && o.estimatedProfitCents !== undefined && isFinite(Number(o.estimatedProfitCents));
-      var hasOrderSourcingMeta = Boolean(
-        oSourcing && (hasOrderUpstream || oSourcing.upstreamName || Number(oSourcing.costCents) > 0 || oSourcing.sourcingNote)
-      );
-      if (hasOrderSourcingMeta || hasOrderCost || hasOrderProfit) {
+      var hasActualProfit = Boolean(oActual && oActual.actualProfitCents !== null && oActual.actualProfitCents !== undefined && isFinite(Number(oActual.actualProfitCents)));
+      var showSourcingCard = o.skuId !== 'store-pro' || oSources.length > 0 || oActual || hasOrderCost || hasOrderProfit || hasOrderUpstream;
+
+      if (showSourcingCard) {
         var profitNum = hasOrderProfit ? Number(o.estimatedProfitCents) : null;
         var profitCls = profitNum === null ? '' : (profitNum < 0 ? ' is-danger' : (profitNum === 0 ? ' is-warn' : ' is-ok'));
-        var tilesHtml = (hasOrderCost || hasOrderProfit)
-          ? '<div class="order-profit-grid num">' +
+        var actualProfitNum = hasActualProfit ? Number(oActual.actualProfitCents) : null;
+        var actualProfitCls = actualProfitNum === null ? '' : (actualProfitNum < 0 ? ' is-danger' : (actualProfitNum === 0 ? ' is-warn' : ' is-ok'));
+
+        var tilesHtml = '';
+        if (oActual) {
+          tilesHtml +=
+            '<div class="order-profit-grid num">' +
+              '<div class="order-profit-tile" style="border-color:var(--ok-border);background:var(--ok-bg)">' +
+                '<div class="order-profit-tile-label">实际拿货成本（' + escapeHtml(oActual.sourceName || '已登记') + '）</div>' +
+                '<div class="order-profit-tile-val">' + escapeHtml(formatYuanFromCents(oActual.actualCostCents)) + '</div>' +
+              '</div>' +
+              '<div class="order-profit-tile" style="border-color:var(--ok-border);background:var(--ok-bg)">' +
+                '<div class="order-profit-tile-label">真实净赚毛利</div>' +
+                '<div class="order-profit-tile-val' + actualProfitCls + '">' + (hasActualProfit ? escapeHtml(formatYuanFromCents(oActual.actualProfitCents)) : '—') + '</div>' +
+              '</div>' +
+            '</div>';
+        }
+        if (hasOrderCost || hasOrderProfit) {
+          tilesHtml +=
+            '<div class="order-profit-grid num">' +
               '<div class="order-profit-tile">' +
                 '<div class="order-profit-tile-label">预估成本</div>' +
                 '<div class="order-profit-tile-val">' + (hasOrderCost ? escapeHtml(formatYuanFromCents(o.estimatedCostCents)) : '—') + '</div>' +
@@ -5595,30 +6631,111 @@ export const CONSOLE_HTML = `<!doctype html>
                 '<div class="order-profit-tile-label">预估毛利</div>' +
                 '<div class="order-profit-tile-val' + profitCls + '">' + (hasOrderProfit ? escapeHtml(formatYuanFromCents(o.estimatedProfitCents)) : '—') + '</div>' +
               '</div>' +
-            '</div>'
-          : '';
+            '</div>';
+        }
         var basisNoteHtml = o.estimatedProfitBasis === 'product'
-          ? '<div class="form-hint" style="margin-top:0;margin-bottom:8px">按商品实付估算，不含年卡费</div>'
+          ? '<div class="form-hint" style="margin-top:0;margin-bottom:8px">按商品实付核算，已剔除加购会员年卡金额</div>'
           : '';
-        var sRows = '';
-        if (oSourcing && oSourcing.upstreamName) {
-          sRows += '<div class="kv-row"><span class="kv-key">上游渠道</span><span class="kv-val">' + escapeHtml(oSourcing.upstreamName) + '</span></div>';
-        }
-        if (oSourcing && oSourcing.sourcingNote) {
-          sRows += '<div class="kv-row"><span class="kv-key">采购备注</span><span class="kv-val">' + escapeHtml(oSourcing.sourcingNote) + '</span></div>';
-        }
-        var upstreamCtaHtml = hasOrderUpstream
-          ? '<div style="margin-top:10px">' +
+
+        var quickSourcesHtml = '';
+        if (inStockSources.length > 0) {
+          var rowsList = '';
+          for (var qi = 0; qi < inStockSources.length; qi++) {
+            var qs = inStockSources[qi];
+            var qLink = isSafeHttpUrl(qs.url)
+              ? '<a class="btn btn-xs btn-upstream" href="' + escapeHtml(qs.url.trim()) + '" target="_blank" rel="noopener noreferrer">前往采购 ↗</a>'
+              : '<span class="badge badge-neutral">无链接</span>';
+            rowsList +=
+              '<div class="order-source-row' + (qs.isPrimary ? ' is-primary' : '') + '">' +
+                '<div class="order-source-info">' +
+                  (qs.isPrimary ? '<span class="badge badge-accent">主选</span>' : '<span class="badge badge-neutral">备选</span>') +
+                  '<strong>' + escapeHtml(qs.name) + '</strong>' +
+                  '<span class="num" style="color:var(--muted)">进价 ' + escapeHtml(formatYuanFromCents(qs.costCents)) + '</span>' +
+                '</div>' +
+                qLink +
+              '</div>';
+          }
+          quickSourcesHtml =
+            '<div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-top:6px">多货源快捷直达（有货 ' + escapeHtml(inStockSources.length) + ' 家）</div>' +
+            '<div class="order-sources-list">' + rowsList + '</div>';
+        } else if (hasOrderUpstream) {
+          quickSourcesHtml =
+            '<div style="margin:8px 0 10px">' +
               '<a class="btn btn-primary btn-block" href="' + escapeHtml(oSourcing.upstreamUrl.trim()) + '" target="_blank" rel="noopener noreferrer">前往上游采购 ↗</a>' +
-            '</div>'
-          : '';
+            '</div>';
+        } else if (oSources.length > 0) {
+          quickSourcesHtml = '<div class="alert alert-warn" style="margin:8px 0 10px;font-size:12.5px">该商品全部货源当前均已缺货/停用，可前往商品管理补录可用货源。</div>';
+        }
+
+        var orderQty = Math.max(1, Number(o.quantity) || 1);
+        var defaultSelSourceId = '';
+        var defaultCustomName = '';
+        var defaultCostYuan = '';
+        var defaultActualNote = '';
+        if (oActual) {
+          defaultActualNote = oActual.note || '';
+          defaultCostYuan = String((Number(oActual.actualCostCents) || 0) / 100);
+          if (oActual.sourceId && oSources.some(function (s) { return s.id === oActual.sourceId; })) {
+            defaultSelSourceId = oActual.sourceId;
+          } else {
+            defaultSelSourceId = '__custom__';
+            defaultCustomName = oActual.sourceName || '';
+          }
+        } else if (inStockSources.length > 0) {
+          defaultSelSourceId = inStockSources[0].id;
+          defaultCostYuan = String(((Number(inStockSources[0].costCents) || 0) * orderQty) / 100);
+        } else if (oSources.length > 0) {
+          defaultSelSourceId = oSources[0].id;
+          defaultCostYuan = String(((Number(oSources[0].costCents) || 0) * orderQty) / 100);
+        } else {
+          defaultSelSourceId = '__custom__';
+          defaultCustomName = (oSourcing && oSourcing.upstreamName) || '';
+          defaultCostYuan = hasOrderCost ? String((Number(o.estimatedCostCents) || 0) / 100) : '';
+        }
+
+        var sourceOptsHtml = '';
+        for (var si = 0; si < oSources.length; si++) {
+          var srcOpt = oSources[si];
+          var sTag = srcOpt.isPrimary ? '[主选] ' : (srcOpt.stockStatus === 'in_stock' ? '[备选] ' : '[缺货/停用] ');
+          sourceOptsHtml += '<option value="' + escapeHtml(srcOpt.id) + '" data-unit-cost-cents="' + escapeHtml(srcOpt.costCents) + '" data-source-name="' + escapeHtml(srcOpt.name) + '"' + (defaultSelSourceId === srcOpt.id ? ' selected' : '') + '>' +
+            escapeHtml(sTag + srcOpt.name + ' · 单价 ' + formatYuanFromCents(srcOpt.costCents)) +
+          '</option>';
+        }
+        sourceOptsHtml += '<option value="__custom__"' + (defaultSelSourceId === '__custom__' ? ' selected' : '') + '>其他 / 手动填写渠道名称</option>';
+
+        var actualFormHtml =
+          '<div class="actual-sourcing-box">' +
+            '<div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:8px">实际拿货渠道与真实毛利</div>' +
+            '<form id="form-order-actual-sourcing" data-order-id="' + escapeHtml(oid) + '" data-order-qty="' + escapeHtml(orderQty) + '" autocomplete="off">' +
+              '<div class="form-grid-2">' +
+                '<div class="form-row">' +
+                  '<label class="field-label" for="oas-source-select">实际拿货渠道</label>' +
+                  '<select id="oas-source-select" class="select">' + sourceOptsHtml + '</select>' +
+                '</div>' +
+                '<div class="form-row">' +
+                  '<label class="field-label" for="oas-cost-yuan">实际整单拿货成本（元' + (orderQty > 1 ? '，共 ' + orderQty + ' 份' : '') + '）</label>' +
+                  '<input id="oas-cost-yuan" class="input num" type="number" step="0.01" min="0" value="' + escapeHtml(defaultCostYuan) + '" required placeholder="如：92">' +
+                '</div>' +
+              '</div>' +
+              '<div id="oas-custom-wrap" class="form-row' + (defaultSelSourceId === '__custom__' ? '' : ' hidden') + '">' +
+                '<label class="field-label" for="oas-custom-name">自定义拿货渠道名称</label>' +
+                '<input id="oas-custom-name" class="input" type="text" maxlength="64" value="' + escapeHtml(defaultCustomName) + '" placeholder="如：临时微信卡商">' +
+              '</div>' +
+              '<div class="form-row">' +
+                '<label class="field-label" for="oas-note">拿货备注（选填）</label>' +
+                '<input id="oas-note" class="input" type="text" maxlength="300" value="' + escapeHtml(defaultActualNote) + '" placeholder="如：备用渠道临时涨价 2 元">' +
+              '</div>' +
+              '<button type="submit" id="btn-save-actual-sourcing" class="btn btn-sm btn-primary btn-block">保存实际成本</button>' +
+            '</form>' +
+          '</div>';
+
         sections.push(
           '<div class="drawer-section sourcing-order-card" id="order-sourcing-card">' +
-            '<h3 class="drawer-section-title">采购与毛利 <span class="badge badge-neutral">仅后台可见</span></h3>' +
+            '<h3 class="drawer-section-title">采购渠道与真实毛利 <span class="badge badge-neutral">仅后台可见</span></h3>' +
             tilesHtml +
             basisNoteHtml +
-            (sRows ? '<div class="kv-list">' + sRows + '</div>' : '') +
-            upstreamCtaHtml +
+            quickSourcesHtml +
+            actualFormHtml +
           '</div>'
         );
       }
@@ -5940,6 +7057,71 @@ export const CONSOLE_HTML = `<!doctype html>
   }
 
   function bindDrawerFormEvents() {
+    var oasForm = $('form-order-actual-sourcing');
+    if (oasForm) {
+      var oasSel = $('oas-source-select');
+      var oasCustomWrap = $('oas-custom-wrap');
+      var oasCostInp = $('oas-cost-yuan');
+      var oasQty = Math.max(1, parseInt(oasForm.getAttribute('data-order-qty'), 10) || 1);
+      if (oasSel) {
+        oasSel.addEventListener('change', function () {
+          var val = oasSel.value;
+          if (oasCustomWrap) oasCustomWrap.classList.toggle('hidden', val !== '__custom__');
+          if (val !== '__custom__' && oasCostInp) {
+            var opt = oasSel.options[oasSel.selectedIndex];
+            var unitCents = opt ? Number(opt.getAttribute('data-unit-cost-cents') || 0) : 0;
+            if (isFinite(unitCents) && unitCents >= 0) {
+              oasCostInp.value = String((unitCents * oasQty) / 100);
+            }
+          }
+        });
+      }
+      oasForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var orderId = oasForm.getAttribute('data-order-id');
+        var selVal = oasSel ? oasSel.value : '__custom__';
+        var costRaw = oasCostInp ? String(oasCostInp.value || '').trim() : '';
+        var costNum = Number(costRaw);
+        if (costRaw === '' || !isFinite(costNum) || costNum < 0) {
+          showDrawerActionError('请填写合法的实际拿货成本（元）');
+          return;
+        }
+        var payload = {
+          actualCostCents: Math.round(costNum * 100),
+          note: $('oas-note') ? $('oas-note').value.trim() : ''
+        };
+        if (selVal && selVal !== '__custom__') {
+          var opt = oasSel.options[oasSel.selectedIndex];
+          payload.sourceId = selVal;
+          payload.sourceName = opt ? (opt.getAttribute('data-source-name') || '') : '';
+        } else {
+          var customName = $('oas-custom-name') ? $('oas-custom-name').value.trim() : '';
+          if (!customName) {
+            showDrawerActionError('请填写实际拿货渠道名称');
+            return;
+          }
+          payload.sourceName = customName;
+        }
+        var btn = $('btn-save-actual-sourcing');
+        btn.disabled = true;
+        btn.textContent = '保存实际成本中…';
+        apiCall('/api/ai/orders/' + encodeURIComponent(orderId) + '/sourcing-actual', payload, { method: 'POST' }).then(function (res) {
+          btn.disabled = false;
+          btn.textContent = '保存实际成本';
+          if (!res.ok || !res.json || !res.json.ok) {
+            showDrawerActionError(res.error || '保存实际成本失败');
+            return;
+          }
+          var savedActual = res.json.actualSourcing;
+          var msg = savedActual && savedActual.actualProfitCents !== undefined
+            ? ('实际成本已保存，真实净赚毛利 ' + formatYuanFromCents(savedActual.actualProfitCents))
+            : '实际拿货成本已保存';
+          showToast(msg, 'ok');
+          Promise.all([loadOrderDetail(orderId), loadOrders(), loadAiBrief(true)]);
+        });
+      });
+    }
+
     var cpForm = $('form-confirm-paid');
     if (cpForm) {
       cpForm.addEventListener('submit', function (ev) {
@@ -6558,6 +7740,670 @@ export const CONSOLE_HTML = `<!doctype html>
     });
   });
 
+  /* ==================== AI Operations Center ==================== */
+  function updateAiPendingBadges() {
+    var count = (state.aiBrief && Number(state.aiBrief.pendingApprovalsCount)) || 0;
+    var dBadge = $('desktop-ai-badge');
+    var mBadge = $('mobile-ai-badge');
+    [dBadge, mBadge].forEach(function (el) {
+      if (!el) return;
+      if (count > 0) {
+        el.textContent = count > 99 ? '99+' : String(count);
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    });
+  }
+
+  function showAiSchemaAlert(msg) {
+    var box = $('ai-ops-schema-alert');
+    if (!box) return;
+    if (!msg) {
+      box.classList.add('hidden');
+      box.textContent = '';
+      return;
+    }
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  }
+
+  function loadAiBrief(silent) {
+    return apiCall('/api/ai/brief', undefined, { method: 'GET' }).then(function (res) {
+      if (!res.ok || !res.json) {
+        if (res.code === 'OPS_SCHEMA_NOT_READY') {
+          state.aiOpsSchemaNotReady = true;
+          showAiSchemaAlert('数据库尚未应用 0009 迁移（store_sku_sources / store_ai_approvals 等），请先应用 0009 迁移后再启用 AI 运营中心。');
+          return;
+        }
+        if (!silent && res.status !== 401 && res.status !== 429) {
+          showToast(res.error || '加载 AI 经营简报失败', 'danger');
+        }
+        return;
+      }
+      state.aiOpsSchemaNotReady = false;
+      showAiSchemaAlert('');
+      state.aiBrief = res.json;
+      updateAiPendingBadges();
+      renderAiBrief();
+    });
+  }
+
+  function loadAiApprovals(silent) {
+    var st = state.aiApprovalFilter || 'pending';
+    return apiCall('/api/admin/ai/approvals?status=' + encodeURIComponent(st), undefined, { method: 'GET' }).then(function (res) {
+      if (!res.ok || !res.json) {
+        if (!silent && res.code !== 'OPS_SCHEMA_NOT_READY' && res.status !== 401 && res.status !== 429) {
+          showToast(res.error || '加载待审批提案失败', 'danger');
+        }
+        return;
+      }
+      state.aiApprovals = Array.isArray(res.json.approvals) ? res.json.approvals : [];
+      renderAiApprovals();
+    });
+  }
+
+  function loadAiTokenStatus(silent) {
+    return apiCall('/api/admin/ai/token/status', undefined, { method: 'GET' }).then(function (res) {
+      if (!res.ok || !res.json) {
+        if (!silent && res.code !== 'OPS_SCHEMA_NOT_READY' && res.status !== 401 && res.status !== 429) {
+          showToast(res.error || '加载 AI 令牌状态失败', 'danger');
+        }
+        return;
+      }
+      state.aiTokenStatus = res.json;
+      renderAiTokenStatus();
+    });
+  }
+
+  function loadAiAuditLogs(silent) {
+    return apiCall('/api/admin/ai/audit-logs', undefined, { method: 'GET' }).then(function (res) {
+      if (!res.ok || !res.json) {
+        if (!silent && res.code !== 'OPS_SCHEMA_NOT_READY' && res.status !== 401 && res.status !== 429) {
+          showToast(res.error || '加载审计账本失败', 'danger');
+        }
+        return;
+      }
+      state.aiAuditLogs = Array.isArray(res.json.logs) ? res.json.logs : [];
+      renderAiAuditLogs();
+    });
+  }
+
+  function loadAiOpsAll() {
+    return Promise.all([
+      loadAiBrief(false),
+      loadAiApprovals(true),
+      loadAiTokenStatus(true),
+      loadAiAuditLogs(true)
+    ]);
+  }
+
+  function formatOptionalProfit(cents) {
+    if (cents === null || cents === undefined || !isFinite(Number(cents))) return '—';
+    return formatYuanFromCents(cents);
+  }
+
+  function renderAiCheckResultBox() {
+    var box = $('ai-check-result-box');
+    if (!box) return;
+    var r = state.aiLastCheckResult;
+    if (!r) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    var checks = Array.isArray(r.checks) ? r.checks : [];
+    var okCnt = checks.filter(function (c) { return c.lastCheckStatus === 'ok'; }).length;
+    var oosCnt = checks.filter(function (c) { return c.lastCheckStatus === 'out_of_stock'; }).length;
+    var blkCnt = checks.filter(function (c) { return c.lastCheckStatus === 'challenge_blocked'; }).length;
+    var errCnt = checks.filter(function (c) { return c.lastCheckStatus === 'error'; }).length;
+    var detailRows = '';
+    for (var i = 0; i < checks.length; i++) {
+      var c = checks[i];
+      var cm = sourceCheckMeta(c.lastCheckStatus);
+      detailRows +=
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;margin-top:4px">' +
+          '<span class="code-chip">' + escapeHtml(c.skuId) + '</span>' +
+          '<span class="badge ' + cm.cls + '">' + escapeHtml(cm.text) + '</span>' +
+          (c.costCents !== undefined ? '<span class="num">进价 ' + escapeHtml(formatYuanFromCents(c.costCents)) + '</span>' : '') +
+          (c.lastCheckMessage ? '<span style="color:var(--muted)">' + escapeHtml(c.lastCheckMessage) + '</span>' : '') +
+        '</div>';
+    }
+    box.classList.remove('hidden');
+    box.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+        '<div style="font-size:13.5px;font-weight:700;color:var(--ink)">最近一次合规巡检结果</div>' +
+        '<span class="num" style="font-size:12px;color:var(--muted)">共巡检 ' + escapeHtml(r.checked || 0) + ' 家</span>' +
+      '</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' +
+        '<span class="badge badge-ok">正常 ' + escapeHtml(okCnt) + '</span>' +
+        '<span class="badge badge-danger">缺货 ' + escapeHtml(oosCnt) + '</span>' +
+        '<span class="badge badge-warn">人机验证中止 ' + escapeHtml(blkCnt) + '</span>' +
+        '<span class="badge badge-neutral">异常 ' + escapeHtml(errCnt) + '</span>' +
+      '</div>' +
+      (checks.length === 0
+        ? '<div style="font-size:12px;color:var(--muted);margin-top:6px">当前没有处于开启状态且配置为 API / 公开页巡检的合规货源（人工喂价渠道不会发起外网请求）。</div>'
+        : detailRows);
+  }
+
+  function renderAiBrief() {
+    var kpiEl = $('ai-brief-kpis');
+    var riskEl = $('ai-brief-risks');
+    if (!kpiEl || !riskEl) return;
+    renderAiCheckResultBox();
+    var b = state.aiBrief;
+    if (!b) {
+      kpiEl.innerHTML = '<div class="empty-state">加载经营简报中…</div>';
+      riskEl.innerHTML = '';
+      return;
+    }
+    var today = b.today || {};
+    var last7 = b.last7Days || {};
+    var pendingApprovals = Number(b.pendingApprovalsCount) || 0;
+    var pendingFulfill = Number(b.pendingFulfillmentCount) || 0;
+    var lowStock = Array.isArray(b.lowStockSkus) ? b.lowStockSkus : [];
+    var outOfStock = Array.isArray(b.outOfStockSkus) ? b.outOfStockSkus : [];
+    var autoOffline = Array.isArray(b.autoOfflineSkus) ? b.autoOfflineSkus : [];
+    var lowMargin = Array.isArray(b.lowMarginSkus) ? b.lowMarginSkus : [];
+
+    kpiEl.innerHTML =
+      '<div class="kpi-card ' + (pendingApprovals > 0 ? 'highlight-warn' : '') + '">' +
+        '<div class="kpi-top"><span class="kpi-label">待审批高危提案</span>' +
+          (pendingApprovals > 0 ? '<span class="badge badge-danger">需老板处理</span>' : '<span class="badge badge-ok">已清空</span>') +
+        '</div>' +
+        '<div class="kpi-value num ' + (pendingApprovals > 0 ? 'warn' : '') + '">' + escapeHtml(pendingApprovals) + '</div>' +
+        '<div class="kpi-foot">' + (pendingApprovals > 0 ? '请在下方待审批队列逐条核准或拒绝' : '暂无待审批提案') + '</div>' +
+      '</div>' +
+
+      '<button type="button" class="kpi-card clickable ' + (pendingFulfill > 0 ? 'highlight-warn' : '') + '" data-overview-action="pending_fulfillment">' +
+        '<div class="kpi-top"><span class="kpi-label">待履约商店单</span>' +
+          (pendingFulfill > 0 ? '<span class="badge badge-warn">待发货</span>' : '<span class="badge badge-ok">已清空</span>') +
+        '</div>' +
+        '<div class="kpi-value num ' + (pendingFulfill > 0 ? 'warn' : '') + '">' + escapeHtml(pendingFulfill) + '</div>' +
+        '<div class="kpi-foot"><span class="kpi-cta">点击前往订单中心 →</span></div>' +
+      '</button>' +
+
+      '<div class="kpi-card">' +
+        '<div class="kpi-top"><span class="kpi-label">今日营收 / 毛利</span><span class="badge badge-info">上海自然日</span></div>' +
+        '<div class="kpi-value num accent">' + escapeHtml(formatYuanFromCents(today.revenueCents || 0)) + '</div>' +
+        '<div class="kpi-foot num">单量 ' + escapeHtml(today.orderCount || 0) + ' · 估利 ' + escapeHtml(formatOptionalProfit(today.estimatedProfitCents)) + ' · 实利 ' + escapeHtml(formatOptionalProfit(today.actualProfitCents)) + '</div>' +
+      '</div>' +
+
+      '<div class="kpi-card">' +
+        '<div class="kpi-top"><span class="kpi-label">近 7 日营收 / 毛利</span><span class="badge badge-ok">7日汇总</span></div>' +
+        '<div class="kpi-value num ok">' + escapeHtml(formatYuanFromCents(last7.revenueCents || 0)) + '</div>' +
+        '<div class="kpi-foot num">单量 ' + escapeHtml(last7.orderCount || 0) + ' · 估利 ' + escapeHtml(formatOptionalProfit(last7.estimatedProfitCents)) + ' · 实利 ' + escapeHtml(formatOptionalProfit(last7.actualProfitCents)) + '</div>' +
+      '</div>';
+
+    var renderSkuChips = function (arr, emptyTxt, suffixFn) {
+      if (!arr.length) return '<span style="font-size:12px;color:var(--muted)">' + escapeHtml(emptyTxt) + '</span>';
+      return '<div class="ai-sku-chip-list">' + arr.map(function (item) {
+        var extra = suffixFn ? suffixFn(item) : '';
+        var actionAttr = item.skuId === 'store-pro'
+          ? ('data-edit-product="' + escapeHtml(item.skuId) + '"')
+          : ('data-manage-sources="' + escapeHtml(item.skuId) + '"');
+        return '<button type="button" class="btn btn-xs" ' + actionAttr + '>' +
+          escapeHtml((item.name || item.skuId) + extra) +
+        '</button>';
+      }).join('') + '</div>';
+    };
+
+    var depletedMap = {};
+    var depletedCombined = [];
+    outOfStock.concat(autoOffline).forEach(function (s) {
+      if (!depletedMap[s.skuId]) {
+        depletedMap[s.skuId] = true;
+        depletedCombined.push(s);
+      }
+    });
+
+    riskEl.innerHTML =
+      '<div class="ai-risk-card ' + (lowStock.length > 0 ? 'is-warn' : '') + '">' +
+        '<div class="ai-risk-head"><span>低库存 SKU 告警</span><span class="badge ' + (lowStock.length > 0 ? 'badge-warn' : 'badge-ok') + ' num">' + escapeHtml(lowStock.length) + '</span></div>' +
+        renderSkuChips(lowStock, '暂无低库存上架商品', function (s) { return ' (余' + s.stock + ')'; }) +
+      '</div>' +
+
+      '<div class="ai-risk-card ' + (depletedCombined.length > 0 ? 'is-danger' : '') + '">' +
+        '<div class="ai-risk-head"><span>全断货 / 自动下架 SKU</span><span class="badge ' + (depletedCombined.length > 0 ? 'badge-danger' : 'badge-ok') + ' num">' + escapeHtml(depletedCombined.length) + '</span></div>' +
+        renderSkuChips(depletedCombined, '所有配置货源均健康有货', function (s) { return s.autoOffline ? ' · 已自动下架' : ' · 全断货'; }) +
+      '</div>' +
+
+      '<div class="ai-risk-card ' + (lowMargin.length > 0 ? 'is-warn' : '') + '">' +
+        '<div class="ai-risk-head"><span>低毛利（&lt;15%）告警 SKU</span><span class="badge ' + (lowMargin.length > 0 ? 'badge-warn' : 'badge-ok') + ' num">' + escapeHtml(lowMargin.length) + '</span></div>' +
+        renderSkuChips(lowMargin, '暂无低于 15% 毛利率商品', function (s) { return ' (' + formatMarginPct(s.memberMarginPct) + ')'; }) +
+      '</div>';
+  }
+
+  function approvalActionMeta(action) {
+    if (action === 'refund_order') return { text: '原路退款', cls: 'badge-danger' };
+    if (action === 'deep_price_drop') return { text: '大幅降价', cls: 'badge-warn' };
+    if (action === 'change_checkout_mode') return { text: '切换收款模式', cls: 'badge-info' };
+    if (action === 'bulk_reprice') return { text: '批量调价', cls: 'badge-accent' };
+    return { text: action || '高危提案', cls: 'badge-neutral' };
+  }
+
+  function approvalStatusMeta(status) {
+    if (status === 'pending') return { text: '待审批', cls: 'badge-warn' };
+    if (status === 'approved') return { text: '已批准', cls: 'badge-info' };
+    if (status === 'executed') return { text: '已执行', cls: 'badge-ok' };
+    if (status === 'rejected') return { text: '已拒绝', cls: 'badge-neutral' };
+    if (status === 'failed') return { text: '执行失败', cls: 'badge-danger' };
+    return { text: status || '未知', cls: 'badge-neutral' };
+  }
+
+  function renderApprovalDiffHtml(a) {
+    var payload = a && a.payload && typeof a.payload === 'object' ? a.payload : {};
+    var lines = [];
+    if (Array.isArray(payload.changes) && payload.changes.length > 0) {
+      for (var i = 0; i < payload.changes.length; i++) {
+        var ch = payload.changes[i];
+        var bf = ch.before || {};
+        var af = ch.after || {};
+        lines.push(
+          '<div><span class="mono" style="font-weight:600">' + escapeHtml(ch.skuId) + '</span>：' +
+          '常规 ' + escapeHtml(formatYuanFromCents(bf.priceCents)) + ' → <strong>' + escapeHtml(formatYuanFromCents(af.priceCents)) + '</strong>' +
+          '，会员 ' + escapeHtml(formatYuanFromCents(bf.memberPriceCents)) + ' → <strong>' + escapeHtml(formatYuanFromCents(af.memberPriceCents)) + '</strong>' +
+          (ch.deepPriceDrop ? ' <span class="badge badge-danger" style="font-size:10.5px">降幅 &gt;25%</span>' : '') +
+          '</div>'
+        );
+      }
+    } else if (a.action === 'refund_order') {
+      lines.push('<div>订单号：<span class="mono">' + escapeHtml(payload.orderNo || a.targetId) + '</span> · 退款金额：<strong>' + escapeHtml(payload.refundAmount ? ('¥' + payload.refundAmount) : '全部剩余可退金额') + '</strong></div>');
+    } else if (a.action === 'change_checkout_mode') {
+      lines.push('<div>目标 SKU：<span class="mono">' + escapeHtml(payload.skuId || a.targetId) + '</span> · 新收款模式：<strong>' + escapeHtml(payload.checkoutMode || (payload.preview && payload.preview.checkoutMode) || '—') + '</strong></div>');
+    }
+    if (!lines.length) return '';
+    return '<div class="approval-diff-list num">' + lines.join('') + '</div>';
+  }
+
+  function renderAiApprovals() {
+    var filterBtns = document.querySelectorAll('[data-approval-filter]');
+    for (var f = 0; f < filterBtns.length; f++) {
+      filterBtns[f].classList.toggle('active', filterBtns[f].getAttribute('data-approval-filter') === state.aiApprovalFilter);
+    }
+    var listEl = $('ai-approvals-list');
+    if (!listEl) return;
+    var items = Array.isArray(state.aiApprovals) ? state.aiApprovals : [];
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:22px 14px"><div class="empty-title" style="font-size:13.5px">' +
+        (state.aiApprovalFilter === 'pending' ? '当前无待审批高危提案' : '暂无历史审批提案') +
+      '</div><div style="font-size:12.5px">当 AI 发起退款、降价超 25% 或修改收款模式时，会在此等待老板审批。</div></div>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < items.length; i++) {
+      var a = items[i];
+      var am = approvalActionMeta(a.action);
+      var sm = approvalStatusMeta(a.status);
+      var isPending = a.status === 'pending';
+      html +=
+        '<article class="approval-card' + (isPending ? ' is-pending' : '') + '" data-approval-id="' + escapeHtml(a.id) + '" data-approval-status="' + escapeHtml(a.status) + '">' +
+          '<div class="approval-head">' +
+            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+              '<span class="badge ' + am.cls + '">' + escapeHtml(am.text) + '</span>' +
+              '<span class="badge ' + sm.cls + '"><span class="badge-dot"></span>' + escapeHtml(sm.text) + '</span>' +
+              '<span class="code-chip">' + escapeHtml(a.targetId) + '</span>' +
+            '</div>' +
+            '<span class="num" style="font-size:11.5px;color:var(--subtle)">' + escapeHtml(formatBeijingTime(a.createdAt)) + '</span>' +
+          '</div>' +
+          '<div class="approval-summary">' + escapeHtml(a.summary || '高危操作提案') + '</div>' +
+          '<div class="approval-meta">' +
+            '<span>发起者：<strong class="mono">' + escapeHtml(a.actor) + '</strong></span>' +
+            (a.reason ? '<span>AI 说明：' + escapeHtml(a.reason) + '</span>' : '') +
+          '</div>' +
+          renderApprovalDiffHtml(a) +
+          (a.reviewedAt
+            ? '<div class="approval-meta" style="margin-top:6px">' +
+                '<span>审批时间：' + escapeHtml(formatBeijingTime(a.reviewedAt)) + '</span>' +
+                (a.reviewNote ? '<span>审批备注：' + escapeHtml(a.reviewNote) + '</span>' : '') +
+              '</div>'
+            : '') +
+          (isPending
+            ? '<div class="approval-actions">' +
+                '<button type="button" class="btn btn-xs btn-ok" data-approve-proposal="' + escapeHtml(a.id) + '">批准并执行</button>' +
+                '<button type="button" class="btn btn-xs btn-danger-outline" data-reject-proposal="' + escapeHtml(a.id) + '">拒绝</button>' +
+              '</div>'
+            : '') +
+        '</article>';
+    }
+    listEl.innerHTML = html;
+  }
+
+  function renderAiTokenStatus() {
+    var badgesEl = $('ai-token-badges');
+    var kvEl = $('ai-token-kv');
+    var revokeBtn = $('btn-ai-token-revoke');
+    if (!badgesEl || !kvEl) return;
+    var st = state.aiTokenStatus;
+    if (!st) {
+      badgesEl.innerHTML = '<span class="badge badge-neutral">未读取</span>';
+      kvEl.innerHTML = '';
+      return;
+    }
+    var enabled = !!st.enabled;
+    var srcLabel = st.source === 'settings' ? '后台签发（D1 摘要）' : (st.source === 'env' ? '环境变量回退' : '未配置');
+    badgesEl.innerHTML =
+      (enabled ? '<span class="badge badge-ok"><span class="badge-dot"></span>已启用</span>' : '<span class="badge badge-neutral">未启用 / 已吊销</span>') +
+      '<span class="badge badge-info">' + escapeHtml(srcLabel) + '</span>';
+
+    var maskedPrefix = st.prefix ? (st.prefix + '••••••••') : '暂无有效令牌';
+    kvEl.innerHTML =
+      '<div class="kv-row"><span class="kv-key">当前状态</span><span class="kv-val">' + (enabled ? '已启用（AI 可调用 /api/ai/*）' : '未启用（需生成令牌）') + '</span></div>' +
+      '<div class="kv-row"><span class="kv-key">配置来源</span><span class="kv-val">' + escapeHtml(srcLabel) + '</span></div>' +
+      '<div class="kv-row"><span class="kv-key">脱敏前缀</span><span class="kv-val"><span class="code-chip" id="ai-token-prefix-chip">' + escapeHtml(maskedPrefix) + '</span></span></div>' +
+      '<div class="kv-row"><span class="kv-key">最近更新</span><span class="kv-val num">' + escapeHtml(st.updatedAt ? formatBeijingTime(st.updatedAt) : '—') + '</span></div>';
+
+    if (revokeBtn) {
+      revokeBtn.classList.toggle('hidden', !enabled && st.source === 'none');
+    }
+  }
+
+  function auditActionMeta(action) {
+    var map = {
+      auto_offline: { text: '自动下架', cls: 'badge-danger' },
+      source_switch: { text: '自动切源', cls: 'badge-warn' },
+      source_recovered: { text: '货源恢复', cls: 'badge-ok' },
+      source_upsert: { text: '更新货源', cls: 'badge-info' },
+      source_delete: { text: '删除货源', cls: 'badge-neutral' },
+      source_check: { text: '合规巡检', cls: 'badge-info' },
+      challenge_blocked: { text: '人机验证中止', cls: 'badge-warn' },
+      feed_quotes: { text: '批量喂价', cls: 'badge-info' },
+      reprice: { text: '调价', cls: 'badge-accent' },
+      product_upsert: { text: '商品变更', cls: 'badge-accent' },
+      rollback: { text: '回滚', cls: 'badge-ok' },
+      sourcing_actual: { text: '实际拿货成本', cls: 'badge-info' },
+      approval_submit: { text: '提交提案', cls: 'badge-warn' },
+      approval_approve: { text: '批准提案', cls: 'badge-ok' },
+      approval_reject: { text: '拒绝提案', cls: 'badge-neutral' },
+      approval_failed: { text: '提案执行失败', cls: 'badge-danger' },
+      token_rotate: { text: '轮换 AI 令牌', cls: 'badge-accent' },
+      token_revoke: { text: '吊销 AI 令牌', cls: 'badge-danger' },
+      refund_order: { text: '订单退款', cls: 'badge-danger' },
+      fulfill: { text: '订单履约', cls: 'badge-info' },
+      stock_import: { text: '导入卡密', cls: 'badge-info' },
+      admin_write: { text: '管理写操作', cls: 'badge-neutral' },
+      request: { text: '幂等请求', cls: 'badge-neutral' }
+    };
+    return map[action] || { text: action || '操作', cls: 'badge-neutral' };
+  }
+
+  function renderAiAuditLogs() {
+    var listEl = $('ai-audit-list');
+    if (!listEl) return;
+    var logs = Array.isArray(state.aiAuditLogs) ? state.aiAuditLogs : [];
+    if (logs.length === 0) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:22px 14px"><div class="empty-title" style="font-size:13.5px">暂无操作审计日志</div><div style="font-size:12.5px">货源切换、自动下架、调价、审批和回滚操作将在此留痕。</div></div>';
+      return;
+    }
+
+    var rolledBackMap = {};
+    for (var r = 0; r < logs.length; r++) {
+      if (logs[r].action === 'rollback' && logs[r].targetId) {
+        rolledBackMap[logs[r].targetId] = true;
+      }
+    }
+    var rollbackableActions = { source_switch: true, auto_offline: true, reprice: true, product_upsert: true };
+
+    var html = '';
+    for (var i = 0; i < logs.length; i++) {
+      var lg = logs[i];
+      var am = auditActionMeta(lg.action);
+      var isRolledBack = !!rolledBackMap[lg.id];
+      var canRollback = !!rollbackableActions[lg.action] && !isRolledBack;
+      var beforeStr = '';
+      var afterStr = '';
+      try { beforeStr = JSON.stringify(lg.before || {}, null, 2); } catch (e) { beforeStr = '{}'; }
+      try { afterStr = JSON.stringify(lg.after || {}, null, 2); } catch (e) { afterStr = '{}'; }
+
+      html +=
+        '<article class="audit-card" data-audit-log-id="' + escapeHtml(lg.id) + '" data-audit-action="' + escapeHtml(lg.action) + '">' +
+          '<div class="audit-head">' +
+            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+              '<span class="badge ' + am.cls + '">' + escapeHtml(am.text) + '</span>' +
+              '<span class="code-chip">' + escapeHtml((lg.targetType ? lg.targetType + ':' : '') + (lg.targetId || '—')) + '</span>' +
+              '<span class="badge badge-neutral mono">' + escapeHtml(lg.actor || 'system') + '</span>' +
+              (isRolledBack ? '<span class="badge badge-ok">已回滚</span>' : '') +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+              '<span class="num" style="font-size:11.5px;color:var(--subtle)">' + escapeHtml(formatBeijingTime(lg.createdAt)) + '</span>' +
+              (canRollback
+                ? '<button type="button" class="btn btn-xs btn-danger-outline" data-rollback-log="' + escapeHtml(lg.id) + '">一键回滚</button>'
+                : '') +
+            '</div>' +
+          '</div>' +
+          (lg.reason ? '<div class="audit-meta" style="margin-bottom:4px"><span>原因：' + escapeHtml(lg.reason) + '</span></div>' : '') +
+          '<details class="audit-json-details">' +
+            '<summary>展开查看变更前后快照 JSON</summary>' +
+            '<div class="audit-json-grid">' +
+              '<div><div style="font-size:11.5px;color:var(--muted);margin-bottom:4px">变更前（before）</div><pre class="audit-json-pre">' + escapeHtml(beforeStr) + '</pre></div>' +
+              '<div><div style="font-size:11.5px;color:var(--muted);margin-bottom:4px">变更后（after）</div><pre class="audit-json-pre">' + escapeHtml(afterStr) + '</pre></div>' +
+            '</div>' +
+          '</details>' +
+        '</article>';
+    }
+    listEl.innerHTML = html;
+  }
+
+  /* ==================== AI Modals (Confirm & One-Time Token) ==================== */
+  function openAiActionModal(opts) {
+    state.aiActionModal = {
+      open: true,
+      kind: opts.kind,
+      id: opts.id || '',
+      extra: opts.extra || null
+    };
+    $('ai-modal-title').textContent = opts.title || '二次确认';
+    $('ai-modal-target').innerHTML = opts.targetHtml || '';
+    $('ai-modal-error').classList.add('hidden');
+    $('ai-modal-error').textContent = '';
+    var noteWrap = $('ai-modal-note-wrap');
+    var noteInp = $('ai-modal-note');
+    if (noteWrap && noteInp) {
+      noteWrap.classList.toggle('hidden', !opts.showNote);
+      noteInp.value = '';
+      noteInp.placeholder = opts.notePlaceholder || '可选填写审批备注或原因';
+    }
+    var btn = $('ai-modal-confirm-btn');
+    btn.disabled = false;
+    btn.textContent = opts.confirmText || '确认执行';
+    btn.className = 'btn btn-sm ' + (opts.confirmCls || 'btn-primary');
+    $('ai-action-modal').classList.remove('hidden');
+    if (opts.showNote && noteInp) {
+      setTimeout(function () { noteInp.focus(); }, 50);
+    }
+  }
+
+  function closeAiActionModal() {
+    state.aiActionModal = { open: false, kind: '', id: '', extra: null };
+    var el = $('ai-action-modal');
+    if (el) el.classList.add('hidden');
+  }
+
+  function openAiTokenModal(plaintextToken) {
+    state.aiTokenModalValue = String(plaintextToken || '');
+    var box = $('ai-token-plaintext');
+    if (box) box.textContent = state.aiTokenModalValue;
+    $('ai-token-modal').classList.remove('hidden');
+  }
+
+  function closeAiTokenModal() {
+    state.aiTokenModalValue = '';
+    var box = $('ai-token-plaintext');
+    if (box) box.textContent = '';
+    var el = $('ai-token-modal');
+    if (el) el.classList.add('hidden');
+  }
+
+  function executeTokenRotate() {
+    var btn = $('btn-ai-token-rotate');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '生成中…';
+    }
+    return apiCall('/api/admin/ai/token/rotate', {}, { method: 'POST' }).then(function (res) {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '生成 / 轮换 AI 令牌';
+      }
+      if (!res.ok || !res.json || !res.json.ok || !res.json.token) {
+        showToast((res && res.error) || '生成 AI 令牌失败', 'danger');
+        return false;
+      }
+      openAiTokenModal(res.json.token);
+      loadAiTokenStatus(true);
+      loadAiAuditLogs(true);
+      return true;
+    });
+  }
+
+  $('ai-modal-close-btn').addEventListener('click', closeAiActionModal);
+  $('ai-modal-cancel-btn').addEventListener('click', closeAiActionModal);
+  $('ai-action-modal').addEventListener('click', function (ev) {
+    if (ev.target === $('ai-action-modal')) closeAiActionModal();
+  });
+
+  $('ai-token-modal-close-btn').addEventListener('click', closeAiTokenModal);
+  $('ai-token-modal-done-btn').addEventListener('click', closeAiTokenModal);
+  $('ai-token-modal').addEventListener('click', function (ev) {
+    if (ev.target === $('ai-token-modal')) closeAiTokenModal();
+  });
+  $('btn-copy-ai-token').addEventListener('click', function () {
+    if (state.aiTokenModalValue) copyText(state.aiTokenModalValue, 'AI 运营令牌');
+  });
+
+  $('ai-action-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var ctx = state.aiActionModal;
+    if (!ctx.open) return;
+    var btn = $('ai-modal-confirm-btn');
+    var errBox = $('ai-modal-error');
+    var note = $('ai-modal-note') ? $('ai-modal-note').value.trim() : '';
+    errBox.classList.add('hidden');
+    errBox.textContent = '';
+    btn.disabled = true;
+    var origText = btn.textContent;
+    btn.textContent = '执行中…';
+
+    var finishErr = function (msg) {
+      btn.disabled = false;
+      btn.textContent = origText;
+      errBox.textContent = msg || '执行失败，请稍后重试';
+      errBox.classList.remove('hidden');
+      showToast(msg || '执行失败', 'danger');
+    };
+
+    if (ctx.kind === 'approve' || ctx.kind === 'reject') {
+      var endpoint = '/api/admin/ai/approvals/' + encodeURIComponent(ctx.id) + '/' + (ctx.kind === 'approve' ? 'approve' : 'reject');
+      apiCall(endpoint, { reviewNote: note }, { method: 'POST' }).then(function (res) {
+        if (!res.ok || !res.json || !res.json.ok) {
+          finishErr(res.error || '审批处理失败');
+          return;
+        }
+        closeAiActionModal();
+        showToast(ctx.kind === 'approve' ? '高危提案已批准并执行生效' : '提案已拒绝', 'ok');
+        Promise.all([loadAiOpsAll(), loadProducts(), loadOrders(), loadSummary()]);
+      });
+      return;
+    }
+
+    if (ctx.kind === 'rollback') {
+      apiCall('/api/admin/ai/audit-logs/' + encodeURIComponent(ctx.id) + '/rollback', {}, { method: 'POST' }).then(function (res) {
+        if (!res.ok || !res.json || !res.json.ok) {
+          finishErr(res.error || '回滚失败');
+          return;
+        }
+        closeAiActionModal();
+        showToast('已成功回滚并还原变更前快照', 'ok');
+        Promise.all([loadAiOpsAll(), loadProducts(), loadSummary()]);
+      });
+      return;
+    }
+
+    if (ctx.kind === 'token_rotate') {
+      closeAiActionModal();
+      executeTokenRotate();
+      return;
+    }
+
+    if (ctx.kind === 'token_revoke') {
+      apiCall('/api/admin/ai/token/revoke', {}, { method: 'POST' }).then(function (res) {
+        if (!res.ok || !res.json || !res.json.ok) {
+          finishErr(res.error || '吊销令牌失败');
+          return;
+        }
+        closeAiActionModal();
+        showToast('AI 运营令牌已吊销（含环境令牌回退）', 'ok');
+        loadAiTokenStatus(true);
+        loadAiAuditLogs(true);
+      });
+      return;
+    }
+
+    if (ctx.kind === 'source_delete') {
+      var skuId = state.sourcesDrawerSku;
+      apiCall('/api/ai/sources/' + encodeURIComponent(ctx.id), {}, { method: 'DELETE' }).then(function (res) {
+        if (!res.ok || !res.json || !res.json.ok) {
+          finishErr(res.error || '删除货源失败');
+          return;
+        }
+        closeAiActionModal();
+        if (state.sourcesDrawerEditId === ctx.id) state.sourcesDrawerEditId = '';
+        state.sourcesDrawerList = Array.isArray(res.json.sources) ? res.json.sources : [];
+        handleSourceMutationFeedback(res, '货源已删除');
+        Promise.all([loadProducts(), loadSummary(), loadAiBrief(true)]).then(function () {
+          if (state.drawerMode === 'sources' && state.sourcesDrawerSku === skuId) renderSourcesDrawer();
+        });
+      });
+    }
+  });
+
+  $('btn-ai-refresh').addEventListener('click', function () {
+    loadAiOpsAll().then(function () { showToast('AI 运营简报已刷新', 'ok'); });
+  });
+  $('btn-ai-audit-refresh').addEventListener('click', function () {
+    loadAiAuditLogs(false).then(function () { showToast('审计账本已刷新', 'ok'); });
+  });
+  $('btn-ai-check-all').addEventListener('click', function () {
+    var btn = $('btn-ai-check-all');
+    btn.disabled = true;
+    btn.textContent = '巡检中…';
+    apiCall('/api/ai/sources/check', {}, { method: 'POST' }).then(function (res) {
+      btn.disabled = false;
+      btn.textContent = '立即巡检全部合规货源';
+      if (!res.ok || !res.json || !res.json.ok) {
+        showToast(res.error || '合规巡检失败', 'danger');
+        return;
+      }
+      state.aiLastCheckResult = res.json;
+      renderAiCheckResultBox();
+      showToast('全部合规货源巡检完成（共巡检 ' + (res.json.checked || 0) + ' 家）', 'ok');
+      Promise.all([loadAiOpsAll(), loadProducts(), loadSummary()]);
+    });
+  });
+  $('btn-ai-token-rotate').addEventListener('click', function () {
+    var st = state.aiTokenStatus;
+    if (st && st.enabled) {
+      openAiActionModal({
+        kind: 'token_rotate',
+        title: '确认轮换 AI 运营令牌',
+        targetHtml: '当前已存在启用中的 AI 令牌（前缀 <strong class="mono">' + escapeHtml(st.prefix || '—') + '</strong>）。<div style="margin-top:4px;color:var(--warn)">轮换后旧令牌将立即失效，已连接的 MCP 需替换为新令牌。</div>',
+        confirmText: '确认轮换并生成新令牌',
+        confirmCls: 'btn-primary'
+      });
+    } else {
+      executeTokenRotate();
+    }
+  });
+  $('btn-ai-token-revoke').addEventListener('click', function () {
+    openAiActionModal({
+      kind: 'token_revoke',
+      title: '确认吊销 AI 运营令牌',
+      targetHtml: '吊销后当前动态令牌与环境变量回退将<strong>全部立即失效</strong>，所有使用该令牌的 AI 店长 / MCP 调用将收到 401 未授权，重新签发后方可恢复。',
+      confirmText: '确认吊销令牌',
+      confirmCls: 'btn-danger'
+    });
+  });
+
   /* Drawer Close */
   $('drawer-close-btn').addEventListener('click', closeDrawer);
   $('drawer-backdrop').addEventListener('click', function (ev) {
@@ -6565,7 +8411,11 @@ export const CONSOLE_HTML = `<!doctype html>
   });
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
-      if (state.memberStatusModal.open) {
+      if (state.aiTokenModalValue) {
+        closeAiTokenModal();
+      } else if (state.aiActionModal.open) {
+        closeAiActionModal();
+      } else if (state.memberStatusModal.open) {
         closeMemberStatusModal();
       } else if (state.drawerMode) {
         closeDrawer();
@@ -6588,6 +8438,116 @@ export const CONSOLE_HTML = `<!doctype html>
     var tabBtn = target.closest('[data-tab]');
     if (tabBtn) {
       setActiveTab(tabBtn.getAttribute('data-tab'));
+      return;
+    }
+
+    var manageSourcesBtn = target.closest('[data-manage-sources]');
+    if (manageSourcesBtn) {
+      ev.stopPropagation();
+      openSourcesDrawer(manageSourcesBtn.getAttribute('data-manage-sources'));
+      return;
+    }
+
+    var srcOutBtn = target.closest('[data-source-mark-out]');
+    if (srcOutBtn) {
+      submitSourceQuickPatch(srcOutBtn.getAttribute('data-source-mark-out'), { stockStatus: 'out_of_stock', isPrimary: false }, '已设为缺货');
+      return;
+    }
+
+    var srcInBtn = target.closest('[data-source-mark-in]');
+    if (srcInBtn) {
+      submitSourceQuickPatch(srcInBtn.getAttribute('data-source-mark-in'), { stockStatus: 'in_stock' }, '已标为有货');
+      return;
+    }
+
+    var srcPrimBtn = target.closest('[data-source-set-primary]');
+    if (srcPrimBtn) {
+      submitSourceQuickPatch(srcPrimBtn.getAttribute('data-source-set-primary'), { isPrimary: true }, '已设为主选货源');
+      return;
+    }
+
+    var srcEditBtn = target.closest('[data-source-edit]');
+    if (srcEditBtn) {
+      state.sourcesDrawerEditId = srcEditBtn.getAttribute('data-source-edit');
+      renderSourcesDrawer();
+      var sec = $('source-upsert-section');
+      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+
+    var srcDelBtn = target.closest('[data-source-delete]');
+    if (srcDelBtn) {
+      var delId = srcDelBtn.getAttribute('data-source-delete');
+      var delName = srcDelBtn.getAttribute('data-source-name') || delId;
+      openAiActionModal({
+        kind: 'source_delete',
+        id: delId,
+        title: '确认删除货源',
+        targetHtml: '确定删除货源 <strong>' + escapeHtml(delName) + '</strong>？<div style="margin-top:4px;color:var(--warn)">若这是最后一个有货渠道，删除后该商品将自动下架防卖超。</div>',
+        confirmText: '确认删除货源',
+        confirmCls: 'btn-danger'
+      });
+      return;
+    }
+
+    var appFilterBtn = target.closest('[data-approval-filter]');
+    if (appFilterBtn) {
+      state.aiApprovalFilter = appFilterBtn.getAttribute('data-approval-filter') || 'pending';
+      loadAiApprovals(false);
+      return;
+    }
+
+    var approveBtn = target.closest('[data-approve-proposal]');
+    if (approveBtn) {
+      var appId = approveBtn.getAttribute('data-approve-proposal');
+      var prop = state.aiApprovals.find(function (x) { return x.id === appId; });
+      openAiActionModal({
+        kind: 'approve',
+        id: appId,
+        title: '批准并执行高危提案',
+        targetHtml: '<div><strong>' + escapeHtml(prop ? prop.summary : appId) + '</strong></div>' +
+          (prop && prop.reason ? '<div style="margin-top:4px">AI 说明：' + escapeHtml(prop.reason) + '</div>' : '') +
+          '<div style="margin-top:4px;color:var(--ok)">批准后将立即执行该项变更并写入操作审计账本。</div>',
+        showNote: true,
+        notePlaceholder: '选填审批备注（如：已核对成本与活动价，同意执行）',
+        confirmText: '批准并立即执行',
+        confirmCls: 'btn-ok'
+      });
+      return;
+    }
+
+    var rejectBtn = target.closest('[data-reject-proposal]');
+    if (rejectBtn) {
+      var rejId = rejectBtn.getAttribute('data-reject-proposal');
+      var rProp = state.aiApprovals.find(function (x) { return x.id === rejId; });
+      openAiActionModal({
+        kind: 'reject',
+        id: rejId,
+        title: '拒绝高危提案',
+        targetHtml: '<div><strong>' + escapeHtml(rProp ? rProp.summary : rejId) + '</strong></div>' +
+          '<div style="margin-top:4px;color:var(--muted)">拒绝后不会修改任何商品价格、收款模式或资金状态。</div>',
+        showNote: true,
+        notePlaceholder: '选填拒绝原因（如：降幅过大暂不参与）',
+        confirmText: '确认拒绝提案',
+        confirmCls: 'btn-danger'
+      });
+      return;
+    }
+
+    var rollbackBtn = target.closest('[data-rollback-log]');
+    if (rollbackBtn) {
+      var rbId = rollbackBtn.getAttribute('data-rollback-log');
+      var rLog = state.aiAuditLogs.find(function (x) { return x.id === rbId; });
+      var rMeta = rLog ? auditActionMeta(rLog.action) : { text: '操作' };
+      openAiActionModal({
+        kind: 'rollback',
+        id: rbId,
+        title: '确认一键回滚操作',
+        targetHtml: '<div>操作类型：<strong>' + escapeHtml(rMeta.text) + '</strong> · 目标：<span class="mono">' + escapeHtml(rLog ? rLog.targetId : rbId) + '</span></div>' +
+          '<div style="margin-top:4px;color:var(--warn)">将把目标恢复至变更前快照并新增一条回滚审计记录。若为自动下架回滚，也会恢复原货源状态，执行前请确认货源可售。</div>',
+        confirmText: '确认一键回滚',
+        confirmCls: 'btn-danger'
+      });
       return;
     }
 
