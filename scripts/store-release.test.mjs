@@ -1412,6 +1412,33 @@ check('回滚计划：缺少目标、短 SHA 或非法仓库时报错', () => {
   assert.equal(buildRollbackPlan({ repo: 'a/b', targetRef: '../bad' }).ok, false);
 });
 
+check('产物校验：独立域名跳转页在同域共享 Worker + 在线开关开启时通过，并保留主站隔离校验', () => {
+  const sharedBase = 'https://ecom-space-alipay-store-api.example.workers.dev';
+  withTempDist(
+    {
+      'index.html': `<html><script src="/_astro/pay.js"></script></html>`,
+      '_astro/pay.js': `const a="${sharedBase}/api/orders/create";const b="${sharedBase}/api/redeem";`,
+      'store/index.html': `<html><head><meta http-equiv="refresh" content="0;url=https://shop.quceku.app/"><link rel="canonical" href="https://shop.quceku.app/"></head></html>`,
+    },
+    (distDir) => {
+      const result = verifyBuiltSite({
+        distDir,
+        config: {
+          apiBase: sharedBase,
+          onlineEnabled: true,
+          mainBase: sharedBase,
+          unlockBase: sharedBase,
+          sharedWorkerDomain: true,
+        },
+      });
+      assert.equal(result.ok, true, result.errors.join('; '));
+      assert.equal(result.stats.storeIsExternalRedirect, true);
+      assert.equal(result.stats.mainReferencesOrdersApi, true);
+      assert.equal(result.stats.mainReferencesRedeemApi, true);
+    }
+  );
+});
+
 check('CLI check：空配置退出码 0，非法配置退出码 1', () => {
   const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'store-release.mjs');
   const okRun = spawnSync(process.execPath, [scriptPath, 'check'], {

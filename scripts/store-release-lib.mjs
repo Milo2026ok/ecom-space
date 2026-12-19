@@ -567,29 +567,52 @@ export function verifyBuiltSite({ distDir, config }) {
   const storeIndexContent = fs.existsSync(storeIndexPath)
     ? fs.readFileSync(storeIndexPath, 'utf8')
     : '';
+  const hasShopRefresh =
+    /<meta[^>]*http-equiv=["']refresh["'][^>]*content=["'][^"']*https:\/\/shop\.quceku\.app\/[^"']*["']/i.test(
+      storeIndexContent
+    ) ||
+    /<meta[^>]*content=["'][^"']*https:\/\/shop\.quceku\.app\/[^"']*["'][^>]*http-equiv=["']refresh["']/i.test(
+      storeIndexContent
+    );
+  const hasShopCanonical =
+    /<link[^>]*rel=["']canonical["'][^>]*href=["']https:\/\/shop\.quceku\.app\/["']/i.test(
+      storeIndexContent
+    ) ||
+    /<link[^>]*href=["']https:\/\/shop\.quceku\.app\/["'][^>]*rel=["']canonical["']/i.test(
+      storeIndexContent
+    );
+  const isExternalShopRedirect = hasShopRefresh && hasShopCanonical && storeAssets.size === 0;
+  stats.storeIsExternalRedirect = isExternalShopRedirect;
+
   const storePageHasBase = Boolean(storeApiBase) && storeIndexContent.includes(storeApiBase);
   const storeBundleHasBase =
     Boolean(storeApiBase) && storeAssetSelfContained.includes(storeApiBase);
   stats.storeApiBaseInStorePage = storePageHasBase || storeBundleHasBase;
 
-  if (storeApiBase && !stats.storeApiBaseInStorePage) {
-    errors.push(
-      config.onlineEnabled
-        ? `${STORE_ONLINE_ENABLED_ENV}=true，但商店构建产物未引用 ${STORE_API_BASE_ENV}；请先完成商店前端接入再开启在线收款`
-        : `${STORE_API_BASE_ENV} 已配置，但商店构建产物未引用该地址；人工接单同样必须由商店产物读取 ${STORE_API_BASE_ENV}`
-    );
-  }
-
-  if (config.onlineEnabled) {
-    if (!STORE_ONLINE_ENABLED_MARKER_RE.test(storeAssetSelfContained)) {
-      warnings.push(
-        `未检测到在线收款启用标记（data-store-online-enabled="true" 或编译出的 "true" 在线开关常量）；请确认前端已读取 ${STORE_ONLINE_ENABLED_ENV} 且服务端已显式放行对应单品`
+  if (isExternalShopRedirect) {
+    if (STORE_ONLINE_ENABLED_MARKER_RE.test(storeAssetSelfContained)) {
+      errors.push('商店跳转页不应包含旧版内联在线收款启用标记');
+    }
+  } else {
+    if (storeApiBase && !stats.storeApiBaseInStorePage) {
+      errors.push(
+        config.onlineEnabled
+          ? `${STORE_ONLINE_ENABLED_ENV}=true，但商店构建产物未引用 ${STORE_API_BASE_ENV}；请先完成商店前端接入再开启在线收款`
+          : `${STORE_API_BASE_ENV} 已配置，但商店构建产物未引用该地址；人工接单同样必须由商店产物读取 ${STORE_API_BASE_ENV}`
       );
     }
-  } else if (STORE_ONLINE_ENABLED_MARKER_RE.test(storeAssetSelfContained)) {
-    errors.push(
-      `在线收款默认关闭（${STORE_ONLINE_ENABLED_ENV} 非 true），但商店构建产物出现在线启用标记（data-store-online-enabled="true" 或编译出的 "true" 在线开关常量）`
-    );
+
+    if (config.onlineEnabled) {
+      if (!STORE_ONLINE_ENABLED_MARKER_RE.test(storeAssetSelfContained)) {
+        warnings.push(
+          `未检测到在线收款启用标记（data-store-online-enabled="true" 或编译出的 "true" 在线开关常量）；请确认前端已读取 ${STORE_ONLINE_ENABLED_ENV} 且服务端已显式放行对应单品`
+        );
+      }
+    } else if (STORE_ONLINE_ENABLED_MARKER_RE.test(storeAssetSelfContained)) {
+      errors.push(
+        `在线收款默认关闭（${STORE_ONLINE_ENABLED_ENV} 非 true），但商店构建产物出现在线启用标记（data-store-online-enabled="true" 或编译出的 "true" 在线开关常量）`
+      );
+    }
   }
 
   return { ok: errors.length === 0, errors, warnings, stats };
