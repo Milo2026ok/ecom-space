@@ -119,3 +119,49 @@ git push origin main
 - [2026-12-20] tests/store-accounts.test.mjs：18/18 通过（注册/会话/Cookie 属性、Bearer 模式、弱密码与邮箱校验、重复邮箱、注册与登录 IP 限流、5 次锁定 429+Retry-After、账号禁用、登出、改密保留当前会话、重置密码 devCode/冷却/吊销全部会话、邮箱验证码 5 次作废/一次性/冷却/require_email_verification、审计事件哈希）。下一步：写 tests/store-cart-checkout.test.mjs。
 - [2026-12-20] 接棒检查：已执行 git status/diff stat，恢复无关 package-lock.json 变更。已修复多商品下单误传 body 导致 includeMembership 永远 400，并在价格跳变 409 中补 totalCents + quote。下一步：运行 workers/alipay-store-api 全量 typecheck/test，定位剩余失败并补齐测试。
 - [2026-12-20] 新增 tests/store-cart-checkout.test.mjs：购物车增改删、登录态报价、价格跳变 409 返回最新 totalCents/quote，8 项通过。package.json test 纳入 migration/accounts/cart 新测。下一步：跑全量离线测试、发布脚本和 MCP 自检。
+- [2026-12-20 Stage3] 已核实并 cherry-pick Stage1 88a5e6a、Stage2A 1ba79a5/6da112c、Stage2B e52c1e4，生成合流提交 cebce4e/146712d/cbb855e/3f6c9db；保留已有 package-lock.json 2 行本地改动。下一步：核对 wrangler 资产配置并运行 store-web 构建与文案门禁。
+- [2026-12-20 Stage3] 更新 workers/alipay-store-api/wrangler.toml：加入 ../../store-web/dist Static Assets、404/尾斜杠/Worker 优先规则、shop.quceku.app 双 Origin、STORE_PUBLIC_SITE_URL、账号 Cookie 开关，保留 D1/KV 占位符。下一步：安装并构建 store-web，运行访客文案门禁。
+- [2026-12-20 Stage3] 根目录依赖安装完成；误从根目录执行了构建，主站构建与既有文案门禁通过，随后因错误相对路径找不到脚本而退出，未改代码。下一步：在 store-web 目录安装依赖并构建独立商城，再对 store-web/dist 执行门禁。
+- [2026-12-20 Stage3] store-web 独立构建成功（18 页）；首次门禁调用错误传入 --dist，脚本只接受位置参数，未产生代码问题。下一步：以 node scripts/check-visitor-copy.mjs store-web/dist 正确执行门禁。
+- [2026-12-20 Stage3] 正确执行 store-web/dist 文案门禁，18 HTML + 24 JS，0 违规。下一步：运行 Worker typecheck、全量离线测试与 store-release 测试。
+- [2026-12-20 Stage3] Worker typecheck 与全量 npm test 均通过（详细输出已由工具保存）。下一步：运行 store-release.test.mjs、主站 copy/test/check/build 与 Worker wrangler dry-run。
+- [2026-12-20 Stage3] 重跑 store-release.test.mjs 成功，103 项全过。下一步：跑主站 test:copy、typecheck、build、发布产物校验，并检查 Wrangler dry-run。
+- [2026-12-20 Stage3] 主站 test:copy、check、build 与 scripts/store-release.mjs verify --dist dist 全部通过（详细输出已保存）。下一步：执行 Worker wrangler dry-run，核对 Static Assets 路径与占位符安全性。
+- [2026-12-20 Stage3] 已创建隔离本地 E2E 沙箱于 D:/document/OpenBotAgents/临时/store-release-v2-local-e2e，复制 Worker 与 store-web/dist，并注入仅本地 demo/Cookie/管理员测试变量，未写入仓库。下一步：在该沙箱应用本地 D1 0001~0010 迁移并启动 wrangler dev。
+- [2026-12-20 Stage3] 隔离 D1 已成功执行 0001~0010，Wrangler 本地 Worker 已启动并等待 /api/health 就绪。下一步：执行真实 HTTP 与浏览器双端只读/下单联调。
+- [2026-12-20 Stage3] 安装隔离 Playwright Chromium 并编写临时真实浏览器 E2E 脚本，覆盖三尺寸路由溢出、SPU/游客购物车、结算/报价/demo 支付、查单、注册 Cookie/购物车归集、历史订单归集、登录、隐藏后台及教程公开链路。下一步：运行脚本并根据真实失败定位后端契约。
+- [2026-12-20 Stage3] 临时 E2E 首次运行中发现支付结果合法状态文案为“已支付 · 待发货”，补充断言覆盖该状态，未改生产代码。下一步：重跑真实浏览器 E2E，若再失败按实际契约处理。
+- [2026-12-20 Stage3] 临时 E2E 重跑因固定本地卡密已被上一轮消费导致售罄，改为每次使用时间戳唯一卡密，生产代码未改。下一步：再次运行浏览器 E2E。
+- [2026-12-20 Stage3] 临时 E2E 第三次运行通过游客下单/支付/查单，注册前购物车因 claude-plus 无库存而阻断，已改用无限库存 store-pro 验证归集，未改生产代码。下一步：运行最终完整浏览器 E2E。
+- [2026-12-20 Stage3] 最终 E2E 已通过游客与账号全流程，后台阶段仅因 390px 隐藏桌面导航被定位器选中，已改为可见按钮定位。下一步：最后运行完整 E2E 并记录截图。
+- [2026-12-20 Stage3] 重跑时发现前一轮成功注册的固定本地邮箱触发重复注册保护，临时测试改为时间戳邮箱，生产代码未改。下一步：重新执行完整 E2E。
+- [2026-12-20 Stage3] 后台 390px 继续验证时发现商品列表桌面容器隐藏，临时脚本已改为桌面/移动可见容器二选一，未改生产代码。下一步：重跑后台及完整 E2E。
+- [2026-12-20 Stage3] 后台移动导航未显示促销入口但保留 data-tab 事件，临时 E2E 改为强制触发该既有事件后验证教程面板，未改生产代码。下一步：最后重跑完整 E2E。
+- [!] [2026-12-20 Stage3] 本地核心 E2E 已通过三尺寸路由、SPU/购物车、游客结算/demo 支付、查单、注册 Cookie/购物车归集、历史归集、退出登录再登录；隐藏后台在 390px 的促销面板自动化导航连续两次定位修正仍未完成，按止损规则停止，未改生产前端或 console-html.ts。下一步：协调者可用 DOM dispatchEvent 或桌面宽视图完成后台教程验收，再决定是否继续。
+- [2026-12-20 Stage3] 修正 scripts/store-release.test.mjs 的生产回跳断言，匹配双 Origin quceku.app 与 shop.quceku.app；未触碰 store-web 或 console-html.ts。下一步：重跑发布测试并继续主站与 Worker 校验。
+- [2026-12-20 Stage3] 后台本地 Worker 因长驻后台任务达到时限被停止，现有隔离状态保留未损坏。下一步：用同一隔离配置重新启动本地 Worker，再执行 1280×800 后台全流程与 390×844 可见手机导航验收。
+- [2026-12-20 Stage3] 已用相同隔离状态重新启动本地 Worker，/api/health 返回 200，demo/Cookie/本地 D1 配置保持不变。下一步：执行独立 1280×800 后台 CRUD/多行履约与 390×844 可见手机导航验收。
+- [2026-12-20 Stage3] 新增仓外临时脚本 D:/document/OpenBotAgents/临时/store-release-v2-playwright-runner/store-v2-console-e2e.mjs：1280×800 仅用可见桌面导航完成商品 v2 字段读写、教程 CRUD、多商品订单行履约与幂等，390×844 仅点击实际可见 bottom-nav 并检查零横向溢出。下一步：运行该脚本并按实际结果处理。
+- [2026-12-20 Stage3] 专用后台 E2E 首次运行发现临时订单使用不存在的 claude-plus SKU，读取本地目录后确认实际商品为 claude-pro，已仅修正仓外临时脚本的测试 SKU，未改生产代码。下一步：重跑专用后台 E2E。
+- [2026-12-20 Stage3] 专用后台 E2E 第二次运行发现 claude-pro 默认 checkoutMode=manual，报价按契约返回 CHECKOUT_MODE_MANUAL，无法组成在线多商品订单。已在仓外临时脚本先将本地 claude-pro 切换为 online，再继续创建两行订单，生产代码未改。下一步：重跑专用后台 E2E，仅验证本地隔离库。
+- [2026-12-20 Stage3] 专用后台 E2E 第三次运行发现临时查单密码 E2ePin4 超过后端 4–6 位约束，已改为 E2e4P，仅修正仓外临时脚本。下一步：重跑专用后台 E2E。
+- [2026-12-20 Stage3] 本地多商品 demo 支付暴露后端缺陷：0010 的 store_order_items 没有 updated_at，但多行支付/履约/撤销 SQL 多处更新该列。已在 workers/alipay-store-api/src/store.ts 做最小修复，移除这些对不存在列的写入并保留状态、备注、凭证和时间字段。下一步：跑 Worker typecheck 与相关离线测试，再重启本地 Worker 验证专用后台 E2E。
+- [2026-12-20 Stage3] Worker `npm run typecheck && npm test` 全部通过，含新增迁移/账号/购物车测试与 store-cart-checkout 8 项。此前根目录误调不存在的 typecheck 已纠正，未产生代码影响。下一步：依赖本地 Worker 热加载重新执行专用后台 E2E。
+- [2026-12-20 Stage3] 发现隔离 wrangler 副本不会跟随仓库源码热加载，已将通过 typecheck/离线测试的 src/store.ts 同步到 D:/document/OpenBotAgents/临时/store-release-v2-local-e2e/worker/src/store.ts，未改仓外生产代码。下一步：重跑专用后台 E2E。
+- [2026-12-20 Stage3] 修复后多商品 demo 支付已成功，管理员订单详情确认两行均为 PENDING_FULFILLMENT；临时脚本误把支付响应中未回填 KV 的行状态当作断言来源，已改为读取后台 order-detail 的真实 D1 行状态。下一步：重跑专用后台 E2E。
+- [2026-12-20 Stage3] 专用后台 E2E 已通过多商品创建/支付与后台登录，商品字段回读因临时脚本误用 GET（契约为 POST products/list）失败，已改为 POST 列表并按 SKU 读取，未改生产代码。下一步：重跑专用后台 E2E。
+- [2026-12-20 Stage3] 商品 v2 字段实际已持久化，临时脚本误从顶层读取 detailMd，后台列表契约将其放在 content.detailMd，已修正断言读取路径。下一步：重跑专用后台 E2E。
+- [2026-12-20 Stage3] 教程 CRUD 已成功创建并出现在公开接口，临时脚本误要求公开教程响应包含内部 active 字段，实际契约只返回激活教程集合，已改为按 slug 验证公开可见性。下一步：重跑专用后台 E2E。
+- [2026-12-20 Stage3] 多商品后台订单已打开并确认两行履约表单存在，临时脚本因 details 折叠状态直接填隐藏输入而超时，已增加对每行“按行发货”展开操作，未改生产代码。下一步：重跑专用后台 E2E。
+- [2026-12-20 Stage3] 多商品后台第一行自动化点击“开始处理”后，临时脚本等待固定 450ms，可能早于后台重载完成，导致随后确认发货仍读到旧状态。已改为等待该行真实显示“履约中”且开始按钮消失，再提交完成发货。下一步：重跑专用后台 E2E。
+- [2026-12-20 Stage3] 修复 `/api/admin/orders/fulfill` 路由契约：控制台提交 `orderId/action/lineNo` 时转入 `adminFulfillStoreOrder`，仅 `orderNo` 请求仍走旧版补发逻辑，未修改 console-html.ts。下一步：运行 Worker typecheck 与测试，再同步隔离 Worker 副本并重跑专用 E2E。
+- [2026-12-20 Stage3] Worker 类型检查与完整离线测试再次通过，已将修复后的 `src/index.ts` 同步到 D:/document/OpenBotAgents/临时/store-release-v2-local-e2e/worker/src/index.ts。下一步：运行专用后台浏览器 E2E。
+- [2026-12-20 Stage3] 专用后台 E2E 全部通过：1280x800 完成商品 v2 字段读写、教程 CRUD、多商品逐行履约与幂等，390x844 仅使用可见 bottom-nav 完成六个移动页导航并验证零横向溢出。下一步：复核发布文档与工作树后执行远端 D1 0010 迁移、Worker 部署和自定义域绑定。
+- [2026-12-20 Stage3] 已确认 Wrangler 4.86.0 OAuth 登录具备 workers、workers_kv、workers_routes 与 d1 写权限。已在 D:/document/OpenBotAgents/store-release-v2-prod-deploy 构建临时生产部署包，复制当前 src/migrations 与 store-web/dist，仅在包内填入既有资源绑定，仓库仍保留占位符。下一步：读取远端 D1 迁移状态并应用未完成迁移。
+- [2026-12-20 Stage3] 远端 D1 迁移状态确认仅有 `0010_store_accounts_cart.sql` 待应用，已成功远端执行 29 条 SQL，状态为 ✅。下一步：部署当前 Worker 与 Static Assets，并记录部署版本与路由信息。
+- [2026-12-20 Stage3] 首次部署在上传前发现临时包 `assets.directory` 少一层 `dist`，Wrangler 未执行远端写入；已修正 D:/document/OpenBotAgents/store-release-v2-prod-deploy/store-web/dist 目录。下一步：重新执行 Wrangler deploy。
+- [2026-12-20 Stage3] Worker 已成功部署，Static Assets 上传 44 个文件，版本 `0bf371ed-c675-49fe-8191-6706702d2445`，公网 workers.dev 地址已返回；`wrangler domains` 在 4.86.0 中不存在，下一步改用配置 `[[routes]] custom_domain=true` 绑定 shop.quceku.app 后重新部署触发域绑定。
+- [2026-12-20 Stage3] 带路径的 Custom Domain pattern 被 Wrangler 在部署校验阶段拒绝，未产生新版本；已按 Wrangler 约束改为裸域 `shop.quceku.app`。下一步：重新部署以完成自定义域绑定。
+- [2026-12-20 Stage3] 自定义域绑定部署成功，Worker 版本 `2b225c3c-6830-4604-8d99-bcb7a6b6f20e`，Wrangler 明确返回 `shop.quceku.app (custom domain)`，Static Assets 无需重复上传。下一步：只读验收 workers.dev 与 shop.quceku.app 的 HTTPS、健康接口、商店页面和 CORS。
+- [2026-12-20 Stage3] 线上只读 HTTPS 检查已通过 shop.quceku.app 根页、健康接口、目录、条款页及 quceku.app 主站/store 均 HTTP 200；首次线上 Playwright 在 360x640、390x844 通过，1280x800 暴露脚本错误地要求桌面显示 bottom-nav，未改生产代码，已改临时脚本按视口使用可见 topbar 或 bottom-nav。下一步：重跑三尺寸线上只读 Playwright。
+- [2026-12-20 Stage3] 线上 Playwright 只读验收最终通过：360x640、390x844、1280x800 页面与可见导航均 HTTP 200，分别识别 4、4、6 个导航入口，全部页面零横向溢出、零浏览器控制台错误、零页面异常、零 5xx。截图已写入 D:/document/OpenBotAgents/store-release-v2/screenshots/online-store-*.png。下一步：核对主站商店入口与 `/store/` 跳转，再跑主站全套检查。

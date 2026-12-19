@@ -1,5 +1,5 @@
 ---
-import { SITE_CONFIG } from '../data/site-config';
+import { SITE_CONFIG, STORE_URL } from '../data/site-config';
 import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site';
 ---
 
@@ -19,7 +19,7 @@ import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site'
       <a href={withBase('/roles/ops')}>五岗工作台</a>
       <a href={withBase('/#directory')}>全部工具与模板</a>
       <a href={withBase('/tools/roi-calculator/')}>ROI 计算器</a>
-      <a href={withBase('/store/')}>海外商店 ↗</a>
+      <a href={STORE_URL}>海外商店 ↗</a>
       <a href={withBase('/pay/result/')}>{SITE_CONFIG.ordersLabel}</a>
       <a href={withBase('/unlock')}>{SITE_CONFIG.claimLabel}</a>
       <a href={withBase('/#pricing')}>定价权益</a>

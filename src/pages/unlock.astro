@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { DEMO_UNLOCK_MANIFEST, SITE_CONFIG } from '../data/site-config';
+import { DEMO_UNLOCK_MANIFEST, SITE_CONFIG, STORE_URL } from '../data/site-config';
 import { withBase } from '../lib/site';
 
 const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
@@ -165,7 +165,7 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
           下载 AI Skill 后如遇到 Claude / ChatGPT 官方账号订阅或外区 Apple 礼品卡支付问题，可前往独立商店查看合规协助。
         </p>
       </div>
-      <a href={withBase('/store/')} class="btn btn-sm">前往独立商店 →</a>
+      <a href={STORE_URL} class="btn btn-sm">前往独立商店 →</a>
     </section>
   </div>
 </BaseLayout>

@@ -15,6 +15,7 @@ import {
   PROMO_CONFIG,
   PROMO_MATH,
   SITE_CONFIG,
+  STORE_URL,
 } from '../data/site-config';
 
 const hasPaymentApi = Boolean(PAYMENT_API_BASE);
@@ -917,7 +918,7 @@ const CAREER_CHAIN = [
               解决运行本库 AI Skill 时的海外账号订阅与支付最后一公里：仅协助官方正规渠道，明示风控边界，拒绝黑号拼车。
             </p>
           </div>
-          <a href={withBase('/store/')} class="btn btn-sm">前往独立商店 →</a>
+          <a href={STORE_URL} class="btn btn-sm">前往独立商店 →</a>
         </div>
       </div>
 

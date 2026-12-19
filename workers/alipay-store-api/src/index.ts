@@ -3297,11 +3297,13 @@ async function handleAdminCatalogSync(request: Request, env: Env): Promise<Respo
 async function handleAdminFulfill(
   request: Request,
   env: Env,
-  ctx?: WaitUntilLike
+  ctx?: WaitUntilLike,
+  parsedBody?: Record<string, unknown>,
+  alreadyAuthorized = false
 ): Promise<Response> {
-  await requireAdminWithRateLimit(request, env);
+  if (!alreadyAuthorized) await requireAdminWithRateLimit(request, env);
   const kv = requireKv(env);
-  const body = asObject(await readJsonBody(request));
+  const body = parsedBody || asObject(await readJsonBody(request));
   const orderNo = sanitizeText(body.orderNo, 64);
   if (!orderNo || !VALID_ORDER_NO.test(orderNo)) {
     throw new ApiError(400, 'MISSING_ORDER_NO', '缺少合法的 orderNo');
@@ -3886,7 +3888,14 @@ async function routeApi(
     return handleAdminCatalogSync(request, env);
   }
   if (pathname === '/api/admin/orders/fulfill' && method === 'POST') {
-    return handleAdminFulfill(request, env, ctx);
+    const fulfillBody = asObject(await readJsonBody(request));
+    // The console uses the multi-line D1 contract. Keep the legacy orderNo-only
+    // retry path intact for older callers and PAID_WAIT_RESTOCK replenishment.
+    if (fulfillBody.orderId !== undefined && fulfillBody.action !== undefined) {
+      await requireAdminWithRateLimit(request, env);
+      return jsonResponse(await adminFulfillStoreOrder(env, fulfillBody, ctx));
+    }
+    return handleAdminFulfill(request, env, ctx, fulfillBody);
   }
   // 管理端商品 REST 兼容与 SPU 多规格接口（与 /api/admin/products/list|upsert 等 POST 别名等价）
   if (pathname === '/api/admin/products') {

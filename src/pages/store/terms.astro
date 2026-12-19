@@ -1,29 +1,8 @@
 ---
-import { SITE_CONFIG } from '../../data/site-config';
-import {
-  DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
-  DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
-  DEFAULT_STORE_AFTER_SALE_NOTICE,
-  DEFAULT_STORE_TERMS_CONTENT,
-  DEFAULT_STORE_TERMS_TITLE,
-  formatMemberQuotaPolicyClause,
-} from '../../lib/store';
-import { withBase } from '../../lib/site';
+import { STORE_TERMS_URL, STORE_URL } from '../../data/site-config';
 
-const storeHref = withBase('/store/');
-const lookupHref = `${storeHref}#lookup`;
-const defaultQuotaPolicy = {
-  monthlyLimit: DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT,
-  annualLimit: DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT,
-};
-const defaultQuotaClause = formatMemberQuotaPolicyClause(defaultQuotaPolicy);
-const defaultParagraphs = DEFAULT_STORE_TERMS_CONTENT.split(/\r?\n/)
-  .map((line) => line.trim())
-  .filter(Boolean);
-const termsSummaryDefault = DEFAULT_STORE_AFTER_SALE_NOTICE.replace(
-  /具体以\s*\/store\/terms\/\s*说明为准/g,
-  '具体以本页条款说明为准',
-).replace(/\/store\/terms\//g, '本页条款');
+const target = STORE_TERMS_URL;
+const storeTarget = STORE_URL;
 ---
 
 <!doctype html>
@@ -31,426 +10,115 @@ const termsSummaryDefault = DEFAULT_STORE_AFTER_SALE_NOTICE.replace(
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{DEFAULT_STORE_TERMS_TITLE} · 海外 AI 订阅独立商店</title>
-    <meta
-      name="description"
-      content="商店会员权益（¥99/年 · 365 天有效）说明、除 Claude 外 7 天及超 7 天比例退款售后保障口径、Claude 独立售后说明及订单查询方式。"
-    />
-    <link rel="canonical" href={new URL(withBase('/store/terms/'), Astro.site).href} />
-    <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
-    <style is:global>
-      :root {
-        --tm-bg: #faf8f4;
-        --tm-surface: #ffffff;
-        --tm-surface-2: #f4f0e8;
-        --tm-ink: #1c1917;
-        --tm-ink-2: #57534e;
-        --tm-ink-3: #857f77;
-        --tm-line: #e7e1d7;
-        --tm-line-strong: #d4cbc0;
-        --tm-clay: #c85a32;
-        --tm-clay-deep: #ad4925;
-        --tm-clay-soft: #fdf2ed;
-        --tm-clay-border: #efc7b7;
+    <meta http-equiv="refresh" content={`0;url=${target}`} />
+    <link rel="canonical" href={target} />
+    <meta name="robots" content="noindex" />
+    <title>正在前往商店会员权益与售后保障说明</title>
+    <script is:inline define:vars={{ target }}>
+      window.location.replace(target);
+    </script>
+    <style>
+      *, *::before, *::after {
+        box-sizing: border-box;
       }
 
-      *, *::before, *::after { box-sizing: border-box; }
-      html { -webkit-text-size-adjust: 100%; }
       body {
         margin: 0;
-        background: var(--tm-bg);
-        color: var(--tm-ink);
-        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
-        font-size: 15px;
-        line-height: 1.75;
-        max-width: 100%;
-        overflow-x: clip;
-      }
-      a { color: inherit; text-decoration: none; }
-      button { font: inherit; cursor: pointer; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-
-      .terms-topbar {
-        background: var(--tm-surface);
-        border-bottom: 1px solid var(--tm-line);
-      }
-      .terms-topbar-inner {
-        max-width: 820px;
-        margin: 0 auto;
-        padding: 14px 18px;
+        min-height: 100vh;
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        flex-wrap: wrap;
-      }
-      .terms-back {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        font-size: 13.5px;
-        font-weight: 700;
-        color: var(--tm-clay);
-      }
-      .terms-back:hover { text-decoration: underline; text-underline-offset: 3px; }
-      .terms-updated {
-        font-size: 12px;
-        color: var(--tm-ink-3);
+        justify-content: center;
+        padding: 24px;
+        background: #faf9f5;
+        color: #1c1917;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+          "Microsoft YaHei", "Segoe UI", sans-serif;
       }
 
-      .terms-wrap {
-        max-width: 820px;
-        margin: 0 auto;
-        padding: 28px 18px 64px;
-      }
-
-      .terms-card {
-        background: var(--tm-surface);
-        border: 1px solid var(--tm-line);
+      .redirect-card {
+        width: 100%;
+        max-width: 440px;
+        padding: 32px 28px;
+        border: 1px solid #e7e1d7;
         border-radius: 14px;
-        overflow: hidden;
-        box-shadow: 0 2px 12px rgba(28, 25, 23, 0.04);
+        background: #ffffff;
+        box-shadow: 0 4px 20px rgba(28, 25, 23, 0.05);
+        text-align: center;
       }
-      .terms-accent {
-        height: 4px;
-        background: linear-gradient(90deg, var(--tm-clay), #df8760);
-      }
-      .terms-head {
-        padding: 24px 26px 18px;
-        border-bottom: 1px solid var(--tm-line);
-        background: linear-gradient(180deg, #fcfaf6 0%, #ffffff 100%);
-      }
-      .terms-kicker {
+
+      .redirect-kicker {
         display: inline-block;
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 700;
-        letter-spacing: 0.08em;
-        color: var(--tm-clay);
+        letter-spacing: 0.1em;
+        color: #c85a32;
         text-transform: uppercase;
       }
-      .terms-title {
-        margin: 8px 0 0;
-        font-size: clamp(22px, 3vw, 28px);
-        font-weight: 800;
-        letter-spacing: -0.02em;
-        line-height: 1.3;
+
+      .redirect-card h1 {
+        margin: 10px 0 0;
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.35;
       }
-      .terms-summary {
+
+      .redirect-card p {
         margin: 12px 0 0;
-        padding: 10px 14px;
-        border-radius: 8px;
-        border: 1px solid var(--tm-clay-border);
-        background: var(--tm-clay-soft);
-        color: var(--tm-ink);
-        font-size: 13.5px;
-        line-height: 1.65;
+        font-size: 14px;
+        line-height: 1.7;
+        color: #57534e;
       }
 
-      .terms-quota-box {
-        padding: 16px 26px;
-        border-bottom: 1px solid var(--tm-line);
-        background: #fffcf5;
-        display: grid;
-        gap: 8px;
-      }
-      .terms-quota-head {
+      .redirect-actions {
+        margin-top: 22px;
         display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .terms-quota-title {
-        margin: 0;
-        font-size: 14.5px;
-        font-weight: 800;
-        color: var(--tm-ink);
-      }
-      .terms-quota-pills {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
-      }
-      .terms-quota-pill {
-        display: inline-flex;
-        align-items: center;
-        padding: 2px 9px;
-        border-radius: 999px;
-        border: 1px solid #f0d788;
-        background: #fff8e1;
-        color: #6a3d06;
-        font-size: 12px;
-        font-weight: 700;
-      }
-      .terms-quota-text {
-        margin: 0;
-        font-size: 13.5px;
-        color: var(--tm-ink-2);
-        line-height: 1.72;
-      }
-
-      .terms-body {
-        padding: 22px 26px 26px;
-        display: grid;
-        gap: 14px;
-      }
-      .terms-para {
-        margin: 0;
-        color: var(--tm-ink);
-        font-size: 14.5px;
-        line-height: 1.82;
-        word-break: break-word;
-      }
-      .terms-para.is-clause {
-        padding: 14px 16px;
-        border-radius: 10px;
-        border: 1px solid var(--tm-line);
-        background: #fcfaf7;
-      }
-
-      .terms-foot {
-        padding: 18px 26px 24px;
-        border-top: 1px solid var(--tm-line);
-        background: var(--tm-surface-2);
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        flex-wrap: wrap;
-      }
-      .terms-contact {
-        font-size: 13px;
-        color: var(--tm-ink-2);
-      }
-      .terms-actions {
-        display: flex;
-        align-items: center;
+        flex-direction: column;
         gap: 10px;
-        flex-wrap: wrap;
       }
+
+      .btn-primary,
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: opacity 140ms ease, border-color 140ms ease;
+      }
+
       .btn-primary {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 40px;
-        padding: 0 16px;
-        border: 0;
-        border-radius: 8px;
-        background: var(--tm-clay);
-        color: #fff;
-        font-size: 13.5px;
-        font-weight: 700;
+        background: #c85a32;
+        color: #ffffff;
       }
-      .btn-primary:hover { background: var(--tm-clay-deep); }
-      .btn-ghost {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-height: 40px;
-        padding: 0 14px;
-        border: 1px solid var(--tm-line-strong);
-        border-radius: 8px;
-        background: var(--tm-surface);
-        color: var(--tm-ink);
-        font-size: 13px;
-        font-weight: 600;
-      }
-      .btn-ghost:hover { border-color: var(--tm-ink); }
 
-      .terms-toast {
-        position: fixed;
-        left: 50%;
-        bottom: 24px;
-        transform: translate(-50%, 8px);
-        padding: 9px 16px;
-        border-radius: 8px;
-        background: rgba(28, 25, 23, 0.94);
-        color: #fff;
-        font-size: 13px;
-        font-weight: 600;
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 150ms ease, transform 150ms ease;
+      .btn-primary:hover {
+        opacity: 0.9;
       }
-      .terms-toast.is-show { opacity: 1; transform: translate(-50%, 0); }
 
-      @media (max-width: 640px) {
-        .terms-wrap { padding: 18px 14px 48px; }
-        .terms-head, .terms-quota-box, .terms-body, .terms-foot { padding-left: 16px; padding-right: 16px; }
-        .terms-actions { width: 100%; }
-        .terms-actions > * { flex: 1 1 auto; }
+      .btn-secondary {
+        border: 1px solid #d4cbc0;
+        background: #faf9f5;
+        color: #1c1917;
+      }
+
+      .btn-secondary:hover {
+        border-color: #1c1917;
       }
     </style>
   </head>
   <body>
-    <header class="terms-topbar">
-      <div class="terms-topbar-inner">
-        <a href={storeHref} class="terms-back">← 返回商店</a>
-        <span id="terms-updated-at" class="terms-updated mono">商店正式说明</span>
+    <main class="redirect-card">
+      <span class="redirect-kicker">AFTER-SALE POLICY</span>
+      <h1>售后保障说明已迁至独立商店</h1>
+      <p>正在为您跳转至「商店会员权益与售后保障说明」。如浏览器未自动跳转，请点击下方按钮查看。</p>
+      <div class="redirect-actions">
+        <a href={target} class="btn-primary">查看售后保障说明 →</a>
+        <a href={storeTarget} class="btn-secondary">前往独立商店</a>
       </div>
-    </header>
-
-    <main id="terms-root" class="terms-wrap" data-wechat-id={SITE_CONFIG.wechatId}>
-      <article class="terms-card">
-        <div class="terms-accent" aria-hidden="true"></div>
-        <div class="terms-head">
-          <span class="terms-kicker">STORE MEMBERSHIP &amp; AFTER-SALE POLICY</span>
-          <h1 id="terms-title" class="terms-title">{DEFAULT_STORE_TERMS_TITLE}</h1>
-          <p id="terms-summary" class="terms-summary">{termsSummaryDefault}</p>
-        </div>
-
-        <section id="terms-quota-policy" class="terms-quota-box" aria-label="年度会员享权限额规则">
-          <div class="terms-quota-head">
-            <h2 class="terms-quota-title">年度会员享权限额与防共享规则</h2>
-            <div id="terms-quota-pills" class="terms-quota-pills">
-              <span class="terms-quota-pill">每月限享 {defaultQuotaPolicy.monthlyLimit} 单</span>
-              <span class="terms-quota-pill">全年上限 {defaultQuotaPolicy.annualLimit} 单</span>
-            </div>
-          </div>
-          <p id="terms-quota-clause" class="terms-quota-text">{defaultQuotaClause}</p>
-        </section>
-
-        <div id="terms-content" class="terms-body">
-          {defaultParagraphs.map((line) => (
-            <p class:list={['terms-para', { 'is-clause': /^\d+\.\s*/.test(line) }]}>{line}</p>
-          ))}
-        </div>
-
-        <footer class="terms-foot">
-          <div class="terms-contact">
-            售后与人工核对微信：<strong id="terms-wechat" class="mono">{SITE_CONFIG.wechatId}</strong>
-          </div>
-          <div class="terms-actions">
-            <button type="button" id="btn-copy-terms-wechat" class="btn-ghost">一键复制客服微信</button>
-            <a href={lookupHref} class="btn-primary">前往查单 / 恢复会员价 →</a>
-          </div>
-        </footer>
-      </article>
     </main>
-
-    <div id="terms-toast" class="terms-toast" role="status" aria-live="polite"></div>
-
-    <script>
-      import { STORE_API_BASE } from '../../data/store-env';
-      import {
-        fetchStoreTerms,
-        formatMemberQuotaPolicyClause,
-        formatStoreDateTime,
-        normalizeMemberQuotaPolicy,
-        resolveStoreApiBase,
-      } from '../../lib/store';
-
-      (function () {
-        const root = document.getElementById('terms-root');
-        if (!root) return;
-
-        let currentWechat = root.getAttribute('data-wechat-id') || 'zhangfacai_ecom';
-        const apiBase = resolveStoreApiBase(STORE_API_BASE);
-        const toastEl = document.getElementById('terms-toast');
-        let toastTimer: number | null = null;
-
-        function showToast(msg: string) {
-          if (!toastEl) return;
-          toastEl.textContent = msg;
-          toastEl.classList.add('is-show');
-          if (toastTimer !== null) window.clearTimeout(toastTimer);
-          toastTimer = window.setTimeout(() => toastEl.classList.remove('is-show'), 2400);
-        }
-
-        const copyBtn = document.getElementById('btn-copy-terms-wechat');
-        if (copyBtn) {
-          copyBtn.addEventListener('click', () => {
-            const done = () => showToast(`已复制客服微信号：${currentWechat}`);
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(currentWechat).then(done).catch(() => {
-                try {
-                  const ta = document.createElement('textarea');
-                  ta.value = currentWechat;
-                  ta.style.position = 'fixed';
-                  ta.style.opacity = '0';
-                  document.body.appendChild(ta);
-                  ta.select();
-                  document.execCommand('copy');
-                  document.body.removeChild(ta);
-                  done();
-                } catch {
-                  showToast('复制失败，请手动复制微信号');
-                }
-              });
-            }
-          });
-        }
-
-        async function loadLiveTerms() {
-          if (!apiBase) return;
-          try {
-            const data = await fetchStoreTerms(apiBase);
-            const titleEl = document.getElementById('terms-title');
-            const summaryEl = document.getElementById('terms-summary');
-            const contentEl = document.getElementById('terms-content');
-            const wechatEl = document.getElementById('terms-wechat');
-            const updatedEl = document.getElementById('terms-updated-at');
-
-            if (titleEl && data.termsTitle) {
-              titleEl.textContent = data.termsTitle;
-              document.title = `${data.termsTitle} · 海外 AI 订阅独立商店`;
-            }
-            if (summaryEl && data.afterSaleNotice) {
-              summaryEl.textContent = data.afterSaleNotice
-                .replace(/具体以\s*\/store\/terms\/\s*说明为准/g, '具体以本页条款说明为准')
-                .replace(/\/store\/terms\//g, '本页条款');
-            }
-            if (wechatEl && data.contactWechat) {
-              currentWechat = data.contactWechat.trim() || currentWechat;
-              wechatEl.textContent = currentWechat;
-            }
-            if (updatedEl && data.updatedAt) {
-              updatedEl.textContent = `最近更新：${formatStoreDateTime(data.updatedAt)}`;
-            }
-            if (data.memberQuotaPolicy) {
-              const policy = normalizeMemberQuotaPolicy(data.memberQuotaPolicy);
-              const pillsEl = document.getElementById('terms-quota-pills');
-              const clauseEl = document.getElementById('terms-quota-clause');
-              if (pillsEl) {
-                pillsEl.textContent = '';
-                const mPill = document.createElement('span');
-                mPill.className = 'terms-quota-pill';
-                mPill.textContent =
-                  policy.monthlyLimit > 0 ? `每月限享 ${policy.monthlyLimit} 单` : '每月不限次数';
-                const aPill = document.createElement('span');
-                aPill.className = 'terms-quota-pill';
-                aPill.textContent =
-                  policy.annualLimit > 0 ? `全年上限 ${policy.annualLimit} 单` : '全年不限次数';
-                pillsEl.appendChild(mPill);
-                pillsEl.appendChild(aPill);
-              }
-              if (clauseEl) {
-                clauseEl.textContent = formatMemberQuotaPolicyClause(policy);
-              }
-            }
-            if (contentEl && data.termsContent) {
-              const lines = data.termsContent
-                .split(/\r?\n/)
-                .map((l) => l.trim())
-                .filter(Boolean);
-              if (lines.length > 0) {
-                contentEl.textContent = '';
-                for (const line of lines) {
-                  const p = document.createElement('p');
-                  p.className = /^\d+\.\s*/.test(line) ? 'terms-para is-clause' : 'terms-para';
-                  p.textContent = line;
-                  contentEl.appendChild(p);
-                }
-              }
-            }
-          } catch {
-            // Keep built-in official terms silently on network error
-          }
-        }
-
-        void loadLiveTerms();
-      })();
-    </script>
   </body>
 </html>

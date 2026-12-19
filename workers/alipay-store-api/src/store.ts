@@ -2925,10 +2925,9 @@ async function fulfillMultiLinesLocked(
       await dbRun(
         env,
         `UPDATE store_order_items
-         SET fulfillment_status = 'COMPLETED', voucher_code = ?, delivered_at = ?, updated_at = ?
+         SET fulfillment_status = 'COMPLETED', voucher_code = ?, delivered_at = ?
          WHERE order_id = ? AND line_no = ?`,
         fresh?.voucher_code || `SPRO-${row.order_id}`,
-        nowIso,
         nowIso,
         row.order_id,
         item.line_no
@@ -2947,9 +2946,8 @@ async function fulfillMultiLinesLocked(
       if (avail.length < need) {
         await dbRun(
           env,
-          `UPDATE store_order_items SET fulfillment_status = 'WAIT_RESTOCK', updated_at = ?
+          `UPDATE store_order_items SET fulfillment_status = 'WAIT_RESTOCK'
            WHERE order_id = ? AND line_no = ?`,
-          nowIso,
           row.order_id,
           item.line_no
         );
@@ -2970,10 +2968,9 @@ async function fulfillMultiLinesLocked(
       await dbRun(
         env,
         `UPDATE store_order_items
-         SET fulfillment_status = 'COMPLETED', delivery_code = ?, delivered_at = ?, updated_at = ?
+         SET fulfillment_status = 'COMPLETED', delivery_code = ?, delivered_at = ?
          WHERE order_id = ? AND line_no = ?`,
         codes.join('\n'),
-        nowIso,
         nowIso,
         row.order_id,
         item.line_no
@@ -2983,9 +2980,8 @@ async function fulfillMultiLinesLocked(
     // voucher_topup / manual_service / bundle_pro_plus_sku：待人工履约
     await dbRun(
       env,
-      `UPDATE store_order_items SET fulfillment_status = 'PENDING_FULFILLMENT', updated_at = ?
+      `UPDATE store_order_items SET fulfillment_status = 'PENDING_FULFILLMENT'
        WHERE order_id = ? AND line_no = ?`,
-      nowIso,
       row.order_id,
       item.line_no
     );
@@ -3779,14 +3775,13 @@ export async function adminFulfillStoreOrder(
             env,
             `UPDATE store_order_items
              SET fulfillment_status = ?, delivered_at = CASE WHEN ? = 'COMPLETED' THEN COALESCE(delivered_at, ?) ELSE delivered_at END,
-                 note = CASE WHEN ? = '' THEN note ELSE ? END, updated_at = ?
+                 note = CASE WHEN ? = '' THEN note ELSE ? END
              WHERE order_id = ? AND line_no = ?`,
             to,
             to,
             nowIso,
             note,
             note,
-            nowIso,
             orderId,
             line.line_no
           );
@@ -4042,9 +4037,8 @@ async function revokeAllOrderItemLines(env: Env, orderId: string, nowIso: string
   try {
     await dbRun(
       env,
-      `UPDATE store_order_items SET fulfillment_status = 'REVOKED', updated_at = ?
+      `UPDATE store_order_items SET fulfillment_status = 'REVOKED'
        WHERE order_id = ? AND fulfillment_status <> 'REVOKED'`,
-      nowIso,
       orderId
     );
   } catch {

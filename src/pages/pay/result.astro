@@ -1,11 +1,12 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { PAYMENT_API_BASE, SITE_CONFIG } from '../../data/site-config';
+import { PAYMENT_API_BASE, SITE_CONFIG, STORE_LOOKUP_URL, STORE_URL } from '../../data/site-config';
 import { withBase } from '../../lib/site';
 
 const homeHref = withBase('/');
 const pricingHref = withBase('/#pricing');
-const storeHref = withBase('/store/');
+const storeHref = STORE_URL;
+const storeLookupHref = STORE_LOOKUP_URL;
 const unlockHref = withBase('/unlock/');
 const hasPaymentApi = Boolean(PAYMENT_API_BASE);
 const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
@@ -25,6 +26,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
     data-home-href={homeHref}
     data-pricing-href={pricingHref}
     data-store-href={storeHref}
+    data-store-lookup-href={storeLookupHref}
     data-unlock-href={unlockHref}
     data-wechat-id={SITE_CONFIG.wechatId}
   >
@@ -148,7 +150,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         <a id="act-unlock-btn" href={unlockHref} class="btn btn-primary" hidden>
           {SITE_CONFIG.claimLabel} →
         </a>
-        <a id="act-store-lookup-btn" href={`${storeHref}#lookup`} class="btn btn-primary" hidden>
+        <a id="act-store-lookup-btn" href={storeLookupHref} class="btn btn-primary" hidden>
           前往独立商店查单与提取卡密 →
         </a>
         <a id="act-continue-pay-btn" href="#" class="btn btn-primary" hidden>
@@ -163,7 +165,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         <button type="button" class="btn" data-copy-text={SITE_CONFIG.wechatId} data-copy-msg="已复制客服微信号">
           复制客服微信
         </button>
-        <a href={`${storeHref}#lookup`} class="btn">独立商店查单</a>
+        <a href={storeLookupHref} class="btn">独立商店查单</a>
         <a id="act-back-pricing-btn" href={pricingHref} class="btn btn-subtle">
           返回主站会员方案
         </a>
@@ -744,7 +746,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
     clearStorePayOrders();
 
     const unlockHref = root.getAttribute('data-unlock-href') || '/unlock/';
-    const storeHref = root.getAttribute('data-store-href') || '/store/';
+    const storeLookupHref = root.getAttribute('data-store-lookup-href') || 'https://shop.quceku.app/lookup/';
     const wechatId = root.getAttribute('data-wechat-id') || '';
 
     const channelPill = document.getElementById('pay-channel-pill');
@@ -868,7 +870,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
       }
       if (actStoreLookupBtn) {
         actStoreLookupBtn.hidden = true;
-        actStoreLookupBtn.setAttribute('href', `${storeHref}#lookup`);
+        actStoreLookupBtn.setAttribute('href', storeLookupHref);
       }
       if (actContinuePayBtn) {
         actContinuePayBtn.hidden = true;
@@ -1039,7 +1041,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         actUnlockBtn.href = `${unlockHref}?code=${encodeURIComponent(firstCode)}`;
         actUnlockBtn.hidden = false;
       } else if (bizType === 'store' && actStoreLookupBtn) {
-        actStoreLookupBtn.href = `${storeHref}#lookup`;
+        actStoreLookupBtn.href = storeLookupHref;
         actStoreLookupBtn.hidden = false;
       }
     }
@@ -1399,7 +1401,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
       if (factAmount) factAmount.textContent = '邮箱/QQ + 查单密码';
       if (actCopyOrderBtn) actCopyOrderBtn.hidden = false;
       if (actStoreLookupBtn) {
-        actStoreLookupBtn.href = `${storeHref}#lookup`;
+        actStoreLookupBtn.href = storeLookupHref;
         actStoreLookupBtn.hidden = false;
       }
       if (actRefreshBtn) actRefreshBtn.hidden = true;

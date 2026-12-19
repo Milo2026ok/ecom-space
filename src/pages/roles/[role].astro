@@ -2,7 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ROLES, type RoleWorkbench } from '../../data/roles';
 import { getAllCatalogItems, getRoleResourceCount, roleHasOnlineRoiTool } from '../../lib/catalog';
-import { SITE_CONFIG } from '../../data/site-config';
+import { SITE_CONFIG, STORE_URL } from '../../data/site-config';
 import { withBase } from '../../lib/site';
 
 export function getStaticPaths() {
@@ -244,7 +244,7 @@ const roleCountMap = new Map(
           查看当前会员价格
         </button>
         <a href={withBase('/unlock')} class="btn">{SITE_CONFIG.claimLabel} →</a>
-        <a href={withBase('/store/')} class="btn btn-subtle">海外商店 ↗</a>
+        <a href={STORE_URL} class="btn btn-subtle">海外商店 ↗</a>
       </div>
     </section>
   </div>

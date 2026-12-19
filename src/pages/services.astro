@@ -1,7 +1,7 @@
 ---
-import { withBase } from '../lib/site';
+import { STORE_URL } from '../data/site-config';
 
-const target = withBase('/store/');
+const target = STORE_URL;
 ---
 
 <!doctype html>
@@ -10,7 +10,7 @@ const target = withBase('/store/');
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="refresh" content={`0; url=${target}`} />
-    <link rel="canonical" href={new URL(target, Astro.site).href} />
+    <link rel="canonical" href={target} />
     <meta name="robots" content="noindex" />
     <title>页面已迁移 · 海外 AI 订阅 · 会员直供商店</title>
     <script is:inline define:vars={{ target }}>

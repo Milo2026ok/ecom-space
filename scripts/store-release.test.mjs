@@ -984,8 +984,8 @@ check('后端契约：仓库内迁移 0001 至 0010、仅人工安全默认与�
   assert.equal(result.stats.returnConfigOk, true);
   assert.deepEqual(result.stats.returnConfig, {
     publicSiteUrl: 'https://quceku.app',
-    allowedOrigins: 'https://quceku.app',
-    allowedReturnOrigins: 'https://quceku.app',
+    allowedOrigins: 'https://quceku.app,https://shop.quceku.app',
+    allowedReturnOrigins: 'https://quceku.app,https://shop.quceku.app',
   });
   assert.equal(result.stats.secretKeysInVars.length, 0);
 });

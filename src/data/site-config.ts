@@ -13,6 +13,11 @@ import type { RoleKey } from './roles';
 
 export type PaymentBizType = 'membership' | 'store';
 
+/** 独立海外商店正式域名与常用入口 */
+export const STORE_URL = 'https://shop.quceku.app/';
+export const STORE_LOOKUP_URL = 'https://shop.quceku.app/lookup/';
+export const STORE_TERMS_URL = 'https://shop.quceku.app/terms/';
+
 export type PaymentSkuId =
   | 'pro-annual'
   | 'pro-lifetime'
@@ -399,7 +404,7 @@ export const STORE_PRO_MEMBERSHIP = {
     },
     {
       ok: true,
-      text: '会员稳妥渠道 + 专属售后保障：除 Claude 外，正常使用下单 7 天内异常退全款，超过 7 天根据订单时间按剩余使用时间比例退款，具体以 /store/terms/ 说明为准。',
+      text: '会员稳妥渠道 + 专属售后保障：除 Claude 外，正常使用下单 7 天内异常退全款，超过 7 天根据订单时间按剩余使用时间比例退款，具体以独立商店《售后保障说明》（https://shop.quceku.app/terms/）为准。',
     },
     {
       ok: true,
@@ -444,7 +449,7 @@ export interface StoreProduct {
 }
 
 /**
- * 独立海外商店（/store/）商品与会员配置
+ * 独立海外商店（https://shop.quceku.app/）商品与会员配置
  * ------------------------------------------------------------
  * 所有商品集中在此维护：价格、标签、交付时效、卡密前缀与可选外部发卡链接。
  */

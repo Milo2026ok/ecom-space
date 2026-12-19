@@ -1,6 +1,6 @@
 ---
 import { SITE_NAME, withBase } from '../lib/site';
-import { EARLY_BIRD_PROMO, PROMO_MATH, SITE_CONFIG } from '../data/site-config';
+import { EARLY_BIRD_PROMO, PROMO_MATH, SITE_CONFIG, STORE_URL } from '../data/site-config';
 
 interface Props {
   activeNav?:
@@ -26,7 +26,7 @@ const navLinks = [
   { key: 'roi', label: 'ROI 计算器', href: withBase('/tools/roi-calculator/') },
   { key: 'roles', label: '五岗工作台', href: withBase('/roles/ops') },
   { key: 'directory', label: '全部工具与模板', href: withBase('/#directory') },
-  { key: 'store', label: '海外商店 ↗', href: withBase('/store/') },
+  { key: 'store', label: '海外商店 ↗', href: STORE_URL },
 ] as const;
 
 const isDirectoryActive =

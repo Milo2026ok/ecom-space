@@ -27,16 +27,18 @@ STORE_MEMBER_DURATION_DAYS = "365"
 
 # 前端站点地址：用于生成默认回跳地址 `${PUBLIC_SITE_URL}/pay/result/?orderNo=...`
 PUBLIC_SITE_URL = "https://quceku.app"
+STORE_PUBLIC_SITE_URL = "https://shop.quceku.app"
+STORE_ACCOUNTS_ENABLED = "true"
+STORE_COOKIE_MODE = "cookie"
 # Worker 公网地址（部署后替换为实际地址）：用于生成 notify_url = `${WORKER_PUBLIC_URL}/api/alipay/notify`
 # WORKER_PUBLIC_URL = "https://ecom-space-alipay-store-api.<你的子域>.workers.dev"
 # 或直接显式指定 notify_url（优先级更高）
 # ALIPAY_NOTIFY_URL = "https://ecom-space-alipay-store-api.<你的子域>.workers.dev/api/alipay/notify"
 
-# 允许跨域访问的前端来源白名单：生产模板仅允许正式站点 https://quceku.app，不放宽到其它来源
-ALLOWED_ORIGINS = "https://quceku.app"
-# returnUrl 显式回跳允许的 Origin 白名单：与 PUBLIC_SITE_URL / ALLOWED_ORIGINS 对齐，不放宽到其它来源
-# Worker 对该来源下的 /store/ 与 /pay/result/ 回跳均通过 Origin 校验
-ALLOWED_RETURN_ORIGINS = "https://quceku.app"
+# 允许跨域访问的前端来源白名单
+ALLOWED_ORIGINS = "https://quceku.app,https://shop.quceku.app"
+# returnUrl 显式回跳允许的 Origin 白名单
+ALLOWED_RETURN_ORIGINS = "https://quceku.app,https://shop.quceku.app"
 # 本地开发如需联调 localhost 前端，请仅在本地 .dev.vars 覆盖上述三项，勿放宽本生产模板
 
 # 待支付订单有效期（秒），默认 900 秒 = 15 分钟
@@ -66,6 +68,12 @@ binding = "STORE_DB"
 database_name = "ecom-space-store"
 database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 migrations_dir = "migrations"
+
+[assets]
+directory = "../../store-web/dist"
+not_found_handling = "404-page"
+html_handling = "auto-trailing-slash"
+run_worker_first = ["/api/*", "/c/*"]
 
 # 3. 执行数据库迁移（先本地再远程）：
 #    npx wrangler d1 migrations apply STORE_DB --local
