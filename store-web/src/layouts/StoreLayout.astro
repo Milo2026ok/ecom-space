@@ -4,6 +4,7 @@ import TopBar from '../components/TopBar.astro';
 import TabBar from '../components/TabBar.astro';
 import { STORE_FOOTER_DISCLAIMER } from '../lib/fallback-data';
 import { MAIN_SITE_URL, STORE_NAME } from '../lib/format';
+import { TUTORIALS_ENABLED } from '../lib/feature-flags';
 
 export interface Props {
   title: string;
@@ -68,7 +69,7 @@ const canonicalUrl = new URL(canonicalPath, Astro.site || 'https://shop.quceku.a
           <footer class="store-footer">
             <div class="store-footer-links">
               <a href="/terms/">会员与售后条款</a>
-              <a href="/tutorials/">使用教程</a>
+              {TUTORIALS_ENABLED && <a href="/tutorials/">使用教程</a>}
               <a href="/lookup/">游客查单</a>
               <a href={MAIN_SITE_URL} target="_blank" rel="noopener noreferrer">电商策库主站 ↗</a>
             </div>

@@ -6,6 +6,7 @@ import {
   FALLBACK_TUTORIALS,
 } from './fallback-data';
 import { DEFAULT_WECHAT_ID } from './format';
+import { TUTORIALS_ENABLED } from './feature-flags';
 import type {
   CheckoutMode,
   PurchaseMode,
@@ -180,7 +181,9 @@ export function buildSpuGroups(products: StoreProduct[]): StoreSpuGroup[] {
 export function getFallbackCatalog(): StoreCatalogData {
   const products = [FALLBACK_MEMBERSHIP_SKU, ...FALLBACK_PRODUCTS];
   const spuGroups = buildSpuGroups(FALLBACK_PRODUCTS);
-  const tutorials: StoreTutorialSummary[] = FALLBACK_TUTORIALS.map(({ contentMd: _c, ...rest }) => rest);
+  const tutorials: StoreTutorialSummary[] = TUTORIALS_ENABLED
+    ? FALLBACK_TUTORIALS.map(({ contentMd: _c, ...rest }) => rest)
+    : [];
   return {
     products,
     spuGroups,
@@ -296,7 +299,9 @@ export async function fetchCatalog(forceRefresh = false): Promise<StoreCatalogDa
         }
       }
 
-      const tutorials: StoreTutorialSummary[] = Array.isArray(raw.tutorials)
+      const tutorials: StoreTutorialSummary[] = !TUTORIALS_ENABLED
+        ? []
+        : Array.isArray(raw.tutorials)
         ? (raw.tutorials as Record<string, unknown>[])
             .filter((t) => t && asStr(t.slug))
             .map((t) => ({

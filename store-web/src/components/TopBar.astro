@@ -1,5 +1,6 @@
 ---
 import { STORE_SHORT_NAME } from '../lib/format';
+import { TUTORIALS_ENABLED } from '../lib/feature-flags';
 
 export interface Props {
   mode?: 'brand' | 'back';
@@ -53,7 +54,7 @@ const {
     <nav class="topbar-desktop-nav" aria-label="主导航">
       <a href="/" class:list={['topbar-nav-link', { 'is-active': activeTab === 'home' }]}>首页</a>
       <a href="/products/" class:list={['topbar-nav-link', { 'is-active': activeTab === 'products' }]}>全部商品</a>
-      <a href="/tutorials/" class="topbar-nav-link">使用教程</a>
+      {TUTORIALS_ENABLED && <a href="/tutorials/" class="topbar-nav-link">使用教程</a>}
       <a href="/lookup/" class="topbar-nav-link">游客查单</a>
       <a href="/cart/" class:list={['topbar-nav-link', { 'is-active': activeTab === 'cart' }]}>
         购物车

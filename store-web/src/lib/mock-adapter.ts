@@ -5,6 +5,7 @@ import {
   FALLBACK_TERMS,
   FALLBACK_TUTORIALS,
 } from './fallback-data';
+import { TUTORIALS_ENABLED } from './feature-flags';
 import { DEFAULT_WECHAT_ID, isValidContact, isValidEmail, isValidPin } from './format';
 import type { GuestCartEntry, OrderDetail, StoreProduct } from './types';
 
@@ -449,7 +450,9 @@ export async function handleLocalMockRequest(
             ctaHref: '/product/?id=store-pro',
           },
         ],
-        tutorials: FALLBACK_TUTORIALS.map(({ contentMd: _c, ...rest }) => rest),
+        tutorials: TUTORIALS_ENABLED
+          ? FALLBACK_TUTORIALS.map(({ contentMd: _c, ...rest }) => rest)
+          : [],
       },
     };
   }
@@ -465,7 +468,7 @@ export async function handleLocalMockRequest(
     };
   }
 
-  if (method === 'GET' && cleanPath === '/api/store/tutorials') {
+  if (TUTORIALS_ENABLED && method === 'GET' && cleanPath === '/api/store/tutorials') {
     return {
       status: 200,
       body: {
@@ -475,7 +478,7 @@ export async function handleLocalMockRequest(
     };
   }
 
-  if (method === 'GET' && cleanPath.startsWith('/api/store/tutorials/')) {
+  if (TUTORIALS_ENABLED && method === 'GET' && cleanPath.startsWith('/api/store/tutorials/')) {
     const slug = decodeURIComponent(cleanPath.slice('/api/store/tutorials/'.length));
     const found = FALLBACK_TUTORIALS.find((t) => t.slug === slug);
     if (!found) {

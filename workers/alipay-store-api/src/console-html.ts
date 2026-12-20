@@ -2756,7 +2756,7 @@ export const CONSOLE_HTML = `<!doctype html>
         </div>
       </form>
 
-      <div id="tutorials-section" class="card card-pad tutorial-section-card">
+      <div id="tutorials-section" class="card card-pad tutorial-section-card hidden">
         <div class="section-head">
           <div>
             <h2 class="section-title">使用教程管理</h2>
@@ -3070,6 +3070,8 @@ export const CONSOLE_HTML = `<!doctype html>
   'use strict';
 
   var STORAGE_KEY = 'ecom_admin_console_token';
+  // 使用教程管理入口临时停用；后端教程数据与 /api/*/tutorials* 接口保持兼容，恢复时改为 true 并移除下方 hidden 即可
+  var TUTORIALS_UI_ENABLED = false;
   var state = {
     token: '',
     mode: '',
@@ -3900,7 +3902,7 @@ export const CONSOLE_HTML = `<!doctype html>
     if (tab === 'orders' && state.orders.length === 0) loadOrders();
     if (tab === 'products') {
       loadProducts();
-      loadTutorials(true);
+      if (TUTORIALS_UI_ENABLED) loadTutorials(true);
     }
     if (tab === 'coupons') {
       if (state.products.length === 0) loadProducts();
@@ -3910,7 +3912,7 @@ export const CONSOLE_HTML = `<!doctype html>
       if (state.products.length === 0) loadProducts();
       loadSettings();
       loadFeishuConfig();
-      loadTutorials(true);
+      if (TUTORIALS_UI_ENABLED) loadTutorials(true);
     }
     if (tab === 'ai-ops') {
       if (state.products.length === 0) loadProducts();
@@ -3939,9 +3941,9 @@ export const CONSOLE_HTML = `<!doctype html>
       loadCoupons(),
       loadSettings(),
       loadFeishuConfig(),
-      loadTutorials(true),
       loadAiBrief(true)
     ];
+    if (TUTORIALS_UI_ENABLED) tasks.push(loadTutorials(true));
     if (state.activeTab === 'ai-ops') {
       tasks.push(loadAiApprovals(true), loadAiTokenStatus(true), loadAiAuditLogs(true));
     }
@@ -4093,6 +4095,7 @@ export const CONSOLE_HTML = `<!doctype html>
   }
 
   function loadTutorials(silent) {
+    if (!TUTORIALS_UI_ENABLED) return Promise.resolve();
     return apiCall('/api/admin/tutorials/list', {}, { method: 'POST' }).then(function (res) {
       if (!res.ok || !res.json || res.json.ok === false) {
         state.tutorialsLoaded = false;
@@ -4520,7 +4523,7 @@ export const CONSOLE_HTML = `<!doctype html>
         var pmBadgeHtml = '<span class="badge ' + pm.cls + '" data-purchase-mode-badge="' + escapeHtml(pExtra.purchaseMode) + '">' + escapeHtml(pm.text) + '</span>';
         var metaChipsHtml = '<div class="prod-meta-chips">' + pmBadgeHtml +
           (pExtra.deliveryLabel ? '<span class="prod-delivery-chip">交付：' + escapeHtml(pExtra.deliveryLabel) + '</span>' : '') +
-          (pExtra.tutorialSlug ? '<span class="prod-delivery-chip mono">教程：' + escapeHtml(pExtra.tutorialSlug) + '</span>' : '') +
+          (TUTORIALS_UI_ENABLED && pExtra.tutorialSlug ? '<span class="prod-delivery-chip mono">教程：' + escapeHtml(pExtra.tutorialSlug) + '</span>' : '') +
           '</div>';
         var cm = checkoutModeMeta(p.checkoutMode, p.onlineEnabled);
         var statusBadge = p.active
@@ -4739,7 +4742,7 @@ export const CONSOLE_HTML = `<!doctype html>
     var featuresText = Array.isArray(p.features) ? p.features.join('\\n') : '';
     var pExtra = getProductExtraFields(p);
     var usageStepsText = pExtra.usageSteps.join('\\n');
-    var tutorialOptsHtml = buildTutorialOptionsHtml(pExtra.tutorialSlug);
+    var tutorialOptsHtml = TUTORIALS_UI_ENABLED ? buildTutorialOptionsHtml(pExtra.tutorialSlug) : '';
     var contentSectionHtml =
       '<div id="pf-content-section" class="drawer-section" style="margin-top:14px">' +
         '<h3 class="drawer-section-title">购买规则、交付标签与详情内容<span class="badge badge-neutral">v2 扩展</span></h3>' +
@@ -4758,18 +4761,20 @@ export const CONSOLE_HTML = `<!doctype html>
             '<div class="form-hint">展示在商品卡片与详情页的简短时效/方式标签</div>' +
           '</div>' +
         '</div>' +
-        '<div class="form-row">' +
-          '<label class="field-label" for="pf-tutorial-slug">关联使用教程（tutorialSlug）</label>' +
-          '<select id="pf-tutorial-slug" class="select" data-current-slug="' + escapeHtml(pExtra.tutorialSlug) + '">' + tutorialOptsHtml + '</select>' +
-          '<div class="form-hint" id="pf-tutorial-hint">' + (state.tutorialsLoaded ? '来自「促销与说明 → 使用教程管理」，可随时留空解绑' : '教程列表尚未就绪或暂未配置，仍可保留当前绑定值') + '</div>' +
-        '</div>' +
+        (TUTORIALS_UI_ENABLED
+          ? '<div class="form-row">' +
+              '<label class="field-label" for="pf-tutorial-slug">关联使用教程（tutorialSlug）</label>' +
+              '<select id="pf-tutorial-slug" class="select" data-current-slug="' + escapeHtml(pExtra.tutorialSlug) + '">' + tutorialOptsHtml + '</select>' +
+              '<div class="form-hint" id="pf-tutorial-hint">' + (state.tutorialsLoaded ? '来自「促销与说明 → 使用教程管理」，可随时留空解绑' : '教程列表尚未就绪或暂未配置，仍可保留当前绑定值') + '</div>' +
+            '</div>'
+          : '') +
         '<div class="form-row">' +
           '<label class="field-label" for="pf-detail-md">商品详情说明（Markdown）</label>' +
           '<textarea id="pf-detail-md" class="textarea" rows="5" maxlength="20000" placeholder="支持标题（#）、加粗（**重点**）、无序/有序列表与链接，前台将安全渲染">' + escapeHtml(pExtra.detailMd) + '</textarea>' +
         '</div>' +
         '<div class="form-row">' +
           '<label class="field-label" for="pf-usage-steps">使用步骤（每行一步，自动拆分为数组）</label>' +
-          '<textarea id="pf-usage-steps" class="textarea" rows="4" maxlength="5000" placeholder="下单并完成支付宝付款&#10;在支付结果页或订单详情查看凭证&#10;按教程完成账号激活或兑换">' + escapeHtml(usageStepsText) + '</textarea>' +
+          '<textarea id="pf-usage-steps" class="textarea" rows="4" maxlength="5000" placeholder="下单并完成支付宝付款&#10;在支付结果页或订单详情查看凭证&#10;按页面说明完成账号激活或兑换">' + escapeHtml(usageStepsText) + '</textarea>' +
         '</div>' +
         '<div class="form-row" style="margin-bottom:0">' +
           '<label class="field-label" for="pf-delivery-note">交付与售后补充说明（deliveryNote）</label>' +
@@ -4968,7 +4973,7 @@ export const CONSOLE_HTML = `<!doctype html>
     $('drawer-body').innerHTML = bodyHtml;
     renderImagePreviewInto('pf-img-preview', p.imageUrl);
     bindProductDrawerEvents(!!existing, existing);
-    if (!state.tutorialsLoaded) loadTutorials(true);
+    if (TUTORIALS_UI_ENABLED && !state.tutorialsLoaded) loadTutorials(true);
   }
 
   function renderImagePreviewInto(boxId, url) {
@@ -5175,7 +5180,9 @@ export const CONSOLE_HTML = `<!doctype html>
           .slice(0, 30);
         var purchaseModeVal = ($('pf-purchase-mode') && $('pf-purchase-mode').value) === 'member_only' ? 'member_only' : 'guest';
         var deliveryLabelVal = ($('pf-delivery-label') ? $('pf-delivery-label').value : '').trim();
-        var tutorialSlugVal = ($('pf-tutorial-slug') ? $('pf-tutorial-slug').value : '').trim();
+        var tutorialSlugVal = TUTORIALS_UI_ENABLED
+          ? ($('pf-tutorial-slug') ? $('pf-tutorial-slug').value : '').trim()
+          : String((existing && existing.tutorialSlug) || '').trim();
         var detailMdVal = $('pf-detail-md') ? $('pf-detail-md').value : '';
         var deliveryNoteVal = ($('pf-delivery-note') ? $('pf-delivery-note').value : '').trim();
         var payload = {
@@ -6876,6 +6883,7 @@ export const CONSOLE_HTML = `<!doctype html>
   }
 
   function openTutorialDeleteModal(slug) {
+    if (!TUTORIALS_UI_ENABLED) return;
     var t = state.tutorials.find(function (x) { return x.slug === slug; });
     if (!t) return;
     state.tutorialDeleteModal = { open: true, slug: t.slug, title: t.title };
@@ -9878,6 +9886,10 @@ export const CONSOLE_HTML = `<!doctype html>
   });
 
   /* ==================== Init ==================== */
+  if (TUTORIALS_UI_ENABLED) {
+    var tutSection = $('tutorials-section');
+    if (tutSection) tutSection.classList.remove('hidden');
+  }
   var saved = readSavedToken();
   if (saved.token) {
     verifyAndEnter(saved.token, saved.persist, true);

@@ -3427,7 +3427,8 @@ async function handleHealth(env: Env): Promise<Response> {
     features: {
       cart: true,
       accounts: isAccountsEnabled(env),
-      tutorials: true,
+      // 使用教程前台与后台入口临时停用；教程数据表与 /api/store/tutorials、/api/admin/tutorials/* 保持兼容
+      tutorials: false,
     },
     cors: {
       configured: Boolean(originConfig),

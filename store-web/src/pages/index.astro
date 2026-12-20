@@ -1,6 +1,7 @@
 ---
 import StoreLayout from '../layouts/StoreLayout.astro';
 import { getFallbackCatalog } from '../lib/catalog';
+import { TUTORIALS_ENABLED } from '../lib/feature-flags';
 import { renderSpuCardHtml } from '../lib/render';
 import { formatCents } from '../lib/format';
 
@@ -335,7 +336,7 @@ const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).joi
       </div>
     </section>
 
-    <!-- Tutorials Horizontal Strip -->
+    {TUTORIALS_ENABLED && (
     <section aria-label="使用教程">
       <div class="section-head">
         <h2 class="section-title">使用教程与指引</h2>
@@ -351,6 +352,7 @@ const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).joi
         ))}
       </div>
     </section>
+    )}
 
     <!-- Quick Utility Entries -->
     <section class="quick-entry-grid" aria-label="快捷入口">
@@ -371,6 +373,7 @@ const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).joi
 
   <script>
     import { fetchCatalog } from '../lib/catalog';
+    import { TUTORIALS_ENABLED } from '../lib/feature-flags';
     import { addToCart } from '../lib/cart';
     import { escapeHtml, formatDateOnly, showToast } from '../lib/format';
     import { renderSpuCardHtml } from '../lib/render';
@@ -520,7 +523,7 @@ const initialCardsHtml = fallback.spuGroups.map((g) => renderSpuCardHtml(g)).joi
         promoEl.hidden = false;
       }
 
-      if (tutRailEl && cat.tutorials.length > 0) {
+      if (TUTORIALS_ENABLED && tutRailEl && cat.tutorials.length > 0) {
         tutRailEl.innerHTML = cat.tutorials
           .slice(0, 6)
           .map(

@@ -1,6 +1,7 @@
 ---
 import StoreLayout from '../../layouts/StoreLayout.astro';
 import { DEFAULT_WECHAT_ID } from '../../lib/format';
+import { TUTORIALS_ENABLED } from '../../lib/feature-flags';
 ---
 
 <StoreLayout
@@ -151,10 +152,12 @@ import { DEFAULT_WECHAT_ID } from '../../lib/format';
           <span class="me-menu-title">游客查单 <span>→</span></span>
           <span class="me-menu-sub">邮箱/QQ + 4–6 位密码</span>
         </a>
+        {TUTORIALS_ENABLED && (
         <a href="/tutorials/" class="me-menu-item">
           <span class="me-menu-title">使用教程 <span>→</span></span>
           <span class="me-menu-sub">代充与礼品卡兑换指引</span>
         </a>
+        )}
         <a href="/terms/" class="me-menu-item">
           <span class="me-menu-title">售后条款 <span>→</span></span>
           <span class="me-menu-sub">权益范围与退款口径</span>
@@ -229,10 +232,12 @@ import { DEFAULT_WECHAT_ID } from '../../lib/format';
           <span class="me-menu-title">游客查单 <span>→</span></span>
           <span class="me-menu-sub">查询其他联系方式订单</span>
         </a>
+        {TUTORIALS_ENABLED && (
         <a href="/tutorials/" class="me-menu-item">
           <span class="me-menu-title">使用教程 <span>→</span></span>
           <span class="me-menu-sub">代充与兑换操作指引</span>
         </a>
+        )}
         <a href="/terms/" class="me-menu-item">
           <span class="me-menu-title">售后条款 <span>→</span></span>
           <span class="me-menu-sub">权益保障与限额规则</span>
