@@ -2,6 +2,11 @@ name = "ecom-space-alipay-store-api"
 main = "src/index.ts"
 compatibility_date = "2025-11-01"
 
+# 定时巡检触发器（每 30 分钟）：驱动 src/index.ts 的 scheduled()，
+# 执行货源巡检（runSourcesMonitorCheck）与云端店长心跳超时检测/飞书告警（runHeartbeatMonitorCheck）。
+[triggers]
+crons = ["*/30 * * * *"]
+
 # ============================================================================
 # 生产安全默认（默认 wrangler deploy 即生产）
 #   - ENVIRONMENT=production：彻底禁用 demo 演练与模拟支付，缺支付宝凭证时不回落 demo
