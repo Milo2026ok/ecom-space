@@ -28,6 +28,10 @@ const MIGRATION_0011 = readFileSync(
   new URL('../migrations/0011_inventory_mode_and_heartbeat.sql', import.meta.url),
   'utf8',
 );
+const MIGRATION_0012 = readFileSync(
+  new URL('../migrations/0012_topup_inventory_unlimited.sql', import.meta.url),
+  'utf8',
+);
 const AI_TOKEN = 'ai-token-stage1-fixture';
 
 let passed = 0;
@@ -168,6 +172,34 @@ await test('0011 在 0001–0010 存量库升级：列/表/默认设置齐全，
     .join('\n');
   d1.db.exec(idempotentTail);
   assert.equal(d1.row("SELECT COUNT(*) AS c FROM store_settings WHERE key='low_stock_threshold'").c, 1);
+});
+
+await test('0012 将非礼品代充归类 unlimited，礼品卡/人工服务与手动 quota 保持且幂等', async () => {
+  const d1 = new SqliteD1(PRE_0011_SQL);
+  const nowIso = new Date().toISOString();
+  const ins = d1.db.prepare(
+    `INSERT INTO store_products (sku_id,name,price_cents,category,fulfillment_kind,created_at,updated_at)
+     VALUES (?,?,?,?,?,?,?)`,
+  );
+  ins.run('store-pro', '会员', 9900, 'membership', 'membership_annual', nowIso, nowIso);
+  ins.run('topup-x', '代充', 1000, 'ai', 'voucher_topup', nowIso, nowIso);
+  ins.run('topup-other', '协助', 1000, 'other', 'voucher_topup', nowIso, nowIso);
+  ins.run('gift-x', '礼品卡', 5000, 'gift', 'voucher_topup', nowIso, nowIso);
+  ins.run('quota-x', '名额', 2000, 'ai', 'voucher_topup', nowIso, nowIso);
+  ins.run('manual-x', '人工', 2000, 'other', 'manual_service', nowIso, nowIso);
+  d1.db.exec(MIGRATION_0011);
+  d1.db.prepare("UPDATE store_products SET inventory_mode='quota', service_quota=7 WHERE sku_id='quota-x'").run();
+  d1.db.exec(MIGRATION_0012);
+  assert.equal(d1.row("SELECT inventory_mode FROM store_products WHERE sku_id='topup-x'").inventory_mode, 'unlimited');
+  assert.equal(d1.row("SELECT inventory_mode FROM store_products WHERE sku_id='topup-other'").inventory_mode, 'unlimited');
+  assert.equal(d1.row("SELECT inventory_mode FROM store_products WHERE sku_id='gift-x'").inventory_mode, 'card_pool');
+  const quota = d1.row("SELECT inventory_mode, service_quota FROM store_products WHERE sku_id='quota-x'");
+  assert.equal(quota.inventory_mode, 'quota');
+  assert.equal(quota.service_quota, 7);
+  assert.equal(d1.row("SELECT inventory_mode FROM store_products WHERE sku_id='manual-x'").inventory_mode, 'card_pool');
+  assert.equal(d1.row("SELECT inventory_mode FROM store_products WHERE sku_id='store-pro'").inventory_mode, 'unlimited');
+  d1.db.exec(MIGRATION_0012);
+  assert.equal(d1.row("SELECT COUNT(*) AS c FROM store_products WHERE inventory_mode='unlimited'").c, 3);
 });
 
 section('2. 库存模式展示、store_brief 零误报与 card_pool 拒绝数字调整');
