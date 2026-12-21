@@ -47,6 +47,16 @@ import {
 import { isProductContentSchemaReady, isProductV2ColumnsReady } from './store-v2-schema.ts';
 import { loadTutorialCatalogIndex, TUTORIAL_SLUG_PATTERN, type TutorialCatalogIndex } from './tutorials.ts';
 import { getStoreCookieMode, isAccountsEnabled } from './accounts.ts';
+import {
+  computeInventoryView,
+  inferInventoryMode,
+  INVENTORY_MODES,
+  isInventoryMode,
+  isInventorySchemaReady,
+  normalizeInventoryMode,
+  normalizeServiceQuota,
+  type InventoryMode,
+} from './inventory.ts';
 
 /* -------------------------------------------------------------------------- */
 /* 常量与类型                                                                  */
@@ -89,6 +99,9 @@ export interface StoreProductRow {
   purchase_mode?: string | null;
   delivery_label?: string | null;
   tutorial_slug?: string | null;
+  /** 0011 新增列（旧库可能不存在） */
+  inventory_mode?: string | null;
+  service_quota?: number | null;
 }
 
 export interface DynamicProduct extends StoreProductRow {
@@ -564,14 +577,27 @@ export async function ensureCatalogSeeded(env: Env): Promise<void> {
           checkoutMode =
             def.checkoutMode === 'inquiry' ? 'inquiry' : confirmedSkus.has(def.skuId) ? 'online' : 'manual';
         }
+        const inventoryReady = await isInventorySchemaReady(env);
+        const seedMode = inferInventoryMode({
+          sku_id: def.skuId,
+          category: def.category,
+          fulfillment_kind: def.fulfillmentKind,
+        });
         await dbRunLocal(
           env,
-          `INSERT OR IGNORE INTO store_products
-            (sku_id, name, subtitle, category, badge, promo_tag, description, features_json, image_url,
-             price_cents, member_price_cents, original_price_cents, checkout_mode, fulfillment_kind,
-             bundle_target_sku, requires_account_input, account_input_label, stock_threshold,
-             sort_order, active, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, '', ?, ?, '', ?, ?, ?, ?, ?, '', ?, ?, ?, ?, 1, ?, ?)`,
+          inventoryReady
+            ? `INSERT OR IGNORE INTO store_products
+                (sku_id, name, subtitle, category, badge, promo_tag, description, features_json, image_url,
+                 price_cents, member_price_cents, original_price_cents, checkout_mode, fulfillment_kind,
+                 bundle_target_sku, requires_account_input, account_input_label, stock_threshold,
+                 sort_order, active, created_at, updated_at, inventory_mode, service_quota)
+               VALUES (?, ?, ?, ?, ?, '', ?, ?, '', ?, ?, ?, ?, ?, '', ?, ?, ?, ?, 1, ?, ?, ?, 0)`
+            : `INSERT OR IGNORE INTO store_products
+                (sku_id, name, subtitle, category, badge, promo_tag, description, features_json, image_url,
+                 price_cents, member_price_cents, original_price_cents, checkout_mode, fulfillment_kind,
+                 bundle_target_sku, requires_account_input, account_input_label, stock_threshold,
+                 sort_order, active, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, '', ?, ?, '', ?, ?, ?, ?, ?, '', ?, ?, ?, ?, 1, ?, ?)`,
           def.skuId,
           name,
           subtitle,
@@ -589,7 +615,8 @@ export async function ensureCatalogSeeded(env: Env): Promise<void> {
           def.stockThreshold,
           def.sortOrder,
           nowIso,
-          nowIso
+          nowIso,
+          ...(inventoryReady ? [seedMode] : [])
         );
       }
     }
@@ -1185,8 +1212,11 @@ function toPublicProductView(
   const memberPriceCentsRaw = Number(row.member_price_cents) || 0;
   const memberPriceCents = memberPriceCentsRaw > 0 ? memberPriceCentsRaw : priceCents;
   const originalPriceCents = Number(row.original_price_cents) || 0;
-  const stockRemaining = stockRemainingOf(stats, row.sku_id);
-  const lowStock = stockRemaining <= Number(row.stock_threshold ?? 5);
+  const availableCardCodes = stockRemainingOf(stats, row.sku_id);
+  const inventory = computeInventoryView(row, availableCardCodes);
+  const stockRemaining = inventory.stockRemaining;
+  const lowStock = inventory.lowStock;
+  const stockStatus = inventory.stockStatus;
   const onlineGlobalEnabled = isPublicOnlineFlagOn(env);
   const eff: EffectiveSpuInfo = spu ?? {
     spuId: String(row.sku_id),
@@ -1198,14 +1228,6 @@ function toPublicProductView(
   const deliveryLabel = typeof row.delivery_label === 'string' ? row.delivery_label : '';
   const tutorialSlug =
     typeof row.tutorial_slug === 'string' && row.tutorial_slug ? row.tutorial_slug : null;
-  const stockStatus =
-    (row.fulfillment_kind as string) === 'instant_code'
-      ? stockRemaining <= 0
-        ? 'out_of_stock'
-        : lowStock
-          ? 'low_stock'
-          : 'in_stock'
-      : 'unlimited';
   const badges = [row.badge, row.promo_tag]
     .map((item) => String(item || '').trim())
     .filter((item) => item.length > 0);
@@ -1249,6 +1271,8 @@ function toPublicProductView(
     stockRemaining,
     lowStock,
     soldCount: soldCountOf(stats, row.sku_id),
+    inventoryMode: inventory.inventoryMode,
+    serviceQuota: inventory.serviceQuota,
   };
 }
 
@@ -2259,6 +2283,56 @@ export async function handleAdminProductsUpsert(
     stockThreshold = value;
   }
 
+  const inventoryReady = await isInventorySchemaReady(env);
+  const inventoryModeProvided =
+    (hasOwn(body, 'inventoryMode') && body.inventoryMode !== undefined && body.inventoryMode !== null) ||
+    (hasOwn(body, 'inventory_mode') && body.inventory_mode !== undefined && body.inventory_mode !== null);
+  const serviceQuotaProvided =
+    (hasOwn(body, 'serviceQuota') && body.serviceQuota !== undefined && body.serviceQuota !== null) ||
+    (hasOwn(body, 'service_quota') && body.service_quota !== undefined && body.service_quota !== null);
+  if ((inventoryModeProvided || serviceQuotaProvided) && !inventoryReady) {
+    throw new ApiError(
+      503,
+      'STORE_SCHEMA_NOT_READY',
+      '库存模型数据表尚未迁移（请先应用 0011_inventory_mode_and_heartbeat.sql）'
+    );
+  }
+  let inventoryMode: InventoryMode;
+  if (inventoryModeProvided) {
+    const rawMode = hasOwn(body, 'inventoryMode') ? body.inventoryMode : body.inventory_mode;
+    if (typeof rawMode !== 'string' || !isInventoryMode(rawMode.trim())) {
+      throw new ApiError(
+        400,
+        'INVALID_INVENTORY_MODE',
+        `inventoryMode 仅支持 ${INVENTORY_MODES.join(' / ')}`
+      );
+    }
+    inventoryMode = rawMode.trim() as InventoryMode;
+  } else if (existing) {
+    inventoryMode = normalizeInventoryMode(existing.inventory_mode, existing);
+  } else {
+    inventoryMode = inferInventoryMode({
+      sku_id: skuId,
+      category,
+      fulfillment_kind: fulfillmentKind,
+    });
+  }
+  let serviceQuota = existing ? normalizeServiceQuota(existing.service_quota) : 0;
+  if (serviceQuotaProvided) {
+    const rawQuota = hasOwn(body, 'serviceQuota') ? body.serviceQuota : body.service_quota;
+    const numeric =
+      typeof rawQuota === 'string' && rawQuota.trim() !== '' ? Number(rawQuota) : rawQuota;
+    if (
+      typeof numeric !== 'number' ||
+      !Number.isInteger(numeric) ||
+      numeric < 0 ||
+      numeric > 1_000_000_000
+    ) {
+      throw new ApiError(400, 'INVALID_SERVICE_QUOTA', 'serviceQuota 必须为非负整数');
+    }
+    serviceQuota = numeric;
+  }
+
   let sortOrder = existing ? Number(existing.sort_order) : 100;
   if (hasOwn(body, 'sortOrder') && body.sortOrder !== undefined && body.sortOrder !== null) {
     if (
@@ -2580,6 +2654,10 @@ export async function handleAdminProductsUpsert(
     productColumns.push('purchase_mode', 'delivery_label', 'tutorial_slug');
     productValues.push(purchaseMode, deliveryLabel, tutorialSlug);
   }
+  if (inventoryReady) {
+    productColumns.push('inventory_mode', 'service_quota');
+    productValues.push(inventoryMode, serviceQuota);
+  }
   const productStatement = creating
     ? prepareLocal(
         env,
@@ -2603,6 +2681,10 @@ export async function handleAdminProductsUpsert(
         if (productV2Ready) {
           updateColumns.push('purchase_mode', 'delivery_label', 'tutorial_slug');
           updateValues.push(purchaseMode, deliveryLabel, tutorialSlug);
+        }
+        if (inventoryReady) {
+          updateColumns.push('inventory_mode', 'service_quota');
+          updateValues.push(inventoryMode, serviceQuota);
         }
         return prepareLocal(
           env,
@@ -2679,6 +2761,8 @@ export async function handleAdminProductsUpsert(
       purchaseMode,
       deliveryLabel,
       tutorialSlug,
+      inventoryMode,
+      serviceQuota,
     };
   }
   if (extraStatements.length > 0) {
@@ -2694,6 +2778,31 @@ export async function handleAdminProductsUpsert(
   return { ok: true, created: creating, product };
 }
 
+export async function buildProductDeleteStatements(
+  env: Env,
+  skuId: string
+): Promise<D1PreparedStatement[]> {
+  const spuSchemaReady = await isSpuSchemaReady(env);
+  const sourcingReady = await isSourcingSchemaReady(env);
+  const statements: D1PreparedStatement[] = [
+    prepareLocal(env, 'DELETE FROM store_products WHERE sku_id = ?', skuId),
+    prepareLocal(env, 'DELETE FROM store_product_overrides WHERE sku_id = ?', skuId),
+  ];
+  if (spuSchemaReady) {
+    statements.push(prepareLocal(env, 'DELETE FROM store_sku_spu_map WHERE sku_id = ?', skuId));
+  }
+  if (await hasOps(env)) {
+    statements.push(prepareLocal(env, 'DELETE FROM store_sku_sources WHERE sku_id = ?', skuId));
+  }
+  if (sourcingReady) {
+    statements.push(prepareLocal(env, 'DELETE FROM store_sku_sourcing WHERE sku_id = ?', skuId));
+  }
+  if (await isProductContentSchemaReady(env)) {
+    statements.push(prepareLocal(env, 'DELETE FROM store_product_content WHERE sku_id = ?', skuId));
+  }
+  return statements;
+}
+
 export async function handleAdminProductsDelete(
   env: Env,
   body: Record<string, unknown>
@@ -2704,6 +2813,9 @@ export async function handleAdminProductsDelete(
     throw new ApiError(400, 'MISSING_SKU', '缺少 skuId');
   }
   const skuId = body.skuId.trim();
+  if (skuId === STORE_PRO_SKU_ID) {
+    throw new ApiError(409, 'STORE_PRO_PROTECTED', '商店年度会员 store-pro 为核心商品，禁止删除');
+  }
   const existing = await dbFirstLocal<StoreProductRow>(
     env,
     'SELECT * FROM store_products WHERE sku_id = ?',
@@ -2724,36 +2836,9 @@ export async function handleAdminProductsDelete(
       '该商品已有历史订单引用，不能物理删除，请改为下架（active=0）'
     );
   }
-  const spuSchemaReady = await isSpuSchemaReady(env);
-  const sourcingReady = await isSourcingSchemaReady(env);
-  if (spuSchemaReady) {
-    const db = env.STORE_DB;
-    if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
-    const statements = [
-      prepareLocal(env, 'DELETE FROM store_products WHERE sku_id = ?', skuId),
-      prepareLocal(env, 'DELETE FROM store_product_overrides WHERE sku_id = ?', skuId),
-      prepareLocal(env, 'DELETE FROM store_sku_spu_map WHERE sku_id = ?', skuId),
-    ];
-    if (await hasOps(env)) {
-      statements.push(prepareLocal(env, 'DELETE FROM store_sku_sources WHERE sku_id = ?', skuId));
-    }
-    if (sourcingReady) {
-      statements.push(prepareLocal(env, 'DELETE FROM store_sku_sourcing WHERE sku_id = ?', skuId));
-    }
-    if (await isProductContentSchemaReady(env)) {
-      statements.push(prepareLocal(env, 'DELETE FROM store_product_content WHERE sku_id = ?', skuId));
-    }
-    await db.batch(statements);
-  } else {
-    await dbRunLocal(env, 'DELETE FROM store_products WHERE sku_id = ?', skuId);
-    await dbRunLocal(env, 'DELETE FROM store_product_overrides WHERE sku_id = ?', skuId);
-    if (sourcingReady) {
-      await dbRunLocal(env, 'DELETE FROM store_sku_sourcing WHERE sku_id = ?', skuId);
-    }
-    if (await isProductContentSchemaReady(env)) {
-      await dbRunLocal(env, 'DELETE FROM store_product_content WHERE sku_id = ?', skuId);
-    }
-  }
+  const db = env.STORE_DB;
+  if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
+  await db.batch(await buildProductDeleteStatements(env, skuId));
   return { ok: true, skuId, deleted: true };
 }
 
@@ -2996,6 +3081,56 @@ export async function handleAdminSpuCreateSku(
     ? validateImageUrl(body.imageUrl)
     : inheritSpuText(base?.image_url, meta?.image_url);
 
+  const inventoryReady = await isInventorySchemaReady(env);
+  const spuInventoryModeProvided =
+    (hasOwn(body, 'inventoryMode') && body.inventoryMode !== undefined && body.inventoryMode !== null) ||
+    (hasOwn(body, 'inventory_mode') && body.inventory_mode !== undefined && body.inventory_mode !== null);
+  const spuServiceQuotaProvided =
+    (hasOwn(body, 'serviceQuota') && body.serviceQuota !== undefined && body.serviceQuota !== null) ||
+    (hasOwn(body, 'service_quota') && body.service_quota !== undefined && body.service_quota !== null);
+  if ((spuInventoryModeProvided || spuServiceQuotaProvided) && !inventoryReady) {
+    throw new ApiError(
+      503,
+      'STORE_SCHEMA_NOT_READY',
+      '库存模型数据表尚未迁移（请先应用 0011_inventory_mode_and_heartbeat.sql）'
+    );
+  }
+  let spuInventoryMode: InventoryMode;
+  if (spuInventoryModeProvided) {
+    const rawMode = hasOwn(body, 'inventoryMode') ? body.inventoryMode : body.inventory_mode;
+    if (typeof rawMode !== 'string' || !isInventoryMode(rawMode.trim())) {
+      throw new ApiError(
+        400,
+        'INVALID_INVENTORY_MODE',
+        `inventoryMode 仅支持 ${INVENTORY_MODES.join(' / ')}`
+      );
+    }
+    spuInventoryMode = rawMode.trim() as InventoryMode;
+  } else if (base) {
+    spuInventoryMode = normalizeInventoryMode(base.inventory_mode, base);
+  } else {
+    spuInventoryMode = inferInventoryMode({
+      sku_id: skuId,
+      category,
+      fulfillment_kind: fulfillmentKind,
+    });
+  }
+  let spuServiceQuota = base ? normalizeServiceQuota(base.service_quota) : 0;
+  if (spuServiceQuotaProvided) {
+    const rawQuota = hasOwn(body, 'serviceQuota') ? body.serviceQuota : body.service_quota;
+    const numeric =
+      typeof rawQuota === 'string' && rawQuota.trim() !== '' ? Number(rawQuota) : rawQuota;
+    if (
+      typeof numeric !== 'number' ||
+      !Number.isInteger(numeric) ||
+      numeric < 0 ||
+      numeric > 1_000_000_000
+    ) {
+      throw new ApiError(400, 'INVALID_SERVICE_QUOTA', 'serviceQuota 必须为非负整数');
+    }
+    spuServiceQuota = numeric;
+  }
+
   const nowIso = new Date().toISOString();
   const featuresJson = JSON.stringify(features);
   const spuV2Ready = await isProductV2ColumnsReady(env);
@@ -3051,6 +3186,10 @@ export async function handleAdminSpuCreateSku(
   if (spuV2Ready) {
     spuColumns.push('purchase_mode', 'delivery_label', 'tutorial_slug');
     spuValues.push(spuPurchaseMode, spuDeliveryLabel, spuTutorialSlug);
+  }
+  if (inventoryReady) {
+    spuColumns.push('inventory_mode', 'service_quota');
+    spuValues.push(spuInventoryMode, spuServiceQuota);
   }
   const statements: D1PreparedStatement[] = [
     prepareLocal(
@@ -3121,7 +3260,18 @@ export async function handleAdminSpuCreateSku(
   if (!db) throw new ApiError(500, 'STORE_NOT_CONFIGURED', '服务端未绑定 D1 数据库 STORE_DB');
   if (plan) {
     plan.statements.push(...statements);
-    return { skuId, spuId, name, priceCents, memberPriceCents, checkoutMode, active: !!active, updatedAt: nowIso };
+    return {
+      skuId,
+      spuId,
+      name,
+      priceCents,
+      memberPriceCents,
+      checkoutMode,
+      active: !!active,
+      updatedAt: nowIso,
+      inventoryMode: spuInventoryMode,
+      serviceQuota: spuServiceQuota,
+    };
   }
   await db.batch(statements);
 
@@ -3276,7 +3426,7 @@ export async function handleAdminSpuUpdate(
 /* 管理端：优惠券 CRUD                                                         */
 /* -------------------------------------------------------------------------- */
 
-function toCouponView(row: StoreCouponRow): Record<string, unknown> {
+export function toCouponView(row: StoreCouponRow): Record<string, unknown> {
   const applicableSkus = parseApplicableSkus(row.applicable_skus_json);
   const maxUses = Number(row.max_uses) || 0;
   const usedCount = Number(row.used_count) || 0;
@@ -3333,7 +3483,8 @@ export async function handleAdminCouponsList(
 
 export async function handleAdminCouponsUpsert(
   env: Env,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  plan?: { statements: D1PreparedStatement[] }
 ): Promise<Record<string, unknown>> {
   await requireCatalogSchema(env);
   await ensureCatalogSeeded(env);
@@ -3491,6 +3642,69 @@ export async function handleAdminCouponsUpsert(
   let active = existing ? Number(existing.active) : 1;
   if (hasOwn(body, 'active') && body.active !== undefined && body.active !== null) {
     active = parseBoolField(body.active, 'INVALID_ACTIVE', 'active 必须为布尔值') ? 1 : 0;
+  }
+
+  if (plan) {
+    plan.statements.push(
+      creating
+        ? prepareLocal(
+            env,
+            `INSERT INTO store_coupons
+              (code, title, discount_type, discount_value, min_amount_cents, applicable_skus_json,
+               max_uses, used_count, starts_at, expires_at, active, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+            code,
+            title,
+            discountType,
+            discountValue,
+            minAmountCents,
+            applicableSkusJson,
+            maxUses,
+            startsAt,
+            expiresAt,
+            active,
+            nowIso,
+            nowIso
+          )
+        : prepareLocal(
+            env,
+            `UPDATE store_coupons SET
+               title = ?, discount_type = ?, discount_value = ?, min_amount_cents = ?,
+               applicable_skus_json = ?, max_uses = ?, starts_at = ?, expires_at = ?,
+               active = ?, updated_at = ?
+             WHERE code = ?`,
+            title,
+            discountType,
+            discountValue,
+            minAmountCents,
+            applicableSkusJson,
+            maxUses,
+            startsAt,
+            expiresAt,
+            active,
+            nowIso,
+            code
+          )
+    );
+    return {
+      ok: true,
+      created: creating,
+      coupon: toCouponView({
+        code,
+        title,
+        discount_type: discountType,
+        discount_value: discountValue,
+        min_amount_cents: minAmountCents,
+        applicable_skus_json: applicableSkusJson,
+        max_uses: maxUses,
+        used_count: existing ? Number(existing.used_count) : 0,
+        starts_at: startsAt,
+        expires_at: expiresAt,
+        active,
+        created_at: existing?.created_at ?? nowIso,
+        updated_at: nowIso,
+      }),
+    };
   }
 
   if (creating) {

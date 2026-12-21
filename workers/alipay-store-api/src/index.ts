@@ -215,6 +215,7 @@ import { aiApi } from './ai-api.ts';
 import { adminProduct } from './ai-commerce.ts';
 import { audit, enrichOps, hasOps } from './ai-data.ts';
 import { runSourcesMonitorCheck } from './ai-ops.ts';
+import { runHeartbeatMonitorCheck } from './heartbeat.ts';
 import {
   loadOrderItemsSafe,
   rollupOrderFulfillmentStatus,
@@ -1516,6 +1517,7 @@ async function handleCreateMultiItemOrder(
     if (couponRedeemed) {
       await releaseCouponRedemption(env, appliedCouponCode, new Date().toISOString());
     }
+    if (error instanceof ApiError) throw error;
     console.error('登记 D1 多商品订单失败:', error instanceof Error ? error.message : error);
     throw new ApiError(500, 'STORE_PERSIST_FAILED', '订单保存失败，请稍后重试');
   }
@@ -2094,6 +2096,7 @@ async function handleCreateOrder(request: Request, env: Env): Promise<Response> 
         if (couponRedeemed) {
           await releaseCouponRedemption(env, appliedCouponCode, new Date().toISOString());
         }
+        if (error instanceof ApiError) throw error;
         console.error('登记 D1 商店订单失败:', error instanceof Error ? error.message : error);
         throw new ApiError(500, 'STORE_PERSIST_FAILED', '订单保存失败，请稍后重试');
       }
@@ -4148,10 +4151,10 @@ export async function handleRequest(
   }
 }
 
-export function scheduled(_event: unknown, env: Env, ctx: WaitUntilLike) {
-  const work = runSourcesMonitorCheck(env, {}, ctx);
-  ctx.waitUntil?.(work);
-  return work;
+export async function scheduled(_event: unknown, env: Env, ctx: WaitUntilLike) {
+  const sources = await runSourcesMonitorCheck(env, {}, ctx);
+  const heartbeats = await runHeartbeatMonitorCheck(env, ctx);
+  return { sources, heartbeats };
 }
 
 export default {

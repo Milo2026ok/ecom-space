@@ -10,6 +10,13 @@ import {
 } from './catalog-promo.ts';
 import { computeProductMargin, parseSourcingPatch } from './sourcing.ts';
 import {
+  computeInventoryView,
+  isInventorySchemaReady,
+  normalizeInventoryMode,
+  normalizeServiceQuota,
+} from './inventory.ts';
+import { heartbeatSummary } from './heartbeat.ts';
+import {
   audit,
   guard,
   hasOps,
@@ -302,7 +309,8 @@ export async function adminProduct(env: Env, body: Body, spuId?: string) {
   return { ok: true, ...(await commit(op, await planProduct(op, body, spuId))) };
 }
 
-export async function brief(db: D1Database) {
+export async function brief(env: Env) {
+  const db = env.STORE_DB!;
   const orders = await rows(
     db,
     `WITH paid AS (
@@ -322,6 +330,7 @@ export async function brief(db: D1Database) {
       UNION ALL SELECT 7,strftime('%Y-%m-%dT%H:%M:%SZ','now','+8 hours','start of day','-6 days','-8 hours'))
     LEFT JOIN paid ON 1 GROUP BY days ORDER BY days`,
   );
+  const inventoryReady = await isInventorySchemaReady(env);
   const products = await rows<
     StoreProductRow & { cost: number; stock: number; depleted: number; offline: number }
   >(
@@ -333,23 +342,46 @@ export async function brief(db: D1Database) {
     p.active=0 AND EXISTS(SELECT 1 FROM store_ai_audit_logs WHERE target_id=p.sku_id AND action='auto_offline') offline
     FROM store_products p LEFT JOIN store_sku_sourcing s USING(sku_id)`,
   );
-  const skus = products.map((p) => ({
-    skuId: p.sku_id,
-    name: p.name,
-    active: !!p.active,
-    stock: p.stock,
-    threshold: p.stock_threshold,
-    depleted: !!p.depleted,
-    autoOffline: !!p.offline,
-    memberMarginPct: computeProductMargin(p.price_cents, p.member_price_cents, p.cost).memberMarginPct,
-  }));
+  const skus = products.map((p) => {
+    const inventoryMode = normalizeInventoryMode(
+      inventoryReady ? p.inventory_mode : undefined,
+      p as unknown as { sku_id?: unknown; category?: unknown; fulfillment_kind?: unknown },
+    );
+    const serviceQuota = normalizeServiceQuota(inventoryReady ? p.service_quota : 0);
+    const view = computeInventoryView(
+      {
+        ...(p as unknown as Record<string, unknown>),
+        inventory_mode: inventoryMode,
+        service_quota: serviceQuota,
+      },
+      p.stock,
+    );
+    return {
+      skuId: p.sku_id,
+      name: p.name,
+      active: !!p.active,
+      stock: p.stock,
+      threshold: p.stock_threshold,
+      depleted: !!p.depleted,
+      autoOffline: !!p.offline,
+      inventoryMode: view.inventoryMode,
+      serviceQuota: view.serviceQuota,
+      stockRemaining: view.stockRemaining,
+      stockStatus: view.stockStatus,
+      lowStock: view.lowStock,
+      memberMarginPct: computeProductMargin(p.price_cents, p.member_price_cents, p.cost).memberMarginPct,
+    };
+  });
+  // 仅统计 card_pool / quota，unlimited 永不参与低库存与售罄告警
+  const stocked = skus.filter((s) => s.inventoryMode !== 'unlimited');
   return {
     today: orders[0],
     last7Days: orders[1],
-    lowStockSkus: skus.filter((s) => s.active && s.stock <= s.threshold),
-    outOfStockSkus: skus.filter((s) => s.depleted),
+    lowStockSkus: stocked.filter((s) => s.active && s.stockRemaining <= s.threshold),
+    outOfStockSkus: stocked.filter((s) => s.active && s.stockRemaining <= 0),
     autoOfflineSkus: skus.filter((s) => s.autoOffline),
     lowMarginSkus: skus.filter((s) => s.memberMarginPct !== null && s.memberMarginPct < 15),
+    heartbeats: await heartbeatSummary(env),
     pendingFulfillmentCount: await db
       .prepare(
         "SELECT count(*) n FROM store_orders WHERE status='PAID' AND fulfillment_status IN ('UNFULFILLED','PENDING_FULFILLMENT','IN_PROGRESS','WAIT_RESTOCK')",

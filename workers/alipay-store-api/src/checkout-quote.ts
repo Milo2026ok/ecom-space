@@ -33,6 +33,7 @@ import {
   type MemberQuotaSummary,
 } from './member-quota.ts';
 import { dbAll } from './store-v2-schema.ts';
+import { normalizeInventoryMode, normalizeServiceQuota, type InventoryMode } from './inventory.ts';
 
 export const QUOTE_MAX_SKUS = 20;
 export const QUOTE_MAX_QTY_PER_SKU = 20;
@@ -84,6 +85,8 @@ export interface QuoteLine {
   requiresAccountInput: boolean;
   accountInputLabel: string;
   imageUrl: string;
+  inventoryMode: InventoryMode;
+  serviceQuota: number;
 }
 
 export interface QuoteCouponView {
@@ -217,6 +220,8 @@ interface ResolvedProduct {
   description: string;
   specLabel: string;
   spuId: string;
+  inventoryMode: InventoryMode;
+  serviceQuota: number;
 }
 
 async function loadSpuMap(env: Env): Promise<Map<string, { spuId: string; specLabel: string }>> {
@@ -263,6 +268,8 @@ function resolveLegacyStoreProduct(env: Env, skuId: string, catalog: CatalogItem
     description: sanitizeText(item.description || '', 500),
     specLabel: sanitizeText(item.spec || '', 64),
     spuId: skuId,
+    inventoryMode: 'unlimited',
+    serviceQuota: 0,
   };
 }
 
@@ -300,6 +307,12 @@ async function resolveProducts(
         description: String(dynamic.description || ''),
         specLabel,
         spuId,
+        inventoryMode: normalizeInventoryMode(row.inventory_mode, {
+          sku_id: skuId,
+          category: dynamic.category,
+          fulfillment_kind: dynamic.fulfillment_kind,
+        }),
+        serviceQuota: normalizeServiceQuota(row.service_quota),
       });
       continue;
     }
@@ -414,6 +427,9 @@ export async function quoteStoreCheckout(
     else if (product.checkoutMode === 'inquiry') reason = 'CHECKOUT_MODE_INQUIRY';
     else if (product.checkoutMode === 'manual') reason = 'CHECKOUT_MODE_MANUAL';
     else if (isMemberOnly && !memberActive) reason = 'MEMBER_ONLY';
+    else if (product.inventoryMode === 'quota' && product.serviceQuota < item.quantity) {
+      reason = 'OUT_OF_STOCK';
+    }
     const available = reason === '';
 
     const original = product.priceCents;
@@ -449,6 +465,8 @@ export async function quoteStoreCheckout(
       requiresAccountInput: product.requiresAccountInput,
       accountInputLabel: product.accountInputLabel,
       imageUrl: product.imageUrl,
+      inventoryMode: product.inventoryMode,
+      serviceQuota: product.serviceQuota,
     };
     lines.push(line);
     if (!isMembershipSku) productLines.push(line);
@@ -492,6 +510,8 @@ export async function quoteStoreCheckout(
         requiresAccountInput: false,
         accountInputLabel: '',
         imageUrl: '',
+        inventoryMode: 'unlimited',
+        serviceQuota: 0,
       };
       lines.push(bundleLine);
     }

@@ -33,6 +33,16 @@ import {
 import { ApiError } from './errors.ts';
 import { withKeyLock } from './locks.ts';
 import {
+  buildQuotaCommitStatements,
+  buildQuotaReserveStatements,
+  hasQuotaReservationTable,
+  isQuotaGuardError,
+  normalizeInventoryMode,
+  QUOTA_GUARD_MESSAGE,
+  releaseQuotaReservationsForOrder,
+  type InventoryMode,
+} from './inventory.ts';
+import {
   buildOrderMetaStmt,
   evaluateCoupon,
   fetchCouponRow,
@@ -1504,12 +1514,20 @@ export async function createManualStoreOrder(
     if (memberPricingStmt) statements.push(memberPricingStmt);
     const storeDb = requireStoreDb(env);
     if (orderAccess) statements.push(buildOrderAccessInsertStmt(storeDb, orderId, orderAccess, nowIso));
+    if (await hasQuotaReservationTable(env)) {
+      statements.push(
+        ...buildQuotaReserveStatements(env, orderId, [{ skuId, quantity }], nowIso)
+      );
+    }
 
     try {
       await storeDb.batch(statements);
     } catch (error) {
       if (couponRedeemed) {
         await releaseCouponRedemption(env, appliedCouponCode, new Date().toISOString());
+      }
+      if (isQuotaGuardError(error)) {
+        throw new ApiError(409, 'OUT_OF_STOCK', QUOTA_GUARD_MESSAGE);
       }
       if (isUniqueConstraintError(error)) {
         const raced = await dbFirst<StoreOrderRow>(
@@ -2461,7 +2479,24 @@ export async function registerOnlineStoreOrder(
       statements.push(buildOrderItemInsertStmt(env, order.orderNo, index + 1, item, order.createdAt));
     });
   }
-  await db.batch(statements);
+  if (await hasQuotaReservationTable(env)) {
+    statements.push(
+      ...buildQuotaReserveStatements(
+        env,
+        order.orderNo,
+        orderItems.map((item) => ({ skuId: item.skuId, quantity: item.quantity })),
+        order.createdAt
+      )
+    );
+  }
+  try {
+    await db.batch(statements);
+  } catch (error) {
+    if (isQuotaGuardError(error)) {
+      throw new ApiError(409, 'OUT_OF_STOCK', QUOTA_GUARD_MESSAGE);
+    }
+    throw error;
+  }
 }
 
 interface PaidFulfillmentResult {
@@ -2687,6 +2722,43 @@ async function markWaitRestockLocked(
   return fresh ?? row;
 }
 
+async function loadSkuInventoryMode(env: Env, skuId: string): Promise<InventoryMode> {
+  try {
+    const row = await dbFirst<{
+      sku_id?: string;
+      category?: string;
+      fulfillment_kind?: string;
+      inventory_mode?: string | null;
+    }>(
+      env,
+      'SELECT sku_id, category, fulfillment_kind, inventory_mode FROM store_products WHERE sku_id = ? LIMIT 1',
+      skuId
+    );
+    if (!row) return 'card_pool';
+    return normalizeInventoryMode(row.inventory_mode, row);
+  } catch {
+    return 'card_pool';
+  }
+}
+
+async function commitQuotaForOrder(
+  env: Env,
+  orderId: string,
+  skuId: string,
+  quantity: number,
+  nowIso: string
+): Promise<boolean> {
+  if (!(await hasQuotaReservationTable(env))) return true;
+  try {
+    const db = requireStoreDb(env);
+    await db.batch(buildQuotaCommitStatements(env, orderId, skuId, quantity, nowIso));
+    return true;
+  } catch (error) {
+    if (isQuotaGuardError(error)) return false;
+    throw error;
+  }
+}
+
 /**
  * 为已支付商店订单扣减库存并完成发码/发凭证（调用方需持有 store-order:<orderId> 锁）。
  * - 代充类（voucher_topup）：扣减后写入 voucher_code（代充凭证），
@@ -2714,6 +2786,84 @@ async function allocateStockLocked(
     const nowIso = new Date().toISOString();
     const quantity = Number(row.quantity);
     const purpose = row.fulfillment_kind === 'instant_code' ? 'delivery' : 'voucher';
+    const inventoryMode = await loadSkuInventoryMode(env, skuId);
+
+    if (inventoryMode === 'unlimited' || inventoryMode === 'quota') {
+      if (inventoryMode === 'quota') {
+        const committed = await commitQuotaForOrder(env, row.order_id, skuId, quantity, nowIso);
+        if (!committed) {
+          return markWaitRestockLocked(env, row, actor, nowIso, 0, ctx);
+        }
+      }
+      const autoCode = `AUTO-${row.order_id}`;
+      const isInstant = row.fulfillment_kind === 'instant_code';
+      const nextFulfillment: StoreFulfillmentStatus = isInstant ? 'COMPLETED' : 'PENDING_FULFILLMENT';
+      const updateResult = isInstant
+        ? await dbRun(
+            env,
+            `UPDATE store_orders
+             SET delivery_code = ?, fulfillment_status = 'COMPLETED', delivered_at = ?, updated_at = ?
+             WHERE order_id = ? AND status = 'PAID'
+               AND fulfillment_status IN ('UNFULFILLED', 'WAIT_RESTOCK')
+               AND voucher_code IS NULL AND delivery_code IS NULL`,
+            autoCode,
+            nowIso,
+            nowIso,
+            row.order_id
+          )
+        : await dbRun(
+            env,
+            `UPDATE store_orders
+             SET voucher_code = ?, fulfillment_status = 'PENDING_FULFILLMENT', updated_at = ?
+             WHERE order_id = ? AND status = 'PAID'
+               AND fulfillment_status IN ('UNFULFILLED', 'WAIT_RESTOCK')
+               AND voucher_code IS NULL AND delivery_code IS NULL`,
+            autoCode,
+            nowIso,
+            row.order_id
+          );
+      if (changesOf(updateResult) !== 1) {
+        const fresh = await loadOrderRow(env, row.order_id);
+        if (fresh) return fresh;
+        return row;
+      }
+      await insertEvent(env, {
+        orderId: row.order_id,
+        action: isInstant ? 'delivered' : 'voucher_issued',
+        note: isInstant
+          ? `已发放 ${quantity} 条自动凭证（${inventoryMode === 'quota' ? '可售名额' : '无限库存'}模式，无需卡密）`
+          : `已发放 ${quantity} 条自动凭证（${inventoryMode === 'quota' ? '可售名额' : '无限库存'}模式，实际交付仍需人工履约完成）`,
+        actor,
+        fromFulfillment: row.fulfillment_status,
+        toFulfillment: nextFulfillment,
+        detail: { count: quantity, purpose, inventoryMode },
+        createdAt: nowIso,
+      });
+      await syncKvOrderFromStore(env, row.order_id);
+      if (inventoryMode === 'quota') {
+        try {
+          const quotaRow = await dbFirst<{ service_quota: number }>(
+            env,
+            'SELECT service_quota FROM store_products WHERE sku_id = ? LIMIT 1',
+            skuId
+          );
+          const remaining = Math.max(0, Math.trunc(Number(quotaRow?.service_quota ?? 0)));
+          const threshold = await resolveStockThreshold(env, skuId);
+          if (remaining <= threshold) {
+            scheduleLowStockNotify(env, ctx, {
+              skuId,
+              stockRemaining: remaining,
+              stockThreshold: threshold,
+              shortage: false,
+            });
+          }
+        } catch (error) {
+          console.error('可售名额低库存检查失败:', error instanceof Error ? error.message : error);
+        }
+      }
+      const fresh = await loadOrderRow(env, row.order_id);
+      return fresh ?? row;
+    }
 
     await ensureKvStockMirroredLocked(env, skuId);
 
@@ -2934,6 +3084,39 @@ async function fulfillMultiLinesLocked(
       );
       continue;
     }
+    const itemMode = await loadSkuInventoryMode(env, String(item.sku_id));
+    if (kind === 'instant_code' && itemMode !== 'card_pool') {
+      if (itemMode === 'quota') {
+        const committed = await commitQuotaForOrder(
+          env,
+          row.order_id,
+          String(item.sku_id),
+          Math.max(1, Number(item.quantity) || 1),
+          nowIso
+        );
+        if (!committed) {
+          await dbRun(
+            env,
+            `UPDATE store_order_items SET fulfillment_status = 'WAIT_RESTOCK'
+             WHERE order_id = ? AND line_no = ?`,
+            row.order_id,
+            item.line_no
+          );
+          continue;
+        }
+      }
+      await dbRun(
+        env,
+        `UPDATE store_order_items
+         SET fulfillment_status = 'COMPLETED', delivery_code = ?, delivered_at = ?
+         WHERE order_id = ? AND line_no = ?`,
+        `AUTO-${row.order_id}-${item.line_no}`,
+        nowIso,
+        row.order_id,
+        item.line_no
+      );
+      continue;
+    }
     if (kind === 'instant_code') {
       const need = Math.max(1, Number(item.quantity) || 1);
       const avail = await dbAll<{ code: string }>(
@@ -2976,6 +3159,25 @@ async function fulfillMultiLinesLocked(
         item.line_no
       );
       continue;
+    }
+    if (itemMode === 'quota') {
+      const committed = await commitQuotaForOrder(
+        env,
+        row.order_id,
+        String(item.sku_id),
+        Math.max(1, Number(item.quantity) || 1),
+        nowIso
+      );
+      if (!committed) {
+        await dbRun(
+          env,
+          `UPDATE store_order_items SET fulfillment_status = 'WAIT_RESTOCK'
+           WHERE order_id = ? AND line_no = ?`,
+          row.order_id,
+          item.line_no
+        );
+        continue;
+      }
     }
     // voucher_topup / manual_service / bundle_pro_plus_sku：待人工履约
     await dbRun(
@@ -4103,6 +4305,7 @@ async function applyRefundToStoreRowLocked(
     await revokeMembershipLocked(env, row.order_id, input.reason || '订单退款，会员权益已撤销', nowIso);
     await revokeAllOrderItemLines(env, row.order_id, nowIso);
     await releaseOrderCouponOnce(env, row.order_id, nowIso);
+    await releaseQuotaReservationsForOrder(env, row.order_id, nowIso);
   } else {
     await dbRun(
       env,
@@ -4163,7 +4366,9 @@ export async function onLegacyStoreOrderRefund(
     if (!row || row.kind !== 'online') return;
     if (input.full && row.status === 'REFUNDED') {
       // 幂等：重复调用只补做撤权（若此前遗漏）
-      await revokeMembershipLocked(env, row.order_id, input.reason || '订单退款，会员权益已撤销', new Date().toISOString());
+      const idemNow = new Date().toISOString();
+      await revokeMembershipLocked(env, row.order_id, input.reason || '订单退款，会员权益已撤销', idemNow);
+      await releaseQuotaReservationsForOrder(env, row.order_id, idemNow);
       await syncKvOrderFromStore(env, input.orderId);
       return;
     }
@@ -4192,6 +4397,7 @@ export async function onLegacyStoreOrderClosed(env: Env, orderId: string, closed
       await revokeMembershipLocked(env, orderId, '订单已关闭，会员权益已撤销', nowIso);
       await revokeAllOrderItemLines(env, orderId, nowIso);
       await releaseOrderCouponOnce(env, orderId, nowIso);
+      await releaseQuotaReservationsForOrder(env, orderId, nowIso);
       await insertEvent(env, {
         orderId,
         action: 'closed',
@@ -4385,6 +4591,7 @@ export async function closeManualStoreOrder(
       throw new ApiError(409, 'INVALID_STATE', '订单状态已变化，请刷新后重试');
     }
     await revokeMembershipLocked(env, row.order_id, note, nowIso);
+    await releaseQuotaReservationsForOrder(env, row.order_id, nowIso);
     await insertEvent(env, {
       orderId: row.order_id,
       action: 'closed',

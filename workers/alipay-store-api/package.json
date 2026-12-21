@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node tests/self-test.mjs && node tests/store-core-test.mjs && node tests/membership-test.mjs && node tests/console-test.mjs && node tests/catalog-promo-test.mjs && node tests/account-lookup-terms-test.mjs && node tests/member-quota-checkout-test.mjs && node tests/spu-multi-sku-test.mjs && node tests/upstream-feishu-notify-test.mjs && node tests/ai-ops-multi-sources-test.mjs && node tests/store-migration-0010.test.mjs && node tests/store-accounts.test.mjs && node tests/store-cart-checkout.test.mjs",
+    "test": "node tests/self-test.mjs && node tests/store-core-test.mjs && node tests/membership-test.mjs && node tests/console-test.mjs && node tests/catalog-promo-test.mjs && node tests/account-lookup-terms-test.mjs && node tests/member-quota-checkout-test.mjs && node tests/spu-multi-sku-test.mjs && node tests/upstream-feishu-notify-test.mjs && node tests/ai-ops-multi-sources-test.mjs && node tests/store-migration-0010.test.mjs && node tests/store-accounts.test.mjs && node tests/store-cart-checkout.test.mjs && node tests/store-stage1-ai-test.mjs",
     "test:store": "node tests/store-core-test.mjs",
     "test:membership": "node tests/membership-test.mjs",
     "test:console": "node tests/console-test.mjs",

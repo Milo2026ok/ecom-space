@@ -40,6 +40,20 @@ import {
   type Operation,
 } from './ai-commerce.ts';
 import { editSources, runSourcesMonitorCheck, stagePool } from './ai-ops.ts';
+import {
+  adjustInventory,
+  deleteCoupon,
+  deleteProduct,
+  getConfig,
+  getHeartbeats,
+  getTerms,
+  listCoupons,
+  postHeartbeat,
+  rollbackExtended,
+  updateConfig,
+  updateTerms,
+  upsertCoupon,
+} from './ai-manage.ts';
 
 interface Services {
   refund: (body: Body) => Promise<Body>;
@@ -185,6 +199,7 @@ async function submitApproval(op: Operation, body: Body): Promise<Body> {
       `${sku} 收款 ${p.checkout_mode} → ${mode}`,
     );
   }
+  if (body.action === 'config_update') return updateConfig(op, input);
   if (body.action === 'deep_price_drop' || body.action === 'bulk_reprice')
     return reprice(op, { ...input, skuId: input.skuId ?? body.targetId }, undefined, true);
   return invalid('不支持该审批动作');
@@ -235,6 +250,21 @@ async function review(
             { approvalId: id, refundStatus: result.refundStatus },
           ),
         );
+      } else if (row.action === 'config_update') {
+        const patch = object(payload.configPatch);
+        const changes = Array.isArray(payload.changes) ? (payload.changes as Body[]) : [];
+        const change = changes[0];
+        if (change) {
+          const proRow = await stmt(
+            db,
+            "SELECT price_cents, member_price_cents FROM store_products WHERE sku_id='store-pro'",
+          ).first<{ price_cents?: number; member_price_cents?: number }>();
+          const currentPrice = Number(proRow?.member_price_cents || proRow?.price_cents || 0);
+          if (Number(change.before) !== currentPrice) {
+            throw new ApiError(409, 'STALE_STATE', '提案中的会员价格已发生变化，请重新提交');
+          }
+        }
+        result = await updateConfig(op, { ...patch, skipApproval: true });
       } else if (payload.product || row.action === 'change_checkout_mode') {
         op.statements.push(
           guard(
@@ -303,12 +333,22 @@ async function rollback(op: Operation, id: string): Promise<Body> {
   const sku = String(row.target_id),
     before = object(JSON.parse(String(row.before_json))),
     after = object(JSON.parse(String(row.after_json)));
-  const current = await product(db, sku);
   const conflict = () => {
     throw new ApiError(409, 'STALE_STATE', '已有后续变更，不能覆盖');
   };
   if (await stmt(db, "SELECT 1 FROM store_ai_audit_logs WHERE action='rollback' AND target_id=?", id).first())
     conflict();
+  const extended = await rollbackExtended(op, row, before, after);
+  if (extended) {
+    op.statements.push(audit(db, op, 'rollback', 'audit', id, after, before));
+    return {
+      rolledBack: id,
+      skuId: extended.skuId,
+      restored: extended.restored,
+      ...(extended.extra ?? {}),
+    };
+  }
+  const current = await product(db, sku);
   op.statements.push(
     guard(
       db,
@@ -509,6 +549,17 @@ async function write(
   }
   const actual = /^\/orders\/([\w-]+)\/sourcing-actual$/.exec(path);
   if (actual) return recordActual(op, actual[1], body);
+  if (path === '/inventory/adjust') return adjustInventory(op, body);
+  if (path === '/coupons/upsert') return upsertCoupon(op, body);
+  if (path === '/coupons/delete') return deleteCoupon(op, body);
+  if (path.startsWith('DELETE /coupons/'))
+    return deleteCoupon(op, { code: decodeURIComponent(path.slice(15)) });
+  if (path === '/config') return updateConfig(op, body);
+  if (path === '/terms') return updateTerms(op, body);
+  if (path === '/products/delete') return deleteProduct(op, body.skuId ?? body.sku_id);
+  if (path.startsWith('DELETE /products/'))
+    return deleteProduct(op, decodeURIComponent(path.slice(16)));
+  if (path === '/heartbeat') return postHeartbeat(op, body, ctx);
   if (path === '/products/upsert') return planProduct(op, body);
   const add = /^\/spus\/([\w.-]+)\/skus$/.exec(path);
   if (add) return planProduct(op, body, add[1]);
@@ -543,14 +594,22 @@ export async function aiApi(
     if (admin && path === '/token/status') return reply(await tokenStatus(env));
     if (path === '/approvals' || path === '/audit-logs')
       return reply(await history(operation(env, actor, {}), search, path === '/approvals'));
-    if (!admin && path === '/brief') return reply(await brief(db));
+    if (!admin && path === '/brief') return reply(await brief(env));
+    if (!admin && path === '/coupons') return reply(await listCoupons(env));
+    if (!admin && path === '/config') return reply(await getConfig(env));
+    if (!admin && path === '/terms') return reply(await getTerms(env));
+    if (!admin && (path === '/heartbeat' || path === '/heartbeats'))
+      return reply(await getHeartbeats(env, search.get('actor') ?? undefined));
+    if (admin && path === '/heartbeats')
+      return reply(await getHeartbeats(env, search.get('actor') ?? undefined));
     if (!admin && path === '/sources')
       return reply({ sources: await loadSources(db, search.get('skuId') ?? '') });
     if (!admin && path === '/products')
       return reply(await enrichOps(env, await handleAdminProductsList(env, {})));
     throw new ApiError(404, 'NOT_FOUND', '接口不存在');
   }
-  const deleting = request.method === 'DELETE' && /^\/sources\/[\w%:-]+$/.test(path);
+  const deleting =
+    request.method === 'DELETE' && /^\/(?:sources\/[\w%:-]+|products\/[\w%.-]+|coupons\/[\w%.-]+)$/.test(path);
   if (request.method !== 'POST' && !deleting) throw new ApiError(405, 'METHOD_NOT_ALLOWED', '请求方法不允许');
   const ownerOnly = /^\/(?:token\/|approvals\/|audit-logs\/)/.test(path);
   if (ownerOnly !== admin) throw new ApiError(403, 'FORBIDDEN', '请使用管理员接口');

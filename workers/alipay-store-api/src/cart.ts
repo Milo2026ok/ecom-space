@@ -225,7 +225,20 @@ export async function buildCartView(
     let available = line.available;
     let reason = line.reason;
     let stockStatus = 'unlimited';
-    if (line.fulfillmentKind === 'instant_code') {
+    if (line.inventoryMode === 'quota') {
+      const quota = Math.max(0, Math.trunc(Number(line.serviceQuota) || 0));
+      if (quota <= 0 || quota < quantity) {
+        stockStatus = 'out_of_stock';
+        if (available) {
+          available = false;
+          reason = 'OUT_OF_STOCK';
+        }
+      } else if (quota <= 5) {
+        stockStatus = 'low_stock';
+      } else {
+        stockStatus = 'in_stock';
+      }
+    } else if (line.inventoryMode === 'card_pool') {
       if (stock <= 0) {
         stockStatus = 'out_of_stock';
         if (available) {

@@ -243,6 +243,7 @@ const PUBLIC_PRODUCT_KEYS = [
   'features',
   'fulfillmentKind',
   'imageUrl',
+  'inventoryMode',
   'isDefaultSpec',
   'lowStock',
   'memberOnly',
@@ -257,6 +258,7 @@ const PUBLIC_PRODUCT_KEYS = [
   'promoTag',
   'purchaseMode',
   'requiresAccountInput',
+  'serviceQuota',
   'skuId',
   'soldCount',
   'sortOrder',
@@ -843,7 +845,7 @@ await test('未绑定 D1：目录/管理端/试算 500 STORE_NOT_CONFIGURED，�
 
 section('3. 种子目录 / 公开视图 / 开关 / CORS / 库存与已售');
 
-await test('首次读取自动种子 7 个商品、公开视图精确 25 键、默认设置与顺序', async () => {
+await test('首次读取自动种子 7 个商品、公开视图精确 27 键、默认设置与顺序', async () => {
   const env = makeEnv();
   const res = await call(env, 'GET', '/api/store/catalog');
   assert.equal(res.status, 200, res.text);
@@ -870,8 +872,18 @@ await test('首次读取自动种子 7 个商品、公开视图精确 25 键、�
     assert.equal(product.stockThreshold, undefined);
     assert.equal(product.createdAt, undefined);
     assert.equal(product.updatedAt, undefined);
-    assert.equal(product.stockRemaining, 0);
-    assert.equal(product.lowStock, true);
+    if (product.skuId === 'store-pro') {
+      assert.equal(product.inventoryMode, 'unlimited');
+      assert.equal(product.serviceQuota, 0);
+      assert.equal(product.stockRemaining, 999);
+      assert.equal(product.lowStock, false);
+      assert.equal(product.stockStatus, 'unlimited');
+    } else {
+      assert.equal(product.inventoryMode, 'card_pool');
+      assert.equal(product.serviceQuota, 0);
+      assert.equal(product.stockRemaining, 0);
+      assert.equal(product.lowStock, true);
+    }
     assert.equal(product.soldCount, 0);
     assert.equal(product.onlineEnabled, false, '默认未开启 PUBLIC_STORE_ONLINE_ENABLED');
     assert.equal(product.imageUrl, '');

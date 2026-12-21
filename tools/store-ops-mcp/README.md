@@ -11,7 +11,7 @@ Node.js 22.13+，纯 ESM，无第三方运行依赖。用 dsh 或 Orca 的 stdio
 
 ## 运营接口与工具映射
 
-先应用 `workers/alipay-store-api/migrations/0001…0009`。Worker 的 `/api/ai` 接受 `Authorization: Bearer <AI_OPS_TOKEN 或 ADMIN_TOKEN>`。下表路径均相对此前缀。AI 可携带 `X-AI-Actor`，格式为 `ai:` 加 1–64 个字母、数字、点、下划线或连字符，默认 `ai:store-ops`。共享同一令牌的调用方使用自报标签区分审计，不能将标签当作独立用户凭据。老板身份固定为 `owner`。
+先应用 `workers/alipay-store-api/migrations/0001…0011`（0010 账号/查单、0011 库存模式与心跳；缺失 0011 时库存模式按兼容规则推断，心跳接口返回 `503 STORE_SCHEMA_NOT_READY`）。Worker 的 `/api/ai` 接受 `Authorization: Bearer <AI_OPS_TOKEN 或 ADMIN_TOKEN>`。下表路径均相对此前缀。AI 可携带 `X-AI-Actor`，格式为 `ai:` 加 1–64 个字母、数字、点、下划线或连字符，默认 `ai:store-ops`。共享同一令牌的调用方使用自报标签区分审计，不能将标签当作独立用户凭据。老板身份固定为 `owner`。
 
 写入均可带 `dryRun`、`idempotencyKey`（1–128 字）、`reason`（最多 300 字）。默认执行，MCP 毛利调价工具默认试算。试算不落库、不发通知，巡检试算会访问上游。复用相同幂等键及请求体返回 `idempotent` 和简短回执，异参、处理中或快照过期返回 409。成功返回 `{ok:true,...}`，错误返回 `{ok:false,code,error}`。金额分字段为整数，元字段最多两位小数。
 
@@ -24,7 +24,7 @@ Node.js 22.13+，纯 ESM，无第三方运行依赖。用 dsh 或 Orca 的 stdio
 | `store_order_fulfill` | POST `/orders/fulfill` | `orderId,action`，可选 `lineNo,note,requestId`，支持 `start,complete,after_sale`，传 `lineNo` 只更新该订单行，核款仍由管理员操作 |
 | `store_order_request_refund` | POST `/approvals` | `orderId`、可选 `amountCents`，省略退剩余全额，工具组装 `refund_order` |
 | `store_products_list` | GET `/products` | `products[]`、`spuGroups[].skus[]`，含 `sources[]` 与 `purchaseMode,memberOnly,deliveryLabel,tutorialSlug,content,tutorials[]` |
-| `store_product_upsert` | POST `/products/upsert` | `skuId` 加变化字段，新建需 `name,priceCents`。支持 `memberPriceCents,active,checkoutMode,spuId,specLabel,purchaseMode,deliveryLabel,tutorialSlug,detailMd,usageSteps,deliveryNote` 等商品字段。返回 `preview` 和执行后的 `product` |
+| `store_product_upsert` | POST `/products/upsert` | `skuId` 加变化字段，新建需 `name,priceCents`。支持 `memberPriceCents,active,checkoutMode,inventoryMode,serviceQuota,spuId,specLabel,purchaseMode,deliveryLabel,tutorialSlug,detailMd,usageSteps,deliveryNote` 等商品字段。返回 `preview` 和执行后的 `product` |
 | `store_spu_add_sku` | POST `/spus/:spuId/skus` | `spuId,skuId,specLabel,priceCents`，可选其它商品字段 |
 | `store_sources_list` | GET `/sources` | 可选 `?skuId=`，返回 `sources[]`，旧渠道用 `legacy:SKU` 作为 ID |
 | `store_source_upsert` | POST `/sources/upsert` | `skuId`，新增给 `name`，更新给 `id` 或 `sourceId`。返回 `source,sources,primarySourceId,switched,autoOffline,readyToRelist,memberMarginPct,lowMargin` |
@@ -34,8 +34,27 @@ Node.js 22.13+，纯 ESM，无第三方运行依赖。用 dsh 或 Orca 的 stdio
 | `store_stock_import` | POST `/stock/import` | `skuId,codes[]`，返回 `added,duplicates,total` |
 | `store_approvals_list` | GET `/approvals` | 可选 `?status=pending` 或 `all` 等，返回 `approvals[]` |
 | `store_audit_logs_list` | GET `/audit-logs` | 返回 `logs[]` 含 `id,actor,action,targetType,targetId,reason,before,after,createdAt` |
+| `store_inventory_adjust` | POST `/inventory/adjust` | 单项 `skuId,inventoryMode?,setQuota?,delta?` 或 `items[]`（1–100 项）。`inventoryMode` 为 `card_pool,quota,unlimited`；`setQuota` 绝对名额（≥0），`delta` 相对变化（整数或 `+10`/`-2`）。对 `card_pool` 做数字调整返回 400 `CARD_POOL_REQUIRES_STOCK_IMPORT`：`卡密商品请使用 store_stock_import 导入真实卡密，或先切换为 quota/unlimited 模式`。返回 `items[].before/after,updated` |
+| `store_coupons_list` | GET `/coupons` | 返回 `coupons[],total` |
+| `store_coupon_upsert` | POST `/coupons/upsert` | `code` 必填；可传 `title,discountType(fixed_cents/percent),discountValue,minAmountCents/minAmount,applicableSkus/applicableSkusJson,maxUses,startsAt,expiresAt,active`。返回 `created,coupon` |
+| `store_coupon_delete` | POST `/coupons/delete` | `code`，返回 `code,deleted,coupon`（删除前快照） |
+| `store_config_get` | GET `/config` | 返回 `config`：`membershipAnnualPriceCents/Yuan,memberMonthlyOrderLimit,memberAnnualOrderLimit,lowStockThreshold,notifyEnabled,notifyOnPaid,notifyOnManualOrder,notifyOnLowStock,notifyOnAiHeartbeat,feishu{webhookConfigured,webhookMasked,hasSigningSecret,source}`，不返回密钥 |
+| `store_config_update` | POST `/config` | 仅白名单字段：`membershipAnnualPriceCents/Yuan,memberMonthlyOrderLimit,memberAnnualOrderLimit,lowStockThreshold,notifyEnabled,notifyOnPaid,notifyOnManualOrder,notifyOnLowStock,notifyOnAiHeartbeat`。敏感字段返回 400 `FORBIDDEN_CONFIG_FIELD`，未知字段返回 400 `INVALID_CONFIG_FIELD`。会员年卡价降幅 >25% 按资金安全锁转 202 审批（`action=config_update`） |
+| `store_terms_get` | GET `/terms` | 返回 `terms{termsTitle,termsContent,afterSaleNotice,contactWechat,memberQuotaPolicy,updatedAt}` |
+| `store_terms_update` | POST `/terms` | 可传 `termsTitle,termsContent,afterSaleNotice,contactWechat`，返回更新后的 `terms` |
+| `store_product_delete` | POST `/products/delete` | `skuId`。`store-pro` 返回 409 `STORE_PRO_PROTECTED`；存在历史订单时安全降级为 `active=0` 停售（`degraded:true,action:'offline'`），无订单时删除并保留审计快照，支持回滚 |
+| `store_heartbeat` | POST `/heartbeat` | `status` 为 `online,degraded,error,maintenance`（默认 `online`），可选 `summary`（≤500）、`timeoutMinutes`（1–1440，默认沿用或 90）。返回 `heartbeat,recovered`；恢复心跳会清除告警并推送恢复通知 |
+| `store_heartbeats_list` | GET `/heartbeat` | 可选 `?actor=`，返回 `heartbeats[],total,online,timedOut` |
 
 `DELETE /api/ai/sources/:id` 接受 JSON 写入选项，删除后重算。`GET /api/admin/products`、`POST /api/admin/console/orders` 和 `/api/admin/console/order-detail` 在商品或订单对象上附带 `sources[]`，订单另有 `actualSourcing`，未登记时为 `null`。估算按当前主源单价乘数量，真实成本按整单录入，组合单毛利剔除加购会员金额。未登记成本的订单不计入相应毛利汇总。
+
+## 库存模式
+
+`store_products.inventory_mode` 取 `card_pool`（按可用卡密计数）、`quota`（按 `service_quota` 名额计数，≤0 即售罄并阻断下单，下单锁定扣减、取消/退款幂等返还）、`unlimited`（虚拟/会员等不限库存，展示 `stockRemaining:999,stockStatus:'unlimited'`，不参与低库存/售罄告警）。`/api/store/catalog`、`/api/admin/products`、`/api/ai/products` 均附带 `inventoryMode,serviceQuota`，原有 `stockStatus,stockRemaining,lowStock` 保持兼容。`store_brief` 的 `lowStockSkus/outOfStockSkus` 只统计 `card_pool/quota`，排除 `unlimited`。
+
+## 云端店长心跳
+
+`POST /api/ai/heartbeat` 写入 `ai_agent_heartbeats`（按 `actor` upsert），`GET /api/ai/heartbeat` 返回 `heartbeats[],total,online,timedOut`，`store_brief` 附带 `heartbeats{total,online,timedOut,items}`。`scheduled` 入口同时执行货源巡检与心跳巡检：对 `alert_enabled=1` 且超过 `timeoutMinutes` 未心跳的记录复用飞书推送离线告警（同一离线段只告警一次，默认 6 小时冷却后再次提醒），成功后写 `alerted_at` 防刷；下次心跳自动清除告警状态并发送“云端店长已恢复上线”通知。飞书开关 `notifyOnAiHeartbeat` 默认开启，可由 `store_config_update` 调整。
 
 ## 货源与巡检
 
@@ -64,7 +83,8 @@ AI 对任一 SKU 的常规价或有效会员价单次降幅超过 25% 时，整�
 | GET `/approvals?status=pending` 或 `all` | `approvals[]` 含 `id,actor,action,targetId,payload,summary,reason,status,reviewedBy,reviewedAt,reviewNote,result,createdAt,updatedAt` |
 | POST `/approvals/:id/approve` 或 `/reject` | 可带 `reviewNote`，返回 `approvalId,status,result`。仅 `pending` 可处理一次。批准后 `approved` 转 `executed` 或 `failed`，拒绝为 `rejected`。原路退款沿用支付宝验签，人工单按既有线下退款登记，网关处理中需继续查退款状态 |
 | GET `/audit-logs` | `logs[]`，同上 |
-| POST `/audit-logs/:id/rollback` | 支持 `source_switch,auto_offline,reprice,product_upsert`。恢复变更前快照并记录 `rollback`。断货回滚也会恢复原货源状态，执行前核对可售性 |
+| POST `/audit-logs/:id/rollback` | 支持 `source_switch,auto_offline,reprice,product_upsert,inventory_adjust,coupon_upsert,coupon_delete,config_update,terms_update,product_delete`。恢复变更前快照并记录 `rollback`。断货回滚也会恢复原货源状态，执行前核对可售性 |
+| GET `/heartbeats?actor=` | 老板查询全部云端店长心跳，字段同 `/api/ai/heartbeat` |
 | GET `/token/status` | `enabled,prefix,source,updatedAt`，仅显示脱敏前缀 |
 | POST `/token/rotate` | 仅本次返回 `token`，D1 存储随机盐和 SHA-256 摘要，立即取代环境变量 |
 | POST `/token/revoke` | 吊销动态令牌并禁用环境令牌回退，重新签发后才能继续使用 |

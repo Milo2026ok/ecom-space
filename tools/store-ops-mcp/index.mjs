@@ -47,6 +47,8 @@ const product = {
   fulfillmentKind: choice('manual_service', 'membership_annual', 'voucher_topup', 'bundle_pro_plus_sku'),
   bundleTargetSku: string(48),
   checkoutMode: choice('manual', 'online', 'inquiry'),
+  inventoryMode: choice('card_pool', 'quota', 'unlimited'),
+  serviceQuota: int,
   purchaseMode: choice('guest', 'member_only'),
   deliveryLabel: string(60),
   tutorialSlug: { type: ['string', 'null'], maxLength: 64, pattern: '^[a-z0-9][a-z0-9-]{1,63}$' },
@@ -218,6 +220,116 @@ tool(
   'GET',
 );
 tool('audit_logs_list', '查询操作审计 / List operation history', 'audit-logs', {}, [], 'GET');
+tool(
+  'inventory_adjust',
+  '调整库存模式与名额：card_pool 仅可切换模式，quota/unlimited 支持 setQuota 或 delta / Adjust inventory mode and service quota',
+  'inventory/adjust',
+  {
+    skuId,
+    inventoryMode: choice('card_pool', 'quota', 'unlimited'),
+    setQuota: int,
+    delta: { type: ['string', 'number'] },
+    items: array(
+      obj(
+        {
+          skuId,
+          inventoryMode: choice('card_pool', 'quota', 'unlimited'),
+          setQuota: int,
+          delta: { type: ['string', 'number'] },
+        },
+        ['skuId'],
+      ),
+    ),
+    ...changes,
+  },
+);
+tool('coupons_list', '查询全部优惠券 / List coupons', 'coupons', {}, [], 'GET');
+tool(
+  'coupon_upsert',
+  '创建或更新优惠券 / Create or patch coupon',
+  'coupons/upsert',
+  {
+    code: { ...string(32), minLength: 3, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{2,31}$' },
+    title: string(120),
+    discountType: choice('fixed_cents', 'percent'),
+    discountValue: { ...int, minimum: 1 },
+    minAmountCents: int,
+    minAmount: money,
+    applicableSkus: { type: ['array', 'null'], items: string(64), maxItems: 100 },
+    applicableSkusJson: { type: ['string', 'null'], maxLength: 4000 },
+    maxUses: int,
+    startsAt: { type: ['string', 'null'], maxLength: 64 },
+    expiresAt: { type: ['string', 'null'], maxLength: 64 },
+    active: bool,
+    ...changes,
+  },
+  ['code'],
+);
+tool(
+  'coupon_delete',
+  '删除优惠券 / Delete coupon',
+  'coupons/delete',
+  { code: { ...string(32), minLength: 3 }, ...changes },
+  ['code'],
+);
+tool('config_get', '读取非敏感运营配置 / Read non-secret store configuration', 'config', {}, [], 'GET');
+tool(
+  'config_update',
+  '更新白名单运营配置（会员年卡价、会员下单额度、低库存阈值、飞书通知开关） / Update whitelisted store configuration',
+  'config',
+  {
+    membershipAnnualPriceCents: { ...int, minimum: 1 },
+    membershipAnnualPriceYuan: { type: 'number', minimum: 0.01 },
+    memberMonthlyOrderLimit: int,
+    memberAnnualOrderLimit: int,
+    lowStockThreshold: int,
+    notifyEnabled: bool,
+    notifyOnPaid: bool,
+    notifyOnManualOrder: bool,
+    notifyOnLowStock: bool,
+    notifyOnAiHeartbeat: bool,
+    ...changes,
+  },
+);
+tool('terms_get', '读取 /terms/ 条款 / Read store terms', 'terms', {}, [], 'GET');
+tool(
+  'terms_update',
+  '更新 /terms/ 条款 / Update store terms',
+  'terms',
+  {
+    termsTitle: string(120),
+    termsContent: string(12000),
+    afterSaleNotice: string(500),
+    contactWechat: string(80),
+    ...changes,
+  },
+);
+tool(
+  'product_delete',
+  '安全删除商品（历史订单自动降级停售，保护 store-pro） / Safely delete or unlist a product',
+  'products/delete',
+  { skuId, ...changes },
+  ['skuId'],
+);
+tool(
+  'heartbeat',
+  '上报云端店长心跳 / Report store-manager heartbeat',
+  'heartbeat',
+  {
+    status: choice('online', 'degraded', 'error', 'maintenance'),
+    summary: string(500),
+    timeoutMinutes: { ...int, minimum: 1, maximum: 1440 },
+    ...changes,
+  },
+);
+tool(
+  'heartbeats_list',
+  '查询云端店长心跳与离线状态 / List store-manager heartbeats',
+  'heartbeat',
+  { actor: string(100) },
+  [],
+  'GET',
+);
 
 function valid(schema, value) {
   if (Array.isArray(schema.type)) {

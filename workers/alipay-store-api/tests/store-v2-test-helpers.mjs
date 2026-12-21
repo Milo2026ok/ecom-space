@@ -27,10 +27,14 @@ export const MIGRATIONS = {
   '0008': loadMigration('0008_upstream_sourcing_and_feishu_notify.sql'),
   '0009': loadMigration('0009_ai_ops_multi_sources.sql'),
   '0010': loadMigration('0010_store_accounts_cart.sql'),
+  '0011': loadMigration('0011_inventory_mode_and_heartbeat.sql'),
 };
 
 export const FULL_SQL = Object.values(MIGRATIONS).join('\n');
 export const PRE_0010_SQL = ['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009']
+  .map((key) => MIGRATIONS[key])
+  .join('\n');
+export const PRE_0011_SQL = ['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010']
   .map((key) => MIGRATIONS[key])
   .join('\n');
 

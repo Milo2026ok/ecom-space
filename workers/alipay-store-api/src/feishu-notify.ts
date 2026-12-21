@@ -44,7 +44,14 @@ const MAX_SIGNING_SECRET_LENGTH = 256;
 
 export type FeishuConfigSource = 'settings' | 'env' | 'none';
 export type SourceEvent = 'source_switched' | 'sku_auto_offline' | 'challenge_blocked' | 'low_margin';
-export type FeishuEventType = 'order_paid' | 'order_manual' | 'low_stock' | 'test' | SourceEvent;
+export type FeishuEventType =
+  | 'order_paid'
+  | 'order_manual'
+  | 'low_stock'
+  | 'test'
+  | 'ai_heartbeat_offline'
+  | 'ai_heartbeat_recovered'
+  | SourceEvent;
 
 export function scheduleSourceNotify(
   env: Env, ctx: WaitUntilLike | undefined, eventType: SourceEvent,
@@ -62,7 +69,11 @@ export function scheduleSourceNotify(
       summary, [`商品 ${name}（${skuId}）`, message]),
   }));
 }
-export type FeishuSwitchKey = 'notifyOnPaid' | 'notifyOnManualOrder' | 'notifyOnLowStock';
+export type FeishuSwitchKey =
+  | 'notifyOnPaid'
+  | 'notifyOnManualOrder'
+  | 'notifyOnLowStock'
+  | 'notifyOnAiHeartbeat';
 
 /** 与 Cloudflare Workers ExecutionContext 结构兼容的最小接口 */
 export interface WaitUntilLike {
@@ -74,6 +85,7 @@ export interface FeishuNotifyConfig {
   notifyOnPaid: boolean;
   notifyOnManualOrder: boolean;
   notifyOnLowStock: boolean;
+  notifyOnAiHeartbeat: boolean;
   webhookUrl: string;
   signingSecret: string;
   source: FeishuConfigSource;
@@ -84,6 +96,7 @@ export interface FeishuPublicConfig {
   notifyOnPaid: boolean;
   notifyOnManualOrder: boolean;
   notifyOnLowStock: boolean;
+  notifyOnAiHeartbeat: boolean;
   webhookConfigured: boolean;
   webhookMasked: string;
   hasSigningSecret: boolean;
@@ -117,6 +130,7 @@ interface StoredFeishuConfig {
   notifyOnPaid?: boolean;
   notifyOnManualOrder?: boolean;
   notifyOnLowStock?: boolean;
+  notifyOnAiHeartbeat?: boolean;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -301,6 +315,7 @@ async function writeStoredFeishuConfig(
     notifyOnPaid: boolean;
     notifyOnManualOrder: boolean;
     notifyOnLowStock: boolean;
+    notifyOnAiHeartbeat?: boolean;
   },
   nowIso: string
 ): Promise<void> {
@@ -368,12 +383,15 @@ export async function loadFeishuConfig(env: Env): Promise<FeishuNotifyConfig> {
   const notifyOnManualOrder =
     typeof stored?.notifyOnManualOrder === 'boolean' ? stored.notifyOnManualOrder : true;
   const notifyOnLowStock = typeof stored?.notifyOnLowStock === 'boolean' ? stored.notifyOnLowStock : true;
+  const notifyOnAiHeartbeat =
+    typeof stored?.notifyOnAiHeartbeat === 'boolean' ? stored.notifyOnAiHeartbeat : true;
   const enabled = typeof stored?.enabled === 'boolean' ? stored.enabled : Boolean(webhookUrl);
   return {
     enabled,
     notifyOnPaid,
     notifyOnManualOrder,
     notifyOnLowStock,
+    notifyOnAiHeartbeat,
     webhookUrl,
     signingSecret,
     source,
@@ -387,6 +405,7 @@ export function toPublicFeishuConfig(config: FeishuNotifyConfig): FeishuPublicCo
     notifyOnPaid: config.notifyOnPaid,
     notifyOnManualOrder: config.notifyOnManualOrder,
     notifyOnLowStock: config.notifyOnLowStock,
+    notifyOnAiHeartbeat: config.notifyOnAiHeartbeat,
     webhookConfigured: Boolean(config.webhookUrl),
     webhookMasked: config.webhookUrl ? maskFeishuWebhook(config.webhookUrl) : '',
     hasSigningSecret: Boolean(config.signingSecret),
@@ -1293,6 +1312,124 @@ async function notifyLegacyOrderPaid(
   });
 }
 
+export interface AiHeartbeatOfflineCardInput {
+  actor: string;
+  lastHeartbeatAt: string;
+  offlineMinutes: number;
+  timeoutMinutes: number;
+  status: string;
+  summary: string;
+  timeIso?: string;
+}
+
+/** 卡片④：云端店长离线告警（红色 header） */
+export function buildAiHeartbeatOfflineCard(
+  input: AiHeartbeatOfflineCardInput
+): Record<string, unknown> {
+  const title = `云端店长离线告警｜${input.actor} 已离线 ${input.offlineMinutes} 分钟`;
+  const lines: string[] = [];
+  lines.push(`**AI 店长**：${input.actor}`);
+  lines.push(
+    `**最后心跳**：${formatShanghaiTime(parseTimeSafe(input.lastHeartbeatAt))}（Asia/Shanghai）`
+  );
+  lines.push(`**离线时长**：${input.offlineMinutes} 分钟（超时阈值 ${input.timeoutMinutes} 分钟）`);
+  lines.push(`**最近状态**：${input.status || 'online'}`);
+  if (input.summary) lines.push(`**最近摘要**：${input.summary}`);
+  lines.push(
+    `**检测时间**：${formatShanghaiTime(parseTimeSafe(input.timeIso || new Date().toISOString()))}（Asia/Shanghai）`
+  );
+  return buildInteractiveCard('red', title, lines, null);
+}
+
+export interface AiHeartbeatRecoveredCardInput {
+  actor: string;
+  lastHeartbeatAt: string;
+  offlineMinutes?: number;
+  status: string;
+  summary: string;
+  timeIso?: string;
+}
+
+/** 卡片⑤：云端店长恢复上线（绿色 header） */
+export function buildAiHeartbeatRecoveredCard(
+  input: AiHeartbeatRecoveredCardInput
+): Record<string, unknown> {
+  const title = `云端店长已恢复上线｜${input.actor}`;
+  const lines: string[] = [];
+  lines.push(`**AI 店长**：${input.actor}`);
+  lines.push(
+    `**恢复时间**：${formatShanghaiTime(parseTimeSafe(input.timeIso || new Date().toISOString()))}（Asia/Shanghai）`
+  );
+  if (typeof input.offlineMinutes === 'number' && input.offlineMinutes >= 0) {
+    lines.push(`**本次离线**：约 ${input.offlineMinutes} 分钟`);
+  }
+  lines.push(`**当前状态**：${input.status || 'online'}`);
+  if (input.summary) lines.push(`**当前摘要**：${input.summary}`);
+  lines.push('**说明**：离线告警已自动清除。');
+  return buildInteractiveCard('green', title, lines, null);
+}
+
+export interface AiHeartbeatNotifyInput {
+  actor: string;
+  lastHeartbeatAt: string;
+  offlineMinutes: number;
+  timeoutMinutes: number;
+  status: string;
+  summary: string;
+}
+
+export async function notifyAiHeartbeatOffline(
+  env: Env,
+  input: AiHeartbeatNotifyInput
+): Promise<NotifyEventOutcome> {
+  const title = `云端店长离线告警｜${input.actor} 已离线 ${input.offlineMinutes} 分钟`;
+  return dispatchFeishuEvent(env, {
+    eventType: 'ai_heartbeat_offline',
+    dedupKey: `ai_heartbeat_offline:${input.actor}:${input.lastHeartbeatAt}`,
+    orderId: '',
+    skuId: input.actor,
+    switchKey: 'notifyOnAiHeartbeat',
+    summary: title,
+    buildCard: () =>
+      buildAiHeartbeatOfflineCard({
+        ...input,
+        timeIso: new Date().toISOString(),
+      }),
+  });
+}
+
+export function scheduleAiHeartbeatOfflineNotify(
+  env: Env,
+  ctx: WaitUntilLike | undefined,
+  input: AiHeartbeatNotifyInput
+): void {
+  scheduleTask(ctx, () => notifyAiHeartbeatOffline(env, input));
+}
+
+export async function notifyAiHeartbeatRecovered(
+  env: Env,
+  input: AiHeartbeatRecoveredCardInput
+): Promise<NotifyEventOutcome> {
+  const title = `云端店长已恢复上线｜${input.actor}`;
+  return dispatchFeishuEvent(env, {
+    eventType: 'ai_heartbeat_recovered',
+    dedupKey: `ai_heartbeat_recovered:${input.actor}:${input.lastHeartbeatAt}`,
+    orderId: '',
+    skuId: input.actor,
+    switchKey: 'notifyOnAiHeartbeat',
+    summary: title,
+    buildCard: () => buildAiHeartbeatRecoveredCard(input),
+  });
+}
+
+export function scheduleAiHeartbeatRecoveredNotify(
+  env: Env,
+  ctx: WaitUntilLike | undefined,
+  input: AiHeartbeatRecoveredCardInput
+): void {
+  scheduleTask(ctx, () => notifyAiHeartbeatRecovered(env, input));
+}
+
 /* -------------------------------------------------------------------------- */
 /* 非阻塞调度（优先 ctx.waitUntil；测试可 flushFeishuNotifications 等待完成）      */
 /* -------------------------------------------------------------------------- */
@@ -1424,6 +1561,8 @@ export async function handleAdminNotifyConfigUpdate(
     notifyOnManualOrder:
       typeof stored.notifyOnManualOrder === 'boolean' ? stored.notifyOnManualOrder : true,
     notifyOnLowStock: typeof stored.notifyOnLowStock === 'boolean' ? stored.notifyOnLowStock : true,
+    notifyOnAiHeartbeat:
+      typeof stored.notifyOnAiHeartbeat === 'boolean' ? stored.notifyOnAiHeartbeat : true,
   };
 
   const enabledPatch = readBooleanPatch(
@@ -1449,6 +1588,12 @@ export async function handleAdminNotifyConfigUpdate(
     ['notifyOnLowStock', 'notify_on_low_stock'],
     'INVALID_NOTIFY_SWITCH',
     'notifyOnLowStock 必须为布尔值'
+  );
+  const notifyOnAiHeartbeatPatch = readBooleanPatch(
+    body,
+    ['notifyOnAiHeartbeat', 'notify_on_ai_heartbeat'],
+    'INVALID_NOTIFY_SWITCH',
+    'notifyOnAiHeartbeat 必须为布尔值'
   );
 
   const clearWebhook = readBooleanPatch(
@@ -1506,6 +1651,7 @@ export async function handleAdminNotifyConfigUpdate(
   if (notifyOnPaidPatch !== undefined) next.notifyOnPaid = notifyOnPaidPatch;
   if (notifyOnManualPatch !== undefined) next.notifyOnManualOrder = notifyOnManualPatch;
   if (notifyOnLowStockPatch !== undefined) next.notifyOnLowStock = notifyOnLowStockPatch;
+  if (notifyOnAiHeartbeatPatch !== undefined) next.notifyOnAiHeartbeat = notifyOnAiHeartbeatPatch;
   const effectiveWebhookUrl = next.webhookUrl || envFallbackUrl;
   if (enabledPatch !== undefined) {
     next.enabled = enabledPatch;
