@@ -1738,6 +1738,67 @@ export const CONSOLE_HTML = `<!doctype html>
     gap: 14px;
     margin-top: 14px;
   }
+  .ai-heartbeat-card {
+    margin-bottom: 14px;
+  }
+  .ai-heartbeat-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .ai-heartbeat-item {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    padding: 12px;
+    min-width: 0;
+  }
+  .ai-heartbeat-item.is-online {
+    border-color: var(--ok-border);
+    background: #FAFEFB;
+  }
+  .ai-heartbeat-item.is-timeout {
+    border-color: var(--danger-border);
+    background: #FFFBFB;
+  }
+  .ai-heartbeat-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .ai-heartbeat-summary {
+    font-size: 13px;
+    color: var(--ink);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    margin-bottom: 6px;
+  }
+  .ai-heartbeat-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .ai-heartbeat-alert-line {
+    margin-top: 6px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--danger-border);
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: 11.5px;
+    overflow-wrap: anywhere;
+  }
+  @media (min-width: 900px) {
+    .ai-heartbeat-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .ai-risk-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -2601,7 +2662,7 @@ export const CONSOLE_HTML = `<!doctype html>
               <span>启用飞书机器人推送</span>
             </label>
           </div>
-          <div class="form-grid-3" style="margin-bottom:12px">
+          <div class="form-grid-2" style="margin-bottom:12px">
             <label class="check-row">
               <input id="fn-notify-paid" type="checkbox" checked>
               <span>新订单支付成功推送（推荐）</span>
@@ -2613,6 +2674,10 @@ export const CONSOLE_HTML = `<!doctype html>
             <label class="check-row">
               <input id="fn-notify-low-stock" type="checkbox" checked>
               <span>卡密低库存 / 缺货预警</span>
+            </label>
+            <label class="check-row">
+              <input id="fn-notify-ai-heartbeat" type="checkbox" checked>
+              <span>云端 AI 店长掉线 / 恢复告警</span>
             </label>
           </div>
 
@@ -2867,6 +2932,26 @@ export const CONSOLE_HTML = `<!doctype html>
       </div>
 
       <div id="ai-check-result-box" class="check-summary-card hidden"></div>
+
+      <!-- Top: Cloud AI Manager Heartbeat Status -->
+      <div id="ai-heartbeat-card" class="card card-pad ai-heartbeat-card">
+        <div class="section-head" style="margin-bottom:10px">
+          <div>
+            <h2 class="section-title">云端店长心跳状态</h2>
+            <span class="section-sub">实时展示各 AI 店长最近心跳、运行状态、超时阈值与飞书掉线告警状态</span>
+          </div>
+          <div class="action-row" style="align-items:center">
+            <div id="ai-heartbeat-summary-badges" class="feishu-status-badges">
+              <span class="badge badge-neutral">加载中…</span>
+            </div>
+            <button type="button" id="btn-ai-heartbeat-refresh" class="btn btn-xs">刷新心跳</button>
+          </div>
+        </div>
+        <div id="ai-heartbeat-list" class="ai-heartbeat-grid">
+          <div class="empty-state" style="padding:18px 14px">加载云端店长心跳中…</div>
+        </div>
+      </div>
+
       <div id="ai-brief-kpis" class="kpi-grid"></div>
       <div id="ai-brief-risks" class="ai-risk-grid"></div>
 
@@ -3113,6 +3198,9 @@ export const CONSOLE_HTML = `<!doctype html>
     sourcesDrawerLastCheck: null,
     aiOpsSchemaNotReady: false,
     aiBrief: null,
+    aiHeartbeats: [],
+    aiHeartbeatSummary: { total: 0, online: 0, timedOut: 0 },
+    aiHeartbeatSchemaNotReady: false,
     aiApprovals: [],
     aiApprovalFilter: 'pending',
     aiTokenStatus: null,
@@ -3324,6 +3412,8 @@ export const CONSOLE_HTML = `<!doctype html>
     if (eventType === 'order_paid') return { text: '支付成功', cls: 'badge-ok' };
     if (eventType === 'order_manual') return { text: '预约单', cls: 'badge-info' };
     if (eventType === 'low_stock') return { text: '低库存', cls: 'badge-warn' };
+    if (eventType === 'ai_heartbeat_offline') return { text: '店长离线', cls: 'badge-danger' };
+    if (eventType === 'ai_heartbeat_recovered') return { text: '店长恢复', cls: 'badge-ok' };
     if (eventType === 'test') return { text: '连通测试', cls: 'badge-accent' };
     return { text: eventType || '通知', cls: 'badge-neutral' };
   }
@@ -3487,6 +3577,9 @@ export const CONSOLE_HTML = `<!doctype html>
     state.sourcesDrawerLastCheck = null;
     state.aiOpsSchemaNotReady = false;
     state.aiBrief = null;
+    state.aiHeartbeats = [];
+    state.aiHeartbeatSummary = { total: 0, online: 0, timedOut: 0 };
+    state.aiHeartbeatSchemaNotReady = false;
     state.aiApprovals = [];
     state.aiTokenStatus = null;
     state.aiAuditLogs = [];
@@ -3601,6 +3694,74 @@ export const CONSOLE_HTML = `<!doctype html>
     var m = String(mode || 'guest').trim().toLowerCase();
     if (m === 'member_only') return { text: '仅会员', cls: 'badge-accent' };
     return { text: '游客可购', cls: 'badge-neutral' };
+  }
+
+  function isValidInventoryMode(raw) {
+    return raw === 'card_pool' || raw === 'quota' || raw === 'unlimited';
+  }
+
+  function inferDefaultInventoryMode(p) {
+    var src = p || {};
+    var sku = String(src.skuId || src.sku_id || '');
+    var ff = String(src.fulfillmentKind || src.fulfillment_kind || '');
+    if (sku === 'store-pro' || ff === 'membership_annual' || ff === 'bundle_pro_plus_sku') {
+      return 'unlimited';
+    }
+    return 'card_pool';
+  }
+
+  function getProductInventoryInfo(p) {
+    var src = p || {};
+    var rawMode = src.inventoryMode !== undefined ? src.inventoryMode : src.inventory_mode;
+    var mode = isValidInventoryMode(rawMode) ? rawMode : inferDefaultInventoryMode(src);
+    var rawQuota = src.serviceQuota !== undefined ? src.serviceQuota : src.service_quota;
+    var quotaNum = Number(rawQuota);
+    var serviceQuota = isFinite(quotaNum) && quotaNum > 0 ? Math.trunc(quotaNum) : 0;
+    var rawRem = src.stockRemaining !== undefined ? src.stockRemaining : (src.remaining !== undefined ? src.remaining : 0);
+    var remNum = Number(rawRem);
+    var stockRemaining = isFinite(remNum) && remNum > 0 ? Math.trunc(remNum) : 0;
+    if (mode === 'unlimited') {
+      return {
+        mode: 'unlimited',
+        serviceQuota: serviceQuota,
+        label: '不限量',
+        stockText: '不限量',
+        modeBadgeText: '不限量',
+        modeBadgeCls: 'badge-info',
+        isUnlimited: true,
+        isLow: false,
+        isOutOfStock: false
+      };
+    }
+    if (mode === 'quota') {
+      var qOut = serviceQuota <= 0;
+      var qLow = !qOut && !!src.lowStock;
+      return {
+        mode: 'quota',
+        serviceQuota: serviceQuota,
+        label: '按名额接单',
+        stockText: '可售名额 ' + serviceQuota,
+        modeBadgeText: '按名额',
+        modeBadgeCls: 'badge-accent',
+        isUnlimited: false,
+        isLow: qLow,
+        isOutOfStock: qOut
+      };
+    }
+    var cAuto = isAutoIssuedSku(src.skuId || src.sku_id);
+    var cOut = !cAuto && stockRemaining <= 0;
+    var cLow = !cAuto && !cOut && !!src.lowStock;
+    return {
+      mode: 'card_pool',
+      serviceQuota: serviceQuota,
+      label: '卡密池发货',
+      stockText: '卡密余量 ' + stockRemaining,
+      modeBadgeText: '卡密池',
+      modeBadgeCls: 'badge-neutral',
+      isUnlimited: false,
+      isLow: cLow,
+      isOutOfStock: cOut
+    };
   }
 
   function parseStringListField(raw) {
@@ -3945,7 +4106,7 @@ export const CONSOLE_HTML = `<!doctype html>
     ];
     if (TUTORIALS_UI_ENABLED) tasks.push(loadTutorials(true));
     if (state.activeTab === 'ai-ops') {
-      tasks.push(loadAiApprovals(true), loadAiTokenStatus(true), loadAiAuditLogs(true));
+      tasks.push(loadAiHeartbeats(true), loadAiApprovals(true), loadAiTokenStatus(true), loadAiAuditLogs(true));
     }
     return Promise.all(tasks).then(function () {
       setRefreshing(false);
@@ -4534,7 +4695,11 @@ export const CONSOLE_HTML = `<!doctype html>
           ? '<button type="button" class="btn btn-xs" data-copy-text="' + escapeHtml(directUrl) + '" data-copy-label="商品直达链接">复制直达链接</button>'
           : '<button type="button" class="btn btn-xs" disabled title="商品已下架，直达链接已停用">已下架（链接停用）</button>';
         var origHtml = Number(p.originalPrice) > 0 ? '<span class="cell-sub" style="text-decoration:line-through">原价 ¥' + escapeHtml(formatMoney(p.originalPrice)) + '</span>' : '';
-        var stockCls = p.lowStock && !isAutoIssuedSku(p.skuId) ? 'color:var(--warn);font-weight:700' : '';
+        var invInfo = getProductInventoryInfo(p);
+        var stockCls = invInfo.isUnlimited
+          ? 'color:var(--ok);font-weight:600'
+          : (invInfo.isOutOfStock ? 'color:var(--danger);font-weight:700' : (invInfo.isLow ? 'color:var(--warn);font-weight:700' : ''));
+        var invModeBadgeHtml = '<span class="badge ' + invInfo.modeBadgeCls + '" data-inventory-mode-badge="' + escapeHtml(invInfo.mode) + '">' + escapeHtml(invInfo.modeBadgeText) + '</span>';
         var specText = (p.specLabel && String(p.specLabel).trim()) ? String(p.specLabel).trim() : '';
         var specBadgeHtml = isPro
           ? '<span class="spec-chip is-empty">固定权益</span>'
@@ -4572,8 +4737,11 @@ export const CONSOLE_HTML = `<!doctype html>
             '</td>' +
             '<td><span class="badge ' + cm.cls + '">' + escapeHtml(cm.text) + '</span></td>' +
             '<td class="num">' +
-              '<div style="' + stockCls + '">库存 ' + escapeHtml(p.stockRemaining) + '</div>' +
-              '<span class="cell-sub">已售 ' + escapeHtml(p.soldCount) + '</span>' +
+              '<div style="' + stockCls + '" data-inventory-stock="' + escapeHtml(invInfo.mode) + '">' + escapeHtml(invInfo.stockText) + '</div>' +
+              '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:3px">' +
+                invModeBadgeHtml +
+                '<span class="cell-sub" style="margin-top:0">已售 ' + escapeHtml(p.soldCount) + '</span>' +
+              '</div>' +
             '</td>' +
             '<td>' + statusBadge + '</td>' +
             '<td>' +
@@ -4604,7 +4772,8 @@ export const CONSOLE_HTML = `<!doctype html>
               '<span class="mono">' + escapeHtml(p.skuId) + '</span>' +
               '<span style="color:var(--accent);font-weight:600">会员 ¥' + escapeHtml(formatMoney(p.memberPrice)) + '</span>' +
               (Number(p.originalPrice) > 0 ? '<span style="text-decoration:line-through">原价 ¥' + escapeHtml(formatMoney(p.originalPrice)) + '</span>' : '') +
-              '<span>库存 ' + escapeHtml(p.stockRemaining) + '</span>' +
+              '<span style="' + stockCls + '" data-inventory-stock="' + escapeHtml(invInfo.mode) + '">' + escapeHtml(invInfo.stockText) + '</span>' +
+              invModeBadgeHtml +
               '<span>已售 ' + escapeHtml(p.soldCount) + '</span>' +
             '</div>' +
             sourcesSummaryHtml +
@@ -4687,6 +4856,8 @@ export const CONSOLE_HTML = `<!doctype html>
       bundleTargetSku: '',
       requiresAccountInput: true,
       accountInputLabel: '代充账号 / 官方链接',
+      inventoryMode: 'card_pool',
+      serviceQuota: 0,
       stockThreshold: 5,
       sortOrder: 100,
       spuId: '',
@@ -4811,6 +4982,7 @@ export const CONSOLE_HTML = `<!doctype html>
           '</div>' +
         '</div>';
 
+    var pInv = getProductInventoryInfo(p);
     var bodyHtml =
       '<div id="drawer-action-error" class="alert alert-danger hidden" role="alert"></div>' +
       '<form id="form-product-upsert">' +
@@ -4933,6 +5105,22 @@ export const CONSOLE_HTML = `<!doctype html>
           '<div id="pf-bundle-wrap" class="form-row' + (p.fulfillmentKind === 'bundle_pro_plus_sku' ? '' : ' hidden') + '">' +
             '<label class="field-label" for="pf-bundle-target">组合包附带目标 SKU</label>' +
             '<input id="pf-bundle-target" class="input mono" type="text" value="' + escapeHtml(p.bundleTargetSku) + '" placeholder="例如：chatgpt-plus">' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="form-row">' +
+              '<label class="field-label" for="pf-inventory-mode">库存模式</label>' +
+              '<select id="pf-inventory-mode" class="select">' +
+                '<option value="card_pool"' + (pInv.mode === 'card_pool' ? ' selected' : '') + '>卡密池发货 (card_pool)</option>' +
+                '<option value="quota"' + (pInv.mode === 'quota' ? ' selected' : '') + '>按名额接单 (quota)</option>' +
+                '<option value="unlimited"' + (pInv.mode === 'unlimited' ? ' selected' : '') + '>不限量 (unlimited)</option>' +
+              '</select>' +
+              '<div class="form-hint">卡密池以未发卡密数为准；按名额下单锁名额、取消/退款返还；不限量不触发低库存告警。</div>' +
+            '</div>' +
+            '<div id="pf-service-quota-wrap" class="form-row' + (pInv.mode === 'quota' ? '' : ' hidden') + '">' +
+              '<label class="field-label" for="pf-service-quota">可售名额（非负整数）</label>' +
+              '<input id="pf-service-quota" class="input num" type="number" step="1" min="0" max="1000000000" value="' + escapeHtml(pInv.serviceQuota) + '" placeholder="例如：20">' +
+              '<div class="form-hint">仅「按名额接单」模式生效，0 表示暂无可售名额。</div>' +
+            '</div>' +
           '</div>' +
           '<div class="form-grid-2">' +
             '<div class="form-row">' +
@@ -5119,6 +5307,14 @@ export const CONSOLE_HTML = `<!doctype html>
       });
     }
 
+    var invModeSel = $('pf-inventory-mode');
+    var invQuotaWrap = $('pf-service-quota-wrap');
+    if (invModeSel && invQuotaWrap) {
+      invModeSel.addEventListener('change', function () {
+        invQuotaWrap.classList.toggle('hidden', invModeSel.value !== 'quota');
+      });
+    }
+
     var tutSel = $('pf-tutorial-slug');
     if (tutSel) {
       tutSel.addEventListener('change', function () {
@@ -5209,10 +5405,21 @@ export const CONSOLE_HTML = `<!doctype html>
           bundleTargetSku: $('pf-fulfillment-kind').value === 'bundle_pro_plus_sku' ? $('pf-bundle-target').value.trim() : '',
           requiresAccountInput: $('pf-req-account').checked,
           accountInputLabel: $('pf-account-label').value.trim(),
+          inventoryMode: $('pf-inventory-mode') ? $('pf-inventory-mode').value : 'card_pool',
           stockThreshold: Math.max(0, parseInt($('pf-threshold').value, 10) || 0),
           sortOrder: parseInt($('pf-sort').value, 10) || 100,
           active: $('pf-active').checked
         };
+
+        if (payload.inventoryMode === 'quota' && $('pf-service-quota')) {
+          var rawQuotaStr = String($('pf-service-quota').value || '').trim();
+          var quotaVal = rawQuotaStr === '' ? 0 : Number(rawQuotaStr);
+          if (!isFinite(quotaVal) || Math.floor(quotaVal) !== quotaVal || quotaVal < 0 || quotaVal > 1000000000) {
+            showDrawerActionError('可售名额必须为 0 至 1000000000 之间的整数');
+            return;
+          }
+          payload.serviceQuota = quotaVal;
+        }
 
         if (skuId !== 'store-pro' && $('pf-spu-id')) {
           var spuIdVal = ($('pf-spu-id').value || '').trim();
@@ -6963,6 +7170,7 @@ export const CONSOLE_HTML = `<!doctype html>
     if ($('fn-notify-paid')) $('fn-notify-paid').checked = !!cfg.notifyOnPaid;
     if ($('fn-notify-manual')) $('fn-notify-manual').checked = !!cfg.notifyOnManualOrder;
     if ($('fn-notify-low-stock')) $('fn-notify-low-stock').checked = !!cfg.notifyOnLowStock;
+    if ($('fn-notify-ai-heartbeat')) $('fn-notify-ai-heartbeat').checked = cfg.notifyOnAiHeartbeat !== false;
 
     var clearWebhookBtn = $('btn-feishu-clear-webhook');
     if (clearWebhookBtn) {
@@ -7295,17 +7503,38 @@ export const CONSOLE_HTML = `<!doctype html>
 
     for (var i = 0; i < baseStock.length; i++) {
       var item = baseStock[i];
+      var linkedProd = state.products.find(function (x) { return x.skuId === item.skuId; }) || null;
+      var stockInv = getProductInventoryInfo({
+        skuId: item.skuId,
+        fulfillmentKind: linkedProd ? linkedProd.fulfillmentKind : '',
+        inventoryMode: item.inventoryMode !== undefined ? item.inventoryMode : (linkedProd ? linkedProd.inventoryMode : undefined),
+        serviceQuota: item.serviceQuota !== undefined ? item.serviceQuota : (linkedProd ? linkedProd.serviceQuota : 0),
+        stockRemaining: item.remaining,
+        lowStock: item.lowStock
+      });
       var autoIss = isAutoIssuedSku(item.skuId);
       var rem = Number(item.remaining) || 0;
-      var qtyCls = rem === 0 ? (autoIss ? '' : 'zero') : (item.lowStock ? 'low' : 'ok');
-      var cardLow = item.lowStock && !autoIss;
+      var qtyCls = stockInv.isUnlimited
+        ? 'ok'
+        : (stockInv.mode === 'quota'
+            ? (stockInv.isOutOfStock ? 'zero' : (stockInv.isLow ? 'low' : 'ok'))
+            : (rem === 0 ? (autoIss ? '' : 'zero') : (item.lowStock ? 'low' : 'ok')));
+      var cardLow = !stockInv.isUnlimited && stockInv.isLow;
       var typeBadge = item.type === 'membership'
         ? '<span class="badge badge-info">主站会员</span>'
         : '<span class="badge badge-neutral">商店商品</span>';
-      var autoBadge = autoIss
-        ? '<span class="badge badge-ok">自动签发</span>'
-        : (item.lowStock ? '<span class="badge badge-warn">低库存</span>' : '');
-      var kvD1 = 'KV ' + (item.kvRemaining || 0) + (item.d1Remaining !== null && item.d1Remaining !== undefined ? ' · D1 ' + item.d1Remaining : '');
+      var modeBadge = '<span class="badge ' + stockInv.modeBadgeCls + '">' + escapeHtml(stockInv.modeBadgeText) + '</span>';
+      var autoBadge = stockInv.isUnlimited
+        ? ''
+        : (autoIss
+            ? '<span class="badge badge-ok">自动签发</span>'
+            : (stockInv.isOutOfStock ? '<span class="badge badge-danger">无库存</span>' : (stockInv.isLow ? '<span class="badge badge-warn">低库存</span>' : '')));
+      var qtyDisplay = stockInv.isUnlimited ? '不限量' : String(stockInv.mode === 'quota' ? stockInv.serviceQuota : rem);
+      var kvD1 = stockInv.isUnlimited
+        ? '不扣卡密'
+        : (stockInv.mode === 'quota'
+            ? '按名额扣减'
+            : ('KV ' + (item.kvRemaining || 0) + (item.d1Remaining !== null && item.d1Remaining !== undefined ? ' · D1 ' + item.d1Remaining : '')));
 
       listHtml +=
         '<div class="stock-card ' + (cardLow ? 'is-low' : '') + '">' +
@@ -7313,19 +7542,20 @@ export const CONSOLE_HTML = `<!doctype html>
             '<div class="stock-name">' + escapeHtml(item.name || item.skuId) + '</div>' +
             '<div class="stock-sub">' +
               '<span class="mono">' + escapeHtml(item.skuId) + '</span>' +
-              typeBadge + autoBadge +
+              typeBadge + modeBadge + autoBadge +
             '</div>' +
           '</div>' +
           '<div class="stock-right">' +
             '<div class="stock-qty-box">' +
-              '<div class="stock-qty num ' + qtyCls + '">' + escapeHtml(rem) + '</div>' +
+              '<div class="stock-qty num ' + qtyCls + '">' + escapeHtml(qtyDisplay) + '</div>' +
               '<div class="stock-qty-detail num">' + escapeHtml(kvD1) + '</div>' +
             '</div>' +
             '<button type="button" class="btn btn-xs" data-select-stock-sku="' + escapeHtml(item.skuId) + '">补货</button>' +
           '</div>' +
         '</div>';
 
-      optsHtml += '<option value="' + escapeHtml(item.skuId) + '">' + escapeHtml((item.name || item.skuId) + ' (' + item.skuId + ') · 余 ' + rem) + '</option>';
+      var optSuffix = stockInv.isUnlimited ? '不限量' : (stockInv.mode === 'quota' ? ('名额 ' + stockInv.serviceQuota) : ('余 ' + rem));
+      optsHtml += '<option value="' + escapeHtml(item.skuId) + '">' + escapeHtml((item.name || item.skuId) + ' (' + item.skuId + ') · ' + optSuffix) + '</option>';
     }
 
     $('stock-list').innerHTML = listHtml || '<div class="empty-state">暂无 SKU 库存信息</div>';
@@ -8629,7 +8859,8 @@ export const CONSOLE_HTML = `<!doctype html>
       enabled: $('fn-enabled').checked,
       notifyOnPaid: $('fn-notify-paid').checked,
       notifyOnManualOrder: $('fn-notify-manual').checked,
-      notifyOnLowStock: $('fn-notify-low-stock').checked
+      notifyOnLowStock: $('fn-notify-low-stock').checked,
+      notifyOnAiHeartbeat: $('fn-notify-ai-heartbeat') ? $('fn-notify-ai-heartbeat').checked : true
     };
     var rawUrl = ($('fn-webhook-url').value || '').trim();
     if (rawUrl) payload.webhookUrl = rawUrl;
@@ -8941,9 +9172,108 @@ export const CONSOLE_HTML = `<!doctype html>
     });
   }
 
+  function loadAiHeartbeats(silent) {
+    return apiCall('/api/admin/ai/heartbeats', undefined, { method: 'GET' }).then(function (res) {
+      if (!res.ok || !res.json) {
+        if (res.code === 'STORE_SCHEMA_NOT_READY' || res.code === 'OPS_SCHEMA_NOT_READY') {
+          state.aiHeartbeatSchemaNotReady = true;
+          state.aiHeartbeats = [];
+          state.aiHeartbeatSummary = { total: 0, online: 0, timedOut: 0 };
+          renderAiHeartbeats();
+          return;
+        }
+        if (!silent && res.status !== 401 && res.status !== 429) {
+          showToast(res.error || '加载云端店长心跳失败', 'danger');
+        }
+        return;
+      }
+      state.aiHeartbeatSchemaNotReady = false;
+      var list = Array.isArray(res.json.heartbeats)
+        ? res.json.heartbeats
+        : (Array.isArray(res.json.items) ? res.json.items : []);
+      state.aiHeartbeats = list;
+      state.aiHeartbeatSummary = {
+        total: res.json.total !== undefined ? Number(res.json.total) || list.length : list.length,
+        online: res.json.online !== undefined ? Number(res.json.online) || 0 : list.filter(function (x) { return !!x.online; }).length,
+        timedOut: res.json.timedOut !== undefined ? Number(res.json.timedOut) || 0 : list.filter(function (x) { return !!x.timedOut; }).length
+      };
+      renderAiHeartbeats();
+    });
+  }
+
+  function heartbeatStatusMeta(item) {
+    if (item.timedOut) return { text: '已超时 / 离线', cls: 'badge-danger' };
+    var st = String(item.status || 'online');
+    if (st === 'error') return { text: '运行异常', cls: 'badge-danger' };
+    if (st === 'degraded') return { text: '在线 · 降级', cls: 'badge-warn' };
+    if (st === 'maintenance') return { text: '维护中', cls: 'badge-info' };
+    if (item.online) return { text: '在线', cls: 'badge-ok' };
+    return { text: '离线', cls: 'badge-neutral' };
+  }
+
+  function renderAiHeartbeats() {
+    var badgesEl = $('ai-heartbeat-summary-badges');
+    var listEl = $('ai-heartbeat-list');
+    if (!badgesEl || !listEl) return;
+    if (state.aiHeartbeatSchemaNotReady) {
+      badgesEl.innerHTML = '<span class="badge badge-warn">待迁移 0011</span>';
+      listEl.innerHTML = '<div class="empty-state" style="padding:18px 14px;grid-column:1 / -1"><div class="empty-title" style="font-size:13.5px">心跳表尚未就绪</div><div style="font-size:12.5px">请先应用 0011_inventory_mode_and_heartbeat.sql 迁移后再查看云端店长心跳。</div></div>';
+      return;
+    }
+    var items = Array.isArray(state.aiHeartbeats) ? state.aiHeartbeats : [];
+    var sum = state.aiHeartbeatSummary || { total: 0, online: 0, timedOut: 0 };
+    badgesEl.innerHTML =
+      '<span class="badge badge-neutral num">共 ' + escapeHtml(sum.total) + '</span>' +
+      '<span class="badge ' + (sum.online > 0 ? 'badge-ok' : 'badge-neutral') + ' num">在线 ' + escapeHtml(sum.online) + '</span>' +
+      '<span class="badge ' + (sum.timedOut > 0 ? 'badge-danger' : 'badge-ok') + ' num">超时 ' + escapeHtml(sum.timedOut) + '</span>';
+
+    if (items.length === 0) {
+      listEl.innerHTML = '<div class="empty-state" style="padding:18px 14px;grid-column:1 / -1"><div class="empty-title" style="font-size:13.5px">暂无云端店长心跳记录</div><div style="font-size:12.5px">云端 AI 店长首次调用心跳上报接口后，将在此实时显示在线状态与超时告警。</div></div>';
+      return;
+    }
+
+    var html = '';
+    for (var i = 0; i < items.length; i++) {
+      var hb = items[i];
+      var sm = heartbeatStatusMeta(hb);
+      var cardCls = 'ai-heartbeat-item' + (hb.timedOut ? ' is-timeout' : (hb.online ? ' is-online' : ''));
+      var alertBadge = hb.alertEnabled
+        ? '<span class="badge badge-info">掉线告警已开</span>'
+        : '<span class="badge badge-neutral">掉线告警已关</span>';
+      var offlineTxt = hb.offlineMinutes !== undefined && hb.offlineMinutes !== null
+        ? (hb.timedOut ? ('已离线 ' + hb.offlineMinutes + ' 分钟') : ('距上次 ' + hb.offlineMinutes + ' 分钟'))
+        : '';
+      html +=
+        '<article class="' + cardCls + '" data-heartbeat-actor="' + escapeHtml(hb.actor || '') + '" data-heartbeat-state="' + (hb.timedOut ? 'timed_out' : (hb.online ? 'online' : 'offline')) + '">' +
+          '<div class="ai-heartbeat-head">' +
+            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+              '<span class="code-chip">' + escapeHtml(hb.actor || 'unknown') + '</span>' +
+              '<span class="badge ' + sm.cls + '"><span class="badge-dot"></span>' + escapeHtml(sm.text) + '</span>' +
+              alertBadge +
+            '</div>' +
+            '<span class="num" style="font-size:11.5px;color:var(--subtle)">' + escapeHtml(hb.lastHeartbeatAt ? formatBeijingTime(hb.lastHeartbeatAt) : '—') + '</span>' +
+          '</div>' +
+          (hb.summary ? '<div class="ai-heartbeat-summary">' + escapeHtml(hb.summary) + '</div>' : '') +
+          '<div class="ai-heartbeat-meta num">' +
+            (offlineTxt ? '<span>' + escapeHtml(offlineTxt) + '</span>' : '') +
+            '<span>超时阈值 ' + escapeHtml(hb.timeoutMinutes !== undefined ? hb.timeoutMinutes : 90) + ' 分钟</span>' +
+            '<span>原始状态 ' + escapeHtml(hb.status || 'online') + '</span>' +
+          '</div>' +
+          (hb.alerted
+            ? '<div class="ai-heartbeat-alert-line">已触发飞书掉线告警' +
+                (hb.alertedAt ? ('（' + escapeHtml(formatBeijingTime(hb.alertedAt)) + '）') : '') +
+                (hb.alertReason ? (' · ' + escapeHtml(hb.alertReason)) : '') +
+              '</div>'
+            : '') +
+        '</article>';
+    }
+    listEl.innerHTML = html;
+  }
+
   function loadAiOpsAll() {
     return Promise.all([
       loadAiBrief(false),
+      loadAiHeartbeats(true),
       loadAiApprovals(true),
       loadAiTokenStatus(true),
       loadAiAuditLogs(true)
@@ -9091,6 +9421,12 @@ export const CONSOLE_HTML = `<!doctype html>
     if (action === 'deep_price_drop') return { text: '大幅降价', cls: 'badge-warn' };
     if (action === 'change_checkout_mode') return { text: '切换收款模式', cls: 'badge-info' };
     if (action === 'bulk_reprice') return { text: '批量调价', cls: 'badge-accent' };
+    if (action === 'inventory_adjust') return { text: '库存/名额调整', cls: 'badge-info' };
+    if (action === 'coupon_upsert') return { text: '优惠券配置', cls: 'badge-accent' };
+    if (action === 'coupon_delete') return { text: '删除优惠券', cls: 'badge-danger' };
+    if (action === 'config_update') return { text: '运营配置调整', cls: 'badge-warn' };
+    if (action === 'terms_update') return { text: '售后条款更新', cls: 'badge-info' };
+    if (action === 'product_delete') return { text: '删除/下架商品', cls: 'badge-danger' };
     return { text: action || '高危提案', cls: 'badge-neutral' };
   }
 
@@ -9109,15 +9445,25 @@ export const CONSOLE_HTML = `<!doctype html>
     if (Array.isArray(payload.changes) && payload.changes.length > 0) {
       for (var i = 0; i < payload.changes.length; i++) {
         var ch = payload.changes[i];
-        var bf = ch.before || {};
-        var af = ch.after || {};
-        lines.push(
-          '<div><span class="mono" style="font-weight:600">' + escapeHtml(ch.skuId) + '</span>：' +
-          '常规 ' + escapeHtml(formatYuanFromCents(bf.priceCents)) + ' → <strong>' + escapeHtml(formatYuanFromCents(af.priceCents)) + '</strong>' +
-          '，会员 ' + escapeHtml(formatYuanFromCents(bf.memberPriceCents)) + ' → <strong>' + escapeHtml(formatYuanFromCents(af.memberPriceCents)) + '</strong>' +
-          (ch.deepPriceDrop ? ' <span class="badge badge-danger" style="font-size:10.5px">降幅 &gt;25%</span>' : '') +
-          '</div>'
-        );
+        var bf = ch.before;
+        var af = ch.after;
+        if (typeof bf === 'number' || typeof af === 'number') {
+          lines.push(
+            '<div><span class="mono" style="font-weight:600">' + escapeHtml(ch.skuId) + '</span>：' +
+            escapeHtml(formatYuanFromCents(bf)) + ' → <strong>' + escapeHtml(formatYuanFromCents(af)) + '</strong>' +
+            '</div>'
+          );
+        } else {
+          bf = bf && typeof bf === 'object' ? bf : {};
+          af = af && typeof af === 'object' ? af : {};
+          lines.push(
+            '<div><span class="mono" style="font-weight:600">' + escapeHtml(ch.skuId) + '</span>：' +
+            '常规 ' + escapeHtml(formatYuanFromCents(bf.priceCents)) + ' → <strong>' + escapeHtml(formatYuanFromCents(af.priceCents)) + '</strong>' +
+            '，会员 ' + escapeHtml(formatYuanFromCents(bf.memberPriceCents)) + ' → <strong>' + escapeHtml(formatYuanFromCents(af.memberPriceCents)) + '</strong>' +
+            (ch.deepPriceDrop ? ' <span class="badge badge-danger" style="font-size:10.5px">降幅 &gt;25%</span>' : '') +
+            '</div>'
+          );
+        }
       }
     } else if (a.action === 'refund_order') {
       lines.push('<div>订单号：<span class="mono">' + escapeHtml(payload.orderNo || a.targetId) + '</span> · 退款金额：<strong>' + escapeHtml(payload.refundAmount ? ('¥' + payload.refundAmount) : '全部剩余可退金额') + '</strong></div>');
@@ -9222,6 +9568,13 @@ export const CONSOLE_HTML = `<!doctype html>
       feed_quotes: { text: '批量喂价', cls: 'badge-info' },
       reprice: { text: '调价', cls: 'badge-accent' },
       product_upsert: { text: '商品变更', cls: 'badge-accent' },
+      product_delete: { text: '删除/下架商品', cls: 'badge-danger' },
+      inventory_adjust: { text: '库存/名额调整', cls: 'badge-info' },
+      coupon_upsert: { text: '优惠券配置', cls: 'badge-accent' },
+      coupon_delete: { text: '删除优惠券', cls: 'badge-danger' },
+      config_update: { text: '运营配置调整', cls: 'badge-warn' },
+      terms_update: { text: '售后条款更新', cls: 'badge-info' },
+      heartbeat: { text: '云端店长心跳', cls: 'badge-ok' },
       rollback: { text: '回滚', cls: 'badge-ok' },
       sourcing_actual: { text: '实际拿货成本', cls: 'badge-info' },
       approval_submit: { text: '提交提案', cls: 'badge-warn' },
@@ -9254,7 +9607,18 @@ export const CONSOLE_HTML = `<!doctype html>
         rolledBackMap[logs[r].targetId] = true;
       }
     }
-    var rollbackableActions = { source_switch: true, auto_offline: true, reprice: true, product_upsert: true };
+    var rollbackableActions = {
+      source_switch: true,
+      auto_offline: true,
+      reprice: true,
+      product_upsert: true,
+      inventory_adjust: true,
+      coupon_upsert: true,
+      coupon_delete: true,
+      config_update: true,
+      terms_update: true,
+      product_delete: true
+    };
 
     var html = '';
     for (var i = 0; i < logs.length; i++) {
@@ -9472,6 +9836,12 @@ export const CONSOLE_HTML = `<!doctype html>
   $('btn-ai-refresh').addEventListener('click', function () {
     loadAiOpsAll().then(function () { showToast('AI 运营简报已刷新', 'ok'); });
   });
+  var hbRefreshBtn = $('btn-ai-heartbeat-refresh');
+  if (hbRefreshBtn) {
+    hbRefreshBtn.addEventListener('click', function () {
+      loadAiHeartbeats(false).then(function () { showToast('云端店长心跳已刷新', 'ok'); });
+    });
+  }
   $('btn-ai-audit-refresh').addEventListener('click', function () {
     loadAiAuditLogs(false).then(function () { showToast('审计账本已刷新', 'ok'); });
   });
