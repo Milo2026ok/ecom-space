@@ -10,11 +10,18 @@ import {
 } from './catalog-promo.ts';
 import { computeProductMargin, parseSourcingPatch } from './sourcing.ts';
 import {
+  assertMembershipUnlimited,
   computeInventoryView,
   isInventorySchemaReady,
+  isMembershipProduct,
   normalizeInventoryMode,
   normalizeServiceQuota,
 } from './inventory.ts';
+import {
+  scheduleAiApprovalPendingNotify,
+  scheduleAiWriteReceiptNotify,
+  type WaitUntilLike,
+} from './feishu-notify.ts';
 import { heartbeatSummary } from './heartbeat.ts';
 import {
   audit,
@@ -41,6 +48,37 @@ export interface Operation extends Actor {
   requireReview?: boolean;
   accepted?: boolean;
   afterCommit?: () => Promise<Body>;
+  ctx?: WaitUntilLike;
+}
+
+export function isAiRestricted(op: Operation): boolean {
+  return op.actor !== 'owner' || !!op.requireReview;
+}
+
+export function shouldNotifyAiWrite(op: Operation): boolean {
+  return !op.dryRun && isAiRestricted(op);
+}
+
+export interface AiWriteNotifyInput {
+  action: string;
+  targetIds?: string[];
+  target?: string;
+  summary: string;
+  details: string[];
+}
+
+export function notifyAiWrite(op: Operation, input: AiWriteNotifyInput): void {
+  if (!shouldNotifyAiWrite(op)) return;
+  const payload = {
+    actor: op.actor,
+    action: input.action,
+    targetIds: input.targetIds,
+    target: input.target,
+    summary: input.summary,
+    details: input.details,
+    ...(op.reason ? { reason: op.reason } : {}),
+  };
+  op.notify.push(() => scheduleAiWriteReceiptNotify(op.env, op.ctx, payload));
 }
 export function operation(env: Env, actor: string, body: Body): Operation {
   if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') invalid('dryRun 仅支持布尔值');
@@ -93,6 +131,26 @@ export function propose(op: Operation, action: string, targetId: string, payload
     ),
     audit(op.db, op, 'approval_submit', 'approval', id, {}, { action, targetId, summary }),
   );
+  if (!op.dryRun) {
+    const targetIds: string[] = [];
+    if (Array.isArray(payload.items)) {
+      for (const entry of payload.items) {
+        if (entry && typeof entry === 'object' && typeof (entry as Body).skuId === 'string') {
+          targetIds.push((entry as Body).skuId as string);
+        }
+      }
+    }
+    if (!targetIds.length && targetId) targetIds.push(targetId);
+    const notifyInput = {
+      approvalId: id,
+      actor: op.actor,
+      action,
+      targetIds,
+      summary,
+      ...(op.reason ? { reason: op.reason } : {}),
+    };
+    op.notify.push(() => scheduleAiApprovalPendingNotify(op.env, op.ctx, notifyInput));
+  }
   return {
     approvalRequired: true,
     action,
@@ -214,6 +272,22 @@ export async function reprice(
       audit(op.db, op, 'reprice', 'sku', skuId, { ...before, override }, { ...after, updatedAt }),
     );
   }
+  const changed = changes.filter(
+    (c) =>
+      c.before.priceCents !== c.after.priceCents ||
+      c.before.memberPriceCents !== c.after.memberPriceCents,
+  );
+  if (changed.length) {
+    notifyAiWrite(op, {
+      action: 'reprice',
+      targetIds: changed.map((c) => c.skuId),
+      summary: `${changed.length} 个 SKU 调价`,
+      details: changed.map(
+        (c) =>
+          `${c.skuId} 常规价 ${c.before.priceCents} → ${c.after.priceCents} 分，会员价 ${c.before.memberPriceCents} → ${c.after.memberPriceCents} 分`,
+      ),
+    });
+  }
   return { items: changes, approvalRequired: false };
 }
 
@@ -227,12 +301,46 @@ export async function planProduct(op: Operation, body: Body, spuId?: string): Pr
     spuId === undefined
       ? await handleAdminProductsUpsert(env, body, plan)
       : await handleAdminSpuCreateSku(env, spuId, body, plan);
+  const requestedModeRaw = body.inventoryMode ?? body.inventory_mode;
+  const previewModeRaw = preview.inventoryMode;
+  const previewMode = normalizeInventoryMode(
+    previewModeRaw,
+    (old ?? {
+      sku_id: skuId,
+      fulfillment_kind: body.fulfillmentKind ?? body.fulfillment_kind,
+    }) as unknown as { sku_id?: unknown; category?: unknown; fulfillment_kind?: unknown },
+  );
+  const oldMode = old
+    ? normalizeInventoryMode(
+        old.inventory_mode,
+        old as unknown as { sku_id?: unknown; category?: unknown; fulfillment_kind?: unknown },
+      )
+    : null;
+  const membershipTarget =
+    (old ? isMembershipProduct(old) : false) ||
+    skuId === 'store-pro' ||
+    String(body.fulfillmentKind ?? body.fulfillment_kind ?? '') === 'membership_annual';
+  if (membershipTarget && isAiRestricted(op)) {
+    if (requestedModeRaw !== undefined && requestedModeRaw !== null) {
+      assertMembershipUnlimited({ sku_id: skuId, fulfillment_kind: old?.fulfillment_kind ?? body.fulfillmentKind ?? body.fulfillment_kind }, requestedModeRaw);
+    } else if (previewMode !== 'unlimited') {
+      assertMembershipUnlimited({ sku_id: skuId, fulfillment_kind: old?.fulfillment_kind ?? body.fulfillmentKind ?? body.fulfillment_kind }, previewMode);
+    }
+  }
+  const inventoryModeChange = !!old && previewMode !== oldMode;
   const modeChange = preview.checkoutMode !== (old?.checkout_mode ?? 'manual');
   if (
-    (op.actor !== 'owner' || op.requireReview) &&
-    (modeChange || (old && deep(prices(old), preview as unknown as Price)))
+    isAiRestricted(op) &&
+    (inventoryModeChange || modeChange || (old && deep(prices(old), preview as unknown as Price)))
   ) {
-    const action = modeChange ? 'change_checkout_mode' : 'deep_price_drop';
+    const action = inventoryModeChange
+      ? 'change_inventory_mode'
+      : modeChange
+        ? 'change_checkout_mode'
+        : 'deep_price_drop';
+    const summary = inventoryModeChange
+      ? `${skuId} 库存/发货模式 ${oldMode} → ${previewMode}（收款 ${preview.checkoutMode}，常规价 ${preview.priceCents} 分，会员价 ${preview.memberPriceCents} 分）`
+      : `${skuId} 商品变更，收款 ${preview.checkoutMode}，常规价 ${preview.priceCents} 分，会员价 ${preview.memberPriceCents} 分`;
     return {
       preview,
       ...propose(
@@ -240,8 +348,9 @@ export async function planProduct(op: Operation, body: Body, spuId?: string): Pr
         action,
         skuId,
         { product: body, spuId, preview, expectedRevision: old?.updated_at ?? null },
-        `${skuId} 商品变更，收款 ${preview.checkoutMode}，常规价 ${preview.priceCents} 分，会员价 ${preview.memberPriceCents} 分`,
+        summary,
       ),
+      reason: summary,
     };
   }
   const patch = parseSourcingPatch(body);
@@ -298,6 +407,35 @@ export async function planProduct(op: Operation, body: Body, spuId?: string): Pr
   }
   op.statements.push(audit(db, op, 'product_upsert', 'sku', skuId, before, preview));
   op.afterCommit = async () => ({ product: await loadSingleAdminProduct(env, skuId) });
+  if (shouldNotifyAiWrite(op)) {
+    const details: string[] = [];
+    if (!old) {
+      details.push(
+        `新建商品：${String(preview.name ?? skuId)}，常规价 ${String(preview.priceCents)} 分，会员价 ${String(preview.memberPriceCents)} 分，库存模式 ${previewMode}`,
+      );
+    } else {
+      if (old.name !== preview.name) details.push(`名称：${String(old.name)} → ${String(preview.name)}`);
+      if (old.price_cents !== preview.priceCents)
+        details.push(`常规价：${old.price_cents} → ${String(preview.priceCents)} 分`);
+      if (old.member_price_cents !== preview.memberPriceCents)
+        details.push(`会员价：${old.member_price_cents} → ${String(preview.memberPriceCents)} 分`);
+      if (old.checkout_mode !== preview.checkoutMode)
+        details.push(`收款模式：${String(old.checkout_mode)} → ${String(preview.checkoutMode)}`);
+      if (oldMode !== previewMode) details.push(`库存/发货模式：${oldMode} → ${previewMode}`);
+      const oldQuota = normalizeServiceQuota(old.service_quota);
+      const newQuota = normalizeServiceQuota(preview.serviceQuota);
+      if (oldQuota !== newQuota) details.push(`名额：${oldQuota} → ${newQuota}`);
+      if (Number(old.active) !== (preview.active ? 1 : 0))
+        details.push(`上下架：${Number(old.active) ? '上架' : '下架'} → ${preview.active ? '上架' : '下架'}`);
+      if (!details.length) details.push('商品信息已更新');
+    }
+    notifyAiWrite(op, {
+      action: spuId === undefined ? 'product_upsert' : 'spu_add_sku',
+      targetIds: [skuId],
+      summary: old ? `更新商品 ${skuId}` : `新建商品 ${skuId}`,
+      details,
+    });
+  }
   return { created: !old, spuId, preview };
 }
 export async function adminProduct(env: Env, body: Body, spuId?: string) {

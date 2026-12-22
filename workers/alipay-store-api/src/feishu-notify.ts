@@ -51,6 +51,8 @@ export type FeishuEventType =
   | 'test'
   | 'ai_heartbeat_offline'
   | 'ai_heartbeat_recovered'
+  | 'ai_write_receipt'
+  | 'ai_approval_pending'
   | SourceEvent;
 
 export function scheduleSourceNotify(
@@ -1428,6 +1430,144 @@ export function scheduleAiHeartbeatRecoveredNotify(
   input: AiHeartbeatRecoveredCardInput
 ): void {
   scheduleTask(ctx, () => notifyAiHeartbeatRecovered(env, input));
+}
+
+/* -------------------------------------------------------------------------- */
+/* AI 运营写操作回执 & 待老板审批提醒（卡片⑥⑦）                                    */
+/* -------------------------------------------------------------------------- */
+
+const AI_ACTION_LABELS: Record<string, string> = {
+  inventory_adjust: '调整库存/名额',
+  change_inventory_mode: '切换库存/发货模式',
+  product_upsert: '更新/新建商品',
+  spu_add_sku: '新增 SPU 规格',
+  product_delete: '删除商品',
+  reprice: '调价',
+  config_update: '更新商店配置',
+  terms_update: '更新条款',
+  coupon_upsert: '新增/更新优惠券',
+  coupon_delete: '删除优惠券',
+  change_checkout_mode: '切换收款模式',
+  deep_price_drop: '大幅降价',
+  bulk_reprice: '批量调价',
+  refund_order: '退款',
+};
+
+export function aiActionLabel(action: string): string {
+  return AI_ACTION_LABELS[action] || action || '未知操作';
+}
+
+export interface AiWriteReceiptInput {
+  actor: string;
+  action: string;
+  targetIds?: string[];
+  target?: string;
+  summary: string;
+  details: string[];
+  reason?: string;
+  timeIso?: string;
+}
+
+/** 卡片⑥：AI 正式写操作飞书回执（蓝色 header） */
+export function buildAiWriteReceiptCard(input: AiWriteReceiptInput): Record<string, unknown> {
+  const label = aiActionLabel(input.action);
+  const target = (input.targetIds ?? []).filter(Boolean).join('、') || input.target || '';
+  const title = `AI 写操作回执｜${label}${target ? `｜${target}` : ''}`;
+  const lines: string[] = [];
+  lines.push(`**操作者**：${input.actor}`);
+  lines.push(`**动作类型**：${label}（${input.action}）`);
+  if (target) lines.push(`**对象**：${target}`);
+  lines.push(
+    `**时间**：${formatShanghaiTime(parseTimeSafe(input.timeIso || new Date().toISOString()))}（Asia/Shanghai）`
+  );
+  if (input.summary) lines.push(`**摘要**：${input.summary}`);
+  for (const detail of input.details.slice(0, 8)) {
+    lines.push(`• ${detail}`);
+  }
+  if (input.reason) lines.push(`**AI 理由**：${input.reason}`);
+  lines.push('**提示**：如需撤销，请前往隐藏后台「AI 运营」审批/审计页一键回滚。');
+  return buildInteractiveCard('blue', title, lines, null);
+}
+
+export async function notifyAiWriteReceipt(
+  env: Env,
+  input: AiWriteReceiptInput
+): Promise<NotifyEventOutcome> {
+  const target = (input.targetIds ?? []).filter(Boolean).join('、') || input.target || '';
+  const label = aiActionLabel(input.action);
+  const title = `AI 写操作回执｜${label}${target ? `｜${target}` : ''}`;
+  return dispatchFeishuEvent(env, {
+    eventType: 'ai_write_receipt',
+    dedupKey: `ai_write:${input.action}:${randomHexLocal(8)}`,
+    orderId: '',
+    skuId: target.slice(0, 120),
+    switchKey: null,
+    summary: title,
+    buildCard: () => buildAiWriteReceiptCard(input),
+  });
+}
+
+export function scheduleAiWriteReceiptNotify(
+  env: Env,
+  ctx: WaitUntilLike | undefined,
+  input: AiWriteReceiptInput
+): void {
+  scheduleTask(ctx, () => notifyAiWriteReceipt(env, input));
+}
+
+export interface AiApprovalPendingInput {
+  approvalId: string;
+  actor: string;
+  action: string;
+  targetIds?: string[];
+  summary: string;
+  reason?: string;
+  timeIso?: string;
+}
+
+/** 卡片⑦：AI 待老板审批提醒（橙色 header） */
+export function buildAiApprovalPendingCard(input: AiApprovalPendingInput): Record<string, unknown> {
+  const label = aiActionLabel(input.action);
+  const target = (input.targetIds ?? []).filter(Boolean).join('、');
+  const title = `待老板审批提醒｜${label}`;
+  const lines: string[] = [];
+  lines.push(`**审批单号**：${input.approvalId}`);
+  lines.push(`**操作者**：${input.actor}`);
+  lines.push(`**动作类型**：${label}（${input.action}）`);
+  if (target) lines.push(`**对象**：${target}`);
+  lines.push(
+    `**时间**：${formatShanghaiTime(parseTimeSafe(input.timeIso || new Date().toISOString()))}（Asia/Shanghai）`
+  );
+  lines.push(`**摘要**：${input.summary}`);
+  if (input.reason) lines.push(`**原因**：${input.reason}`);
+  lines.push('**提示**：请老板前往隐藏后台「AI 运营」→ 审批台审核，审批通过后才会真正生效。');
+  return buildInteractiveCard('orange', title, lines, null);
+}
+
+export async function notifyAiApprovalPending(
+  env: Env,
+  input: AiApprovalPendingInput
+): Promise<NotifyEventOutcome> {
+  const target = (input.targetIds ?? []).filter(Boolean).join('、');
+  const label = aiActionLabel(input.action);
+  const title = `待老板审批提醒｜${label}`;
+  return dispatchFeishuEvent(env, {
+    eventType: 'ai_approval_pending',
+    dedupKey: `ai_approval:${input.approvalId}`,
+    orderId: '',
+    skuId: target.slice(0, 120),
+    switchKey: null,
+    summary: title,
+    buildCard: () => buildAiApprovalPendingCard(input),
+  });
+}
+
+export function scheduleAiApprovalPendingNotify(
+  env: Env,
+  ctx: WaitUntilLike | undefined,
+  input: AiApprovalPendingInput
+): void {
+  scheduleTask(ctx, () => notifyAiApprovalPending(env, input));
 }
 
 /* -------------------------------------------------------------------------- */

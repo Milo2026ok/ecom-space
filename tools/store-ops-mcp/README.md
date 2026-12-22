@@ -11,9 +11,9 @@ Node.js 22.13+，纯 ESM，无第三方运行依赖。用 dsh 或 Orca 的 stdio
 
 ## 运营接口与工具映射
 
-先应用 `workers/alipay-store-api/migrations/0001…0011`（0010 账号/查单、0011 库存模式与心跳；缺失 0011 时库存模式按兼容规则推断，心跳接口返回 `503 STORE_SCHEMA_NOT_READY`）。Worker 的 `/api/ai` 接受 `Authorization: Bearer <AI_OPS_TOKEN 或 ADMIN_TOKEN>`。下表路径均相对此前缀。AI 可携带 `X-AI-Actor`，格式为 `ai:` 加 1–64 个字母、数字、点、下划线或连字符，默认 `ai:store-ops`。共享同一令牌的调用方使用自报标签区分审计，不能将标签当作独立用户凭据。老板身份固定为 `owner`。
+先应用 `workers/alipay-store-api/migrations/0001…0012`（0010 账号/查单、0011 库存模式与心跳、0012 非礼品代充归为 unlimited；缺失 0011 时库存模式按兼容规则推断，心跳接口返回 `503 STORE_SCHEMA_NOT_READY`）。Worker 的 `/api/ai` 接受 `Authorization: Bearer <AI_OPS_TOKEN 或 ADMIN_TOKEN>`。下表路径均相对此前缀。AI 可携带 `X-AI-Actor`，格式为 `ai:` 加 1–64 个字母、数字、点、下划线或连字符，默认 `ai:store-ops`。共享同一令牌的调用方使用自报标签区分审计，不能将标签当作独立用户凭据。老板身份固定为 `owner`。
 
-写入均可带 `dryRun`、`idempotencyKey`（1–128 字）、`reason`（最多 300 字）。默认执行，MCP 毛利调价工具默认试算。试算不落库、不发通知，巡检试算会访问上游。复用相同幂等键及请求体返回 `idempotent` 和简短回执，异参、处理中或快照过期返回 409。成功返回 `{ok:true,...}`，错误返回 `{ok:false,code,error}`。金额分字段为整数，元字段最多两位小数。
+写入均可带 `dryRun`、`idempotencyKey`（1–128 字）、`reason`（最多 300 字）。默认执行，MCP 毛利调价工具默认试算。试算不落库、不写审计、不发飞书通知，巡检试算会访问上游。复用相同幂等键及请求体返回 `idempotent` 和简短回执且不重复写库/推送，异参、处理中或快照过期返回 409。成功返回 `{ok:true,...}`，错误返回 `{ok:false,code,error}`。金额分字段为整数，元字段最多两位小数。
 
 | MCP 工具 | HTTP | 输入与主要返回 |
 | --- | --- | --- |
@@ -24,8 +24,8 @@ Node.js 22.13+，纯 ESM，无第三方运行依赖。用 dsh 或 Orca 的 stdio
 | `store_order_fulfill` | POST `/orders/fulfill` | `orderId,action`，可选 `lineNo,note,requestId`，支持 `start,complete,after_sale`，传 `lineNo` 只更新该订单行，核款仍由管理员操作 |
 | `store_order_request_refund` | POST `/approvals` | `orderId`、可选 `amountCents`，省略退剩余全额，工具组装 `refund_order` |
 | `store_products_list` | GET `/products` | `products[]`、`spuGroups[].skus[]`，含 `sources[]` 与 `purchaseMode,memberOnly,deliveryLabel,tutorialSlug,content,tutorials[]` |
-| `store_product_upsert` | POST `/products/upsert` | `skuId` 加变化字段，新建需 `name,priceCents`。支持 `memberPriceCents,active,checkoutMode,inventoryMode,serviceQuota,spuId,specLabel,purchaseMode,deliveryLabel,tutorialSlug,detailMd,usageSteps,deliveryNote` 等商品字段。返回 `preview` 和执行后的 `product` |
-| `store_spu_add_sku` | POST `/spus/:spuId/skus` | `spuId,skuId,specLabel,priceCents`，可选其它商品字段 |
+| `store_product_upsert` | POST `/products/upsert` | `skuId` 加变化字段，新建需 `name,priceCents`。支持 `memberPriceCents,active,checkoutMode,inventoryMode,serviceQuota,spuId,specLabel,purchaseMode,deliveryLabel,tutorialSlug,detailMd,usageSteps,deliveryNote` 等商品字段。`store-pro` / `membership_annual` 仅允许 `inventoryMode=unlimited`，否则 400 `MEMBERSHIP_MUST_BE_UNLIMITED`；已有商品改变 `inventoryMode` 时 AI 调用返回 202 `action=change_inventory_mode` 待审批。返回 `preview` 和执行后的 `product` |
+| `store_spu_add_sku` | POST `/spus/:spuId/skus` | `spuId,skuId,specLabel,priceCents`，可选其它商品字段。会员类商品同样只允许 `unlimited`（否则 400 `MEMBERSHIP_MUST_BE_UNLIMITED`），已有 SKU 改变 `inventoryMode` 转 202 审批 |
 | `store_sources_list` | GET `/sources` | 可选 `?skuId=`，返回 `sources[]`，旧渠道用 `legacy:SKU` 作为 ID |
 | `store_source_upsert` | POST `/sources/upsert` | `skuId`，新增给 `name`，更新给 `id` 或 `sourceId`。返回 `source,sources,primarySourceId,switched,autoOffline,readyToRelist,memberMarginPct,lowMargin` |
 | `store_sources_check` | POST `/sources/check` | 可选 `skuId,sourceId`，返回 `checked,checks[],results[]` |
@@ -34,7 +34,7 @@ Node.js 22.13+，纯 ESM，无第三方运行依赖。用 dsh 或 Orca 的 stdio
 | `store_stock_import` | POST `/stock/import` | `skuId,codes[]`，返回 `added,duplicates,total` |
 | `store_approvals_list` | GET `/approvals` | 可选 `?status=pending` 或 `all` 等，返回 `approvals[]` |
 | `store_audit_logs_list` | GET `/audit-logs` | 返回 `logs[]` 含 `id,actor,action,targetType,targetId,reason,before,after,createdAt` |
-| `store_inventory_adjust` | POST `/inventory/adjust` | 单项 `skuId,inventoryMode?,setQuota?,delta?` 或 `items[]`（1–100 项）。`inventoryMode` 为 `card_pool,quota,unlimited`；`setQuota` 绝对名额（≥0），`delta` 相对变化（整数或 `+10`/`-2`）。对 `card_pool` 做数字调整返回 400 `CARD_POOL_REQUIRES_STOCK_IMPORT`：`卡密商品请使用 store_stock_import 导入真实卡密，或先切换为 quota/unlimited 模式`。返回 `items[].before/after,updated` |
+| `store_inventory_adjust` | POST `/inventory/adjust` | 单项 `skuId,inventoryMode?,setQuota?,delta?` 或 `items[]`（1–100 项）。`inventoryMode` 为 `card_pool,quota,unlimited`；`setQuota` 绝对名额（≥0），`delta` 相对变化（整数或 `+10`/`-2`）。会员权益类（`store-pro` 或 `fulfillmentKind=membership_annual`）强制 `unlimited`，任何改为其它模式或数字名额调整均返回 400 `MEMBERSHIP_MUST_BE_UNLIMITED`（`dryRun` 也拒绝）。对 `card_pool` 做数字调整返回 400 `CARD_POOL_REQUIRES_STOCK_IMPORT`。已有商品改变 `inventoryMode`（如 `card_pool→quota`、`unlimited→quota`）时：`dryRun:true` 返回 `approvalRequired:true,action:change_inventory_mode,summary,reason`；正式调用返回 202 `approvalId,action,summary,status:'pending'` 且不落库，须老板在隐藏后台「AI 运营」审批台通过后执行。已是 `quota` 模式且仅调整 `setQuota/delta` 不改变模式时直接 200。返回 `items[].before/after,updated` |
 | `store_coupons_list` | GET `/coupons` | 返回 `coupons[],total` |
 | `store_coupon_upsert` | POST `/coupons/upsert` | `code` 必填；可传 `title,discountType(fixed_cents/percent),discountValue,minAmountCents/minAmount,applicableSkus/applicableSkusJson,maxUses,startsAt,expiresAt,active`。返回 `created,coupon` |
 | `store_coupon_delete` | POST `/coupons/delete` | `code`，返回 `code,deleted,coupon`（删除前快照） |
@@ -51,6 +51,11 @@ Node.js 22.13+，纯 ESM，无第三方运行依赖。用 dsh 或 Orca 的 stdio
 ## 库存模式
 
 `store_products.inventory_mode` 取 `card_pool`（按可用卡密计数）、`quota`（按 `service_quota` 名额计数，≤0 即售罄并阻断下单，下单锁定扣减、取消/退款幂等返还）、`unlimited`（虚拟/会员等不限库存，展示 `stockRemaining:999,stockStatus:'unlimited'`，不参与低库存/售罄告警）。`/api/store/catalog`、`/api/admin/products`、`/api/ai/products` 均附带 `inventoryMode,serviceQuota`，原有 `stockStatus,stockRemaining,lowStock` 保持兼容。`store_brief` 的 `lowStockSkus/outOfStockSkus` 只统计 `card_pool/quota`，排除 `unlimited`。
+
+**硬锁**：
+- 会员权益类（`store-pro`、`fulfillmentKind=membership_annual`）始终 `unlimited`，AI 写入口改为 `quota/card_pool` 或数字调整一律 400 `MEMBERSHIP_MUST_BE_UNLIMITED`（`会员权益类商品必须保持 unlimited 自动开通模式，禁止改为卡密或限额模式`）；管理员 `/api/admin/*` 不受此锁限制。
+- AI 修改已有商品的 `inventoryMode` 一律走老板审批（`action=change_inventory_mode`，HTTP 202），`dryRun:true` 仅预览并标记 `approvalRequired:true`，不落库；老板审批通过后才执行并写审计日志，支持一键回滚。`store_stock_import` 仍直接执行。
+- AI 正式写操作（库存调整、商品/规格/删除、调价、配置、条款、优惠券等）成功后按 `notifyEnabled` 总开关推送飞书「AI 写操作回执」，附操作者、动作、对象、前后变化和隐藏后台「AI 运营」一键回滚提示；AI 新提交的 pending 审批提案推送飞书「待老板审批提醒」（审批单号、操作者、摘要、原因）。`dryRun:true`、只读查询、幂等重放和管理员审批执行不推送；推送异步执行且不阻塞/不影响主请求。
 
 ## 云端店长心跳
 
@@ -74,14 +79,14 @@ Node.js 22.13+，纯 ESM，无第三方运行依赖。用 dsh 或 Orca 的 stdio
 
 ## 仅老板审批、回滚和令牌管理
 
-AI 对任一 SKU 的常规价或有效会员价单次降幅超过 25% 时，整批价格进入审批。商品编辑和报价调价也执行该检查。AI 更改 SKU 的 `checkoutMode`（`manual,online,inquiry`）同样需审批。主动提案用 `POST /api/ai/approvals`，传 `action,targetId,payload,reason`，支持 `refund_order`（`orderId,amountCents?`）、`change_checkout_mode`（`skuId,checkoutMode`）、`deep_price_drop` 或 `bulk_reprice`（`items`）。也可 POST `/api/ai/orders/refund` 或 `/api/ai/checkout-mode`。202 返回 `approvalId,action,summary,status`。AI 列表仅显示当前调用方，老板可查看全部，按新到旧最多 100 条。
+AI 对任一 SKU 的常规价或有效会员价单次降幅超过 25% 时，整批价格进入审批。商品编辑和报价调价也执行该检查。AI 更改 SKU 的 `checkoutMode`（`manual,online,inquiry`）或 `inventoryMode`（`card_pool/quota/unlimited`）同样需审批，后者动作为 `change_inventory_mode`。主动提案用 `POST /api/ai/approvals`，传 `action,targetId,payload,reason`，支持 `refund_order`（`orderId,amountCents?`）、`change_checkout_mode`（`skuId,checkoutMode`）、`change_inventory_mode`（`items:[{skuId,inventoryMode,setQuota?,delta?}]` 或 `targetId+inventoryMode+setQuota`）、`deep_price_drop` 或 `bulk_reprice`（`items`）。也可 POST `/api/ai/orders/refund` 或 `/api/ai/checkout-mode`。202 返回 `approvalId,action,summary,status`，并向飞书推送「待老板审批提醒」。AI 列表仅显示当前调用方，老板可查看全部，按新到旧最多 100 条。
 
 下列路径相对 `/api/admin/ai`，只接受老板 `ADMIN_TOKEN`，不暴露为 MCP 工具。
 
 | HTTP | 返回与行为 |
 | --- | --- |
 | GET `/approvals?status=pending` 或 `all` | `approvals[]` 含 `id,actor,action,targetId,payload,summary,reason,status,reviewedBy,reviewedAt,reviewNote,result,createdAt,updatedAt` |
-| POST `/approvals/:id/approve` 或 `/reject` | 可带 `reviewNote`，返回 `approvalId,status,result`。仅 `pending` 可处理一次。批准后 `approved` 转 `executed` 或 `failed`，拒绝为 `rejected`。原路退款沿用支付宝验签，人工单按既有线下退款登记，网关处理中需继续查退款状态 |
+| POST `/approvals/:id/approve` 或 `/reject` | 可带 `reviewNote`，返回 `approvalId,status,result`。仅 `pending` 可处理一次。批准后 `approved` 转 `executed` 或 `failed`，拒绝为 `rejected`。支持执行 `change_inventory_mode`（校验提案中的 `expectedRevisions`，写 `inventory_adjust`/`product_upsert` 审计日志，可通过对应审计日志一键回滚）。原路退款沿用支付宝验签，人工单按既有线下退款登记，网关处理中需继续查退款状态 |
 | GET `/audit-logs` | `logs[]`，同上 |
 | POST `/audit-logs/:id/rollback` | 支持 `source_switch,auto_offline,reprice,product_upsert,inventory_adjust,coupon_upsert,coupon_delete,config_update,terms_update,product_delete`。恢复变更前快照并记录 `rollback`。断货回滚也会恢复原货源状态，执行前核对可售性 |
 | GET `/heartbeats?actor=` | 老板查询全部云端店长心跳，字段同 `/api/ai/heartbeat` |

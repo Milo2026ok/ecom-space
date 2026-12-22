@@ -27,8 +27,12 @@ import {
 import {
   CARD_POOL_NUMERIC_ADJUST_ERROR,
   INVENTORY_MODES,
+  MEMBERSHIP_MUST_BE_UNLIMITED_CODE,
+  MEMBERSHIP_MUST_BE_UNLIMITED_MESSAGE,
+  assertMembershipUnlimited,
   isInventoryMode,
   isInventorySchemaReady,
+  isMembershipProduct,
   normalizeInventoryMode,
   normalizeServiceQuota,
 } from './inventory.ts';
@@ -60,7 +64,12 @@ import {
   text,
   type Body,
 } from './ai-data.ts';
-import { propose, type Operation } from './ai-commerce.ts';
+import {
+  isAiRestricted,
+  notifyAiWrite,
+  propose,
+  type Operation,
+} from './ai-commerce.ts';
 
 const MAX_QUOTA = 1_000_000_000;
 const LOW_STOCK_THRESHOLD_KEY = 'low_stock_threshold';
@@ -125,6 +134,13 @@ function parseDelta(raw: unknown): number {
   return invalid('delta 需为整数或 +10 / -2 形式');
 }
 
+interface InventoryItemPlan extends InventoryItemResult {
+  row: StoreProductRow;
+  nextQuota: number;
+  hasQuotaChange: boolean;
+  modeChanged: boolean;
+}
+
 export async function adjustInventory(op: Operation, body: Body): Promise<Body> {
   if (!(await isInventorySchemaReady(op.env))) {
     throw new ApiError(503, 'STORE_SCHEMA_NOT_READY', '库存模式尚未迁移（请先应用 0011 迁移）');
@@ -134,7 +150,7 @@ export async function adjustInventory(op: Operation, body: Body): Promise<Body> 
   if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 100) {
     invalid('需要 1–100 项库存调整数据');
   }
-  const results: InventoryItemResult[] = [];
+  const plans: InventoryItemPlan[] = [];
   const seen = new Set<string>();
   for (const entry of rawItems) {
     const item = object(entry);
@@ -153,6 +169,12 @@ export async function adjustInventory(op: Operation, body: Body): Promise<Body> 
     const hasSetQuota = item.setQuota !== undefined && item.setQuota !== null;
     const hasDelta = item.delta !== undefined && item.delta !== null;
     if (hasSetQuota && hasDelta) invalid('setQuota 与 delta 不能同时提供');
+    if (isMembershipProduct(row) && isAiRestricted(op)) {
+      assertMembershipUnlimited(row, nextMode);
+      if (hasSetQuota || hasDelta) {
+        throw new ApiError(400, MEMBERSHIP_MUST_BE_UNLIMITED_CODE, MEMBERSHIP_MUST_BE_UNLIMITED_MESSAGE);
+      }
+    }
     if (nextMode === 'card_pool' && (hasSetQuota || hasDelta)) {
       throw new ApiError(400, 'CARD_POOL_REQUIRES_STOCK_IMPORT', CARD_POOL_NUMERIC_ADJUST_ERROR);
     }
@@ -168,27 +190,90 @@ export async function adjustInventory(op: Operation, body: Body): Promise<Body> 
     const updatedAt = now();
     const before = { inventoryMode: currentMode, serviceQuota: currentQuota, updatedAt: row.updated_at };
     const after = { inventoryMode: nextMode, serviceQuota: nextQuota, updatedAt };
+    plans.push({
+      skuId,
+      row,
+      before,
+      after,
+      nextQuota,
+      hasQuotaChange: nextQuota !== currentQuota,
+      modeChanged: nextMode !== currentMode,
+    });
+  }
+
+  const modeChangedPlans = plans.filter((p) => p.modeChanged);
+  if (modeChangedPlans.length && isAiRestricted(op)) {
+    const proposedItems = plans.map((p) => ({
+      skuId: p.skuId,
+      inventoryMode: p.after.inventoryMode,
+      ...(p.hasQuotaChange ? { setQuota: p.nextQuota } : {}),
+    }));
+    const changes = plans.map((p) => ({ skuId: p.skuId, before: p.before, after: p.after }));
+    const summary = modeChangedPlans
+      .map(
+        (p) =>
+          `${p.skuId} 库存/发货模式 ${p.before.inventoryMode} → ${p.after.inventoryMode}${
+            p.hasQuotaChange
+              ? `（名额 ${p.before.serviceQuota} → ${p.after.serviceQuota}）`
+              : ''
+          }`,
+      )
+      .join('；');
+    const proposed = propose(
+      op,
+      'change_inventory_mode',
+      modeChangedPlans[0].skuId,
+      {
+        items: proposedItems,
+        changes,
+        expectedRevisions: plans.map((p) => ({ skuId: p.skuId, updatedAt: p.row.updated_at })),
+      },
+      summary,
+    );
+    return {
+      ...proposed,
+      reason: summary,
+      items: plans.map((p) => ({ skuId: p.skuId, before: p.before, after: p.after })),
+    };
+  }
+
+  const results: InventoryItemResult[] = [];
+  const details: string[] = [];
+  for (const p of plans) {
     op.statements.push(
       guard(
         op.db,
         'EXISTS(SELECT 1 FROM store_products WHERE sku_id=? AND updated_at=?)',
-        skuId,
-        row.updated_at,
+        p.skuId,
+        p.row.updated_at,
       ),
       stmt(
         op.db,
         'UPDATE store_products SET inventory_mode=?, service_quota=?, updated_at=? WHERE sku_id=?',
-        nextMode,
-        nextQuota,
-        updatedAt,
-        skuId,
+        p.after.inventoryMode,
+        p.after.serviceQuota,
+        p.after.updatedAt,
+        p.skuId,
       ),
-      audit(op.db, op, 'inventory_adjust', 'sku', skuId, before, after),
+      audit(op.db, op, 'inventory_adjust', 'sku', p.skuId, p.before, p.after),
     );
-    results.push({
-      skuId,
-      before: { inventoryMode: currentMode, serviceQuota: currentQuota, updatedAt: row.updated_at },
-      after,
+    results.push({ skuId: p.skuId, before: p.before, after: p.after });
+    if (p.modeChanged || p.hasQuotaChange) {
+      details.push(
+        `${p.skuId} 库存/发货模式 ${p.before.inventoryMode}${
+          p.before.inventoryMode === 'quota' ? `(${p.before.serviceQuota})` : ''
+        } → ${p.after.inventoryMode}${
+          p.after.inventoryMode === 'quota' ? `(${p.after.serviceQuota})` : ''
+        }`,
+      );
+    }
+  }
+  if (details.length) {
+    notifyAiWrite(op, {
+      action: 'inventory_adjust',
+      targetIds: plans.filter((p) => p.modeChanged || p.hasQuotaChange).map((p) => p.skuId),
+      summary: `库存/名额调整 ${details.length} 项`,
+      details,
     });
   }
   return { items: results, updated: results.length };
@@ -237,6 +322,33 @@ export async function upsertCoupon(op: Operation, body: Body): Promise<Body> {
   }
   op.statements.push(...plan.statements);
   op.statements.push(audit(op.db, op, 'coupon_upsert', 'coupon', code, before ?? {}, after));
+  const details: string[] = [];
+  const afterView = after as Record<string, unknown>;
+  if (!existing) {
+    details.push(`新建优惠券 ${code}（${String(afterView.title ?? '')}）`);
+  } else {
+    const beforeView = toCouponView(existing) as Record<string, unknown>;
+    for (const [key, label] of [
+      ['title', '名称'],
+      ['discountType', '类型'],
+      ['discountValue', '面值'],
+      ['minAmountCents', '门槛'],
+      ['maxUses', '使用上限'],
+      ['active', '启用状态'],
+      ['expiresAt', '到期时间'],
+    ] as const) {
+      if (String(beforeView[key]) !== String(afterView[key])) {
+        details.push(`${label}：${String(beforeView[key])} → ${String(afterView[key])}`);
+      }
+    }
+    if (!details.length) details.push('优惠券信息已更新');
+  }
+  notifyAiWrite(op, {
+    action: 'coupon_upsert',
+    targetIds: [code],
+    summary: `${existing ? '更新' : '新建'}优惠券 ${code}`,
+    details,
+  });
   return { created: preview.created, coupon: after };
 }
 
@@ -256,6 +368,12 @@ export async function deleteCoupon(op: Operation, body: Body): Promise<Body> {
     stmt(op.db, 'DELETE FROM store_coupons WHERE code=?', code),
     audit(op.db, op, 'coupon_delete', 'coupon', code, before, { code, deleted: true }),
   );
+  notifyAiWrite(op, {
+    action: 'coupon_delete',
+    targetIds: [code],
+    summary: `删除优惠券 ${code}`,
+    details: [`删除优惠券 ${code}（${existing.title}）`],
+  });
   return { code, deleted: true, coupon: toCouponView(existing) };
 }
 
@@ -591,6 +709,24 @@ export async function updateConfig(op: Operation, body: Body): Promise<Body> {
     ...statements,
     audit(op.db, op, 'config_update', 'config', 'store', beforeSnapshot, afterSnapshot),
   );
+  const details = keys.map((key) => {
+    const beforeValue = (beforeConfig as Record<string, unknown>)[key];
+    const afterValue = (projected as Record<string, unknown>)[key];
+    if (
+      beforeValue === undefined ||
+      typeof beforeValue === 'object' ||
+      typeof afterValue === 'object'
+    ) {
+      return `${key} 已更新`;
+    }
+    return `${key}：${String(beforeValue)} → ${String(afterValue)}`;
+  });
+  notifyAiWrite(op, {
+    action: 'config_update',
+    targetIds: ['store'],
+    summary: `更新商店配置 ${keys.join('、')}`,
+    details,
+  });
   return { config: projected, changed: keys };
 }
 
@@ -665,6 +801,27 @@ export async function updateTerms(op: Operation, body: Body): Promise<Body> {
       next,
     ),
   );
+  const details: string[] = [];
+  for (const [key, label] of [
+    ['termsTitle', '条款标题'],
+    ['termsContent', '条款正文'],
+    ['afterSaleNotice', '售后说明'],
+    ['contactWechat', '联系微信'],
+  ] as const) {
+    if (String(current[key]) !== String(next[key])) {
+      const beforeText = String(current[key]).slice(0, 60);
+      const afterText = String(next[key]).slice(0, 60);
+      details.push(`${label}：${beforeText || '（空）'} → ${afterText || '（空）'}`);
+    }
+  }
+  if (details.length) {
+    notifyAiWrite(op, {
+      action: 'terms_update',
+      targetIds: ['terms'],
+      summary: `更新商店条款（${details.length} 项）`,
+      details,
+    });
+  }
   return {
     terms: { ...next, memberQuotaPolicy: current.memberQuotaPolicy, updatedAt: nowIso },
   };
@@ -757,6 +914,12 @@ export async function deleteProduct(op: Operation, skuIdRaw: unknown): Promise<B
       stmt(op.db, 'UPDATE store_products SET active=0, updated_at=? WHERE sku_id=?', nowIso, skuId),
       audit(op.db, op, 'product_delete', 'sku', skuId, before, after),
     );
+    notifyAiWrite(op, {
+      action: 'product_delete',
+      targetIds: [skuId],
+      summary: `安全下架商品 ${skuId}`,
+      details: [`商品 ${skuId}（${existing.name}）存在 ${orderCount} 笔历史订单，已降级为停售下架`],
+    });
     return {
       skuId,
       deleted: false,
@@ -785,6 +948,12 @@ export async function deleteProduct(op: Operation, skuIdRaw: unknown): Promise<B
     ...(await buildProductDeleteStatements(op.env, skuId)),
     audit(op.db, op, 'product_delete', 'sku', skuId, before, after),
   );
+  notifyAiWrite(op, {
+    action: 'product_delete',
+    targetIds: [skuId],
+    summary: `删除商品 ${skuId}`,
+    details: [`物理删除商品 ${skuId}（${existing.name}），无历史订单引用`],
+  });
   return { skuId, deleted: true, degraded: false, orderCount: 0 };
 }
 

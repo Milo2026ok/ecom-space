@@ -9420,6 +9420,7 @@ export const CONSOLE_HTML = `<!doctype html>
     if (action === 'refund_order') return { text: '原路退款', cls: 'badge-danger' };
     if (action === 'deep_price_drop') return { text: '大幅降价', cls: 'badge-warn' };
     if (action === 'change_checkout_mode') return { text: '切换收款模式', cls: 'badge-info' };
+    if (action === 'change_inventory_mode') return { text: '切换库存/发货模式', cls: 'badge-warn' };
     if (action === 'bulk_reprice') return { text: '批量调价', cls: 'badge-accent' };
     if (action === 'inventory_adjust') return { text: '库存/名额调整', cls: 'badge-info' };
     if (action === 'coupon_upsert') return { text: '优惠券配置', cls: 'badge-accent' };
@@ -9570,6 +9571,7 @@ export const CONSOLE_HTML = `<!doctype html>
       product_upsert: { text: '商品变更', cls: 'badge-accent' },
       product_delete: { text: '删除/下架商品', cls: 'badge-danger' },
       inventory_adjust: { text: '库存/名额调整', cls: 'badge-info' },
+      change_inventory_mode: { text: '切换库存/发货模式', cls: 'badge-warn' },
       coupon_upsert: { text: '优惠券配置', cls: 'badge-accent' },
       coupon_delete: { text: '删除优惠券', cls: 'badge-danger' },
       config_update: { text: '运营配置调整', cls: 'badge-warn' },

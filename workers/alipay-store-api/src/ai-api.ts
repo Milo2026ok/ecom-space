@@ -41,6 +41,15 @@ import {
 } from './ai-commerce.ts';
 import { editSources, runSourcesMonitorCheck, stagePool } from './ai-ops.ts';
 import {
+  CARD_POOL_NUMERIC_ADJUST_ERROR,
+  INVENTORY_MODES,
+  assertMembershipUnlimited,
+  isInventoryMode,
+  isMembershipProduct,
+  normalizeInventoryMode,
+  normalizeServiceQuota,
+} from './inventory.ts';
+import {
   adjustInventory,
   deleteCoupon,
   deleteProduct,
@@ -199,6 +208,74 @@ async function submitApproval(op: Operation, body: Body): Promise<Body> {
       `${sku} 收款 ${p.checkout_mode} → ${mode}`,
     );
   }
+  if (body.action === 'change_inventory_mode') {
+    const rawItems =
+      input.items ??
+      (body.targetId || input.skuId
+        ? [
+            {
+              skuId: body.targetId ?? input.skuId,
+              inventoryMode: input.inventoryMode ?? input.inventory_mode,
+              ...(input.setQuota !== undefined ? { setQuota: input.setQuota } : {}),
+              ...(input.delta !== undefined ? { delta: input.delta } : {}),
+            },
+          ]
+        : []);
+    if (!Array.isArray(rawItems) || !rawItems.length || rawItems.length > 100) {
+      invalid('需要 1–100 项库存模式变更数据');
+    }
+    const items: Body[] = [];
+    const changes: Body[] = [];
+    const expectedRevisions: Body[] = [];
+    const summaries: string[] = [];
+    const seen = new Set<string>();
+    for (const entry of rawItems) {
+      const item = object(entry);
+      const skuId = text(item.skuId ?? item.sku_id ?? body.targetId, 48, true);
+      if (seen.has(skuId)) invalid('库存模式变更 SKU 重复');
+      seen.add(skuId);
+      const row = await product(op.db, skuId);
+      const currentMode = normalizeInventoryMode(row.inventory_mode, row);
+      const currentQuota = normalizeServiceQuota(row.service_quota);
+      const rawMode = item.inventoryMode ?? item.inventory_mode;
+      if (!isInventoryMode(rawMode)) invalid(`inventoryMode 仅支持 ${INVENTORY_MODES.join(' / ')}`);
+      if (isMembershipProduct(row)) assertMembershipUnlimited(row, rawMode);
+      if (rawMode === 'card_pool' && (item.setQuota !== undefined || item.delta !== undefined)) {
+        throw new ApiError(400, 'CARD_POOL_REQUIRES_STOCK_IMPORT', CARD_POOL_NUMERIC_ADJUST_ERROR);
+      }
+      let nextQuota = currentQuota;
+      if (item.setQuota !== undefined && item.setQuota !== null) {
+        nextQuota = integer(item.setQuota, 0);
+        if (nextQuota > 1_000_000_000) invalid('setQuota 超出允许范围');
+      } else if (item.delta !== undefined && item.delta !== null) {
+        const deltaValue =
+          typeof item.delta === 'string' ? Number(String(item.delta).trim()) : Number(item.delta);
+        if (!Number.isSafeInteger(deltaValue)) invalid('delta 需为整数或 +10 / -2 形式');
+        nextQuota = currentQuota + deltaValue;
+        if (nextQuota < 0) invalid('调整后 serviceQuota 不能小于 0');
+        if (nextQuota > 1_000_000_000) invalid('调整后 serviceQuota 超出允许范围');
+      }
+      items.push({
+        skuId,
+        inventoryMode: rawMode,
+        ...(nextQuota !== currentQuota ? { setQuota: nextQuota } : {}),
+      });
+      changes.push({
+        skuId,
+        before: { inventoryMode: currentMode, serviceQuota: currentQuota, updatedAt: row.updated_at },
+        after: { inventoryMode: rawMode, serviceQuota: nextQuota },
+      });
+      expectedRevisions.push({ skuId, updatedAt: row.updated_at });
+      summaries.push(`${skuId} 库存/发货模式 ${currentMode} → ${rawMode}`);
+    }
+    return propose(
+      op,
+      'change_inventory_mode',
+      String(changes[0].skuId),
+      { items, changes, expectedRevisions },
+      summaries.join('；'),
+    );
+  }
   if (body.action === 'config_update') return updateConfig(op, input);
   if (body.action === 'deep_price_drop' || body.action === 'bulk_reprice')
     return reprice(op, { ...input, skuId: input.skuId ?? body.targetId }, undefined, true);
@@ -265,6 +342,24 @@ async function review(
           }
         }
         result = await updateConfig(op, { ...patch, skipApproval: true });
+      } else if (row.action === 'change_inventory_mode' && !payload.product) {
+        const items = Array.isArray(payload.items) ? (payload.items as Body[]) : [];
+        if (!items.length) invalid('提案缺少库存模式变更项');
+        const expected = Array.isArray(payload.expectedRevisions)
+          ? (payload.expectedRevisions as Body[])
+          : [];
+        for (const rev of expected) {
+          const skuId = String(rev.skuId ?? '');
+          op.statements.push(
+            guard(
+              db,
+              '(SELECT updated_at FROM store_products WHERE sku_id=?) IS ?',
+              skuId,
+              rev.updatedAt ?? null,
+            ),
+          );
+        }
+        result = await adjustInventory(op, { items });
       } else if (payload.product || row.action === 'change_checkout_mode') {
         op.statements.push(
           guard(
@@ -622,6 +717,7 @@ export async function aiApi(
     return invalid('无效 JSON 对象');
   }
   const op = operation(env, actor, body);
+  op.ctx = ctx;
   // MCP opts into the same safeguards even when configured with a fallback owner token.
   op.requireReview = !admin && request.headers.get('X-Store-Require-Review') === '1';
   const key = body.idempotencyKey === undefined ? null : text(body.idempotencyKey, 128, true);

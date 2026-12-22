@@ -270,7 +270,7 @@ await test('catalog/admin/AI 商品接口暴露 inventoryMode/serviceQuota；sto
   assert.ok(brief2.lowStockSkus.some((s) => s.skuId === 'card-demo'));
 });
 
-await test('card_pool 数字调整返回指定中文错误；切换模式与 quota delta 生效且支持 dryRun/幂等/回滚', async () => {
+await test('card_pool 数字调整返回指定中文错误；模式切换转 202 审批、审批后生效并可回滚；quota delta 直接生效', async () => {
   const env = setup();
   await seedProduct(env, 'card-demo', { inventoryMode: 'card_pool' });
 
@@ -291,7 +291,7 @@ await test('card_pool 数字调整返回指定中文错误；切换模式与 quo
   assert.equal(rejectedDelta.status, 400);
   assert.equal(rejectedDelta.json.error, rejected.json.error);
 
-  // dryRun 不落库、不写审计
+  // dryRun 预览：card_pool → quota 必须明确标记需要老板审批，且不落库
   const preview = await aiOk(env, 'POST', 'inventory/adjust', {
     skuId: 'card-demo',
     inventoryMode: 'quota',
@@ -299,26 +299,38 @@ await test('card_pool 数字调整返回指定中文错误；切换模式与 quo
     dryRun: true,
   });
   assert.equal(preview.dryRun, true);
+  assert.equal(preview.approvalRequired, true);
+  assert.equal(preview.action, 'change_inventory_mode');
+  assert.ok(String(preview.reason).includes('card_pool → quota'));
+  assert.equal(preview.approvalId, undefined);
   assert.equal(preview.items[0].after.inventoryMode, 'quota');
   assert.equal(preview.items[0].after.serviceQuota, 5);
   assert.equal(env.STORE_DB.row("SELECT inventory_mode FROM store_products WHERE sku_id='card-demo'").inventory_mode, 'card_pool');
 
-  // 正式执行 + 幂等键
+  // 正式执行模式切换 → 202 待审批，不直接改库
   const key = 'stage1-inventory-key-1';
-  const applied = await aiOk(env, 'POST', 'inventory/adjust', {
+  const proposed = await aiCall(env, 'POST', 'inventory/adjust', {
     items: [{ skuId: 'card-demo', inventoryMode: 'quota', setQuota: 5 }],
     idempotencyKey: key,
     reason: '切换名额模式',
   });
-  assert.equal(applied.updated, 1);
-  assert.equal(env.STORE_DB.row("SELECT inventory_mode, service_quota FROM store_products WHERE sku_id='card-demo'").inventory_mode, 'quota');
-  assert.equal(env.STORE_DB.row("SELECT service_quota FROM store_products WHERE sku_id='card-demo'").service_quota, 5);
-  const replay = await aiOk(env, 'POST', 'inventory/adjust', {
+  assert.equal(proposed.status, 202, proposed.text);
+  assert.equal(proposed.json.approvalRequired, true);
+  assert.equal(proposed.json.action, 'change_inventory_mode');
+  assert.equal(proposed.json.status, 'pending');
+  assert.ok(proposed.json.approvalId);
+  assert.equal(
+    env.STORE_DB.row("SELECT inventory_mode, service_quota FROM store_products WHERE sku_id='card-demo'").inventory_mode,
+    'card_pool',
+    '未审批前库存模式不得变更',
+  );
+  const replay = await aiCall(env, 'POST', 'inventory/adjust', {
     items: [{ skuId: 'card-demo', inventoryMode: 'quota', setQuota: 5 }],
     idempotencyKey: key,
     reason: '切换名额模式',
   });
-  assert.equal(replay.idempotent, true);
+  assert.equal(replay.status, 202, replay.text);
+  assert.equal(replay.json.idempotent, true);
   const conflict = await aiCall(env, 'POST', 'inventory/adjust', {
     items: [{ skuId: 'card-demo', inventoryMode: 'quota', setQuota: 6 }],
     idempotencyKey: key,
@@ -326,29 +338,46 @@ await test('card_pool 数字调整返回指定中文错误；切换模式与 quo
   assert.equal(conflict.status, 409);
   assert.equal(conflict.json.code, 'KEY_CONFLICT');
 
+  // 老板在隐藏后台审批通过后才真正生效，并写审计日志
+  const approved = await aiOk(env, 'POST', `approvals/${proposed.json.approvalId}/approve`, {}, { admin: true });
+  assert.equal(approved.status, 'executed');
+  assert.equal(env.STORE_DB.row("SELECT inventory_mode, service_quota FROM store_products WHERE sku_id='card-demo'").inventory_mode, 'quota');
+  assert.equal(env.STORE_DB.row("SELECT service_quota FROM store_products WHERE sku_id='card-demo'").service_quota, 5);
+  const modeLog = await lastAudit(env, 'inventory_adjust', 'card-demo');
+  assert.ok(modeLog, '审批执行应写入 inventory_adjust 审计日志');
+  // 一键回滚恢复 card_pool
+  await rollbackAudit(env, modeLog.id);
+  const rolled = env.STORE_DB.row("SELECT inventory_mode, service_quota FROM store_products WHERE sku_id='card-demo'");
+  assert.equal(rolled.inventory_mode, 'card_pool');
+  assert.equal(rolled.service_quota, 0);
+
+  // 已是 quota 模式时，纯 delta / setQuota 不改变模式 → 直接 200
+  await seedProduct(env, 'quota-demo', { inventoryMode: 'quota', serviceQuota: 5 });
   const delta = await aiOk(env, 'POST', 'inventory/adjust', {
-    skuId: 'card-demo',
+    skuId: 'quota-demo',
     delta: '-2',
   });
+  assert.equal(delta.updated, 1);
+  assert.equal(delta.approvalRequired, undefined);
   assert.equal(delta.items[0].after.serviceQuota, 3);
   const deltaPlus = await aiOk(env, 'POST', 'inventory/adjust', {
-    skuId: 'card-demo',
+    skuId: 'quota-demo',
     delta: '+10',
   });
   assert.equal(deltaPlus.items[0].after.serviceQuota, 13);
   const tooLow = await aiCall(env, 'POST', 'inventory/adjust', {
-    skuId: 'card-demo',
+    skuId: 'quota-demo',
     delta: -100,
   });
   assert.equal(tooLow.status, 400);
 
   // 回滚最近一次 +10 → 3
-  const log = await lastAudit(env, 'inventory_adjust', 'card-demo');
+  const log = await lastAudit(env, 'inventory_adjust', 'quota-demo');
   assert.ok(log, '应写入 inventory_adjust 审计日志');
   assert.equal(log.actor, 'ai:stage1-manager');
   const undone = await rollbackAudit(env, log.id);
   assert.equal(undone.rolledBack, log.id);
-  assert.equal(env.STORE_DB.row("SELECT service_quota FROM store_products WHERE sku_id='card-demo'").service_quota, 3);
+  assert.equal(env.STORE_DB.row("SELECT service_quota FROM store_products WHERE sku_id='quota-demo'").service_quota, 3);
 });
 
 section('3. quota 下单锁定扣减、取消/退款幂等返还、防超卖');
@@ -750,6 +779,7 @@ section('6. 云端店长心跳、超时飞书告警去重与恢复通知');
 
 await test('心跳上报/查询/admin 查询/brief 汇总，超时 Cron 告警一次并写 alerted_at，恢复后清告警并推送恢复通知', async () => {
   const env = setup();
+  await flushFeishuNotifications();
   feishuCards.length = 0;
   const actor = 'ai:stage1-heartbeat';
   const reported = await aiOk(env, 'POST', 'heartbeat', {
@@ -859,6 +889,326 @@ await test('心跳参数校验与 0011 未迁移时优雅降级', async () => {
   const brief = await aiCall(envNoHb, 'GET', 'brief');
   assert.equal(brief.status, 200, brief.text);
   assert.equal(brief.json.heartbeats.total, 0);
+});
+
+section('7. 硬锁专项：会员锁死、模式切换审批、主动提案白名单与飞书回执');
+
+function lastFeishuCard() {
+  return JSON.stringify(feishuCards[feishuCards.length - 1] ?? {});
+}
+
+await test('会员权益类商品（store-pro / membership_annual）强制 unlimited，AI 改写一律 400', async () => {
+  const env = setup();
+  await aiOk(env, 'GET', 'config');
+  assert.equal(
+    env.STORE_DB.row("SELECT inventory_mode FROM store_products WHERE sku_id='store-pro'").inventory_mode,
+    'unlimited',
+  );
+  for (const payload of [
+    { skuId: 'store-pro', inventoryMode: 'quota', setQuota: 10 },
+    { skuId: 'store-pro', inventoryMode: 'card_pool' },
+    { skuId: 'store-pro', delta: '+10' },
+    { skuId: 'store-pro', inventoryMode: 'quota', dryRun: true },
+    { skuId: 'store-pro', inventoryMode: 'card_pool', reason: '误操作' },
+  ]) {
+    const res = await aiCall(env, 'POST', 'inventory/adjust', payload);
+    assert.equal(res.status, 400, `${JSON.stringify(payload)}: ${res.text}`);
+    assert.equal(res.json.code, 'MEMBERSHIP_MUST_BE_UNLIMITED');
+    assert.ok(String(res.json.error).includes('会员权益类商品必须保持 unlimited 自动开通模式'));
+  }
+  assert.equal(
+    env.STORE_DB.row("SELECT inventory_mode, service_quota FROM store_products WHERE sku_id='store-pro'").inventory_mode,
+    'unlimited',
+  );
+
+  const upsert = await aiCall(env, 'POST', 'products/upsert', {
+    skuId: 'store-pro',
+    inventoryMode: 'quota',
+    serviceQuota: 10,
+  });
+  assert.equal(upsert.status, 400, upsert.text);
+  assert.equal(upsert.json.code, 'MEMBERSHIP_MUST_BE_UNLIMITED');
+
+  const upsertCardPool = await aiCall(env, 'POST', 'products/upsert', {
+    skuId: 'store-pro',
+    inventoryMode: 'card_pool',
+  });
+  assert.equal(upsertCardPool.status, 400, upsertCardPool.text);
+  assert.equal(upsertCardPool.json.code, 'MEMBERSHIP_MUST_BE_UNLIMITED');
+
+  // 新建 membership_annual 商品也禁止非 unlimited
+  const newMember = await aiCall(env, 'POST', 'products/upsert', {
+    skuId: 'member-new',
+    name: '新会员',
+    priceCents: 9900,
+    memberPriceCents: 9900,
+    fulfillmentKind: 'membership_annual',
+    inventoryMode: 'quota',
+    serviceQuota: 10,
+  });
+  assert.equal(newMember.status, 400, newMember.text);
+  assert.equal(newMember.json.code, 'MEMBERSHIP_MUST_BE_UNLIMITED');
+  assert.equal(env.STORE_DB.row("SELECT sku_id FROM store_products WHERE sku_id='member-new'"), null);
+
+  // SPU 新增规格同样拦截
+  await seedProduct(env, 'bundle-parent', { inventoryMode: 'unlimited', fulfillmentKind: 'manual_service' });
+  const spuMember = await aiCall(env, 'POST', 'spus/bundle-parent/skus', {
+    skuId: 'member-sub',
+    specLabel: '会员版',
+    priceCents: 9900,
+    memberPriceCents: 9900,
+    fulfillmentKind: 'membership_annual',
+    inventoryMode: 'quota',
+    serviceQuota: 5,
+  });
+  assert.equal(spuMember.status, 400, spuMember.text);
+  assert.equal(spuMember.json.code, 'MEMBERSHIP_MUST_BE_UNLIMITED');
+  assert.equal(env.STORE_DB.row("SELECT sku_id FROM store_products WHERE sku_id='member-sub'"), null);
+
+  // 管理员直连 /api/admin/products/upsert 不受 AI 锁限制（仍保留卡密/名额校验）
+  const adminMember = await adminCall(env, '/api/admin/products/upsert', {
+    skuId: 'member-admin',
+    name: '管理端会员',
+    priceCents: 9900,
+    memberPriceCents: 9900,
+    fulfillmentKind: 'membership_annual',
+    inventoryMode: 'unlimited',
+    serviceQuota: 0,
+  });
+  assert.equal(adminMember.status, 200, adminMember.text);
+});
+
+await test('products/upsert 切换库存模式：dryRun 标记审批、正式 202 不落库、审批通过后生效并可回滚', async () => {
+  const env = setup();
+  await seedProduct(env, 'us-apple-gift', {
+    category: 'gift',
+    inventoryMode: 'card_pool',
+  });
+  const modeOf = () =>
+    env.STORE_DB.row("SELECT inventory_mode, service_quota FROM store_products WHERE sku_id='us-apple-gift'");
+
+  const preview = await aiOk(env, 'POST', 'products/upsert', {
+    skuId: 'us-apple-gift',
+    inventoryMode: 'quota',
+    serviceQuota: 10,
+    dryRun: true,
+    reason: '误把卡密改名额',
+  });
+  assert.equal(preview.dryRun, true);
+  assert.equal(preview.approvalRequired, true);
+  assert.equal(preview.action, 'change_inventory_mode');
+  assert.ok(String(preview.summary).includes('card_pool → quota'));
+  assert.equal(preview.approvalId, undefined);
+  assert.equal(modeOf().inventory_mode, 'card_pool');
+
+  const proposed = await aiCall(env, 'POST', 'products/upsert', {
+    skuId: 'us-apple-gift',
+    inventoryMode: 'quota',
+    serviceQuota: 10,
+    reason: '误把卡密改名额',
+  });
+  assert.equal(proposed.status, 202, proposed.text);
+  assert.equal(proposed.json.approvalRequired, true);
+  assert.equal(proposed.json.action, 'change_inventory_mode');
+  assert.equal(proposed.json.status, 'pending');
+  assert.ok(proposed.json.approvalId);
+  assert.equal(modeOf().inventory_mode, 'card_pool', '未审批前线上商品模式不得变化');
+  assert.equal(modeOf().service_quota, 0);
+
+  const approvals = await aiOk(env, 'GET', 'approvals', undefined, { admin: true });
+  assert.ok(
+    approvals.approvals.some(
+      (a) => a.id === proposed.json.approvalId && a.action === 'change_inventory_mode' && a.status === 'pending',
+    ),
+  );
+
+  const approved = await aiOk(env, 'POST', `approvals/${proposed.json.approvalId}/approve`, {}, { admin: true });
+  assert.equal(approved.status, 'executed');
+  assert.equal(modeOf().inventory_mode, 'quota');
+  assert.equal(modeOf().service_quota, 10);
+  const log = await lastAudit(env, 'product_upsert', 'us-apple-gift');
+  assert.ok(log, '审批执行应写入 product_upsert 审计日志');
+  await rollbackAudit(env, log.id);
+  assert.equal(modeOf().inventory_mode, 'card_pool');
+  assert.equal(modeOf().service_quota, 0);
+});
+
+await test('POST /api/ai/approvals 主动提案白名单接受 change_inventory_mode 并可审批执行', async () => {
+  const env = setup();
+  await seedProduct(env, 'hk-apple-gift', {
+    category: 'gift',
+    inventoryMode: 'card_pool',
+  });
+  const proposed = await aiCall(env, 'POST', 'approvals', {
+    action: 'change_inventory_mode',
+    targetId: 'hk-apple-gift',
+    reason: '主动申请切换',
+    payload: { items: [{ skuId: 'hk-apple-gift', inventoryMode: 'quota', setQuota: 8 }] },
+  });
+  assert.equal(proposed.status, 202, proposed.text);
+  assert.equal(proposed.json.action, 'change_inventory_mode');
+  assert.equal(proposed.json.status, 'pending');
+  assert.ok(proposed.json.approvalId);
+  assert.equal(
+    env.STORE_DB.row("SELECT inventory_mode FROM store_products WHERE sku_id='hk-apple-gift'").inventory_mode,
+    'card_pool',
+  );
+  const approved = await aiOk(env, 'POST', `approvals/${proposed.json.approvalId}/approve`, {}, { admin: true });
+  assert.equal(approved.status, 'executed');
+  assert.equal(
+    env.STORE_DB.row("SELECT inventory_mode, service_quota FROM store_products WHERE sku_id='hk-apple-gift'").inventory_mode,
+    'quota',
+  );
+  assert.equal(
+    env.STORE_DB.row("SELECT service_quota FROM store_products WHERE sku_id='hk-apple-gift'").service_quota,
+    8,
+  );
+});
+
+await test('飞书回执：正式写操作推送变更回执，202 提案推送待审批提醒；dryRun/幂等重放/管理员审批执行不重复推送', async () => {
+  const env = setup();
+  await flushFeishuNotifications();
+  feishuCards.length = 0;
+  await seedProduct(env, 'quota-direct', { inventoryMode: 'quota', serviceQuota: 5 });
+  await seedProduct(env, 'us-apple-gift', {
+    category: 'gift',
+    inventoryMode: 'card_pool',
+  });
+  await flushFeishuNotifications();
+  feishuCards.length = 0;
+
+  // dryRun 不推送
+  await aiOk(env, 'POST', 'inventory/adjust', { skuId: 'quota-direct', delta: '+1', dryRun: true });
+  await flushFeishuNotifications();
+  assert.equal(feishuCards.length, 0, 'dryRun 不得推送飞书');
+
+  // 正式库存调整 → 变更回执
+  await aiOk(env, 'POST', 'inventory/adjust', { skuId: 'quota-direct', delta: '+10', reason: '老板要求加 10' });
+  await flushFeishuNotifications();
+  assert.equal(feishuCards.length, 1);
+  let card = lastFeishuCard();
+  assert.ok(card.includes('AI 写操作回执'));
+  assert.ok(card.includes('调整库存/名额'));
+  assert.ok(card.includes('ai:stage1-manager'));
+  assert.ok(card.includes('quota-direct'));
+  assert.ok(card.includes('quota(5) → quota(15)'));
+  assert.ok(card.includes('AI 运营'));
+  assert.ok(card.includes('一键回滚'));
+
+  // 幂等重放不重复推送
+  const key = 'receipt-idem-1';
+  await aiOk(env, 'POST', 'inventory/adjust', {
+    skuId: 'quota-direct',
+    delta: '+2',
+    idempotencyKey: key,
+  });
+  await flushFeishuNotifications();
+  assert.equal(feishuCards.length, 2);
+  const replay = await aiOk(env, 'POST', 'inventory/adjust', {
+    skuId: 'quota-direct',
+    delta: '+2',
+    idempotencyKey: key,
+  });
+  assert.equal(replay.idempotent, true);
+  await flushFeishuNotifications();
+  assert.equal(feishuCards.length, 2, '幂等重放不得重复推送飞书');
+
+  // 模式切换 202 → 待审批提醒（不是写回执）
+  const proposed = await aiCall(env, 'POST', 'inventory/adjust', {
+    skuId: 'us-apple-gift',
+    inventoryMode: 'quota',
+    setQuota: 10,
+    reason: '切换模式',
+  });
+  assert.equal(proposed.status, 202, proposed.text);
+  await flushFeishuNotifications();
+  assert.equal(feishuCards.length, 3);
+  card = lastFeishuCard();
+  assert.ok(card.includes('待老板审批提醒'));
+  assert.ok(card.includes(proposed.json.approvalId));
+  assert.ok(card.includes('ai:stage1-manager'));
+  assert.ok(card.includes('切换库存/发货模式'));
+  assert.ok(card.includes('card_pool → quota'));
+  assert.ok(!card.includes('AI 写操作回执'));
+  assert.ok(card.includes('审批台'));
+
+  // 老板审批执行不推送 AI 写回执
+  await aiOk(env, 'POST', `approvals/${proposed.json.approvalId}/approve`, {}, { admin: true });
+  await flushFeishuNotifications();
+  assert.equal(feishuCards.length, 3, '管理员审批执行不应再推 AI 写回执');
+
+  // 商品 upsert / SPU 规格 / 删除 / 调价 / 配置 / 条款 / 优惠券 均推送写回执
+  const before = feishuCards.length;
+  await aiOk(env, 'POST', 'products/upsert', {
+    skuId: 'receipt-sku',
+    name: '回执测试商品',
+    priceCents: 5000,
+    memberPriceCents: 4500,
+    fulfillmentKind: 'voucher_topup',
+    inventoryMode: 'unlimited',
+  });
+  await flushFeishuNotifications();
+  assert.equal(feishuCards.length, before + 1);
+  assert.ok(lastFeishuCard().includes('更新/新建商品'));
+
+  await aiOk(env, 'POST', 'spus/receipt-sku/skus', {
+    skuId: 'receipt-sku-plus',
+    specLabel: '高配',
+    priceCents: 6000,
+    memberPriceCents: 5500,
+    inventoryMode: 'unlimited',
+  });
+  await flushFeishuNotifications();
+  assert.ok(lastFeishuCard().includes('新增 SPU 规格'));
+  assert.ok(lastFeishuCard().includes('receipt-sku-plus'));
+
+  await aiOk(env, 'POST', 'reprice', {
+    skuId: 'receipt-sku',
+    priceCents: 5200,
+    memberPriceCents: 4700,
+  });
+  await flushFeishuNotifications();
+  assert.ok(lastFeishuCard().includes('调价'));
+
+  await aiOk(env, 'POST', 'config', { lowStockThreshold: 9, reason: '回执配置' });
+  await flushFeishuNotifications();
+  assert.ok(lastFeishuCard().includes('更新商店配置'));
+
+  await aiOk(env, 'POST', 'terms', { termsTitle: '回执条款标题', reason: '回执条款' });
+  await flushFeishuNotifications();
+  assert.ok(lastFeishuCard().includes('更新条款'));
+
+  await aiOk(env, 'POST', 'coupons/upsert', {
+    code: 'RECEIPT10',
+    title: '回执券',
+    discountType: 'fixed_cents',
+    discountValue: 500,
+    minAmountCents: 1000,
+    maxUses: 10,
+  });
+  await flushFeishuNotifications();
+  assert.ok(lastFeishuCard().includes('新增/更新优惠券'));
+  assert.ok(lastFeishuCard().includes('RECEIPT10'));
+
+  await aiOk(env, 'POST', 'coupons/delete', { code: 'RECEIPT10' });
+  await flushFeishuNotifications();
+  assert.ok(lastFeishuCard().includes('删除优惠券'));
+
+  await aiOk(env, 'POST', 'products/delete', { skuId: 'receipt-sku-plus' });
+  await flushFeishuNotifications();
+  assert.ok(lastFeishuCard().includes('删除商品'));
+
+  // 深降价/退款/收款模式等其它 202 提案也推送待审批提醒
+  const drop = await aiCall(env, 'POST', 'products/upsert', {
+    skuId: 'receipt-sku',
+    priceCents: 1000,
+    memberPriceCents: 1000,
+    reason: '大降价',
+  });
+  assert.equal(drop.status, 202, drop.text);
+  await flushFeishuNotifications();
+  assert.ok(lastFeishuCard().includes('待老板审批提醒'));
+  assert.ok(lastFeishuCard().includes(drop.json.approvalId));
 });
 
 /* ------------------------------- 汇总退出 ------------------------------- */

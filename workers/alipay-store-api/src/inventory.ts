@@ -7,6 +7,7 @@
  */
 
 import type { D1PreparedStatement, Env } from './types.ts';
+import { ApiError } from './errors.ts';
 
 export type InventoryMode = 'card_pool' | 'quota' | 'unlimited';
 
@@ -17,6 +18,28 @@ export const CARD_POOL_NUMERIC_ADJUST_ERROR =
 
 export const QUOTA_GUARD_ERROR_CODE = 'OUT_OF_STOCK';
 export const QUOTA_GUARD_MESSAGE = '商品可售名额不足，请减少数量或稍后重试';
+
+export const MEMBERSHIP_MUST_BE_UNLIMITED_CODE = 'MEMBERSHIP_MUST_BE_UNLIMITED';
+export const MEMBERSHIP_MUST_BE_UNLIMITED_MESSAGE =
+  '会员权益类商品必须保持 unlimited 自动开通模式，禁止改为卡密或限额模式';
+
+export function isMembershipProduct(row: {
+  sku_id?: unknown;
+  fulfillment_kind?: unknown;
+}): boolean {
+  return String(row.sku_id ?? '') === 'store-pro' || String(row.fulfillment_kind ?? '') === 'membership_annual';
+}
+
+/** AI 写入口强制硬锁：会员权益类商品只能保持 unlimited，任何其他模式/名额调整一律 400 拒绝 */
+export function assertMembershipUnlimited(
+  row: { sku_id?: unknown; fulfillment_kind?: unknown },
+  requestedMode: unknown
+): void {
+  if (!isMembershipProduct(row)) return;
+  if (requestedMode !== 'unlimited') {
+    throw new ApiError(400, MEMBERSHIP_MUST_BE_UNLIMITED_CODE, MEMBERSHIP_MUST_BE_UNLIMITED_MESSAGE);
+  }
+}
 
 export function isInventoryMode(raw: unknown): raw is InventoryMode {
   return raw === 'card_pool' || raw === 'quota' || raw === 'unlimited';
