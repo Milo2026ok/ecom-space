@@ -1738,6 +1738,12 @@ export const CONSOLE_HTML = `<!doctype html>
     gap: 14px;
     margin-top: 14px;
   }
+  .ai-ops-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 14px;
+  }
   .ai-heartbeat-card {
     margin-bottom: 14px;
   }
@@ -1849,6 +1855,33 @@ export const CONSOLE_HTML = `<!doctype html>
     border-color: var(--danger-border);
     background: #FFFDFC;
   }
+  .approval-card.is-approved {
+    border-color: var(--info-border);
+    background: #F8FBFF;
+  }
+  .approval-exec-line {
+    margin-top: 6px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--ok-bg);
+    border: 1px solid var(--ok-border);
+    color: #166534;
+    font-size: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    overflow-wrap: anywhere;
+  }
+  .approval-pending-exec-note {
+    margin-top: 6px;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--info-bg);
+    border: 1px solid var(--info-border);
+    color: var(--info);
+    font-size: 12px;
+    line-height: 1.45;
+  }
   .approval-head, .audit-head {
     display: flex;
     align-items: flex-start;
@@ -1934,6 +1967,108 @@ export const CONSOLE_HTML = `<!doctype html>
     color: var(--ink);
     word-break: break-all;
     user-select: all;
+  }
+  .scoped-token-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .scoped-token-item {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .scoped-token-item.is-enabled {
+    border-color: var(--ok-border);
+    background: #FCFDFB;
+  }
+  .scoped-token-item.is-revoked {
+    border-color: var(--line-strong);
+    background: #FAF8F5;
+  }
+  .scoped-token-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .scoped-token-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .scoped-token-desc {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .scoped-token-kv {
+    display: grid;
+    gap: 4px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    font-size: 12px;
+    min-width: 0;
+  }
+  .scoped-token-kv-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+  .scoped-token-kv-row .kv-key {
+    color: var(--muted);
+    flex: none;
+  }
+  .scoped-token-kv-row .kv-val {
+    color: var(--ink);
+    text-align: right;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-all;
+  }
+  .token-prefix-chip {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+  .scoped-token-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 2px;
+  }
+  .legacy-token-panel {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--line-strong);
+  }
+  .legacy-token-box {
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--surface-2);
+    min-width: 0;
+  }
+  .approval-filter-seg .seg-btn {
+    padding: 0 9px;
   }
   .check-summary-card {
     margin-bottom: 14px;
@@ -2342,6 +2477,7 @@ export const CONSOLE_HTML = `<!doctype html>
     .overview-two-col { grid-template-columns: 1.1fr 0.9fr; gap: 16px; }
     .ai-risk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     .ai-ops-grid { grid-template-columns: 1.15fr 0.85fr; gap: 16px; align-items: start; }
+    .scoped-token-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
     .audit-json-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .settings-grid { grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
     .settings-span-2 { grid-column: 1 / -1; }
@@ -2955,16 +3091,17 @@ export const CONSOLE_HTML = `<!doctype html>
       <div id="ai-brief-kpis" class="kpi-grid"></div>
       <div id="ai-brief-risks" class="ai-risk-grid"></div>
 
-      <div class="ai-ops-grid">
-        <!-- Left: High-Risk Approval Queue -->
+      <div class="ai-ops-stack">
+        <!-- Top: High-Risk Approval Queue (Two-Phase Approval) -->
         <div class="card card-pad" id="ai-approvals-card">
           <div class="section-head">
             <div>
               <h2 class="section-title">高危提案待审批队列 <span class="badge badge-danger" style="vertical-align:middle">仅老板可批</span></h2>
-              <span class="section-sub">原路退款、降价超 25%、切换收款模式与批量调价必须由老板确认后执行</span>
+              <span class="section-sub">支持「批准并立即执行」或「批准交执行员」两段式审批；原路退款、降价超 25%、切换收款/库存模式与批量调价必须由老板确认</span>
             </div>
-            <div class="segmented" role="group" aria-label="提案状态筛选">
+            <div class="segmented approval-filter-seg" role="group" aria-label="提案状态筛选">
               <button type="button" class="seg-btn active" data-approval-filter="pending">待审批</button>
+              <button type="button" class="seg-btn" data-approval-filter="approved">待执行</button>
               <button type="button" class="seg-btn" data-approval-filter="all">全部</button>
             </div>
           </div>
@@ -2973,24 +3110,45 @@ export const CONSOLE_HTML = `<!doctype html>
           </div>
         </div>
 
-        <!-- Right: Scoped AI Token Management -->
+        <!-- Middle: Three Independent Scoped AI Tokens + Legacy Token -->
         <div class="card card-pad" id="ai-token-card">
-          <div class="section-head">
+          <div class="section-head" style="margin-bottom:10px">
             <div>
-              <h2 class="section-title">独立 AI 运营令牌</h2>
-              <span class="section-sub">供 dsh / 商店 AI 店长 MCP 连接，不含老板审批与回滚权限</span>
+              <h2 class="section-title">AI 运营令牌管理（分级最小权限）</h2>
+              <span class="section-sub">三把角色令牌互相独立，支持单独签发、轮换与吊销；与下方旧通用令牌互不影响</span>
             </div>
-            <div id="ai-token-badges" class="feishu-status-badges">
-              <span class="badge badge-neutral">加载中…</span>
+            <div class="action-row" style="align-items:center">
+              <div id="ai-scoped-token-badges" class="feishu-status-badges">
+                <span class="badge badge-neutral">加载中…</span>
+              </div>
+              <button type="button" id="btn-ai-token-refresh" class="btn btn-xs">刷新状态</button>
             </div>
           </div>
-          <div id="ai-token-kv" class="kv-list" style="margin-bottom:12px"></div>
-          <div class="alert alert-info" style="margin-bottom:12px;font-size:12.5px">
-            轮换后会立即覆盖环境变量令牌，新令牌明文<strong>仅在生成弹窗中展示一次</strong>，关闭后服务端仅保留脱敏前缀与加盐摘要。
+          <div id="ai-scoped-token-alert" class="alert alert-warn hidden" style="margin-bottom:10px;font-size:12.5px" role="alert"></div>
+          <div id="ai-scoped-token-grid" class="scoped-token-grid">
+            <div class="empty-state" style="padding:18px 14px;grid-column:1 / -1">加载分级令牌状态中…</div>
           </div>
-          <div class="action-row">
-            <button type="button" id="btn-ai-token-rotate" class="btn btn-sm btn-primary">生成 / 轮换 AI 令牌</button>
-            <button type="button" id="btn-ai-token-revoke" class="btn btn-sm btn-danger-outline hidden">吊销令牌</button>
+
+          <div class="legacy-token-panel" id="ai-legacy-token-section">
+            <div class="legacy-token-box">
+              <div class="section-head" style="margin-bottom:8px">
+                <div>
+                  <h3 class="section-title" style="font-size:14px">旧通用令牌（建议迁移后吊销） <span class="badge badge-warn" style="vertical-align:middle">AI_OPS_TOKEN</span></h3>
+                  <span class="section-sub">保留兼容性；吊销或轮换此令牌<strong>不会影响</strong>上方三把分级角色令牌。</span>
+                </div>
+                <div id="ai-token-badges" class="feishu-status-badges">
+                  <span class="badge badge-neutral">加载中…</span>
+                </div>
+              </div>
+              <div id="ai-token-kv" class="kv-list" style="margin-bottom:10px"></div>
+              <div class="alert alert-info" style="margin-bottom:10px;font-size:12.5px">
+                轮换后会立即覆盖环境变量令牌，新令牌明文<strong>仅在生成弹窗中展示一次</strong>，关闭后服务端仅保留脱敏前缀与加盐摘要。
+              </div>
+              <div class="action-row">
+                <button type="button" id="btn-ai-token-rotate" class="btn btn-sm btn-primary">生成 / 轮换 AI 令牌</button>
+                <button type="button" id="btn-ai-token-revoke" class="btn btn-sm btn-danger-outline hidden">吊销旧通用令牌</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -3136,8 +3294,8 @@ export const CONSOLE_HTML = `<!doctype html>
       <button type="button" id="ai-token-modal-close-btn" class="drawer-close" aria-label="关闭弹窗">×</button>
     </div>
     <div class="confirm-modal-body">
-      <div class="alert alert-warn" style="margin-bottom:0">
-        <strong>请立刻复制保存：</strong>关闭后将不再显示明文，请立刻填入本地 MCP 环境配置（<span class="mono">STORE_AI_TOKEN</span>）。
+      <div id="ai-token-modal-hint" class="alert alert-warn" style="margin-bottom:0">
+        <strong>请立刻复制保存：</strong>本明文仅在此提示框中展示<strong>一次</strong>，关闭后无法再次查看，请立刻填入本地 MCP 环境配置（<span class="mono">STORE_AI_TOKEN</span>）。
       </div>
       <div id="ai-token-plaintext" class="token-reveal-box"></div>
       <div class="action-row">
@@ -3203,11 +3361,15 @@ export const CONSOLE_HTML = `<!doctype html>
     aiHeartbeatSchemaNotReady: false,
     aiApprovals: [],
     aiApprovalFilter: 'pending',
+    aiScopedTokens: null,
+    aiScopedTokensSchemaNotReady: false,
+    aiScopedTokensError: '',
     aiTokenStatus: null,
     aiAuditLogs: [],
     aiLastCheckResult: null,
     aiActionModal: { open: false, kind: '', id: '', extra: null },
     aiTokenModalValue: '',
+    aiTokenModalMeta: null,
     memberStatusModal: { open: false, membershipId: '', targetStatus: '', contact: '' },
     lockTimer: null,
     lockRemain: 0,
@@ -3581,11 +3743,15 @@ export const CONSOLE_HTML = `<!doctype html>
     state.aiHeartbeatSummary = { total: 0, online: 0, timedOut: 0 };
     state.aiHeartbeatSchemaNotReady = false;
     state.aiApprovals = [];
+    state.aiScopedTokens = null;
+    state.aiScopedTokensSchemaNotReady = false;
+    state.aiScopedTokensError = '';
     state.aiTokenStatus = null;
     state.aiAuditLogs = [];
     state.aiLastCheckResult = null;
     state.aiActionModal = { open: false, kind: '', id: '', extra: null };
     state.aiTokenModalValue = '';
+    state.aiTokenModalMeta = null;
     try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
   }
@@ -9146,7 +9312,41 @@ export const CONSOLE_HTML = `<!doctype html>
     });
   }
 
-  function loadAiTokenStatus(silent) {
+  var SCOPED_TOKEN_ORDER = ['patrol', 'proposer', 'executor'];
+  var SCOPED_TOKEN_META = {
+    patrol: {
+      scope: 'patrol',
+      label: '巡检只读',
+      envHint: 'STORE_AI_PATROL_TOKEN',
+      desc: '仅允许只读查询、心跳上报与只读巡检，禁止任何写操作与提交提案。'
+    },
+    proposer: {
+      scope: 'proposer',
+      label: '提案员',
+      envHint: 'STORE_AI_PROPOSER_TOKEN',
+      desc: '允许只读查询、dryRun 预览与提交审批提案，禁止直接写库与执行提案。'
+    },
+    executor: {
+      scope: 'executor',
+      label: '执行员',
+      envHint: 'STORE_AI_EXECUTOR_TOKEN',
+      desc: '仅允许只读查询、心跳上报与执行老板已批准提案，禁止直接写库与提交提案。'
+    }
+  };
+
+  function showAiScopedTokenAlert(msg) {
+    var box = $('ai-scoped-token-alert');
+    if (!box) return;
+    if (!msg) {
+      box.classList.add('hidden');
+      box.textContent = '';
+      return;
+    }
+    box.textContent = msg;
+    box.classList.remove('hidden');
+  }
+
+  function loadLegacyAiTokenStatus(silent) {
     return apiCall('/api/admin/ai/token/status', undefined, { method: 'GET' }).then(function (res) {
       if (!res.ok || !res.json) {
         if (!silent && res.code !== 'OPS_SCHEMA_NOT_READY' && res.status !== 401 && res.status !== 429) {
@@ -9155,6 +9355,37 @@ export const CONSOLE_HTML = `<!doctype html>
         return;
       }
       state.aiTokenStatus = res.json;
+      renderAiTokenStatus();
+    });
+  }
+
+  function loadAiTokenStatus(silent) {
+    return apiCall('/api/admin/ai/scoped-tokens', undefined, { method: 'GET' }).then(function (res) {
+      if (!res.ok || !res.json) {
+        if (res.status === 404) {
+          state.aiScopedTokens = null;
+          state.aiScopedTokensError = '当前后端尚未提供 /api/admin/ai/scoped-tokens 接口，暂仅展示旧通用令牌状态。';
+          state.aiScopedTokensSchemaNotReady = false;
+          renderAiScopedTokens();
+          return loadLegacyAiTokenStatus(silent);
+        }
+        if (res.code === 'OPS_SCHEMA_NOT_READY') {
+          state.aiScopedTokens = null;
+          state.aiScopedTokensSchemaNotReady = true;
+          state.aiScopedTokensError = '数据库尚未应用 0013 迁移（ai_scoped_tokens），请先执行 0013 迁移后再签发分级令牌。';
+          renderAiScopedTokens();
+          return;
+        }
+        if (!silent && res.status !== 401 && res.status !== 429) {
+          showToast(res.error || '加载分级令牌状态失败', 'danger');
+        }
+        return;
+      }
+      state.aiScopedTokensSchemaNotReady = false;
+      state.aiScopedTokensError = '';
+      state.aiScopedTokens = res.json.tokens && typeof res.json.tokens === 'object' ? res.json.tokens : null;
+      state.aiTokenStatus = res.json.legacy && typeof res.json.legacy === 'object' ? res.json.legacy : null;
+      renderAiScopedTokens();
       renderAiTokenStatus();
     });
   }
@@ -9417,23 +9648,33 @@ export const CONSOLE_HTML = `<!doctype html>
   }
 
   function approvalActionMeta(action) {
-    if (action === 'refund_order') return { text: '原路退款', cls: 'badge-danger' };
-    if (action === 'deep_price_drop') return { text: '大幅降价', cls: 'badge-warn' };
-    if (action === 'change_checkout_mode') return { text: '切换收款模式', cls: 'badge-info' };
-    if (action === 'change_inventory_mode') return { text: '切换库存/发货模式', cls: 'badge-warn' };
-    if (action === 'bulk_reprice') return { text: '批量调价', cls: 'badge-accent' };
-    if (action === 'inventory_adjust') return { text: '库存/名额调整', cls: 'badge-info' };
-    if (action === 'coupon_upsert') return { text: '优惠券配置', cls: 'badge-accent' };
-    if (action === 'coupon_delete') return { text: '删除优惠券', cls: 'badge-danger' };
-    if (action === 'config_update') return { text: '运营配置调整', cls: 'badge-warn' };
-    if (action === 'terms_update') return { text: '售后条款更新', cls: 'badge-info' };
-    if (action === 'product_delete') return { text: '删除/下架商品', cls: 'badge-danger' };
-    return { text: action || '高危提案', cls: 'badge-neutral' };
+    var map = {
+      product_upsert: { text: '商品新增/更新', cls: 'badge-accent' },
+      spu_add_sku: { text: 'SPU 新增规格', cls: 'badge-accent' },
+      product_delete: { text: '删除/下架商品', cls: 'badge-danger' },
+      inventory_adjust: { text: '库存/名额调整', cls: 'badge-info' },
+      reprice: { text: '调价', cls: 'badge-accent' },
+      coupon_upsert: { text: '优惠券新增/更新', cls: 'badge-accent' },
+      coupon_delete: { text: '删除优惠券', cls: 'badge-danger' },
+      config_update: { text: '运营配置调整', cls: 'badge-warn' },
+      terms_update: { text: '售后条款更新', cls: 'badge-info' },
+      source_upsert: { text: '货源新增/更新', cls: 'badge-info' },
+      sources_feed_quotes: { text: '录入货源报价', cls: 'badge-info' },
+      stock_import: { text: '导入卡密库存', cls: 'badge-info' },
+      order_fulfill: { text: '订单履约操作', cls: 'badge-info' },
+      order_record_actual_sourcing: { text: '登记实际采购成本', cls: 'badge-info' },
+      change_inventory_mode: { text: '切换库存/发货模式', cls: 'badge-warn' },
+      change_checkout_mode: { text: '切换收款模式', cls: 'badge-info' },
+      refund_order: { text: '原路退款', cls: 'badge-danger' },
+      deep_price_drop: { text: '大幅降价', cls: 'badge-warn' },
+      bulk_reprice: { text: '批量调价', cls: 'badge-accent' }
+    };
+    return map[action] || { text: action || '高危提案', cls: 'badge-neutral' };
   }
 
   function approvalStatusMeta(status) {
     if (status === 'pending') return { text: '待审批', cls: 'badge-warn' };
-    if (status === 'approved') return { text: '已批准', cls: 'badge-info' };
+    if (status === 'approved') return { text: '已批准·待执行员执行', cls: 'badge-info' };
     if (status === 'executed') return { text: '已执行', cls: 'badge-ok' };
     if (status === 'rejected') return { text: '已拒绝', cls: 'badge-neutral' };
     if (status === 'failed') return { text: '执行失败', cls: 'badge-danger' };
@@ -9443,7 +9684,21 @@ export const CONSOLE_HTML = `<!doctype html>
   function renderApprovalDiffHtml(a) {
     var payload = a && a.payload && typeof a.payload === 'object' ? a.payload : {};
     var lines = [];
-    if (Array.isArray(payload.changes) && payload.changes.length > 0) {
+    if (a.action === 'change_inventory_mode' && Array.isArray(payload.changes) && payload.changes.length > 0) {
+      for (var m = 0; m < payload.changes.length; m++) {
+        var mc = payload.changes[m];
+        var mbf = mc.before && typeof mc.before === 'object' ? mc.before : {};
+        var maf = mc.after && typeof mc.after === 'object' ? mc.after : {};
+        lines.push(
+          '<div><span class="mono" style="font-weight:600">' + escapeHtml(mc.skuId) + '</span>：' +
+          '模式 ' + escapeHtml(mbf.inventoryMode || '—') + ' → <strong>' + escapeHtml(maf.inventoryMode || '—') + '</strong>' +
+          (maf.serviceQuota !== undefined && maf.serviceQuota !== mbf.serviceQuota
+            ? ('，名额 ' + escapeHtml(mbf.serviceQuota) + ' → <strong>' + escapeHtml(maf.serviceQuota) + '</strong>')
+            : '') +
+          '</div>'
+        );
+      }
+    } else if (Array.isArray(payload.changes) && payload.changes.length > 0) {
       for (var i = 0; i < payload.changes.length; i++) {
         var ch = payload.changes[i];
         var bf = ch.before;
@@ -9470,6 +9725,31 @@ export const CONSOLE_HTML = `<!doctype html>
       lines.push('<div>订单号：<span class="mono">' + escapeHtml(payload.orderNo || a.targetId) + '</span> · 退款金额：<strong>' + escapeHtml(payload.refundAmount ? ('¥' + payload.refundAmount) : '全部剩余可退金额') + '</strong></div>');
     } else if (a.action === 'change_checkout_mode') {
       lines.push('<div>目标 SKU：<span class="mono">' + escapeHtml(payload.skuId || a.targetId) + '</span> · 新收款模式：<strong>' + escapeHtml(payload.checkoutMode || (payload.preview && payload.preview.checkoutMode) || '—') + '</strong></div>');
+    } else if (a.action === 'stock_import') {
+      var codeCount = payload.codeCount !== undefined ? payload.codeCount : (Array.isArray(payload.codes) ? payload.codes.length : 0);
+      lines.push('<div>目标 SKU：<span class="mono">' + escapeHtml(payload.skuId || a.targetId) + '</span> · 导入数量：<strong>' + escapeHtml(codeCount) + ' 条</strong>（卡密明文已脱敏）</div>');
+    } else if (a.action === 'coupon_upsert' || a.action === 'coupon_delete') {
+      lines.push('<div>优惠券代码：<span class="mono"><strong>' + escapeHtml(payload.code || a.targetId) + '</strong></span>' +
+        (payload.title ? (' · 标题：' + escapeHtml(payload.title)) : '') +
+        (payload.discountValue !== undefined ? (' · 面额参数：' + escapeHtml(payload.discountValue)) : '') +
+      '</div>');
+    } else if (a.action === 'inventory_adjust' && Array.isArray(payload.items)) {
+      lines.push('<div>调整项：' + payload.items.map(function (it) {
+        var bits = [String(it.skuId || '')];
+        if (it.inventoryMode) bits.push('模式=' + it.inventoryMode);
+        if (it.setQuota !== undefined) bits.push('设名额=' + it.setQuota);
+        if (it.delta !== undefined) bits.push('增减=' + it.delta);
+        return '<span class="mono">' + escapeHtml(bits.join(' ')) + '</span>';
+      }).join('；') + '</div>');
+    } else if (a.action === 'order_fulfill') {
+      lines.push('<div>订单号：<span class="mono">' + escapeHtml(payload.orderId || a.targetId) + '</span> · 履约动作：<strong>' + escapeHtml(payload.action || '—') + '</strong></div>');
+    } else if (a.action === 'sources_feed_quotes' && Array.isArray(payload.quotes)) {
+      lines.push('<div>待录入报价条数：<strong>' + escapeHtml(payload.quotes.length) + ' 条</strong></div>');
+    } else if (a.action === 'config_update' && payload.configPatch && typeof payload.configPatch === 'object') {
+      var cfgKeys = Object.keys(payload.configPatch);
+      if (cfgKeys.length) {
+        lines.push('<div>变更配置项：<span class="mono">' + escapeHtml(cfgKeys.join('、')) + '</span></div>');
+      }
     }
     if (!lines.length) return '';
     return '<div class="approval-diff-list num">' + lines.join('') + '</div>';
@@ -9484,9 +9764,12 @@ export const CONSOLE_HTML = `<!doctype html>
     if (!listEl) return;
     var items = Array.isArray(state.aiApprovals) ? state.aiApprovals : [];
     if (items.length === 0) {
+      var emptyTitle = state.aiApprovalFilter === 'pending'
+        ? '当前无待审批高危提案'
+        : (state.aiApprovalFilter === 'approved' ? '当前无待执行员执行的提案' : '暂无历史审批提案');
       listEl.innerHTML = '<div class="empty-state" style="padding:22px 14px"><div class="empty-title" style="font-size:13.5px">' +
-        (state.aiApprovalFilter === 'pending' ? '当前无待审批高危提案' : '暂无历史审批提案') +
-      '</div><div style="font-size:12.5px">当 AI 发起退款、降价超 25% 或修改收款模式时，会在此等待老板审批。</div></div>';
+        emptyTitle +
+      '</div><div style="font-size:12.5px">当 AI 发起退款、降价超 25%、修改收款/库存模式或其他写操作提案时，会在此等待老板审批。</div></div>';
       return;
     }
     var html = '';
@@ -9495,8 +9778,11 @@ export const CONSOLE_HTML = `<!doctype html>
       var am = approvalActionMeta(a.action);
       var sm = approvalStatusMeta(a.status);
       var isPending = a.status === 'pending';
+      var isApproved = a.status === 'approved';
+      var isExecuted = a.status === 'executed';
+      var hasExecInfo = isExecuted && (a.executedBy || a.executedAt);
       html +=
-        '<article class="approval-card' + (isPending ? ' is-pending' : '') + '" data-approval-id="' + escapeHtml(a.id) + '" data-approval-status="' + escapeHtml(a.status) + '">' +
+        '<article class="approval-card' + (isPending ? ' is-pending' : (isApproved ? ' is-approved' : '')) + '" data-approval-id="' + escapeHtml(a.id) + '" data-approval-status="' + escapeHtml(a.status) + '">' +
           '<div class="approval-head">' +
             '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
               '<span class="badge ' + am.cls + '">' + escapeHtml(am.text) + '</span>' +
@@ -9514,18 +9800,91 @@ export const CONSOLE_HTML = `<!doctype html>
           (a.reviewedAt
             ? '<div class="approval-meta" style="margin-top:6px">' +
                 '<span>审批时间：' + escapeHtml(formatBeijingTime(a.reviewedAt)) + '</span>' +
+                (a.reviewedBy ? '<span>审批人：<strong class="mono">' + escapeHtml(a.reviewedBy) + '</strong></span>' : '') +
                 (a.reviewNote ? '<span>审批备注：' + escapeHtml(a.reviewNote) + '</span>' : '') +
+              '</div>'
+            : '') +
+          (isApproved
+            ? '<div class="approval-pending-exec-note">已通过老板审批，当前尚未执行写库，等待执行员（<span class="mono">executor</span>）调用执行接口完成变更。</div>'
+            : '') +
+          (hasExecInfo
+            ? '<div class="approval-exec-line">' +
+                (a.executedBy ? '<span>执行者：<strong class="mono">' + escapeHtml(a.executedBy) + '</strong></span>' : '') +
+                (a.executedAt ? '<span>执行时间：<span class="num">' + escapeHtml(formatBeijingTime(a.executedAt)) + '</span></span>' : '') +
               '</div>'
             : '') +
           (isPending
             ? '<div class="approval-actions">' +
-                '<button type="button" class="btn btn-xs btn-ok" data-approve-proposal="' + escapeHtml(a.id) + '">批准并执行</button>' +
+                '<button type="button" class="btn btn-xs btn-ok" data-approve-proposal="' + escapeHtml(a.id) + '" data-execution-mode="execute_now">批准并立即执行</button>' +
+                '<button type="button" class="btn btn-xs btn-primary" data-approve-proposal="' + escapeHtml(a.id) + '" data-execution-mode="defer_to_executor">批准交执行员</button>' +
                 '<button type="button" class="btn btn-xs btn-danger-outline" data-reject-proposal="' + escapeHtml(a.id) + '">拒绝</button>' +
               '</div>'
             : '') +
         '</article>';
     }
     listEl.innerHTML = html;
+  }
+
+  function renderAiScopedTokens() {
+    var badgesEl = $('ai-scoped-token-badges');
+    var gridEl = $('ai-scoped-token-grid');
+    if (!badgesEl || !gridEl) return;
+    showAiScopedTokenAlert(state.aiScopedTokensError || '');
+    if (state.aiScopedTokensSchemaNotReady) {
+      badgesEl.innerHTML = '<span class="badge badge-warn">待迁移 0013</span>';
+      gridEl.innerHTML = '<div class="empty-state" style="padding:18px 14px;grid-column:1 / -1"><div class="empty-title" style="font-size:13.5px">分级令牌表尚未就绪</div><div style="font-size:12.5px">请先执行 0013_scoped_ai_tokens.sql 迁移后再签发三把角色令牌。</div></div>';
+      return;
+    }
+    if (!state.aiScopedTokens) {
+      badgesEl.innerHTML = '<span class="badge badge-neutral">暂不可用</span>';
+      gridEl.innerHTML = '<div class="empty-state" style="padding:18px 14px;grid-column:1 / -1"><div class="empty-title" style="font-size:13.5px">暂未读取到分级令牌状态</div><div style="font-size:12.5px">请点击右上角「刷新状态」重试。</div></div>';
+      return;
+    }
+
+    var tokensMap = state.aiScopedTokens;
+    var enabledCount = 0;
+    var html = '';
+    for (var i = 0; i < SCOPED_TOKEN_ORDER.length; i++) {
+      var scope = SCOPED_TOKEN_ORDER[i];
+      var meta = SCOPED_TOKEN_META[scope];
+      var rec = tokensMap[scope] && typeof tokensMap[scope] === 'object'
+        ? tokensMap[scope]
+        : { scope: scope, enabled: false, prefix: '', updatedAt: null, revokedAt: null };
+      var enabled = !!rec.enabled;
+      var revoked = !enabled && !!rec.revokedAt;
+      if (enabled) enabledCount += 1;
+      var cardCls = 'scoped-token-item' + (enabled ? ' is-enabled' : (revoked ? ' is-revoked' : ''));
+      var stateKey = enabled ? 'enabled' : (revoked ? 'revoked' : 'unissued');
+      var badgeHtml = enabled
+        ? '<span class="badge badge-ok"><span class="badge-dot"></span>已启用</span>'
+        : (revoked ? '<span class="badge badge-danger">已吊销</span>' : '<span class="badge badge-neutral">未签发</span>');
+      var maskedPrefix = rec.prefix ? (rec.prefix + '••••••••') : '暂无';
+      html +=
+        '<article class="' + cardCls + '" data-scoped-token-card="' + escapeHtml(scope) + '" data-scoped-token-state="' + stateKey + '">' +
+          '<div class="scoped-token-head">' +
+            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0">' +
+              '<span class="scoped-token-title">' + escapeHtml(meta.label) + '</span>' +
+              '<span class="code-chip">' + escapeHtml(scope) + '</span>' +
+            '</div>' +
+            badgeHtml +
+          '</div>' +
+          '<div class="scoped-token-desc">' + escapeHtml(meta.desc) + '</div>' +
+          '<div class="scoped-token-kv">' +
+            '<div class="scoped-token-kv-row"><span class="kv-key">脱敏前缀</span><span class="kv-val"><span class="token-prefix-chip" data-scoped-token-prefix="' + escapeHtml(scope) + '">' + escapeHtml(maskedPrefix) + '</span></span></div>' +
+            '<div class="scoped-token-kv-row"><span class="kv-key">最近更新</span><span class="kv-val num">' + escapeHtml(rec.updatedAt ? formatBeijingTime(rec.updatedAt) : '—') + '</span></div>' +
+            '<div class="scoped-token-kv-row"><span class="kv-key">吊销时间</span><span class="kv-val num">' + escapeHtml(rec.revokedAt ? formatBeijingTime(rec.revokedAt) : '—') + '</span></div>' +
+          '</div>' +
+          '<div class="scoped-token-actions">' +
+            '<button type="button" class="btn btn-xs ' + (enabled ? '' : 'btn-primary') + '" data-scoped-token-rotate="' + escapeHtml(scope) + '">' + (enabled ? '轮换令牌' : '签发令牌') + '</button>' +
+            (enabled
+              ? '<button type="button" class="btn btn-xs btn-danger-outline" data-scoped-token-revoke="' + escapeHtml(scope) + '">吊销</button>'
+              : '') +
+          '</div>' +
+        '</article>';
+    }
+    badgesEl.innerHTML =
+      '<span class="badge ' + (enabledCount > 0 ? 'badge-ok' : 'badge-neutral') + ' num">已启用 ' + escapeHtml(enabledCount) + ' / 3</span>';
+    gridEl.innerHTML = html;
   }
 
   function renderAiTokenStatus() {
@@ -9547,9 +9906,9 @@ export const CONSOLE_HTML = `<!doctype html>
 
     var maskedPrefix = st.prefix ? (st.prefix + '••••••••') : '暂无有效令牌';
     kvEl.innerHTML =
-      '<div class="kv-row"><span class="kv-key">当前状态</span><span class="kv-val">' + (enabled ? '已启用（AI 可调用 /api/ai/*）' : '未启用（需生成令牌）') + '</span></div>' +
+      '<div class="kv-row"><span class="kv-key">当前状态</span><span class="kv-val">' + (enabled ? '已启用（旧通用令牌仍可调用 /api/ai/*）' : '未启用 / 已吊销（建议保持停用，改用上方分级令牌）') + '</span></div>' +
       '<div class="kv-row"><span class="kv-key">配置来源</span><span class="kv-val">' + escapeHtml(srcLabel) + '</span></div>' +
-      '<div class="kv-row"><span class="kv-key">脱敏前缀</span><span class="kv-val"><span class="code-chip" id="ai-token-prefix-chip">' + escapeHtml(maskedPrefix) + '</span></span></div>' +
+      '<div class="kv-row"><span class="kv-key">脱敏前缀</span><span class="kv-val"><span class="token-prefix-chip" id="ai-token-prefix-chip">' + escapeHtml(maskedPrefix) + '</span></span></div>' +
       '<div class="kv-row"><span class="kv-key">最近更新</span><span class="kv-val num">' + escapeHtml(st.updatedAt ? formatBeijingTime(st.updatedAt) : '—') + '</span></div>';
 
     if (revokeBtn) {
@@ -9567,11 +9926,16 @@ export const CONSOLE_HTML = `<!doctype html>
       source_check: { text: '合规巡检', cls: 'badge-info' },
       challenge_blocked: { text: '人机验证中止', cls: 'badge-warn' },
       feed_quotes: { text: '批量喂价', cls: 'badge-info' },
+      sources_feed_quotes: { text: '录入货源报价', cls: 'badge-info' },
       reprice: { text: '调价', cls: 'badge-accent' },
+      deep_price_drop: { text: '大幅降价', cls: 'badge-warn' },
+      bulk_reprice: { text: '批量调价', cls: 'badge-accent' },
       product_upsert: { text: '商品变更', cls: 'badge-accent' },
+      spu_add_sku: { text: 'SPU 新增规格', cls: 'badge-accent' },
       product_delete: { text: '删除/下架商品', cls: 'badge-danger' },
       inventory_adjust: { text: '库存/名额调整', cls: 'badge-info' },
       change_inventory_mode: { text: '切换库存/发货模式', cls: 'badge-warn' },
+      change_checkout_mode: { text: '切换收款模式', cls: 'badge-info' },
       coupon_upsert: { text: '优惠券配置', cls: 'badge-accent' },
       coupon_delete: { text: '删除优惠券', cls: 'badge-danger' },
       config_update: { text: '运营配置调整', cls: 'badge-warn' },
@@ -9579,14 +9943,19 @@ export const CONSOLE_HTML = `<!doctype html>
       heartbeat: { text: '云端店长心跳', cls: 'badge-ok' },
       rollback: { text: '回滚', cls: 'badge-ok' },
       sourcing_actual: { text: '实际拿货成本', cls: 'badge-info' },
+      order_record_actual_sourcing: { text: '登记实际采购成本', cls: 'badge-info' },
       approval_submit: { text: '提交提案', cls: 'badge-warn' },
       approval_approve: { text: '批准提案', cls: 'badge-ok' },
+      approval_execute: { text: '执行员执行提案', cls: 'badge-ok' },
       approval_reject: { text: '拒绝提案', cls: 'badge-neutral' },
       approval_failed: { text: '提案执行失败', cls: 'badge-danger' },
-      token_rotate: { text: '轮换 AI 令牌', cls: 'badge-accent' },
-      token_revoke: { text: '吊销 AI 令牌', cls: 'badge-danger' },
+      token_rotate: { text: '轮换旧通用令牌', cls: 'badge-accent' },
+      token_revoke: { text: '吊销旧通用令牌', cls: 'badge-danger' },
+      scoped_token_rotate: { text: '签发/轮换分级令牌', cls: 'badge-accent' },
+      scoped_token_revoke: { text: '吊销分级令牌', cls: 'badge-danger' },
       refund_order: { text: '订单退款', cls: 'badge-danger' },
       fulfill: { text: '订单履约', cls: 'badge-info' },
+      order_fulfill: { text: '订单履约操作', cls: 'badge-info' },
       stock_import: { text: '导入卡密', cls: 'badge-info' },
       admin_write: { text: '管理写操作', cls: 'badge-neutral' },
       request: { text: '幂等请求', cls: 'badge-neutral' }
@@ -9697,8 +10066,22 @@ export const CONSOLE_HTML = `<!doctype html>
     if (el) el.classList.add('hidden');
   }
 
-  function openAiTokenModal(plaintextToken) {
+  function openAiTokenModal(plaintextToken, meta) {
     state.aiTokenModalValue = String(plaintextToken || '');
+    state.aiTokenModalMeta = meta || null;
+    var titleEl = $('ai-token-modal-title');
+    var hintEl = $('ai-token-modal-hint');
+    var copyBtn = $('btn-copy-ai-token');
+    if (titleEl) {
+      titleEl.textContent = (meta && meta.title) ? meta.title : '新 AI 运营令牌已生成（仅展示一次）';
+    }
+    if (hintEl) {
+      var envName = (meta && meta.envHint) ? meta.envHint : 'STORE_AI_TOKEN';
+      hintEl.innerHTML = '<strong>请立刻复制保存：</strong>本明文仅在此提示框中展示<strong>一次</strong>，关闭后无法再次查看，请立刻填入对应环境变量（<span class="mono">' + escapeHtml(envName) + '</span>）。';
+    }
+    if (copyBtn) {
+      copyBtn.textContent = (meta && meta.copyText) ? meta.copyText : '一键复制新令牌';
+    }
     var box = $('ai-token-plaintext');
     if (box) box.textContent = state.aiTokenModalValue;
     $('ai-token-modal').classList.remove('hidden');
@@ -9706,10 +10089,41 @@ export const CONSOLE_HTML = `<!doctype html>
 
   function closeAiTokenModal() {
     state.aiTokenModalValue = '';
+    state.aiTokenModalMeta = null;
     var box = $('ai-token-plaintext');
     if (box) box.textContent = '';
     var el = $('ai-token-modal');
     if (el) el.classList.add('hidden');
+  }
+
+  function executeScopedTokenRotate(scope) {
+    var meta = SCOPED_TOKEN_META[scope];
+    if (!meta) return Promise.resolve(false);
+    var btn = document.querySelector('[data-scoped-token-rotate="' + scope + '"]');
+    var origText = btn ? btn.textContent : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '签发中…';
+    }
+    return apiCall('/api/admin/ai/scoped-tokens/' + encodeURIComponent(scope) + '/rotate', {}, { method: 'POST' }).then(function (res) {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+      if (!res.ok || !res.json || !res.json.ok || !res.json.token) {
+        showToast((res && res.error) || ('签发 ' + meta.label + ' 令牌失败'), 'danger');
+        return false;
+      }
+      openAiTokenModal(res.json.token, {
+        title: meta.label + '（' + scope + '）令牌已生成（仅展示一次）',
+        envHint: meta.envHint,
+        copyLabel: meta.label + '令牌',
+        copyText: '一键复制 ' + meta.label + ' 令牌'
+      });
+      loadAiTokenStatus(true);
+      loadAiAuditLogs(true);
+      return true;
+    });
   }
 
   function executeTokenRotate() {
@@ -9727,7 +10141,12 @@ export const CONSOLE_HTML = `<!doctype html>
         showToast((res && res.error) || '生成 AI 令牌失败', 'danger');
         return false;
       }
-      openAiTokenModal(res.json.token);
+      openAiTokenModal(res.json.token, {
+        title: '旧通用 AI_OPS_TOKEN 已生成（仅展示一次）',
+        envHint: 'STORE_AI_TOKEN',
+        copyLabel: 'AI 运营令牌',
+        copyText: '一键复制旧通用令牌'
+      });
       loadAiTokenStatus(true);
       loadAiAuditLogs(true);
       return true;
@@ -9746,7 +10165,8 @@ export const CONSOLE_HTML = `<!doctype html>
     if (ev.target === $('ai-token-modal')) closeAiTokenModal();
   });
   $('btn-copy-ai-token').addEventListener('click', function () {
-    if (state.aiTokenModalValue) copyText(state.aiTokenModalValue, 'AI 运营令牌');
+    var label = (state.aiTokenModalMeta && state.aiTokenModalMeta.copyLabel) || 'AI 运营令牌';
+    if (state.aiTokenModalValue) copyText(state.aiTokenModalValue, label);
   });
 
   $('ai-action-form').addEventListener('submit', function (ev) {
@@ -9771,14 +10191,23 @@ export const CONSOLE_HTML = `<!doctype html>
     };
 
     if (ctx.kind === 'approve' || ctx.kind === 'reject') {
+      var executionMode = (ctx.extra && ctx.extra.executionMode) || 'execute_now';
       var endpoint = '/api/admin/ai/approvals/' + encodeURIComponent(ctx.id) + '/' + (ctx.kind === 'approve' ? 'approve' : 'reject');
-      apiCall(endpoint, { reviewNote: note }, { method: 'POST' }).then(function (res) {
+      var reqBody = ctx.kind === 'approve'
+        ? { reviewNote: note, executionMode: executionMode }
+        : { reviewNote: note };
+      apiCall(endpoint, reqBody, { method: 'POST' }).then(function (res) {
         if (!res.ok || !res.json || !res.json.ok) {
           finishErr(res.error || '审批处理失败');
           return;
         }
         closeAiActionModal();
-        showToast(ctx.kind === 'approve' ? '高危提案已批准并执行生效' : '提案已拒绝', 'ok');
+        var doneMsg = ctx.kind === 'reject'
+          ? '提案已拒绝'
+          : ((executionMode === 'defer_to_executor' || res.json.status === 'approved')
+              ? '提案已批准，已转交执行员等待执行'
+              : '高危提案已批准并立即执行生效');
+        showToast(doneMsg, 'ok');
         Promise.all([loadAiOpsAll(), loadProducts(), loadOrders(), loadSummary()]);
       });
       return;
@@ -9797,6 +10226,29 @@ export const CONSOLE_HTML = `<!doctype html>
       return;
     }
 
+    if (ctx.kind === 'scoped_token_rotate') {
+      var rScope = (ctx.extra && ctx.extra.scope) || '';
+      closeAiActionModal();
+      executeScopedTokenRotate(rScope);
+      return;
+    }
+
+    if (ctx.kind === 'scoped_token_revoke') {
+      var revScope = (ctx.extra && ctx.extra.scope) || '';
+      var revMeta = SCOPED_TOKEN_META[revScope] || { label: revScope };
+      apiCall('/api/admin/ai/scoped-tokens/' + encodeURIComponent(revScope) + '/revoke', {}, { method: 'POST' }).then(function (res) {
+        if (!res.ok || !res.json || !res.json.ok) {
+          finishErr(res.error || '吊销分级令牌失败');
+          return;
+        }
+        closeAiActionModal();
+        showToast('已单独吊销「' + revMeta.label + '」令牌，其他角色与旧通用令牌不受影响', 'ok');
+        loadAiTokenStatus(true);
+        loadAiAuditLogs(true);
+      });
+      return;
+    }
+
     if (ctx.kind === 'token_rotate') {
       closeAiActionModal();
       executeTokenRotate();
@@ -9810,7 +10262,7 @@ export const CONSOLE_HTML = `<!doctype html>
           return;
         }
         closeAiActionModal();
-        showToast('AI 运营令牌已吊销（含环境令牌回退）', 'ok');
+        showToast('旧通用 AI 运营令牌已吊销（不影响三把分级令牌）', 'ok');
         loadAiTokenStatus(true);
         loadAiAuditLogs(true);
       });
@@ -9842,6 +10294,12 @@ export const CONSOLE_HTML = `<!doctype html>
   if (hbRefreshBtn) {
     hbRefreshBtn.addEventListener('click', function () {
       loadAiHeartbeats(false).then(function () { showToast('云端店长心跳已刷新', 'ok'); });
+    });
+  }
+  var tokenRefreshBtn = $('btn-ai-token-refresh');
+  if (tokenRefreshBtn) {
+    tokenRefreshBtn.addEventListener('click', function () {
+      loadAiTokenStatus(false).then(function () { showToast('令牌状态已刷新', 'ok'); });
     });
   }
   $('btn-ai-audit-refresh').addEventListener('click', function () {
@@ -9881,9 +10339,9 @@ export const CONSOLE_HTML = `<!doctype html>
   $('btn-ai-token-revoke').addEventListener('click', function () {
     openAiActionModal({
       kind: 'token_revoke',
-      title: '确认吊销 AI 运营令牌',
-      targetHtml: '吊销后当前动态令牌与环境变量回退将<strong>全部立即失效</strong>，所有使用该令牌的 AI 店长 / MCP 调用将收到 401 未授权，重新签发后方可恢复。',
-      confirmText: '确认吊销令牌',
+      title: '确认吊销旧通用 AI 运营令牌',
+      targetHtml: '吊销后旧通用动态令牌与环境变量回退（<span class="mono">AI_OPS_TOKEN</span>）将<strong>立即失效</strong>。<div style="margin-top:4px;color:var(--ok)">上方三把分级角色令牌（patrol / proposer / executor）独立存储，不受此次吊销影响。</div>',
+      confirmText: '确认吊销旧通用令牌',
       confirmCls: 'btn-danger'
     });
   });
@@ -9983,21 +10441,63 @@ export const CONSOLE_HTML = `<!doctype html>
       return;
     }
 
+    var scopedRotateBtn = target.closest('[data-scoped-token-rotate]');
+    if (scopedRotateBtn) {
+      var srScope = scopedRotateBtn.getAttribute('data-scoped-token-rotate');
+      var srMeta = SCOPED_TOKEN_META[srScope];
+      var srRec = state.aiScopedTokens && state.aiScopedTokens[srScope];
+      if (!srMeta) return;
+      if (srRec && srRec.enabled) {
+        openAiActionModal({
+          kind: 'scoped_token_rotate',
+          extra: { scope: srScope },
+          title: '确认轮换「' + srMeta.label + '」令牌',
+          targetHtml: '当前角色 <strong class="mono">' + escapeHtml(srScope) + '</strong> 已有启用中令牌（前缀 <strong class="mono">' + escapeHtml(srRec.prefix || '—') + '</strong>）。<div style="margin-top:4px;color:var(--warn)">轮换后该角色的旧令牌将立即失效；其余两个角色令牌与旧通用令牌不受影响。</div>',
+          confirmText: '确认轮换并生成新令牌',
+          confirmCls: 'btn-primary'
+        });
+      } else {
+        executeScopedTokenRotate(srScope);
+      }
+      return;
+    }
+
+    var scopedRevokeBtn = target.closest('[data-scoped-token-revoke]');
+    if (scopedRevokeBtn) {
+      var svScope = scopedRevokeBtn.getAttribute('data-scoped-token-revoke');
+      var svMeta = SCOPED_TOKEN_META[svScope];
+      if (!svMeta) return;
+      openAiActionModal({
+        kind: 'scoped_token_revoke',
+        extra: { scope: svScope },
+        title: '确认吊销「' + svMeta.label + '」令牌',
+        targetHtml: '确定单独吊销角色 <strong class="mono">' + escapeHtml(svScope) + '</strong> 的令牌？<div style="margin-top:4px;color:var(--ok)">吊销后仅该角色令牌立即失效（401），其余角色令牌与旧通用令牌不受影响。</div>',
+        confirmText: '确认吊销该角色令牌',
+        confirmCls: 'btn-danger'
+      });
+      return;
+    }
+
     var approveBtn = target.closest('[data-approve-proposal]');
     if (approveBtn) {
       var appId = approveBtn.getAttribute('data-approve-proposal');
+      var execMode = approveBtn.getAttribute('data-execution-mode') || 'execute_now';
+      var isDefer = execMode === 'defer_to_executor';
       var prop = state.aiApprovals.find(function (x) { return x.id === appId; });
       openAiActionModal({
         kind: 'approve',
         id: appId,
-        title: '批准并执行高危提案',
+        extra: { executionMode: execMode },
+        title: isDefer ? '批准并交由执行员执行' : '批准并立即执行高危提案',
         targetHtml: '<div><strong>' + escapeHtml(prop ? prop.summary : appId) + '</strong></div>' +
           (prop && prop.reason ? '<div style="margin-top:4px">AI 说明：' + escapeHtml(prop.reason) + '</div>' : '') +
-          '<div style="margin-top:4px;color:var(--ok)">批准后将立即执行该项变更并写入操作审计账本。</div>',
+          (isDefer
+            ? '<div style="margin-top:4px;color:var(--info)">批准后状态变为「已批准·待执行员执行」，暂不直接写库，由执行员令牌（<span class="mono">executor</span>）后续执行。</div>'
+            : '<div style="margin-top:4px;color:var(--ok)">批准后将立即执行该项变更并写入操作审计账本。</div>'),
         showNote: true,
-        notePlaceholder: '选填审批备注（如：已核对成本与活动价，同意执行）',
-        confirmText: '批准并立即执行',
-        confirmCls: 'btn-ok'
+        notePlaceholder: isDefer ? '选填审批备注（如：准予交执行员按计划执行）' : '选填审批备注（如：已核对成本与活动价，同意执行）',
+        confirmText: isDefer ? '批准交执行员' : '批准并立即执行',
+        confirmCls: isDefer ? 'btn-primary' : 'btn-ok'
       });
       return;
     }
