@@ -3488,7 +3488,7 @@ async function routeApi(
     return aiApi(request, env, pathname, ctx, {
       refund: async (body) => {
         const refund = await handleAdminRefund(new Request(request.url, {
-          method: 'POST', headers: { Authorization: request.headers.get('Authorization') ?? '' },
+          method: 'POST', headers: { Authorization: `Bearer ${(env.ADMIN_TOKEN ?? '').trim()}` },
           body: JSON.stringify(body),
         }), env);
         return asObject(await refund.json());

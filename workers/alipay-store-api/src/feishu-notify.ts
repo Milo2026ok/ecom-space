@@ -1451,6 +1451,11 @@ const AI_ACTION_LABELS: Record<string, string> = {
   deep_price_drop: '大幅降价',
   bulk_reprice: '批量调价',
   refund_order: '退款',
+  source_upsert: '更新/新建货源',
+  sources_feed_quotes: '录入货源报价',
+  stock_import: '导入卡密库存',
+  order_fulfill: '订单履约/售后',
+  order_record_actual_sourcing: '登记实际采购成本',
 };
 
 export function aiActionLabel(action: string): string {

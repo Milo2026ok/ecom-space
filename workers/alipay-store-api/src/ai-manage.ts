@@ -470,7 +470,7 @@ interface ParsedConfigPatch {
   notifyOnAiHeartbeat?: boolean;
 }
 
-function parseConfigPatch(body: Body): ParsedConfigPatch {
+export function parseConfigPatch(body: Body): ParsedConfigPatch {
   const parsed: ParsedConfigPatch = {};
   const setOnce = <K extends keyof ParsedConfigPatch>(key: K, value: ParsedConfigPatch[K]) => {
     if (parsed[key] !== undefined && parsed[key] !== value) {
@@ -564,7 +564,7 @@ export async function updateConfig(op: Operation, body: Body): Promise<Body> {
   const deep =
     priceChanging &&
     deepPriceDrop(pro.memberPriceCents || pro.priceCents, patch.membershipAnnualPriceCents!);
-  if (deep && !body.skipApproval && (op.actor !== 'owner' || op.requireReview)) {
+  if (deep && !body.skipApproval && isAiRestricted(op)) {
     const nextPrice = patch.membershipAnnualPriceCents!;
     const beforePrice = pro.memberPriceCents || pro.priceCents;
     const summary = `会员年卡价格 ${beforePrice} 分 → ${nextPrice} 分（降幅超过 25%）`;

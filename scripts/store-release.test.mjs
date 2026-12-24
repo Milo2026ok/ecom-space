@@ -974,6 +974,7 @@ check('后端契约：仓库内迁移 0001 至 0012、仅人工安全默认与�
     '0010_store_accounts_cart.sql',
     '0011_inventory_mode_and_heartbeat.sql',
     '0012_topup_inventory_unlimited.sql',
+    '0013_scoped_ai_tokens.sql',
   ]);
   assert.equal(result.stats.hasTradeNoUniqueIndex, true);
   assert.equal(result.stats.hasMembershipCodesMigration, true);

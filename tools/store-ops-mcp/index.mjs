@@ -215,9 +215,58 @@ tool(
   'approvals_list',
   '查询提案进度 / List approval requests',
   'approvals',
-  { status: choice('all', 'pending', 'approved', 'rejected', 'executed', 'failed') },
+  {
+    status: choice('all', 'pending', 'approved', 'rejected', 'executed', 'failed'),
+    mine: choice('0', '1'),
+  },
   [],
   'GET',
+);
+tool(
+  'approval_create',
+  '创建待老板审批提案（两段式变更） / Create an owner approval proposal',
+  'approvals',
+  {
+    action: choice(
+      'refund_order',
+      'change_checkout_mode',
+      'change_inventory_mode',
+      'deep_price_drop',
+      'bulk_reprice',
+      'product_upsert',
+      'spu_add_sku',
+      'product_delete',
+      'inventory_adjust',
+      'reprice',
+      'coupon_upsert',
+      'coupon_delete',
+      'config_update',
+      'terms_update',
+      'source_upsert',
+      'sources_feed_quotes',
+      'stock_import',
+      'order_fulfill',
+      'order_record_actual_sourcing',
+    ),
+    targetId: string(64),
+    payload: { type: 'object' },
+    reason: string(),
+    idempotencyKey: { ...string(128), minLength: 1 },
+    dryRun: bool,
+  },
+  ['action', 'payload', 'reason'],
+);
+tool(
+  'approval_execute',
+  '执行老板已审批通过（status=approved）的提案 / Execute an owner-approved proposal',
+  (a) => `approvals/${a.approvalId}/execute`,
+  {
+    approvalId: { ...string(64), pattern: '^[A-Za-z0-9_-]+$' },
+    note: string(),
+    idempotencyKey: { ...string(128), minLength: 1 },
+    dryRun: bool,
+  },
+  ['approvalId'],
 );
 tool('audit_logs_list', '查询操作审计 / List operation history', 'audit-logs', {}, [], 'GET');
 tool(
@@ -331,6 +380,41 @@ tool(
   'GET',
 );
 
+const READ_ONLY_TOOLS = new Set([
+  'store_brief',
+  'store_orders_list',
+  'store_order_detail',
+  'store_products_list',
+  'store_sources_list',
+  'store_coupons_list',
+  'store_config_get',
+  'store_terms_get',
+  'store_approvals_list',
+  'store_audit_logs_list',
+  'store_heartbeat',
+  'store_heartbeats_list',
+]);
+const ROLE_TOOL_ALLOWLIST = {
+  patrol: new Set([...READ_ONLY_TOOLS, 'store_sources_check']),
+  proposer: new Set([
+    ...READ_ONLY_TOOLS,
+    'store_sources_check',
+    'store_approval_create',
+    'store_order_request_refund',
+  ]),
+  executor: new Set([...READ_ONLY_TOOLS, 'store_approval_execute']),
+};
+function currentRole() {
+  const file = process.env.STORE_OPS_ENV_FILE;
+  const env = { ...(file ? parseEnv(readFileSync(file, 'utf8')) : {}), ...process.env };
+  const role = (env.STORE_MCP_ROLE || 'all').trim().toLowerCase();
+  if (role === 'patrol' || role === 'proposer' || role === 'executor') return role;
+  return 'all';
+}
+function isToolAllowedForRole(name, role) {
+  if (role === 'all') return true;
+  return ROLE_TOOL_ALLOWLIST[role]?.has(name) ?? false;
+}
 function valid(schema, value) {
   if (Array.isArray(schema.type)) {
     if (value === null) return schema.type.includes('null');
@@ -339,13 +423,15 @@ function valid(schema, value) {
   if (value === null) return schema.type === 'null';
   switch (schema.type) {
     case 'object':
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+      if (!schema.properties) return true;
       return (
-        !!value &&
-        typeof value === 'object' &&
-        !Array.isArray(value) &&
-        schema.required.every((k) => Object.hasOwn(value, k)) &&
+        (schema.required ?? []).every((k) => Object.hasOwn(value, k)) &&
         Object.entries(value).every(
-          ([k, v]) => Object.hasOwn(schema.properties, k) && valid(schema.properties[k], v),
+          ([k, v]) =>
+            schema.additionalProperties !== false
+              ? !Object.hasOwn(schema.properties, k) || valid(schema.properties[k], v)
+              : Object.hasOwn(schema.properties, k) && valid(schema.properties[k], v),
         )
       );
     case 'array':
@@ -466,19 +552,32 @@ async function respond(line) {
     case 'notifications/initialized':
       result = {};
       break;
-    case 'tools/list':
+    case 'tools/list': {
+      const role = currentRole();
       result = {
-        tools: Array.from(tools, ([name, { description, inputSchema }]) => ({
-          name,
-          description,
-          inputSchema,
-        })),
+        tools: Array.from(tools)
+          .filter(([name]) => isToolAllowedForRole(name, role))
+          .map(([name, { description, inputSchema }]) => ({
+            name,
+            description,
+            inputSchema,
+          })),
       };
       break;
+    }
     case 'tools/call': {
-      const entry = tools.get(msg.params?.name),
+      const toolName = msg.params?.name;
+      const entry = tools.get(toolName),
         args = msg.params?.arguments ?? {};
       if (!entry || !valid(entry.inputSchema, args)) return error(-32602, 'Invalid tool or arguments');
+      const role = currentRole();
+      if (!isToolAllowedForRole(toolName, role)) {
+        result = content(
+          `Tool ${toolName} is forbidden for STORE_MCP_ROLE=${role}`,
+          true,
+        );
+        break;
+      }
       result = await invoke(entry, args);
       break;
     }

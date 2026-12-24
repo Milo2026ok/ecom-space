@@ -46,12 +46,15 @@ export interface Operation extends Actor {
   statements: D1PreparedStatement[];
   notify: Array<() => void>;
   requireReview?: boolean;
+  approvedExecution?: boolean;
+  tokenScope?: 'admin' | 'patrol' | 'proposer' | 'executor' | 'legacy';
   accepted?: boolean;
   afterCommit?: () => Promise<Body>;
   ctx?: WaitUntilLike;
 }
 
 export function isAiRestricted(op: Operation): boolean {
+  if (op.approvedExecution) return false;
   return op.actor !== 'owner' || !!op.requireReview;
 }
 
@@ -227,7 +230,7 @@ export async function reprice(
     changes.push({ skuId, before, after, deepPriceDrop: deep(before, after) });
   }
   const risky = changes.some((c) => c.deepPriceDrop);
-  if (forceProposal || ((op.actor !== 'owner' || op.requireReview) && risky)) {
+  if (forceProposal || (!op.approvedExecution && (op.actor !== 'owner' || op.requireReview) && risky)) {
     const items = changes.map((c) => ({ skuId: c.skuId, ...c.after }));
     return {
       items: changes,
