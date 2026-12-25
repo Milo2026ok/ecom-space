@@ -1,0 +1,709 @@
+---
+import { weapons } from '../../data/v1';
+import { withBase } from '../../lib/site';
+
+const CLI_API_BASE = (
+  (import.meta.env.PUBLIC_CLI_API_BASE as string | undefined) || 'https://cli.quceku.app'
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+const SHOP_URL = 'https://shop.quceku.app/';
+const UNLOCK_HREF = withBase('/unlock/');
+
+const publicWeapons = weapons.map((w) => ({
+  id: w.id,
+  cipher: w.cipher,
+  name: w.name,
+  format: w.format,
+  proIncludes: w.proIncludes,
+  cliSkill: w.cliSkill,
+  pricing: w.pricing,
+}));
+---
+
+<div
+  id="v1-pro-modal"
+  class="v1-modal-root"
+  hidden
+  aria-hidden="true"
+  data-cli-api-base={CLI_API_BASE}
+  data-unlock-href={UNLOCK_HREF}
+  data-shop-url={SHOP_URL}
+>
+  <div class="v1-modal-backdrop" data-close-pro></div>
+
+  <div class="v1-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="v1-pro-title">
+    <div class="v1-modal-head">
+      <div class="v1-modal-meta">
+        <span class="v1-kicker">PRO WEAPON PACK · 本地完整武器包</span>
+        <span class="v1-status-dot">/</span>
+        <span id="v1-pro-cipher-badge" class="v1-tag v1-mono">暗号 /quceku 108</span>
+      </div>
+      <button type="button" class="v1-drawer-close" data-close-pro aria-label="关闭 Pro 解锁窗口">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div class="v1-modal-body">
+      <div class="v1-pro-intro">
+        <h2 id="v1-pro-title" class="v1-pro-title">带走 Pro 完整武器包</h2>
+        <p id="v1-pro-subtitle" class="v1-pro-desc">
+          包含完整本地清洗、核价与归因技能包，数据只留在本机不上传；会员到期后不删除本机 <span class="v1-mono">~/.quceku/</span> 档案，仅停止同步新武器与每周 Pro 内参。
+        </p>
+        <ul id="v1-pro-includes" class="v1-pro-includes"></ul>
+      </div>
+
+      <!-- Pro 会员码核验与下载区 -->
+      <section class="v1-pro-auth-box" aria-label="输入 Pro 会员码下载武器包">
+        <form id="v1-pro-login-form" class="v1-pro-form" novalidate>
+          <div class="v1-pro-form-head">
+            <label for="v1-pro-code-input" class="v1-kicker">PRO CODE · 输入主站 Pro 会员码</label>
+            <span class="v1-pro-cli-hint">CLI 同样可用：<code id="v1-pro-cli-cmd" class="v1-mono">quceku login &lt;会员码&gt;</code></span>
+          </div>
+          <div class="v1-pro-input-row">
+            <input
+              id="v1-pro-code-input"
+              type="text"
+              class="v1-pro-input v1-mono"
+              placeholder="输入你的主站 Pro 会员码"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="submit" id="v1-pro-verify-btn" class="v1-btn v1-btn-primary">
+              验证并拉取清单
+            </button>
+          </div>
+          <div id="v1-pro-feedback" class="v1-pro-feedback" hidden role="status" aria-live="polite"></div>
+        </form>
+
+        <div id="v1-pro-session" class="v1-pro-session" hidden>
+          <div class="v1-pro-session-bar v1-num">
+            <span id="v1-pro-session-info">已验证会员权益</span>
+            <button type="button" id="v1-pro-logout-btn" class="v1-btn v1-btn-sm">清除当前会话</button>
+          </div>
+          <div id="v1-pro-packages" class="v1-pro-packages"></div>
+        </div>
+      </section>
+
+      <!-- 年费价格与自助获取入口 -->
+      <div class="v1-pro-plans">
+        <div class="v1-pro-plan-row">
+          <div class="v1-pro-plan-item">
+            <span class="v1-kicker">个人早鸟年费</span>
+            <div class="v1-pro-plan-price v1-num">
+              <strong class="v1-mono">¥99</strong>
+              <span>/ 年</span>
+              <del class="v1-mono">常规 ¥199/年</del>
+            </div>
+            <p>解锁全量 7 件 Pro 本地武器包 + 全年每周新武器与降噪同步</p>
+          </div>
+          <div class="v1-pro-plan-item">
+            <span class="v1-kicker">小店铺年费</span>
+            <div class="v1-pro-plan-price v1-num">
+              <strong class="v1-mono">¥999</strong>
+              <span>/ 年</span>
+            </div>
+            <p>支持店铺多人共享本机规则口径与大促节点看板适配</p>
+          </div>
+        </div>
+
+        <div class="v1-pro-actions">
+          <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" class="v1-btn v1-btn-clay">
+            前往独立商店下单 ↗
+          </a>
+          <a href={UNLOCK_HREF} class="v1-btn">
+            前往 /unlock/ 验证卡密 →
+          </a>
+          <button type="button" id="v1-pro-copy-cipher" class="v1-btn v1-btn-subtle v1-mono" data-copy-text="/quceku 108" data-copy-msg="已复制 CLI 暗号 /quceku 108">
+            复制 /quceku 108
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script id="v1-pro-weapons-json" type="application/json" set:html={JSON.stringify(publicWeapons)}></script>
+
+<style>
+  .v1-modal-root {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+
+  .v1-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--backdrop);
+  }
+
+  .v1-modal-dialog {
+    position: relative;
+    z-index: 1;
+    width: min(720px, 100%);
+    max-height: min(90vh, 820px);
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+
+  .v1-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 22px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .v1-modal-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .v1-modal-body {
+    overflow-y: auto;
+    padding: 20px 22px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .v1-pro-title {
+    margin: 0 0 6px;
+    font-size: clamp(20px, 2.4vw, 24px);
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+
+  .v1-pro-desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.65;
+  }
+
+  .v1-pro-includes {
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  :global(.v1-pro-includes li) {
+    padding: 4px 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    font-size: 12px;
+    color: var(--ink);
+  }
+
+  .v1-pro-auth-box {
+    padding: 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .v1-pro-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .v1-pro-form-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .v1-pro-cli-hint {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .v1-pro-cli-hint code {
+    padding: 1px 5px;
+    border-radius: var(--r-xs);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+
+  .v1-pro-input-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .v1-pro-input {
+    flex: 1 1 260px;
+    height: 38px;
+    padding: 0 12px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13.5px;
+  }
+
+  .v1-pro-input:focus {
+    outline: none;
+    border-color: var(--ink);
+  }
+
+  .v1-pro-feedback {
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    font-size: 12.5px;
+    line-height: 1.58;
+    color: var(--ink-2);
+  }
+
+  .v1-pro-feedback.is-warn {
+    border-left: 2.5px solid var(--clay-accent);
+    color: var(--ink);
+  }
+
+  .v1-pro-feedback.is-good {
+    border-left: 2.5px solid var(--positive);
+    color: var(--ink);
+  }
+
+  .v1-pro-session {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .v1-pro-session-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: var(--positive);
+    font-weight: 500;
+  }
+
+  .v1-pro-packages {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  :global(.v1-pkg-row) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  :global(.v1-pkg-row.is-focus) {
+    border-color: var(--clay-accent);
+  }
+
+  :global(.v1-pkg-info) {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  :global(.v1-pkg-name) {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  :global(.v1-pkg-meta) {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .v1-pro-plans {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-top: 4px;
+  }
+
+  .v1-pro-plan-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .v1-pro-plan-item {
+    padding: 13px 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .v1-pro-plan-price {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin: 5px 0;
+  }
+
+  .v1-pro-plan-price strong {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .v1-pro-plan-price span,
+  .v1-pro-plan-price del {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .v1-pro-plan-item p {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    line-height: 1.55;
+  }
+
+  .v1-pro-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  @media (max-width: 640px) {
+    .v1-modal-head,
+    .v1-modal-body {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
+
+    .v1-pro-plan-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  interface PublicWeapon {
+    id: string;
+    cipher: string;
+    name: string;
+    format: string;
+    proIncludes: string[];
+    cliSkill: number | null;
+  }
+
+  interface ManifestPkg {
+    weaponId: string;
+    version: string;
+    sha256: string;
+    cliSkill: number | null;
+  }
+
+  const root = document.getElementById('v1-pro-modal');
+  const dataEl = document.getElementById('v1-pro-weapons-json');
+  const titleEl = document.getElementById('v1-pro-title');
+  const cipherBadge = document.getElementById('v1-pro-cipher-badge');
+  const includesEl = document.getElementById('v1-pro-includes');
+  const copyCipherBtn = document.getElementById('v1-pro-copy-cipher');
+
+  const form = document.getElementById('v1-pro-login-form') as HTMLFormElement | null;
+  const codeInput = document.getElementById('v1-pro-code-input') as HTMLInputElement | null;
+  const verifyBtn = document.getElementById('v1-pro-verify-btn') as HTMLButtonElement | null;
+  const feedbackEl = document.getElementById('v1-pro-feedback');
+  const sessionEl = document.getElementById('v1-pro-session');
+  const sessionInfoEl = document.getElementById('v1-pro-session-info');
+  const packagesEl = document.getElementById('v1-pro-packages');
+  const logoutBtn = document.getElementById('v1-pro-logout-btn');
+
+  const weaponsList: PublicWeapon[] = dataEl?.textContent ? JSON.parse(dataEl.textContent) : [];
+  const apiBase = (root?.getAttribute('data-cli-api-base') || 'https://cli.quceku.app').replace(/\/+$/, '');
+  const unlockHref = root?.getAttribute('data-unlock-href') || '/unlock/';
+  const shopUrl = root?.getAttribute('data-shop-url') || 'https://shop.quceku.app/';
+
+  let focusedWeaponId = '108';
+  let bearerToken = '';
+  let cachedPackages: ManifestPkg[] = [];
+
+  function esc(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function setFeedback(text: string, tone: 'good' | 'warn' | '' = '') {
+    if (!feedbackEl) return;
+    feedbackEl.textContent = text;
+    feedbackEl.className = 'v1-pro-feedback' + (tone ? ' is-' + tone : '');
+    feedbackEl.hidden = !text;
+  }
+
+  function renderFocusedWeapon(weaponId: string) {
+    focusedWeaponId = weaponId || '108';
+    const w = weaponsList.find((x) => x.id === focusedWeaponId) || weaponsList[0];
+    if (!w) return;
+    if (titleEl) titleEl.textContent = `带走「${w.name}」及全量 Pro 武器包`;
+    if (cipherBadge) cipherBadge.textContent = `暗号 /quceku ${w.cipher}`;
+    if (includesEl) {
+      includesEl.innerHTML = w.proIncludes.map((item) => `<li>✓ ${esc(item)}</li>`).join('');
+    }
+    if (copyCipherBtn) {
+      copyCipherBtn.textContent = `复制 /quceku ${w.cipher}`;
+      copyCipherBtn.setAttribute('data-copy-text', `/quceku ${w.cipher}`);
+      copyCipherBtn.setAttribute('data-copy-msg', `已复制暗号 /quceku ${w.cipher}`);
+    }
+    if (cachedPackages.length) renderPackages(cachedPackages);
+  }
+
+  function renderPackages(pkgs: ManifestPkg[]) {
+    if (!packagesEl) return;
+    packagesEl.innerHTML = pkgs
+      .map((pkg) => {
+        const meta = weaponsList.find((w) => w.id === pkg.weaponId);
+        const name = meta ? meta.name : `武器 ${pkg.weaponId}`;
+        const isFocus = pkg.weaponId === focusedWeaponId;
+        return `
+          <div class="v1-pkg-row ${isFocus ? 'is-focus' : ''}">
+            <div class="v1-pkg-info">
+              <span class="v1-pkg-name">${esc(pkg.weaponId)} · ${esc(name)}</span>
+              <span class="v1-pkg-meta v1-mono">v${esc(pkg.version)} · SHA-256 ${esc(pkg.sha256.slice(0, 12))}…</span>
+            </div>
+            <button type="button" class="v1-btn v1-btn-sm v1-btn-primary" data-pro-dl="${esc(pkg.weaponId)}">
+              下载压缩包 ↓
+            </button>
+          </div>`;
+      })
+      .join('');
+  }
+
+  async function downloadPackage(weaponId: string, btn: HTMLButtonElement) {
+    if (!bearerToken) {
+      setFeedback('当前会话已失效，请重新输入会员码验证。', 'warn');
+      return;
+    }
+    const prevText = btn.textContent || '下载压缩包 ↓';
+    btn.disabled = true;
+    btn.textContent = '签发下载中...';
+    try {
+      const ticketRes = await fetch(`${apiBase}/v1/pro/ticket/${weaponId}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${bearerToken}` },
+      });
+      if (!ticketRes.ok) {
+        if (ticketRes.status === 401) {
+          setFeedback('会员会话已过期，请重新验证会员码。', 'warn');
+        } else if (ticketRes.status === 429) {
+          setFeedback('请求过于频繁，请 1 分钟后再试。', 'warn');
+        } else {
+          setFeedback('当前未能签发单次下载票据，请稍后重试或前往 /unlock/ 验证。', 'warn');
+        }
+        return;
+      }
+      const ticketData = (await ticketRes.json()) as { ticket?: string };
+      if (!ticketData.ticket) {
+        setFeedback('未能获取下载凭证，请稍后再试。', 'warn');
+        return;
+      }
+
+      const dlRes = await fetch(`${apiBase}/v1/pro/download/${weaponId}`, {
+        method: 'GET',
+        headers: { Authorization: `Ticket ${ticketData.ticket}` },
+      });
+      if (!dlRes.ok) {
+        setFeedback('压缩包暂时无法拉取，请稍后重试或改用 /unlock/ 下载。', 'warn');
+        return;
+      }
+      const blob = await dlRes.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `quceku-${weaponId}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setFeedback(`已开始下载 quceku-${weaponId}.zip。`, 'good');
+    } catch {
+      setFeedback('当前网络未能连上分发节点，请检查网络或前往 /unlock/ 进行卡密核验。', 'warn');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+  }
+
+  function openProModal(weaponId?: string) {
+    if (!root) return;
+    renderFocusedWeapon(weaponId || '108');
+    root.hidden = false;
+    root.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeProModal() {
+    if (!root) return;
+    root.hidden = true;
+    root.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = (codeInput?.value || '').trim();
+    if (!code) {
+      setFeedback('请先输入主站 Pro 会员码；若尚未获取，可前往独立商店下单或查看 /unlock/。', 'warn');
+      return;
+    }
+
+    if (verifyBtn) {
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = '验证中...';
+    }
+    setFeedback('');
+
+    try {
+      const loginRes = await fetch(`${apiBase}/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+
+      if (!loginRes.ok) {
+        if (loginRes.status === 401 || loginRes.status === 400) {
+          setFeedback(
+            `会员码未通过核验，请检查拼写或前往 ${unlockHref} 复核；如需开通 Pro 会员请前往独立商店。`,
+            'warn'
+          );
+        } else if (loginRes.status === 429) {
+          setFeedback('当前尝试次数较多，请等待 1 分钟后再试。', 'warn');
+        } else {
+          setFeedback(
+            `分发服务暂时不可用，请稍后重试，或直接前往 ${unlockHref} 验证卡密。`,
+            'warn'
+          );
+        }
+        return;
+      }
+
+      const authData = (await loginRes.json()) as {
+        token: string;
+        tail?: string;
+        tier?: string;
+        expiresAt?: string | null;
+      };
+      bearerToken = authData.token;
+
+      const manifestRes = await fetch(`${apiBase}/v1/pro/manifest`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${bearerToken}` },
+      });
+
+      if (!manifestRes.ok) {
+        setFeedback(
+          `会员码有效，但当前分发清单暂未就绪，请稍后重试或前往 ${unlockHref} 下载。`,
+          'warn'
+        );
+        return;
+      }
+
+      const manifestData = (await manifestRes.json()) as { packages?: ManifestPkg[] };
+      cachedPackages = Array.isArray(manifestData.packages) ? manifestData.packages : [];
+
+      if (sessionInfoEl) {
+        const expLabel = authData.expiresAt
+          ? `有效期至 ${authData.expiresAt.slice(0, 10)}`
+          : '长期有效';
+        sessionInfoEl.textContent = `已验证 ${authData.tail || ''} · ${expLabel}`;
+      }
+      renderPackages(cachedPackages);
+      if (sessionEl) sessionEl.hidden = false;
+      setFeedback('验证通过，可直接选择需要的 Pro 武器包下载。', 'good');
+    } catch {
+      setFeedback(
+        `当前未能连接到在线分发节点（${apiBase}）。你可以前往 ${unlockHref} 核验卡密，或在独立商店（${shopUrl}）开通主站 Pro 会员。`,
+        'warn'
+      );
+    } finally {
+      if (verifyBtn) {
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = '验证并拉取清单';
+      }
+    }
+  });
+
+  logoutBtn?.addEventListener('click', () => {
+    bearerToken = '';
+    cachedPackages = [];
+    if (codeInput) codeInput.value = '';
+    if (sessionEl) sessionEl.hidden = true;
+    setFeedback('已清除当前浏览器内存中的会话凭据。', '');
+  });
+
+  document.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+
+    const openBtn = target.closest('[data-open-pro]');
+    if (openBtn) {
+      e.preventDefault();
+      const wid = openBtn.getAttribute('data-open-pro') || '108';
+      openProModal(wid);
+      return;
+    }
+
+    if (target.closest('[data-close-pro]')) {
+      e.preventDefault();
+      closeProModal();
+      return;
+    }
+
+    const dlBtn = target.closest('[data-pro-dl]') as HTMLButtonElement | null;
+    if (dlBtn) {
+      const wid = dlBtn.getAttribute('data-pro-dl') || '';
+      if (wid) downloadPackage(wid, dlBtn);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && root && !root.hidden) {
+      closeProModal();
+    }
+  });
+</script>

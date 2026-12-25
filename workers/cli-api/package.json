@@ -1,0 +1,17 @@
+{
+  "name": "quceku-cli-api",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250501.0",
+    "@types/node": "^22",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0",
+    "prettier": "^3.5.0"
+  }
+}

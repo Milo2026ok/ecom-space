@@ -1,0 +1,121 @@
+---
+import '../styles/tokens.css';
+import '../styles/v1.css';
+import V1Header from '../components/v1/V1Header.astro';
+import V1Footer from '../components/v1/V1Footer.astro';
+import VaultDrawer from '../components/v1/VaultDrawer.astro';
+import ProUnlockModal from '../components/v1/ProUnlockModal.astro';
+import { withBase } from '../lib/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+  activeNav?: 'today' | 'arsenal' | 'cli' | 'try';
+}
+
+const {
+  title,
+  description = '趣策库（quceku.app）— 面向一线电商人的降噪内参、30 秒脱敏试玩武器、同类破局切片与本机私人防身库。',
+  activeNav = 'today',
+} = Astro.props;
+
+const fullTitle = title
+  ? `${title} · 趣策库 (quceku.app)`
+  : '趣策库 · 个人防掉队内参、30 秒脱敏试玩武器与本机私人防身库';
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script is:inline>
+      (function () {
+        try {
+          var saved = localStorage.getItem('ecom-space-theme');
+          if (saved === 'dark' || saved === 'light') {
+            document.documentElement.setAttribute('data-theme', saved);
+          }
+        } catch (_) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <V1Header activeNav={activeNav} />
+    <main>
+      <slot />
+    </main>
+    <V1Footer />
+    <VaultDrawer />
+    <ProUnlockModal />
+    <div id="v1-toast-root" class="v1-toast-root" aria-live="polite"></div>
+
+    <script is:inline>
+      (function () {
+        function showToast(message) {
+          var root = document.getElementById('v1-toast-root');
+          if (!root || !message) return;
+          var item = document.createElement('div');
+          item.className = 'v1-toast-item';
+          item.textContent = message;
+          root.appendChild(item);
+          window.setTimeout(function () {
+            item.style.opacity = '0';
+            item.style.transform = 'translateY(6px)';
+            item.style.transition = 'opacity 160ms ease, transform 160ms ease';
+            window.setTimeout(function () {
+              item.remove();
+            }, 180);
+          }, 2200);
+        }
+
+        async function copyText(text, successMsg) {
+          if (!text) return;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(text);
+            } else {
+              var ta = document.createElement('textarea');
+              ta.value = text;
+              ta.style.position = 'fixed';
+              ta.style.opacity = '0';
+              document.body.appendChild(ta);
+              ta.select();
+              /** @type {{ execCommand: (cmd: string) => boolean }} */ (document).execCommand('copy');
+              ta.remove();
+            }
+            showToast(successMsg || '已复制到剪贴板');
+          } catch (_) {
+            showToast('复制失败，请手动选中复制');
+          }
+        }
+
+        window.__qucekuToast = showToast;
+        window.__qucekuCopy = copyText;
+
+        document.addEventListener('click', function (e) {
+          var target = e.target;
+          if (!(target instanceof Element)) return;
+          var btn = target.closest('[data-copy-text]');
+          if (!btn) return;
+          e.preventDefault();
+          var text = btn.getAttribute('data-copy-text') || '';
+          var msg = btn.getAttribute('data-copy-msg') || '已复制到剪贴板';
+          copyText(text, msg);
+        });
+      })();
+    </script>
+  </body>
+</html>

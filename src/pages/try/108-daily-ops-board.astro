@@ -1,0 +1,1019 @@
+---
+import V1Layout from '../../layouts/V1Layout.astro';
+import TimingBar from '../../components/v1/TimingBar.astro';
+import { fixtures, weapons } from '../../data/v1';
+import { withBase } from '../../lib/site';
+
+const weapon = weapons.find((w) => w.id === '108')!;
+const data = fixtures['108'];
+---
+
+<V1Layout
+  title="108 · 日销 + 推广异常诊断轻量离线看板（30 秒脱敏试玩）"
+  description="虚构家居店 7 天脱敏交互试玩：点击任意日期拆解进店/转化/推广/链接主因，切换未导入退货明细标灰保护，一键导出早会只读离线快照。"
+  activeNav="try"
+>
+  <div class="v1-container v1-try-page">
+    <nav class="v1-breadcrumbs v1-no-print" aria-label="面包屑导航">
+      <a href={withBase('/')}>今日内参</a>
+      <span>/</span>
+      <a href={withBase('/arsenal/')}>武器库</a>
+      <span>/</span>
+      <span>108 · 日销异常诊断看板</span>
+    </nav>
+
+    <header class="v1-try-head">
+      <div class="v1-try-meta">
+        <span class="v1-tag v1-tag-clay v1-mono">旗舰 1 号 · 暗号 {weapon.cipher}</span>
+        {weapon.painTags.map((t) => (
+          <span class="v1-tag">{t}</span>
+        ))}
+        <span class="v1-tag v1-tag-good">虚构脱敏数据 · 30 秒试玩</span>
+      </div>
+      <h1 class="v1-try-title">{weapon.name}</h1>
+      <p class="v1-try-sub">
+        当前样本：<strong>{data.shop}</strong>（虚构 7 日数据）。点击下方任意日期实时拆解异动主因；开启「模拟未导入退货明细」即可验证未接入数据源绝不瞎编估算的硬口径。
+      </p>
+    </header>
+
+    <!-- 固定三时间状态条 -->
+    <TimingBar
+      sourceUpdatedAt={data.sourceUpdatedAt}
+      executedAt={data.executedAt}
+      contentCutoffAt={data.contentCutoffAt}
+      note="规则口径：L0 确定性拆解，缺表绝不估算"
+    />
+
+    <!-- 操作控制条 -->
+    <section class="b108-toolbar v1-no-print" aria-label="看板交互控制">
+      <div class="b108-switch-card">
+        <label class="v1-switch">
+          <input type="checkbox" id="b108-missing-returns" />
+          <span class="v1-switch-track" aria-hidden="true"></span>
+          <span class="b108-switch-copy">
+            <strong>模拟未导入退货明细</strong>
+            <small>开启后净成交与毛利波动强制标灰「未接入源，暂不估算」</small>
+          </span>
+        </label>
+      </div>
+
+      <div class="b108-export-group">
+        <button type="button" id="b108-export-html" class="v1-btn v1-btn-clay">
+          一键导出早会只读离线快照 (.html)
+        </button>
+        <button type="button" id="b108-print-btn" class="v1-btn">
+          打印早会截图视图
+        </button>
+      </div>
+    </section>
+
+    <!-- 核心 KPI 四格 -->
+    <section class="b108-kpi-grid v1-num" aria-label="当日核心指标">
+      <article class="b108-kpi-card">
+        <span class="b108-kpi-k">当日支付成交额</span>
+        <strong id="b108-kpi-sales" class="b108-kpi-v v1-mono">¥81,300</strong>
+        <span id="b108-kpi-sales-delta" class="b108-kpi-sub is-warn">较前日 -18.7%</span>
+      </article>
+
+      <article class="b108-kpi-card">
+        <span class="b108-kpi-k">进店访客 / 转化率</span>
+        <strong id="b108-kpi-traffic" class="b108-kpi-v v1-mono">17,740 · 4.58%</strong>
+        <span id="b108-kpi-traffic-delta" class="b108-kpi-sub">访客 -11.3% · 转化 -0.42pt</span>
+      </article>
+
+      <article class="b108-kpi-card">
+        <span class="b108-kpi-k">推广花费 / 费比</span>
+        <strong id="b108-kpi-ad" class="b108-kpi-v v1-mono">¥5,920 · 7.3%</strong>
+        <span id="b108-kpi-ad-delta" class="b108-kpi-sub">较前日花费 -3.9%</span>
+      </article>
+
+      <article id="b108-kpi-net-card" class="b108-kpi-card">
+        <span class="b108-kpi-k">净成交额与毛利波动</span>
+        <strong id="b108-kpi-net" class="b108-kpi-v v1-mono">¥76,200</strong>
+        <span id="b108-kpi-net-delta" class="b108-kpi-sub">当日退款 ¥5,100（退款率 6.3%）</span>
+      </article>
+    </section>
+
+    <!-- 主画布：左侧 7 日趋势 + 链接明细，右侧实时归因面板 -->
+    <section class="b108-workspace">
+      <div class="b108-left">
+        <div class="b108-panel">
+          <div class="b108-panel-head">
+            <div>
+              <span class="v1-kicker">7-DAY TREND · 点击任意一天切换诊断</span>
+              <h2 class="b108-panel-title">{data.shop} · 近 7 日成交走势</h2>
+            </div>
+            <span id="b108-selected-badge" class="v1-tag v1-tag-warn v1-mono v1-num">当前选中：2026-12-25</span>
+          </div>
+
+          <div id="b108-bars" class="b108-bars v1-num" role="listbox" aria-label="选择 7 天中的任意一天"></div>
+        </div>
+
+        <div class="b108-panel">
+          <div class="b108-panel-head">
+            <div>
+              <span class="v1-kicker">LINK BREAKDOWN · 单链接当日表现与环比</span>
+              <h2 class="b108-panel-title">主推款 / 老款 / 长尾款拆解</h2>
+            </div>
+            <span class="v1-timing-note">优先看跌幅贡献前两款</span>
+          </div>
+
+          <div class="b108-table-wrap">
+            <table class="b108-table v1-num">
+              <thead>
+                <tr>
+                  <th>链接</th>
+                  <th>当日成交</th>
+                  <th>环比</th>
+                  <th>手淘搜索进店</th>
+                  <th>点击率 CTR</th>
+                  <th>推广花费</th>
+                  <th id="b108-th-return">当日退款</th>
+                </tr>
+              </thead>
+              <tbody id="b108-links-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右侧实时拆解主因 -->
+      <aside class="b108-right" aria-label="实时异常归因拆解">
+        <div class="b108-panel b108-diag-panel">
+          <div class="b108-panel-head">
+            <div>
+              <span class="v1-kicker">L0 ATTRIBUTION · 右侧实时拆解</span>
+              <h2 id="b108-diag-title" class="b108-panel-title">2026-12-25 异动主因</h2>
+            </div>
+          </div>
+
+          <div id="b108-morning-box" class="b108-morning-box">
+            <span class="v1-kicker">早会直接说 3 句</span>
+            <ol id="b108-morning-lines" class="b108-morning-lines"></ol>
+          </div>
+
+          <div class="b108-dimensions">
+            <div class="b108-dim-row">
+              <span class="b108-dim-label">1. 进店流量</span>
+              <p id="b108-dim-traffic" class="b108-dim-text"></p>
+            </div>
+            <div class="b108-dim-row">
+              <span class="b108-dim-label">2. 转化效率</span>
+              <p id="b108-dim-cvr" class="b108-dim-text"></p>
+            </div>
+            <div class="b108-dim-row">
+              <span class="b108-dim-label">3. 推广与点击率</span>
+              <p id="b108-dim-ad" class="b108-dim-text"></p>
+            </div>
+            <div class="b108-dim-row">
+              <span class="b108-dim-label">4. 链接跌幅贡献</span>
+              <p id="b108-dim-links" class="b108-dim-text"></p>
+            </div>
+            <div id="b108-dim-net-row" class="b108-dim-row">
+              <span class="b108-dim-label">5. 净成交与毛利口径</span>
+              <p id="b108-dim-net" class="b108-dim-text"></p>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- 底部武器收进与 Pro 入口 -->
+    <section class="v1-try-footer-bar v1-no-print">
+      <div class="v1-try-footer-copy">
+        <span class="v1-kicker">TAKE IT LOCAL · 用你自己的表在本机跑</span>
+        <h3>正式版支持直接拖入生意参谋 + 万相台 + 退货表，数据绝不离本机</h3>
+        <p>Pro 含：{weapon.proIncludes.join(' · ')}；到期不删本机 ~/.quceku/ 档案。</p>
+      </div>
+      <div class="v1-try-footer-actions">
+        <button type="button" class="v1-btn" id="b108-save-btn" data-try-save="108">
+          收进我的防身库
+        </button>
+        <button type="button" class="v1-btn v1-btn-clay" data-open-pro="108">
+          带走 Pro 完整包
+        </button>
+        <button
+          type="button"
+          class="v1-cipher-chip v1-mono"
+          data-copy-text="/quceku 108"
+          data-copy-msg="已复制 CLI 暗号 /quceku 108"
+          title="点击复制 CLI 暗号"
+        >
+          <span>CLI：/quceku 108</span>
+          <span>复制</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <script id="b108-fixture" type="application/json" set:html={JSON.stringify(data)}></script>
+</V1Layout>
+
+<style>
+  .b108-toolbar {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .b108-switch-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .b108-switch-copy strong {
+    font-size: 13.5px;
+    color: var(--ink);
+  }
+
+  .b108-switch-copy small {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .b108-export-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .b108-kpi-grid {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .b108-kpi-card {
+    padding: 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .b108-kpi-card.is-missing {
+    background: var(--surface);
+    border-style: dashed;
+    border-color: var(--line-strong);
+    color: var(--ink-3);
+  }
+
+  .b108-kpi-k {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .b108-kpi-v {
+    font-size: 21px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.2;
+  }
+
+  .b108-kpi-card.is-missing .b108-kpi-v {
+    font-size: 16px;
+    color: var(--ink-3);
+    font-family: var(--font-sans);
+  }
+
+  .b108-kpi-sub {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .b108-kpi-sub.is-warn {
+    color: var(--warn);
+    font-weight: 500;
+  }
+
+  .b108-kpi-sub.is-good {
+    color: var(--positive);
+    font-weight: 500;
+  }
+
+  .b108-workspace {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 0.92fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .b108-left {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .b108-panel {
+    padding: 18px 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .b108-diag-panel {
+    background: var(--surface);
+    border-color: var(--line-strong);
+  }
+
+  .b108-panel-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .b108-panel-title {
+    margin: 4px 0 0;
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .b108-bars {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+    align-items: end;
+    height: 196px;
+  }
+
+  :global(.b108-bar-btn) {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 4px;
+    border-radius: var(--r-sm);
+    border: 1px solid transparent;
+    background: transparent;
+    transition: background-color var(--t-fast), border-color var(--t-fast);
+  }
+
+  :global(.b108-bar-btn:hover) {
+    background: var(--surface);
+    border-color: var(--line);
+  }
+
+  :global(.b108-bar-btn.is-selected) {
+    background: var(--surface);
+    border-color: var(--ink);
+  }
+
+  :global(.b108-bar-btn.is-drop.is-selected) {
+    border-color: var(--clay-accent);
+  }
+
+  :global(.b108-bar-amt) {
+    font-size: 11px;
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+  }
+
+  :global(.b108-bar-track) {
+    width: 100%;
+    max-width: 42px;
+    flex: 1 1 auto;
+    display: flex;
+    align-items: flex-end;
+    background: var(--surface-muted);
+    border-radius: var(--r-xs);
+    padding: 2px;
+  }
+
+  :global(.b108-bar-fill) {
+    width: 100%;
+    border-radius: 3px;
+    background: var(--ink-2);
+    min-height: 10px;
+    transition: height 200ms var(--ease);
+  }
+
+  :global(.b108-bar-btn.is-drop .b108-bar-fill) {
+    background: var(--clay-accent);
+  }
+
+  :global(.b108-bar-btn.is-selected .b108-bar-fill) {
+    background: var(--ink);
+  }
+
+  :global(.b108-bar-btn.is-drop.is-selected .b108-bar-fill) {
+    background: var(--clay-accent);
+  }
+
+  :global(.b108-bar-day) {
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  :global(.b108-bar-delta) {
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    color: var(--ink-3);
+  }
+
+  :global(.b108-bar-delta.is-warn) {
+    color: var(--warn);
+    font-weight: 600;
+  }
+
+  :global(.b108-bar-delta.is-good) {
+    color: var(--positive);
+  }
+
+  .b108-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .b108-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    min-width: 560px;
+  }
+
+  .b108-table th,
+  .b108-table td {
+    padding: 10px 8px;
+    text-align: left;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  .b108-table th {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+
+  :global(.b108-cell-warn) {
+    color: var(--warn);
+    font-weight: 600;
+  }
+
+  :global(.b108-cell-good) {
+    color: var(--positive);
+    font-weight: 500;
+  }
+
+  :global(.b108-cell-muted) {
+    color: var(--ink-3);
+    font-style: italic;
+  }
+
+  .b108-morning-box {
+    padding: 14px 16px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    margin-bottom: 16px;
+  }
+
+  .b108-morning-lines {
+    margin: 8px 0 0;
+    padding: 0 0 0 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 13.5px;
+    color: var(--ink);
+    line-height: 1.6;
+  }
+
+  .b108-dimensions {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .b108-dim-row {
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .b108-dim-row.is-missing {
+    padding: 10px 12px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--r-sm);
+    background: var(--bg);
+  }
+
+  .b108-dim-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 3px;
+  }
+
+  .b108-dim-text {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.62;
+  }
+
+  @media (max-width: 1020px) {
+    .b108-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .b108-workspace {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .b108-kpi-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .b108-panel {
+      padding: 14px;
+    }
+
+    .b108-bars {
+      gap: 4px;
+      height: 176px;
+    }
+  }
+</style>
+
+<script>
+  import { readV1State, toggleWeaponSaved } from '../../components/v1/state';
+
+  interface LinkRow {
+    id: string;
+    name: string;
+    sales: number;
+    orders: number;
+    visitors: number;
+    searchVisitors: number;
+    impressions: number;
+    clicks: number;
+    ctrPct: number;
+    adSpend: number;
+  }
+
+  interface DayRow {
+    date: string;
+    sales: number;
+    orders: number;
+    visitors: number;
+    conversionPct: number;
+    adSpend: number;
+    links: LinkRow[];
+  }
+
+  interface ReturnRow {
+    date: string;
+    linkId: string;
+    refund: number;
+    count: number;
+  }
+
+  interface Fixture108 {
+    shop: string;
+    sourceUpdatedAt: string;
+    executedAt: string;
+    contentCutoffAt: string;
+    days: DayRow[];
+    returns: ReturnRow[];
+    diagnosis: { date: string; salesChangePct: number };
+  }
+
+  const raw = document.getElementById('b108-fixture')?.textContent || '{}';
+  const fixture: Fixture108 = JSON.parse(raw);
+
+  const missingSwitch = document.getElementById('b108-missing-returns') as HTMLInputElement | null;
+  const exportBtn = document.getElementById('b108-export-html');
+  const printBtn = document.getElementById('b108-print-btn');
+  const barsRoot = document.getElementById('b108-bars');
+  const tbody = document.getElementById('b108-links-tbody');
+  const saveBtn = document.getElementById('b108-save-btn');
+
+  let selectedIdx = Math.max(
+    0,
+    fixture.days.findIndex((d) => d.date === fixture.diagnosis.date)
+  );
+  let missingReturns = false;
+
+  const maxSales = Math.max(...fixture.days.map((d) => d.sales));
+
+  function fmtYen(n: number): string {
+    return '¥' + Math.round(n).toLocaleString('zh-CN');
+  }
+
+  function fmtPct(curr: number, prev: number): { text: string; num: number } {
+    if (!prev) return { text: '0.0%', num: 0 };
+    const v = ((curr - prev) / prev) * 100;
+    return { text: `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`, num: v };
+  }
+
+  function getDayReturns(date: string) {
+    const rows = fixture.returns.filter((r) => r.date === date);
+    const refundSum = rows.reduce((acc, r) => acc + r.refund, 0);
+    const countSum = rows.reduce((acc, r) => acc + r.count, 0);
+    return { rows, refundSum, countSum };
+  }
+
+  function computeSnapshotData(idx: number) {
+    const day = fixture.days[idx];
+    const prev = idx > 0 ? fixture.days[idx - 1] : null;
+    const ret = getDayReturns(day.date);
+    const prevRet = prev ? getDayReturns(prev.date) : null;
+
+    const salesDelta = prev ? fmtPct(day.sales, prev.sales) : null;
+    const visDelta = prev ? fmtPct(day.visitors, prev.visitors) : null;
+    const cvrDiff = prev ? day.conversionPct - prev.conversionPct : null;
+    const adDelta = prev ? fmtPct(day.adSpend, prev.adSpend) : null;
+    const adRatio = (day.adSpend / day.sales) * 100;
+
+    const netSales = day.sales - ret.refundSum;
+    const refundRate = (ret.refundSum / day.sales) * 100;
+    const prevNetSales = prev && prevRet ? prev.sales - prevRet.refundSum : null;
+    const netDelta = prevNetSales !== null ? fmtPct(netSales, prevNetSales) : null;
+
+    const linkMetrics = day.links.map((l) => {
+      const pLink = prev ? prev.links.find((x) => x.id === l.id) || null : null;
+      const salesDiff = pLink ? l.sales - pLink.sales : 0;
+      const salesPct = pLink ? fmtPct(l.sales, pLink.sales) : null;
+      const searchPct = pLink ? fmtPct(l.searchVisitors, pLink.searchVisitors) : null;
+      const ctrDiff = pLink ? l.ctrPct - pLink.ctrPct : null;
+      const retRow = ret.rows.find((r) => r.linkId === l.id);
+      return {
+        ...l,
+        pLink,
+        salesDiff,
+        salesPct,
+        searchPct,
+        ctrDiff,
+        refund: retRow?.refund ?? 0,
+        refundCount: retRow?.count ?? 0,
+      };
+    });
+
+    const totalDrop = prev ? prev.sales - day.sales : 0;
+    const sortedDrops = [...linkMetrics].sort((a, b) => a.salesDiff - b.salesDiff);
+    const top2 = sortedDrops.slice(0, 2);
+    const top2Loss = top2.reduce((acc, x) => acc + Math.max(0, -x.salesDiff), 0);
+    const top2Share = totalDrop > 0 ? Math.round((top2Loss / totalDrop) * 100) : 0;
+
+    const linkA = linkMetrics.find((x) => x.id === 'A')!;
+    let morningLines: string[];
+
+    if (!prev) {
+      morningLines = [
+        `${day.date} 为本周期首日基准，当日成交 ${fmtYen(day.sales)}，主推款 A 占比 ${Math.round((linkA.sales / day.sales) * 100)}%。`,
+        `推广花费 ${fmtYen(day.adSpend)}（费比 ${adRatio.toFixed(1)}%），主推款 A 点击率 ${linkA.ctrPct.toFixed(1)}%。`,
+        missingReturns
+          ? '本次未导入退货明细，净成交与毛利波动暂不估算。'
+          : `已接入退货明细：当日退款 ${fmtYen(ret.refundSum)}（${ret.countSum} 单，退款率 ${refundRate.toFixed(1)}%），净成交 ${fmtYen(netSales)}。`,
+      ];
+    } else if (totalDrop > 0) {
+      morningLines = [
+        `整体成交较前日下滑 ${Math.abs(salesDelta!.num).toFixed(1)}%（${fmtYen(prev.sales)} → ${fmtYen(day.sales)}），约 ${top2Share}% 集中在 ${top2[0].name} 与 ${top2[1].name}。`,
+        `${linkA.name} 点击率基本持平（${linkA.pLink!.ctrPct.toFixed(1)}% → ${linkA.ctrPct.toFixed(1)}%），主要掉在手淘搜索进店 ${linkA.searchPct!.text}（${linkA.pLink!.searchVisitors.toLocaleString('zh-CN')} → ${linkA.searchVisitors.toLocaleString('zh-CN')}），早会后优先查体验分与价格力。`,
+        missingReturns
+          ? '本次未导入退货明细，净成交与毛利波动暂不估算。'
+          : `已接入退货明细：当日退款 ${fmtYen(ret.refundSum)}（退款率 ${refundRate.toFixed(1)}%），净成交 ${fmtYen(netSales)}（较前日 ${netDelta!.text}）。`,
+      ];
+    } else {
+      morningLines = [
+        `整体成交较前日 ${salesDelta!.text}（${fmtYen(prev.sales)} → ${fmtYen(day.sales)}），盘面平稳向好。`,
+        `全店进店访客 ${visDelta!.text}，转化率 ${day.conversionPct.toFixed(2)}%（${cvrDiff! >= 0 ? '+' : ''}${cvrDiff!.toFixed(2)}pt），推广费比 ${adRatio.toFixed(1)}%。`,
+        missingReturns
+          ? '本次未导入退货明细，净成交与毛利波动暂不估算。'
+          : `已接入退货明细：当日退款 ${fmtYen(ret.refundSum)}（退款率 ${refundRate.toFixed(1)}%），净成交 ${fmtYen(netSales)}（较前日 ${netDelta!.text}）。`,
+      ];
+    }
+
+    return {
+      day,
+      prev,
+      ret,
+      salesDelta,
+      visDelta,
+      cvrDiff,
+      adDelta,
+      adRatio,
+      netSales,
+      refundRate,
+      netDelta,
+      linkMetrics,
+      totalDrop,
+      top2,
+      top2Share,
+      linkA,
+      morningLines,
+    };
+  }
+
+  function render() {
+    const snap = computeSnapshotData(selectedIdx);
+
+    // 1. 7日柱状图
+    if (barsRoot) {
+      barsRoot.innerHTML = fixture.days
+        .map((d, i) => {
+          const prev = i > 0 ? fixture.days[i - 1] : null;
+          const delta = prev ? fmtPct(d.sales, prev.sales) : null;
+          const pct = Math.max(12, Math.round((d.sales / maxSales) * 100));
+          const isDrop = delta !== null && delta.num <= -10;
+          const isSelected = i === selectedIdx;
+          const deltaCls =
+            delta === null ? '' : delta.num < 0 ? 'is-warn' : delta.num > 0 ? 'is-good' : '';
+          return `
+            <button
+              type="button"
+              role="option"
+              aria-selected="${isSelected}"
+              class="b108-bar-btn ${isDrop ? 'is-drop' : ''} ${isSelected ? 'is-selected' : ''}"
+              data-day-idx="${i}"
+            >
+              <span class="b108-bar-amt">${(d.sales / 10000).toFixed(1)}w</span>
+              <span class="b108-bar-track">
+                <span class="b108-bar-fill" style="height:${pct}%"></span>
+              </span>
+              <span class="b108-bar-day">${d.date.slice(5)}</span>
+              <span class="b108-bar-delta ${deltaCls}">${delta ? delta.text : '基准'}</span>
+            </button>`;
+        })
+        .join('');
+    }
+
+    // 2. KPI 卡片
+    const badge = document.getElementById('b108-selected-badge');
+    if (badge) {
+      badge.textContent = `当前选中：${snap.day.date}${snap.salesDelta ? ' (' + snap.salesDelta.text + ')' : ''}`;
+      badge.className =
+        'v1-tag v1-mono v1-num ' +
+        (snap.salesDelta && snap.salesDelta.num < -5 ? 'v1-tag-warn' : 'v1-tag-good');
+    }
+
+    const salesEl = document.getElementById('b108-kpi-sales');
+    const salesSub = document.getElementById('b108-kpi-sales-delta');
+    if (salesEl) salesEl.textContent = fmtYen(snap.day.sales);
+    if (salesSub) {
+      salesSub.textContent = snap.salesDelta
+        ? `较前日 ${snap.salesDelta.text}（订单 ${snap.day.orders} 单）`
+        : `周期首日基准（订单 ${snap.day.orders} 单）`;
+      salesSub.className =
+        'b108-kpi-sub ' +
+        (snap.salesDelta ? (snap.salesDelta.num < 0 ? 'is-warn' : 'is-good') : '');
+    }
+
+    const trafficEl = document.getElementById('b108-kpi-traffic');
+    const trafficSub = document.getElementById('b108-kpi-traffic-delta');
+    if (trafficEl)
+      trafficEl.textContent = `${snap.day.visitors.toLocaleString('zh-CN')} · ${snap.day.conversionPct.toFixed(2)}%`;
+    if (trafficSub) {
+      trafficSub.textContent = snap.visDelta
+        ? `访客 ${snap.visDelta.text} · 转化 ${snap.cvrDiff! >= 0 ? '+' : ''}${snap.cvrDiff!.toFixed(2)}pt`
+        : '周期首日进店与转化基准';
+    }
+
+    const adEl = document.getElementById('b108-kpi-ad');
+    const adSub = document.getElementById('b108-kpi-ad-delta');
+    if (adEl) adEl.textContent = `${fmtYen(snap.day.adSpend)} · ${snap.adRatio.toFixed(1)}%`;
+    if (adSub) {
+      adSub.textContent = snap.adDelta
+        ? `较前日花费 ${snap.adDelta.text}`
+        : '周期首日推广花费基准';
+    }
+
+    // 净成交与毛利波动栏（缺失退货明细时强制标灰）
+    const netCard = document.getElementById('b108-kpi-net-card');
+    const netEl = document.getElementById('b108-kpi-net');
+    const netSub = document.getElementById('b108-kpi-net-delta');
+    if (netCard && netEl && netSub) {
+      netCard.classList.toggle('is-missing', missingReturns);
+      if (missingReturns) {
+        netEl.textContent = '未接入源，暂不估算';
+        netSub.textContent = '未导入退货明细，净成交与毛利波动强制留空';
+        netSub.className = 'b108-kpi-sub';
+      } else {
+        netEl.textContent = fmtYen(snap.netSales);
+        netSub.textContent = `退款 ${fmtYen(snap.ret.refundSum)}（${snap.refundRate.toFixed(1)}%）${snap.netDelta ? ' · 净成交 ' + snap.netDelta.text : ''}`;
+        netSub.className =
+          'b108-kpi-sub ' + (snap.netDelta && snap.netDelta.num < 0 ? 'is-warn' : 'is-good');
+      }
+    }
+
+    // 3. 链接明细表
+    if (tbody) {
+      tbody.innerHTML = snap.linkMetrics
+        .map((l) => {
+          const pctCls =
+            l.salesPct === null ? '' : l.salesPct.num < -5 ? 'b108-cell-warn' : l.salesPct.num > 0 ? 'b108-cell-good' : '';
+          const searchCls =
+            l.searchPct !== null && l.searchPct.num < -10 ? 'b108-cell-warn' : '';
+          const returnCell = missingReturns
+            ? '<td class="b108-cell-muted">未接入源，暂不估算</td>'
+            : `<td class="v1-mono">${fmtYen(l.refund)} (${l.refundCount}单)</td>`;
+          return `
+            <tr>
+              <td><strong>${l.name}</strong></td>
+              <td class="v1-mono">${fmtYen(l.sales)}</td>
+              <td class="v1-mono ${pctCls}">${l.salesPct ? l.salesPct.text : '基准'}</td>
+              <td class="v1-mono ${searchCls}">${l.searchVisitors.toLocaleString('zh-CN')}${l.searchPct ? ' (' + l.searchPct.text + ')' : ''}</td>
+              <td class="v1-mono">${l.ctrPct.toFixed(1)}%</td>
+              <td class="v1-mono">${fmtYen(l.adSpend)}</td>
+              ${returnCell}
+            </tr>`;
+        })
+        .join('');
+    }
+
+    // 4. 右侧归因拆解
+    const diagTitle = document.getElementById('b108-diag-title');
+    if (diagTitle) diagTitle.textContent = `${snap.day.date} 异常归因拆解`;
+
+    const morningOl = document.getElementById('b108-morning-lines');
+    if (morningOl) {
+      morningOl.innerHTML = snap.morningLines.map((line) => `<li>${line}</li>`).join('');
+    }
+
+    const dimTraffic = document.getElementById('b108-dim-traffic');
+    const dimCvr = document.getElementById('b108-dim-cvr');
+    const dimAd = document.getElementById('b108-dim-ad');
+    const dimLinks = document.getElementById('b108-dim-links');
+    const dimNet = document.getElementById('b108-dim-net');
+    const dimNetRow = document.getElementById('b108-dim-net-row');
+
+    if (dimTraffic) {
+      dimTraffic.textContent = snap.prev
+        ? `全店访客 ${snap.day.visitors.toLocaleString('zh-CN')}（较前日 ${snap.visDelta!.text}）；主推款 A 手淘搜索进店 ${snap.linkA.searchVisitors.toLocaleString('zh-CN')}（${snap.linkA.searchPct!.text}），为流量变化核心源头。`
+        : `周期首日全店访客 ${snap.day.visitors.toLocaleString('zh-CN')}，其中主推款 A 占 ${Math.round((snap.linkA.visitors / snap.day.visitors) * 100)}%。`;
+    }
+
+    if (dimCvr) {
+      dimCvr.textContent = snap.prev
+        ? `全店转化率 ${snap.day.conversionPct.toFixed(2)}%（较前日 ${snap.cvrDiff! >= 0 ? '+' : ''}${snap.cvrDiff!.toFixed(2)}pt），${snap.cvrDiff! < -0.2 ? '存在轻微承接下滑，建议核对详情页首屏与评价置顶。' : '整体承接稳定，未见异常掉转化。'}`
+        : `首日全店转化率 ${snap.day.conversionPct.toFixed(2)}%，客单价约 ¥${Math.round(snap.day.sales / snap.day.orders)}。`;
+    }
+
+    if (dimAd) {
+      dimAd.textContent = snap.prev
+        ? `推广花费 ${fmtYen(snap.day.adSpend)}（${snap.adDelta!.text}），费比 ${snap.adRatio.toFixed(1)}%；主推款 A 点击率 ${snap.linkA.pLink!.ctrPct.toFixed(1)}% → ${snap.linkA.ctrPct.toFixed(1)}%，说明推广主图点击未跑歪，排除盲目重做创意。`
+        : `首日推广花费 ${fmtYen(snap.day.adSpend)}，费比 ${snap.adRatio.toFixed(1)}%，主推款 A 点击率 ${snap.linkA.ctrPct.toFixed(1)}%。`;
+    }
+
+    if (dimLinks) {
+      dimLinks.textContent =
+        snap.prev && snap.totalDrop > 0
+          ? `当日减少成交 ${fmtYen(snap.totalDrop)}，其中 ${snap.top2[0].name}（${fmtYen(snap.top2[0].salesDiff)}）与 ${snap.top2[1].name}（${fmtYen(snap.top2[1].salesDiff)}）合计贡献约 ${snap.top2Share}%，早会聚焦这两条链接即可。`
+          : `三条链接构成清晰：主推款 A ${fmtYen(snap.linkMetrics[0].sales)}、老款 B ${fmtYen(snap.linkMetrics[1].sales)}、长尾款 C ${fmtYen(snap.linkMetrics[2].sales)}。`;
+    }
+
+    if (dimNetRow && dimNet) {
+      dimNetRow.classList.toggle('is-missing', missingReturns);
+      dimNet.textContent = missingReturns
+        ? '未接入源，暂不估算（未导入退货明细表时，系统拒绝按经验拍脑袋估算净成交或毛利波动）。'
+        : `已接入当日退货明细：全店退款 ${fmtYen(snap.ret.refundSum)}（${snap.ret.countSum} 单，退款率 ${snap.refundRate.toFixed(1)}%），净成交额 ${fmtYen(snap.netSales)}。`;
+    }
+  }
+
+  function buildOfflineSnapshotHtml(): string {
+    const snap = computeSnapshotData(selectedIdx);
+    const esc = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const netBlock = missingReturns
+      ? `<div class="kpi missing"><div class="k">净成交额与毛利波动</div><div class="v">未接入源，暂不估算</div><div class="s">未导入退货明细，绝不估算</div></div>`
+      : `<div class="kpi"><div class="k">净成交额（扣当日退款）</div><div class="v">${fmtYen(snap.netSales)}</div><div class="s">退款 ${fmtYen(snap.ret.refundSum)}（${snap.refundRate.toFixed(1)}%）</div></div>`;
+
+    const rowsHtml = snap.linkMetrics
+      .map(
+        (l) => `<tr>
+          <td><strong>${esc(l.name)}</strong></td>
+          <td>${fmtYen(l.sales)}</td>
+          <td>${l.salesPct ? l.salesPct.text : '基准'}</td>
+          <td>${l.searchVisitors.toLocaleString('zh-CN')}${l.searchPct ? ' (' + l.searchPct.text + ')' : ''}</td>
+          <td>${l.ctrPct.toFixed(1)}%</td>
+          <td>${fmtYen(l.adSpend)}</td>
+          <td>${missingReturns ? '未接入源，暂不估算' : fmtYen(l.refund) + ' (' + l.refundCount + '单)'}</td>
+        </tr>`
+      )
+      .join('');
+
+    return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>${esc(fixture.shop)} · ${snap.day.date} 早会只读快照</title>
+<style>
+  body{margin:0;padding:28px 20px;background:#FAF9F5;color:#141413;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
+  .wrap{max-width:920px;margin:0 auto}
+  h1{margin:6px 0 8px;font-size:24px;font-family:Georgia,serif;font-weight:500}
+  .meta{font-size:12px;color:#57554E;padding:10px 14px;background:#F0EDE4;border:1px solid #DDD7C9;border-radius:8px;margin-bottom:16px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:16px}
+  .kpi{padding:14px;background:#fff;border:1px solid #DDD7C9;border-radius:8px}
+  .kpi.missing{background:#F0EDE4;border-style:dashed;color:#78756C}
+  .kpi .k{font-size:12px;color:#78756C}.kpi .v{font-size:20px;font-weight:600;margin:4px 0}.kpi .s{font-size:12px;color:#57554E}
+  .brief{padding:16px;background:#F0EDE4;border:1px solid #C9C2B2;border-radius:8px;margin-bottom:16px}
+  .brief ol{margin:8px 0 0;padding-left:20px}
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #DDD7C9;font-size:13px}
+  th,td{padding:10px 8px;border-bottom:1px solid #DDD7C9;text-align:left}
+  th{background:#F0EDE4;color:#57554E;font-weight:500}
+  .foot{margin-top:16px;font-size:12px;color:#78756C}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="font-size:11px;letter-spacing:.08em;color:#78756C">趣策库 108 · 零依赖单文件早会只读快照</div>
+  <h1>${esc(fixture.shop)} · ${snap.day.date} 日销异常诊断</h1>
+  <div class="meta">源数据更新：${fixture.sourceUpdatedAt.slice(0, 16).replace('T', ' ')} ｜ 任务执行时间：${fixture.executedAt.slice(0, 16).replace('T', ' ')} ｜ 内容截止时间：${fixture.contentCutoffAt.slice(0, 16).replace('T', ' ')}</div>
+  <div class="kpis">
+    <div class="kpi"><div class="k">当日支付成交额</div><div class="v">${fmtYen(snap.day.sales)}</div><div class="s">${snap.salesDelta ? '较前日 ' + snap.salesDelta.text : '基准首日'}</div></div>
+    <div class="kpi"><div class="k">进店访客 / 转化率</div><div class="v">${snap.day.visitors.toLocaleString('zh-CN')} · ${snap.day.conversionPct.toFixed(2)}%</div><div class="s">${snap.visDelta ? '访客 ' + snap.visDelta.text : '基准首日'}</div></div>
+    <div class="kpi"><div class="k">推广花费 / 费比</div><div class="v">${fmtYen(snap.day.adSpend)} · ${snap.adRatio.toFixed(1)}%</div><div class="s">${snap.adDelta ? '花费 ' + snap.adDelta.text : '基准首日'}</div></div>
+    ${netBlock}
+  </div>
+  <div class="brief">
+    <strong>早会直接说 3 句</strong>
+    <ol>${snap.morningLines.map((l) => `<li>${esc(l)}</li>`).join('')}</ol>
+  </div>
+  <table>
+    <thead><tr><th>链接</th><th>当日成交</th><th>环比</th><th>手淘搜索进店</th><th>点击率</th><th>推广花费</th><th>当日退款</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <p class="foot">说明：本文件由趣策库 108 看板前端离线生成，无外部字体与脚本依赖，可直接双击或转发早会群只读查阅。</p>
+</div>
+</body>
+</html>`;
+  }
+
+  function syncSaveBtn() {
+    if (!saveBtn) return;
+    const saved = readV1State().savedWeaponIds.includes('108');
+    saveBtn.classList.toggle('is-saved', saved);
+    saveBtn.textContent = saved ? '✓ 已收进防身库' : '收进我的防身库';
+  }
+
+  barsRoot?.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    const btn = target.closest('[data-day-idx]');
+    if (!btn) return;
+    selectedIdx = Number(btn.getAttribute('data-day-idx') || 0);
+    render();
+  });
+
+  missingSwitch?.addEventListener('change', () => {
+    missingReturns = Boolean(missingSwitch.checked);
+    render();
+  });
+
+  exportBtn?.addEventListener('click', () => {
+    const day = fixture.days[selectedIdx];
+    const html = buildOfflineSnapshotHtml();
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${day.date}_${fixture.shop}_早会只读快照.html`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    const w = window as unknown as { __qucekuToast?: (m: string) => void };
+    if (typeof w.__qucekuToast === 'function') {
+      w.__qucekuToast(`已导出 ${day.date} 单文件只读离线快照`);
+    }
+  });
+
+  printBtn?.addEventListener('click', () => window.print());
+
+  saveBtn?.addEventListener('click', () => {
+    const { saved } = toggleWeaponSaved('108');
+    const w = window as unknown as { __qucekuToast?: (m: string) => void };
+    if (typeof w.__qucekuToast === 'function') {
+      w.__qucekuToast(saved ? '已收进我的防身库：108 日销异常诊断看板' : '已从防身库移除');
+    }
+  });
+
+  window.addEventListener('quceku:state-change', syncSaveBtn);
+  render();
+  syncSaveBtn();
+</script>

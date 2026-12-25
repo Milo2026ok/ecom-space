@@ -1,0 +1,109 @@
+---
+import { withBase } from '../../lib/site';
+
+const SHOP_URL = 'https://shop.quceku.app/';
+---
+
+<footer class="v1-footer">
+  <div class="v1-container v1-footer-inner">
+    <div class="v1-footer-brand">
+      <div class="v1-footer-title">
+        <span class="v1-footer-cn">趣策库</span>
+        <span class="v1-footer-en">QUCEKU.APP</span>
+      </div>
+      <p class="v1-footer-desc">
+        面向一线电商运营的个人防掉队内参：每周降噪判定、30 秒脱敏试玩武器、同类破局切片与本机可带走私人资产。
+      </p>
+    </div>
+
+    <nav class="v1-footer-nav" aria-label="页脚导航">
+      <a href={withBase('/')}>今日内参</a>
+      <a href={withBase('/arsenal/')}>武器库</a>
+      <a href={withBase('/cli/')}>CLI 与安装</a>
+      <a href={withBase('/#pricing')}>免费与 Pro</a>
+      <a href={withBase('/unlock/')}>卡密验证</a>
+      <a href={SHOP_URL} target="_blank" rel="noopener noreferrer">独立商店 ↗</a>
+    </nav>
+  </div>
+
+  <div class="v1-container v1-footer-bottom">
+    <span>趣策库 · 暖纸编辑部 · 试玩数据全部虚构脱敏，正式版数据留在本机</span>
+    <span class="v1-mono">quceku.app</span>
+  </div>
+</footer>
+
+<style>
+  .v1-footer {
+    margin-top: var(--section-gap);
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .v1-footer-inner {
+    padding-top: 38px;
+    padding-bottom: 26px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .v1-footer-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .v1-footer-cn {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    color: var(--ink);
+  }
+
+  .v1-footer-en {
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    color: var(--ink-3);
+  }
+
+  .v1-footer-desc {
+    margin: 9px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    max-width: 50ch;
+    line-height: 1.66;
+  }
+
+  .v1-footer-nav {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px 20px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+  }
+
+  .v1-footer-nav a {
+    transition: color var(--t-fast);
+  }
+
+  .v1-footer-nav a:hover {
+    color: var(--ink);
+  }
+
+  .v1-footer-bottom {
+    padding-top: 16px;
+    padding-bottom: 30px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+</style>

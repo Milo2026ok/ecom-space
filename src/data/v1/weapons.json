@@ -1,0 +1,177 @@
+[
+  {
+    "id": "108",
+    "cipher": "108",
+    "name": "日销 + 推广异常诊断轻量离线看板",
+    "route": "/try/108-daily-ops-board/",
+    "trigger": "早会前被问“昨天掉 20% 是不是推广烧歪”，手忙脚乱拼生意参谋/万相台/退货三张表",
+    "painTags": [
+      "最贵",
+      "最烦"
+    ],
+    "format": "本地清洗 Skill + 零依赖单文件离线看板",
+    "trial": "虚构家居店 7 天脱敏交互试玩 + 早会截图",
+    "proIncludes": [
+      "完整本地清洗 Skill",
+      "列名记忆",
+      "历史快照对比",
+      "本机红线"
+    ],
+    "cliSkill": 1,
+    "pricing": {
+      "trial": 0,
+      "currency": "CNY",
+      "earlyAnnual": 99,
+      "annual": 199,
+      "shopAnnual": 999
+    }
+  },
+  {
+    "id": "109",
+    "cipher": "109",
+    "name": "SKU 真实毛利与越价/破价体检器",
+    "route": "/try/109-sku-margin/",
+    "trigger": "大促满减/品类券/佣金/运费险叠加后越卖越亏或击穿底价",
+    "painTags": [
+      "最贵"
+    ],
+    "format": "本地核价 Skill + 单文件离线测算板",
+    "trial": "12 SKU 叠券红灯试玩",
+    "proIncludes": [
+      "多活动叠算 Skill",
+      "批量破价预警",
+      "历史报品基线"
+    ],
+    "cliSkill": 2,
+    "pricing": {
+      "trial": 0,
+      "currency": "CNY",
+      "earlyAnnual": 99,
+      "annual": 199,
+      "shopAnnual": 999
+    }
+  },
+  {
+    "id": "110",
+    "cipher": "110",
+    "name": "近 30 天退货差评与体验分(PXI)止血归因",
+    "route": "/try/110-pxi-returns/",
+    "trigger": "体验分掉到 4.74 快丢仅退款自主权，翻几百条退货备注找真凶",
+    "painTags": [
+      "最贵",
+      "最烦"
+    ],
+    "format": "本地归因 Skill + 三端改动单模板",
+    "trial": "320 条脱敏聚类演示",
+    "proIncludes": [
+      "本地文本归因 Skill",
+      "给仓库/美工/客服三张改错单"
+    ],
+    "cliSkill": 3,
+    "pricing": {
+      "trial": 0,
+      "currency": "CNY",
+      "earlyAnnual": 99,
+      "annual": 199,
+      "shopAnnual": 999
+    }
+  },
+  {
+    "id": "111",
+    "cipher": "111",
+    "name": "多平台导表拼日报/周会一页纸",
+    "route": "/try/111-weekly-report/",
+    "trigger": "周五交周报，淘天/抖店/拼多多列名与退货口径全不统一",
+    "painTags": [
+      "最烦"
+    ],
+    "format": "AI 工作流 + 跨平台映射模板",
+    "trial": "3 平台合并对比预览",
+    "proIncludes": [
+      "完整对齐工作流",
+      "本机汇总脚本",
+      "5 行老板视角话术"
+    ],
+    "cliSkill": null,
+    "pricing": {
+      "trial": 0,
+      "currency": "CNY",
+      "earlyAnnual": 99,
+      "annual": 199,
+      "shopAnnual": 999
+    }
+  },
+  {
+    "id": "112",
+    "cipher": "112",
+    "name": "滞销/临期 SKU 搭赠与清仓止损计算卡",
+    "route": "/try/112-clearance/",
+    "trigger": "仓库压 800 件过季/临期货，直降亏、销毁疼、买赠怕踩限价",
+    "painTags": [
+      "最贵"
+    ],
+    "format": "单文件离线测算板 + 清仓方案模板",
+    "trial": "单品 3 种清仓打法对比",
+    "proIncludes": [
+      "批量 SKU 清仓计算器",
+      "扣赠品/库容保底线"
+    ],
+    "cliSkill": null,
+    "pricing": {
+      "trial": 0,
+      "currency": "CNY",
+      "earlyAnnual": 99,
+      "annual": 199,
+      "shopAnnual": 999
+    }
+  },
+  {
+    "id": "113",
+    "cipher": "113",
+    "name": "竞品详情与问答痛点拆解 → 主图卖点重排卡",
+    "route": "/try/113-selling-points/",
+    "trigger": "转化卡在 1.8%，美工没方向，人工翻竞品 200 条评价问答",
+    "painTags": [
+      "最烦"
+    ],
+    "format": "AI 工作流 + 美工一页改动卡",
+    "trial": "1 款日用品样本重排前后对比",
+    "proIncludes": [
+      "完整拆解工作流",
+      "美工改动卡（含违禁词避雷）"
+    ],
+    "cliSkill": null,
+    "pricing": {
+      "trial": 0,
+      "currency": "CNY",
+      "earlyAnnual": 99,
+      "annual": 199,
+      "shopAnnual": 999
+    }
+  },
+  {
+    "id": "114",
+    "cipher": "114",
+    "name": "直播/大促防踩坑手卡与客服异议避雷包",
+    "route": "/try/114-live-promo-handcard/",
+    "trigger": "开播前临时改赠品和机制，主播嘴瓢、客服拿旧口径炸售后",
+    "painTags": [
+      "最烦",
+      "防赔"
+    ],
+    "format": "模板 + 快速生成工作流",
+    "trial": "脱敏机制表 30 秒生成 10 行防嘴瓢卡",
+    "proIncludes": [
+      "一键转播前手卡",
+      "客服价保/停发应答卡"
+    ],
+    "cliSkill": null,
+    "pricing": {
+      "trial": 0,
+      "currency": "CNY",
+      "earlyAnnual": 99,
+      "annual": 199,
+      "shopAnnual": 999
+    }
+  }
+]

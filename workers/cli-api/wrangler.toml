@@ -1,0 +1,25 @@
+﻿name = "quceku-cli-api"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+workers_dev = false
+preview_urls = false
+
+[[r2_buckets]]
+binding = "QUCEKU_PRO_BUCKET"
+bucket_name = "quceku-pro-private"
+
+[[kv_namespaces]]
+binding = "QUCEKU_CLI_KV"
+id = "REPLACE_WITH_CLI_KV_ID"
+
+[[kv_namespaces]]
+binding = "PRO_ENTITLEMENTS"
+id = "REPLACE_WITH_PROJECTION_KV_ID"
+
+[[durable_objects.bindings]]
+name = "GUARDS"
+class_name = "Guard"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Guard"]

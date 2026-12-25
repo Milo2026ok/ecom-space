@@ -1,0 +1,748 @@
+---
+import V1Layout from '../../layouts/V1Layout.astro';
+import TimingBar from '../../components/v1/TimingBar.astro';
+import { fixtures, weapons } from '../../data/v1';
+import { withBase } from '../../lib/site';
+
+const weapon = weapons.find((w) => w.id === '110')!;
+const data = fixtures['110'];
+
+const CLUSTER_META: Record<
+  string,
+  {
+    displayLabel: string;
+    owner: string;
+    severity: string;
+    samples: { sku: string; tag: string; quote: string }[];
+  }
+> = {
+  仓库: {
+    displayLabel: '仓库物流',
+    owner: '仓库',
+    severity: '头号拖分项',
+    samples: [
+      { sku: '收纳篮中', tag: '破损挤压', quote: '外箱完好，篮角压扁了' },
+      { sku: '收纳篮大', tag: '无护角', quote: '四个角都没垫纸板，拆开一边已经变形立不起来' },
+      { sku: '桌垫大', tag: '错发折痕', quote: '卷装改成了对折装袋，铺桌子上中间一道死折痕' },
+    ],
+  },
+  美工: {
+    displayLabel: '美工图文',
+    owner: '美工',
+    severity: '高退货诱因',
+    samples: [
+      { sku: '盖毯中', tag: '色差明显', quote: '实物颜色比首图深' },
+      { sku: '棉拖中', tag: '滤镜偏亮', quote: '详情页看像奶白色，收到偏灰暗，和家里地毯不搭' },
+      { sku: '收纳篮小', tag: '材质误导', quote: '首图打光太亮看着像硬质藤编，实际偏软容易塌' },
+    ],
+  },
+  尺码: {
+    displayLabel: '尺码规格',
+    owner: '美工',
+    severity: '次高拖分项',
+    samples: [
+      { sku: '收纳篮大', tag: '未标外径', quote: '柜子放不下，没算提手宽度' },
+      { sku: '桌垫小', tag: '尺寸看错', quote: '标注写了 60 厘米以为是宽，收到才发现是斜边长度' },
+      { sku: '棉拖小', tag: '码数偏小', quote: '平时穿 38 拍 38-39 顶脚后跟，详情没提醒买大一码' },
+    ],
+  },
+  异常待核: {
+    displayLabel: '异常凑单',
+    owner: '客服',
+    severity: '需逐单复核',
+    samples: [
+      { sku: '收纳篮小', tag: '重复退单', quote: '同一件重复提交退货申请' },
+      { sku: '盖毯小', tag: '凑单仅退', quote: '大促满减凑单后未拆封仅退主件，留赠品未退回' },
+      { sku: '棉拖大', tag: '物流未核', quote: '退回单号签收异常，需核对实际入库扫码记录' },
+    ],
+  },
+};
+
+const enrichedClusters = data.clusters.map((c) => {
+  const meta = CLUSTER_META[c.reason];
+  const sharePct = ((c.count / data.total) * 100).toFixed(1);
+  return {
+    reason: c.reason,
+    displayLabel: meta?.displayLabel || c.reason,
+    owner: meta?.owner || '运营',
+    severity: meta?.severity || '待核查',
+    count: c.count,
+    sharePct,
+    sample: c.sample,
+    samples: meta?.samples || [{ sku: '样本链接', tag: c.reason, quote: c.sample }],
+  };
+});
+
+const payload = {
+  periodDays: data.periodDays,
+  pxi: data.pxi,
+  total: data.total,
+  clusters: enrichedClusters,
+  tickets: data.tickets,
+};
+---
+
+<V1Layout
+  title="110 · 近 30 天退货差评与体验分(PXI)止血归因（30 秒脱敏试玩）"
+  description="320 条脱敏退货备注四栏聚类筛选，实时查看零隐私证据，一键切换并复制给仓库、给美工、给客服三张一页改错单。"
+  activeNav="try"
+>
+  <div class="v1-container v1-try-page">
+    <nav class="v1-breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>今日内参</a>
+      <span>/</span>
+      <a href={withBase('/arsenal/')}>武器库</a>
+      <span>/</span>
+      <span>110 · 退货差评与体验分归因</span>
+    </nav>
+
+    <header class="v1-try-head">
+      <div class="v1-try-meta">
+        <span class="v1-tag v1-tag-clay v1-mono">3 号硬货 · 暗号 {weapon.cipher}</span>
+        {weapon.painTags.map((t) => (
+          <span class="v1-tag">{t}</span>
+        ))}
+        <span class="v1-tag v1-tag-good">320 条脱敏聚类 · 零个人隐私</span>
+      </div>
+      <h1 class="v1-try-title">{weapon.name}</h1>
+      <p class="v1-try-sub">
+        体验分掉到 4.74 快丢仅退款自主权时，别靠人工一行行翻退货备注。点击下方四栏快速定位真凶，并在底部一键复制给仓库、美工、客服的三张改错单。
+      </p>
+    </header>
+
+    <TimingBar
+      sourceUpdatedAt={data.sourceUpdatedAt}
+      executedAt={data.executedAt}
+      contentCutoffAt={data.contentCutoffAt}
+      note="全部备注已剔除买家身份与联络信息，仅保留商品与履约证据"
+    />
+
+    <!-- PXI 体验分风险条 -->
+    <section class="p110-health v1-num" aria-label="体验分健康度概览">
+      <div class="p110-health-metric">
+        <span class="p110-k">当前店铺体验分 PXI</span>
+        <strong class="p110-v v1-mono is-warn">{data.pxi.toFixed(2)}</strong>
+        <span class="p110-sub">距 4.78 安全线还差 0.04 分</span>
+      </div>
+      <div class="p110-health-metric">
+        <span class="p110-k">近 {data.periodDays} 天归因样本</span>
+        <strong class="p110-v v1-mono">{data.total} 条</strong>
+        <span class="p110-sub">已拆入仓库 / 美工 / 尺码 / 异常四栏</span>
+      </div>
+      <div class="p110-health-metric">
+        <span class="p110-k">头号止血优先项</span>
+        <strong class="p110-v">仓库物流 + 尺码规格</strong>
+        <span class="p110-sub">两项合计占 {(((105 + 96) / data.total) * 100).toFixed(1)}%（201 条）</span>
+      </div>
+    </section>
+
+    <!-- 四栏聚类筛选卡 -->
+    <section class="p110-clusters-sec" aria-label="四栏退货聚类筛选">
+      <div class="p110-sec-top">
+        <div>
+          <span class="v1-kicker">4-COLUMN CLUSTERING · 点击任意一栏筛选脱敏备注证据</span>
+          <h2 class="p110-sec-title">退货归因四栏分布</h2>
+        </div>
+        <button type="button" id="p110-show-all" class="v1-btn v1-btn-sm">查看全部四栏</button>
+      </div>
+
+      <div class="p110-cluster-grid v1-num" role="tablist" aria-label="选择归因分类">
+        {enrichedClusters.map((c, idx) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={idx === 0 ? 'true' : 'false'}
+            class:list={['p110-cluster-card', { 'is-active': idx === 0 }]}
+            data-cluster-key={c.reason}
+          >
+            <div class="p110-cc-top">
+              <span class="p110-cc-name">{c.displayLabel}</span>
+              <span class="v1-tag">{c.severity}</span>
+            </div>
+            <div class="p110-cc-count">
+              <strong class="v1-mono">{c.count}</strong>
+              <span>条 · 占 {c.sharePct}%</span>
+            </div>
+            <div class="p110-cc-bar">
+              <span style={`width:${c.sharePct}%`}></span>
+            </div>
+            <p class="p110-cc-sample">典型备注：“{c.sample}”</p>
+          </button>
+        ))}
+      </div>
+    </section>
+
+    <!-- 脱敏备注证据列表 -->
+    <section class="p110-evidence-box" aria-label="脱敏退货备注证据">
+      <div class="p110-evidence-head">
+        <div>
+          <span class="v1-kicker">ANONYMIZED EVIDENCE · 脱敏备注证据</span>
+          <h3 id="p110-evidence-title" class="p110-evidence-title">仓库物流 · 105 条（占 32.8%）代表证据</h3>
+        </div>
+        <span class="v1-tag v1-tag-good">已脱敏 · 仅含商品与原因</span>
+      </div>
+      <div id="p110-evidence-list" class="p110-evidence-list"></div>
+    </section>
+
+    <!-- 三张一页改错单 -->
+    <section class="p110-tickets-box" aria-label="三张一页改错单">
+      <div class="p110-tickets-head">
+        <div>
+          <span class="v1-kicker">ACTION TICKETS · 立刻发给对应团队执行</span>
+          <h2 class="p110-sec-title">给仓库 / 给美工 / 给客服 · 三张一页改错单</h2>
+        </div>
+        <div class="p110-ticket-tabs" role="tablist" aria-label="切换改错单对象">
+          {data.tickets.map((t, idx) => (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={idx === 0 ? 'true' : 'false'}
+              class:list={['v1-btn v1-btn-sm', { 'is-active': idx === 0 }]}
+              data-ticket-idx={idx}
+            >
+              给{t.owner}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <article id="p110-ticket-card" class="p110-ticket-card">
+        <div class="p110-ticket-top">
+          <div>
+            <span id="p110-tk-owner" class="v1-tag v1-tag-clay">责任部门：仓库</span>
+            <h3 id="p110-tk-title" class="p110-tk-title">一页改错单｜处理高频问题：篮角压扁</h3>
+          </div>
+          <div class="p110-ticket-actions">
+            <button type="button" id="p110-copy-one" class="v1-btn v1-btn-sm v1-btn-primary">
+              一键复制当前改错单
+            </button>
+            <button type="button" id="p110-copy-all" class="v1-btn v1-btn-sm">
+              复制全部三张
+            </button>
+          </div>
+        </div>
+
+        <dl class="p110-ticket-grid">
+          <div>
+            <dt>高频拖分问题</dt>
+            <dd id="p110-tk-issue"></dd>
+          </div>
+          <div>
+            <dt>立刻执行改动动作</dt>
+            <dd id="p110-tk-action"></dd>
+          </div>
+          <div>
+            <dt>本周验收核对标准</dt>
+            <dd id="p110-tk-check"></dd>
+          </div>
+          <div>
+            <dt>关联脱敏证据摘要</dt>
+            <dd id="p110-tk-evidence"></dd>
+          </div>
+        </dl>
+      </article>
+    </section>
+
+    <section class="v1-try-footer-bar">
+      <div class="v1-try-footer-copy">
+        <span class="v1-kicker">LOCAL TEXT TRIAGE · 在本机跑全店售后表</span>
+        <h3>正式版支持直接读入千牛/抖店导出的退货明细，本机脱敏聚类并输出三端改错单</h3>
+        <p>Pro 含：{weapon.proIncludes.join(' · ')}；客户明细绝不上传云端。</p>
+      </div>
+      <div class="v1-try-footer-actions">
+        <button type="button" class="v1-btn" id="p110-save-btn">收进我的防身库</button>
+        <button type="button" class="v1-btn v1-btn-clay" data-open-pro="110">带走 Pro 完整包</button>
+        <button
+          type="button"
+          class="v1-cipher-chip v1-mono"
+          data-copy-text="/quceku 110"
+          data-copy-msg="已复制 CLI 暗号 /quceku 110"
+        >
+          <span>CLI：/quceku 110</span>
+          <span>复制</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <script id="p110-payload" type="application/json" set:html={JSON.stringify(payload)}></script>
+</V1Layout>
+
+<style>
+  .p110-health {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .p110-health-metric {
+    padding: 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .p110-k {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .p110-v {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .p110-v.is-warn {
+    color: var(--warn);
+  }
+
+  .p110-sub {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .p110-clusters-sec {
+    margin-top: 22px;
+  }
+
+  .p110-sec-top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .p110-sec-title {
+    margin: 4px 0 0;
+    font-size: 19px;
+    font-weight: 500;
+  }
+
+  .p110-cluster-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .p110-cluster-card {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 15px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    text-align: left;
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .p110-cluster-card:hover {
+    border-color: var(--line-strong);
+  }
+
+  .p110-cluster-card.is-active {
+    border-color: var(--clay-accent);
+    background: var(--surface);
+  }
+
+  .p110-cc-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .p110-cc-name {
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .p110-cc-count {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .p110-cc-count strong {
+    font-size: 24px;
+    color: var(--ink);
+  }
+
+  .p110-cc-count span {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .p110-cc-bar {
+    height: 6px;
+    border-radius: var(--r-pill);
+    background: var(--surface-muted);
+    overflow: hidden;
+  }
+
+  .p110-cc-bar span {
+    display: block;
+    height: 100%;
+    background: var(--clay-accent);
+    border-radius: var(--r-pill);
+  }
+
+  .p110-cc-sample {
+    margin: 0;
+    font-size: 12px;
+    color: var(--ink-2);
+    line-height: 1.5;
+  }
+
+  .p110-evidence-box {
+    margin-top: 16px;
+    padding: 18px 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .p110-evidence-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .p110-evidence-title {
+    margin: 4px 0 0;
+    font-size: 17px;
+    font-weight: 500;
+  }
+
+  .p110-evidence-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  :global(.p110-ev-card) {
+    padding: 13px 14px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  :global(.p110-ev-meta) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  :global(.p110-ev-quote) {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink);
+    line-height: 1.6;
+  }
+
+  .p110-tickets-box {
+    margin-top: 22px;
+  }
+
+  .p110-tickets-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .p110-ticket-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .p110-ticket-tabs .is-active {
+    background: var(--ink);
+    color: var(--ink-inverse);
+    border-color: var(--ink);
+  }
+
+  .p110-ticket-card {
+    padding: 20px 22px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .p110-ticket-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .p110-tk-title {
+    margin: 8px 0 0;
+    font-size: 19px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .p110-ticket-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .p110-ticket-grid {
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .p110-ticket-grid div {
+    padding: 12px 14px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .p110-ticket-grid dt {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    margin-bottom: 4px;
+  }
+
+  .p110-ticket-grid dd {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink);
+    line-height: 1.6;
+  }
+
+  @media (max-width: 980px) {
+    .p110-cluster-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .p110-evidence-list {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 680px) {
+    .p110-health,
+    .p110-cluster-grid,
+    .p110-ticket-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .p110-evidence-box,
+    .p110-ticket-card {
+      padding: 15px;
+    }
+  }
+</style>
+
+<script>
+  import { readV1State, toggleWeaponSaved } from '../../components/v1/state';
+
+  interface ClusterItem {
+    reason: string;
+    displayLabel: string;
+    owner: string;
+    severity: string;
+    count: number;
+    sharePct: string;
+    sample: string;
+    samples: { sku: string; tag: string; quote: string }[];
+  }
+
+  interface TicketItem {
+    owner: string;
+    issue: string;
+    action: string;
+    check: string;
+  }
+
+  interface Payload110 {
+    periodDays: number;
+    pxi: number;
+    total: number;
+    clusters: ClusterItem[];
+    tickets: TicketItem[];
+  }
+
+  const data: Payload110 = JSON.parse(document.getElementById('p110-payload')?.textContent || '{}');
+  const evidenceTitle = document.getElementById('p110-evidence-title');
+  const evidenceList = document.getElementById('p110-evidence-list');
+  const showAllBtn = document.getElementById('p110-show-all');
+  const saveBtn = document.getElementById('p110-save-btn');
+
+  let activeCluster: string | 'ALL' = data.clusters[0]?.reason || 'ALL';
+  let activeTicketIdx = 0;
+
+  function renderEvidence() {
+    document.querySelectorAll('[data-cluster-key]').forEach((el) => {
+      const key = el.getAttribute('data-cluster-key');
+      const active = key === activeCluster;
+      el.classList.toggle('is-active', active);
+      el.setAttribute('aria-selected', String(active));
+    });
+
+    const selected =
+      activeCluster === 'ALL'
+        ? data.clusters
+        : data.clusters.filter((c) => c.reason === activeCluster);
+
+    if (evidenceTitle) {
+      if (activeCluster === 'ALL') {
+        evidenceTitle.textContent = `全部四栏 · 共 ${data.total} 条脱敏退货代表证据`;
+      } else {
+        const c = selected[0];
+        evidenceTitle.textContent = `${c.displayLabel} · ${c.count} 条（占 ${c.sharePct}%）代表脱敏证据`;
+      }
+    }
+
+    if (evidenceList) {
+      const cards = selected.flatMap((c) =>
+        c.samples.map(
+          (s) => `
+          <article class="p110-ev-card">
+            <div class="p110-ev-meta">
+              <span class="v1-tag v1-tag-clay">${c.displayLabel}</span>
+              <span class="v1-tag">${s.sku} · ${s.tag}</span>
+            </div>
+            <p class="p110-ev-quote">“${s.quote}”</p>
+          </article>`
+        )
+      );
+      evidenceList.innerHTML = cards.join('');
+    }
+  }
+
+  function formatTicketText(t: TicketItem): string {
+    const related = data.clusters
+      .filter((c) => c.owner === t.owner)
+      .map((c) => `${c.displayLabel} ${c.count}条（${c.sharePct}%，典型：“${c.sample}”）`)
+      .join('；');
+    return [
+      `【一页改错单｜给${t.owner}】`,
+      `高频拖分问题：${t.issue}`,
+      `立刻执行动作：${t.action}`,
+      `本周验收标准：${t.check}`,
+      related ? `关联退货证据：${related}` : '',
+      `数据口径：近 ${data.periodDays} 天共 ${data.total} 条脱敏退货，当前体验分 PXI ${data.pxi.toFixed(2)}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  function renderTicket() {
+    const t = data.tickets[activeTicketIdx] || data.tickets[0];
+    if (!t) return;
+
+    document.querySelectorAll('[data-ticket-idx]').forEach((btn) => {
+      const active = Number(btn.getAttribute('data-ticket-idx')) === activeTicketIdx;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    const ownerEl = document.getElementById('p110-tk-owner');
+    const titleEl = document.getElementById('p110-tk-title');
+    const issueEl = document.getElementById('p110-tk-issue');
+    const actionEl = document.getElementById('p110-tk-action');
+    const checkEl = document.getElementById('p110-tk-check');
+    const evEl = document.getElementById('p110-tk-evidence');
+
+    const related = data.clusters.filter((c) => c.owner === t.owner);
+    const evSummary = related.length
+      ? related.map((c) => `${c.displayLabel} ${c.count} 条（${c.sharePct}%）：“${c.sample}”`).join('；')
+      : `关联近 ${data.periodDays} 天退货样本`;
+
+    if (ownerEl) ownerEl.textContent = `责任部门：${t.owner}`;
+    if (titleEl) titleEl.textContent = `一页改错单｜优先处理「${t.issue}」`;
+    if (issueEl) issueEl.textContent = t.issue;
+    if (actionEl) actionEl.textContent = t.action;
+    if (checkEl) checkEl.textContent = t.check;
+    if (evEl) evEl.textContent = evSummary;
+  }
+
+  document.querySelectorAll('[data-cluster-key]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeCluster = btn.getAttribute('data-cluster-key') || 'ALL';
+      renderEvidence();
+    });
+  });
+
+  showAllBtn?.addEventListener('click', () => {
+    activeCluster = 'ALL';
+    renderEvidence();
+  });
+
+  document.querySelectorAll('[data-ticket-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeTicketIdx = Number(btn.getAttribute('data-ticket-idx') || 0);
+      renderTicket();
+    });
+  });
+
+  document.getElementById('p110-copy-one')?.addEventListener('click', () => {
+    const t = data.tickets[activeTicketIdx];
+    const w = window as unknown as { __qucekuCopy?: (txt: string, msg?: string) => void };
+    if (t && typeof w.__qucekuCopy === 'function') {
+      w.__qucekuCopy(formatTicketText(t), `已复制「给${t.owner}」一页改错单`);
+    }
+  });
+
+  document.getElementById('p110-copy-all')?.addEventListener('click', () => {
+    const allText = data.tickets.map(formatTicketText).join('\n\n---\n\n');
+    const w = window as unknown as { __qucekuCopy?: (txt: string, msg?: string) => void };
+    if (typeof w.__qucekuCopy === 'function') {
+      w.__qucekuCopy(allText, '已复制全部三张一页改错单');
+    }
+  });
+
+  function syncSave() {
+    if (!saveBtn) return;
+    const saved = readV1State().savedWeaponIds.includes('110');
+    saveBtn.classList.toggle('is-saved', saved);
+    saveBtn.textContent = saved ? '✓ 已收进防身库' : '收进我的防身库';
+  }
+
+  saveBtn?.addEventListener('click', () => {
+    const { saved } = toggleWeaponSaved('110');
+    const w = window as unknown as { __qucekuToast?: (m: string) => void };
+    if (typeof w.__qucekuToast === 'function') {
+      w.__qucekuToast(saved ? '已收进我的防身库：110 退货差评与体验分归因' : '已从防身库移除');
+    }
+  });
+
+  window.addEventListener('quceku:state-change', syncSave);
+  renderEvidence();
+  renderTicket();
+  syncSave();
+</script>

@@ -1,0 +1,612 @@
+---
+import V1Layout from '../../layouts/V1Layout.astro';
+import TimingBar from '../../components/v1/TimingBar.astro';
+import { fixtures, weapons } from '../../data/v1';
+import { withBase } from '../../lib/site';
+
+const weapon = weapons.find((w) => w.id === '112')!;
+const data = fixtures['112'];
+---
+
+<V1Layout
+  title="112 · 滞销/临期 SKU 搭赠与清仓止损计算卡（30 秒脱敏试玩）"
+  description="调节滞销库存件数、剩余效期天数、单位成本与渠道限价，实时对比直降、满赠搭售、加价换购 3 种清仓打法的净现金回笼与踩穿限价红灯预警。"
+  activeNav="try"
+>
+  <div class="v1-container v1-try-page">
+    <nav class="v1-breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>今日内参</a>
+      <span>/</span>
+      <a href={withBase('/arsenal/')}>武器库</a>
+      <span>/</span>
+      <span>112 · 滞销/临期清仓止损计算卡</span>
+    </nav>
+
+    <header class="v1-try-head">
+      <div class="v1-try-meta">
+        <span class="v1-tag v1-tag-clay v1-mono">5 号硬货 · 暗号 {weapon.cipher}</span>
+        {weapon.painTags.map((t) => (
+          <span class="v1-tag">{t}</span>
+        ))}
+        <span class="v1-tag v1-tag-good">单品 3 打法实时对比</span>
+      </div>
+      <h1 class="v1-try-title">{weapon.name}</h1>
+      <p class="v1-try-sub">
+        仓库压了过季货或临期货，直接降价容易踩穿渠道限价、拖垮全店价格力，放着销毁又太疼。调一调下面参数，立刻算出哪种打法既不踩红线又能多回笼现金。
+      </p>
+    </header>
+
+    <TimingBar
+      sourceUpdatedAt={data.sourceUpdatedAt}
+      executedAt={data.executedAt}
+      contentCutoffAt={data.contentCutoffAt}
+      note="对比口径：统一扣除 5% 平台技术服务费与单件履约包材成本 ¥2"
+    />
+
+    <!-- 虚构 SKU 样本快速切换 -->
+    <section class="c112-preset-bar" aria-label="选择脱敏样本">
+      <span class="v1-kicker">SAMPLE PRESETS · 切换虚构滞销样本</span>
+      <div class="c112-presets">
+        {data.skus.map((s, idx) => (
+          <button
+            type="button"
+            class:list={['v1-btn v1-btn-sm', { 'is-active': idx === 0 }]}
+            data-preset-idx={idx}
+          >
+            {s.name}（{s.stock} 件 · 成本 ¥{s.cost}）
+          </button>
+        ))}
+      </div>
+    </section>
+
+    <!-- 参数调节区 -->
+    <section class="c112-controls v1-panel" aria-label="库存与渠道限价参数">
+      <div class="c112-grid v1-num">
+        <label class="c112-field">
+          <span class="c112-field-top">
+            <span>滞销库存件数</span>
+            <strong id="c112-v-stock" class="v1-mono">800 件</strong>
+          </span>
+          <input id="c112-in-stock" class="v1-range" type="range" min="50" max="2000" step="10" value={data.skus[0].stock} />
+        </label>
+
+        <label class="c112-field">
+          <span class="c112-field-top">
+            <span>剩余效期天数</span>
+            <strong id="c112-v-days" class="v1-mono">90 天</strong>
+          </span>
+          <input id="c112-in-days" class="v1-range" type="range" min="15" max="180" step="5" value="90" />
+        </label>
+
+        <label class="c112-field">
+          <span class="c112-field-top">
+            <span>单位货品成本</span>
+            <strong id="c112-v-cost" class="v1-mono">¥18</strong>
+          </span>
+          <input id="c112-in-cost" class="v1-range" type="range" min="3" max="80" step="1" value={data.skus[0].cost} />
+        </label>
+
+        <label class="c112-field">
+          <span class="c112-field-top">
+            <span>渠道控价限价</span>
+            <strong id="c112-v-floor" class="v1-mono">¥22</strong>
+          </span>
+          <input id="c112-in-floor" class="v1-range" type="range" min="5" max="100" step="1" value={data.skus[0].channelFloor} />
+        </label>
+      </div>
+
+      <div class="c112-tactic-inputs v1-num">
+        <label class="c112-mini-input">
+          <span>直降清仓价（元）</span>
+          <input id="c112-in-direct" type="number" min="1" max="200" step="1" value={data.skus[0].directPrice} />
+        </label>
+        <label class="c112-mini-input">
+          <span>满赠主品单单毛利（元）</span>
+          <input id="c112-in-host" type="number" min="5" max="200" step="1" value={data.skus[0].hostMargin} />
+        </label>
+        <label class="c112-mini-input">
+          <span>每单搭赠件数</span>
+          <input id="c112-in-gift" type="number" min="1" max="5" step="1" value={data.skus[0].giftPerOrder} />
+        </label>
+        <label class="c112-mini-input">
+          <span>加价换购价（元/件）</span>
+          <input id="c112-in-addon" type="number" min="1" max="100" step="1" value={data.skus[0].addOnPrice} />
+        </label>
+      </div>
+    </section>
+
+    <!-- 实时推荐结论条 -->
+    <section id="c112-verdict" class="c112-verdict v1-num" aria-live="polite"></section>
+
+    <!-- 三种清仓打法对比卡 -->
+    <section class="c112-cards v1-num" aria-label="三种清仓打法对比">
+      <article id="c112-card-direct" class="c112-card">
+        <div class="c112-card-top">
+          <div>
+            <span class="v1-kicker">TACTIC 01 · 公开降价</span>
+            <h3>直降清仓</h3>
+          </div>
+          <span id="c112-badge-direct" class="v1-tag v1-tag-warn">踩穿限价红灯</span>
+        </div>
+        <div class="c112-big-num">
+          <span class="c112-big-k">预计净现金回笼</span>
+          <strong id="c112-cash-direct" class="v1-mono">¥0</strong>
+        </div>
+        <dl class="c112-dl">
+          <div><dt>单件净回笼</dt><dd id="c112-unit-direct" class="v1-mono">—</dd></div>
+          <div><dt>压货成本回收率</dt><dd id="c112-rec-direct" class="v1-mono">—</dd></div>
+          <div><dt>控价风险评估</dt><dd id="c112-risk-direct">—</dd></div>
+          <div><dt>清完节奏判断</dt><dd id="c112-pace-direct">—</dd></div>
+        </dl>
+      </article>
+
+      <article id="c112-card-gift" class="c112-card">
+        <div class="c112-card-top">
+          <div>
+            <span class="v1-kicker">TACTIC 02 · 不破价带货</span>
+            <h3>满赠搭售</h3>
+          </div>
+          <span id="c112-badge-gift" class="v1-tag v1-tag-good">不踩限价</span>
+        </div>
+        <div class="c112-big-num">
+          <span class="c112-big-k">带动主品净留存现金</span>
+          <strong id="c112-cash-gift" class="v1-mono">¥0</strong>
+        </div>
+        <dl class="c112-dl">
+          <div><dt>需配合主品单量</dt><dd id="c112-unit-gift" class="v1-mono">—</dd></div>
+          <div><dt>覆盖滞销成本比例</dt><dd id="c112-rec-gift" class="v1-mono">—</dd></div>
+          <div><dt>控价风险评估</dt><dd id="c112-risk-gift">—</dd></div>
+          <div><dt>清完节奏判断</dt><dd id="c112-pace-gift">—</dd></div>
+        </dl>
+      </article>
+
+      <article id="c112-card-addon" class="c112-card">
+        <div class="c112-card-top">
+          <div>
+            <span class="v1-kicker">TACTIC 03 · 凑单换购</span>
+            <h3>加价换购</h3>
+          </div>
+          <span id="c112-badge-addon" class="v1-tag v1-tag-good">隔离公域价</span>
+        </div>
+        <div class="c112-big-num">
+          <span class="c112-big-k">预计净现金回笼</span>
+          <strong id="c112-cash-addon" class="v1-mono">¥0</strong>
+        </div>
+        <dl class="c112-dl">
+          <div><dt>单件换购净回收</dt><dd id="c112-unit-addon" class="v1-mono">—</dd></div>
+          <div><dt>压货成本回收率</dt><dd id="c112-rec-addon" class="v1-mono">—</dd></div>
+          <div><dt>控价风险评估</dt><dd id="c112-risk-addon">—</dd></div>
+          <div><dt>清完节奏判断</dt><dd id="c112-pace-addon">—</dd></div>
+        </dl>
+      </article>
+    </section>
+
+    <section class="v1-try-footer-bar">
+      <div class="v1-try-footer-copy">
+        <span class="v1-kicker">PRO CLEARANCE SHEET · 批量 SKU 清仓止损</span>
+        <h3>正式版支持批量导入整仓滞销/临期表，自动扣赠品与库容保底线</h3>
+        <p>Pro 含：{weapon.proIncludes.join(' · ')}；数据留在本机不上传。</p>
+      </div>
+      <div class="v1-try-footer-actions">
+        <button type="button" class="v1-btn" id="c112-save-btn">收进我的防身库</button>
+        <button type="button" class="v1-btn v1-btn-clay" data-open-pro="112">带走 Pro 完整包</button>
+        <button
+          type="button"
+          class="v1-cipher-chip v1-mono"
+          data-copy-text="/quceku 112"
+          data-copy-msg="已复制 CLI 暗号 /quceku 112"
+        >
+          <span>CLI：/quceku 112</span>
+          <span>复制</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <script id="c112-fixture" type="application/json" set:html={JSON.stringify(data)}></script>
+</V1Layout>
+
+<style>
+  .c112-preset-bar {
+    margin-top: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .c112-presets {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .c112-presets .is-active {
+    background: var(--ink);
+    color: var(--ink-inverse);
+    border-color: var(--ink);
+  }
+
+  .c112-controls {
+    margin-top: 12px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .c112-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .c112-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .c112-field-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .c112-field-top strong {
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  .c112-tactic-inputs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .c112-mini-input {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .c112-mini-input input {
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--ink);
+  }
+
+  .c112-verdict {
+    margin-top: 16px;
+    padding: 14px 18px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--clay-accent);
+    border-left: 3.5px solid var(--clay-accent);
+    background: var(--surface);
+    font-size: 14px;
+    color: var(--ink);
+    line-height: 1.65;
+  }
+
+  .c112-cards {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .c112-card {
+    padding: 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .c112-card.is-recommended {
+    border-color: var(--positive);
+    background: var(--surface);
+  }
+
+  .c112-card.is-danger {
+    border-color: var(--warn);
+  }
+
+  .c112-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .c112-card-top h3 {
+    margin: 4px 0 0;
+    font-size: 19px;
+    font-weight: 500;
+  }
+
+  .c112-big-num {
+    padding: 12px 14px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .c112-card.is-recommended .c112-big-num {
+    background: var(--bg);
+  }
+
+  .c112-big-k {
+    display: block;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .c112-big-num strong {
+    display: block;
+    margin-top: 3px;
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .c112-dl {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .c112-dl div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .c112-dl dt {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .c112-dl dd {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.52;
+  }
+
+  @media (max-width: 980px) {
+    .c112-grid,
+    .c112-tactic-inputs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .c112-cards {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .c112-controls {
+      padding: 14px;
+    }
+
+    .c112-grid,
+    .c112-tactic-inputs {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  import { readV1State, toggleWeaponSaved } from '../../components/v1/state';
+
+  interface ClearanceSku {
+    name: string;
+    daysLeft?: number;
+    stock: number;
+    cost: number;
+    channelFloor: number;
+    directPrice: number;
+    giftPerOrder: number;
+    hostMargin: number;
+    addOnPrice: number;
+  }
+
+  interface Fixture112 {
+    skus: ClearanceSku[];
+  }
+
+  const data: Fixture112 = JSON.parse(document.getElementById('c112-fixture')?.textContent || '{}');
+
+  const inStock = document.getElementById('c112-in-stock') as HTMLInputElement | null;
+  const inDays = document.getElementById('c112-in-days') as HTMLInputElement | null;
+  const inCost = document.getElementById('c112-in-cost') as HTMLInputElement | null;
+  const inFloor = document.getElementById('c112-in-floor') as HTMLInputElement | null;
+  const inDirect = document.getElementById('c112-in-direct') as HTMLInputElement | null;
+  const inHost = document.getElementById('c112-in-host') as HTMLInputElement | null;
+  const inGift = document.getElementById('c112-in-gift') as HTMLInputElement | null;
+  const inAddon = document.getElementById('c112-in-addon') as HTMLInputElement | null;
+  const saveBtn = document.getElementById('c112-save-btn');
+
+  let currentSkuName = data.skus[0]?.name || '过季棉拖';
+
+  function fmtYen(n: number): string {
+    return `${n < 0 ? '-' : ''}¥${Math.round(Math.abs(n)).toLocaleString('zh-CN')}`;
+  }
+
+  function loadPreset(idx: number) {
+    const s = data.skus[idx];
+    if (!s) return;
+    currentSkuName = s.name;
+    if (inStock) inStock.value = String(s.stock);
+    if (inDays) inDays.value = String(s.daysLeft ?? 90);
+    if (inCost) inCost.value = String(s.cost);
+    if (inFloor) inFloor.value = String(s.channelFloor);
+    if (inDirect) inDirect.value = String(s.directPrice);
+    if (inHost) inHost.value = String(s.hostMargin);
+    if (inGift) inGift.value = String(s.giftPerOrder);
+    if (inAddon) inAddon.value = String(s.addOnPrice);
+
+    document.querySelectorAll('[data-preset-idx]').forEach((btn) => {
+      btn.classList.toggle('is-active', Number(btn.getAttribute('data-preset-idx')) === idx);
+    });
+    render();
+  }
+
+  function render() {
+    const stock = Math.max(1, Number(inStock?.value ?? 800));
+    const days = Math.max(5, Number(inDays?.value ?? 90));
+    const cost = Math.max(1, Number(inCost?.value ?? 18));
+    const floor = Math.max(1, Number(inFloor?.value ?? 22));
+    const directPrice = Math.max(1, Number(inDirect?.value ?? 16));
+    const hostMargin = Math.max(1, Number(inHost?.value ?? 23));
+    const giftPerOrder = Math.max(1, Math.round(Number(inGift?.value ?? 1)));
+    const addOnPrice = Math.max(1, Number(inAddon?.value ?? 9));
+
+    const set = (id: string, text: string) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    };
+
+    set('c112-v-stock', `${stock} 件`);
+    set('c112-v-days', `${days} 天${days <= 45 ? '（临期紧迫）' : ''}`);
+    set('c112-v-cost', `¥${cost}`);
+    set('c112-v-floor', `¥${floor}`);
+
+    const totalCost = stock * cost;
+    const platformFeeRate = 0.05;
+    const fulfillPack = 2;
+
+    // 1. 直降清仓
+    const directUnitCash = directPrice * (1 - platformFeeRate) - fulfillPack;
+    const directTotalCash = directUnitCash * stock;
+    const directRecPct = (directTotalCash / totalCost) * 100;
+    const directBreach = directPrice < floor;
+    const directDailyNeeded = Math.ceil(stock / Math.max(1, days - 7));
+
+    // 2. 满赠搭售（寄随主品包裹，免额外头程快递，仅计增重/内袋 ¥0.5）
+    const giftOrdersNeeded = Math.ceil(stock / giftPerOrder);
+    const giftNetCash = giftOrdersNeeded * hostMargin - stock * 0.5;
+    const giftRecPct = (giftNetCash / totalCost) * 100;
+    const giftDailyOrders = Math.ceil(giftOrdersNeeded / Math.max(1, days - 7));
+
+    // 3. 加价换购（随主单一起发，免独立快递，扣 5% 平台扣点与 ¥0.5 辅材）
+    const addonUnitCash = addOnPrice * (1 - platformFeeRate) - 0.5;
+    const addonTotalCash = addonUnitCash * stock;
+    const addonRecPct = (addonTotalCash / totalCost) * 100;
+    const addonDailyNeeded = Math.ceil(stock / Math.max(1, days - 7));
+
+    // 更新 3 张卡
+    set('c112-cash-direct', fmtYen(directTotalCash));
+    set('c112-unit-direct', `¥${directUnitCash.toFixed(2)} / 件（直降价 ¥${directPrice}）`);
+    set('c112-rec-direct', `${directRecPct.toFixed(1)}%（占压货成本 ${fmtYen(totalCost)}）`);
+    set(
+      'c112-risk-direct',
+      directBreach
+        ? `红灯预警：直降价 ¥${directPrice} 低于渠道限价 ¥${floor}（低 ¥${(floor - directPrice).toFixed(0)}），极易触发价格力下滑或经销投诉`
+        : `未低于渠道限价 ¥${floor}，可公开执行直降`
+    );
+    set('c112-pace-direct', `需在效期内日均清 ${directDailyNeeded} 件（预留 7 天尾货缓冲）`);
+
+    set('c112-cash-gift', fmtYen(giftNetCash));
+    set('c112-unit-gift', `约 ${giftOrdersNeeded} 单主品订单（每单赠 ${giftPerOrder} 件）`);
+    set('c112-rec-gift', `主品毛利净留存相当于滞销成本的 ${giftRecPct.toFixed(1)}%`);
+    set('c112-risk-gift', '安全绿灯：不改动单品公开售价，不触发最低成交价与渠道破价');
+    set('c112-pace-gift', `主推品需日均稳定出 ${giftDailyOrders} 单即可带清全部库存`);
+
+    set('c112-cash-addon', fmtYen(addonTotalCash));
+    set('c112-unit-addon', `¥${addonUnitCash.toFixed(2)} / 件（换购价 ¥${addOnPrice}，随主单免运费）`);
+    set('c112-rec-addon', `${addonRecPct.toFixed(1)}%（直接现金回收，叠加主单利润更稳）`);
+    set(
+      'c112-risk-addon',
+      addOnPrice < floor
+        ? `仅限下单加价购/老客私域换购隔离展示，切勿挂公域主链接低于 ¥${floor}`
+        : `高于渠道限价 ¥${floor}，公私域均可放心挂换购`
+    );
+    set('c112-pace-addon', `日均需带动 ${addonDailyNeeded} 件加价换购`);
+
+    const badgeDirect = document.getElementById('c112-badge-direct');
+    const cardDirect = document.getElementById('c112-card-direct');
+    const cardGift = document.getElementById('c112-card-gift');
+    const cardAddon = document.getElementById('c112-card-addon');
+
+    if (badgeDirect) {
+      badgeDirect.textContent = directBreach ? '红灯 · 踩穿渠道限价' : '绿灯 · 未破限价';
+      badgeDirect.className = 'v1-tag ' + (directBreach ? 'v1-tag-warn' : 'v1-tag-good');
+    }
+
+    const candidates = [
+      { id: 'direct', label: '直降清仓', cash: directTotalCash, safe: !directBreach },
+      { id: 'gift', label: '满赠搭售', cash: giftNetCash, safe: true },
+      { id: 'addon', label: '加价换购', cash: addonTotalCash, safe: true },
+    ];
+    const safePool = candidates.filter((c) => c.safe).sort((a, b) => b.cash - a.cash);
+    const best = safePool[0];
+
+    cardDirect?.classList.toggle('is-danger', directBreach);
+    cardDirect?.classList.toggle('is-recommended', best.id === 'direct');
+    cardGift?.classList.toggle('is-recommended', best.id === 'gift');
+    cardAddon?.classList.toggle('is-recommended', best.id === 'addon');
+
+    const verdictEl = document.getElementById('c112-verdict');
+    if (verdictEl) {
+      const urgency =
+        days <= 45
+          ? `当前仅剩 ${days} 天效期，务必优先保清仓速度；`
+          : `当前剩余 ${days} 天处理窗口，以保渠道控价与净现金回笼优先；`;
+      const breachNote = directBreach
+        ? `直降价 ¥${directPrice} 已踩穿渠道限价 ¥${floor}（触发红灯预警），不建议公域裸降。`
+        : `三种打法均未踩穿限价。`;
+      verdictEl.innerHTML = `<strong>当前参数止损建议（${currentSkuName} · 压货成本 ${fmtYen(totalCost)}）：</strong>${urgency}${breachNote} 优先推荐采用 <strong>「${best.label}」</strong>（预计净回笼/净留存 <span class="v1-mono">${fmtYen(best.cash)}</span>），必要时搭配加价换购加速收尾。`;
+    }
+  }
+
+  document.querySelectorAll('[data-preset-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => loadPreset(Number(btn.getAttribute('data-preset-idx') || 0)));
+  });
+
+  [inStock, inDays, inCost, inFloor, inDirect, inHost, inGift, inAddon].forEach((el) => {
+    el?.addEventListener('input', render);
+  });
+
+  function syncSave() {
+    if (!saveBtn) return;
+    const saved = readV1State().savedWeaponIds.includes('112');
+    saveBtn.classList.toggle('is-saved', saved);
+    saveBtn.textContent = saved ? '✓ 已收进防身库' : '收进我的防身库';
+  }
+
+  saveBtn?.addEventListener('click', () => {
+    const { saved } = toggleWeaponSaved('112');
+    const w = window as unknown as { __qucekuToast?: (m: string) => void };
+    if (typeof w.__qucekuToast === 'function') {
+      w.__qucekuToast(saved ? '已收进我的防身库：112 滞销/临期清仓止损计算卡' : '已从防身库移除');
+    }
+  });
+
+  window.addEventListener('quceku:state-change', syncSave);
+  render();
+  syncSave();
+</script>

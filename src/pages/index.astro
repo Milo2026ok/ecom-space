@@ -1,3837 +1,1539 @@
 ---
-import { getCollection } from 'astro:content';
-import BaseLayout from '../layouts/BaseLayout.astro';
-import ResourceDrawer from '../components/ResourceDrawer.astro';
-import { getAllCatalogItems, getRoleResourceCount } from '../lib/catalog';
-import { PLATFORMS, SCENES, withBase } from '../lib/site';
-import { DELIVERY_STANDARDS, ROLES } from '../data/roles';
-import {
-  CHANGELOG_ENTRIES,
-  EARLY_BIRD_PROMO,
-  EFFICIENCY_DELTA_ROWS,
-  FAQ_ITEMS,
-  ONBOARDING_STEPS,
-  PAYMENT_API_BASE,
-  PROMO_CONFIG,
-  PROMO_MATH,
-  SITE_CONFIG,
-  STORE_URL,
-} from '../data/site-config';
+import V1Layout from '../layouts/V1Layout.astro';
+import { briefs, cases, ciphers, fixtures, weapons } from '../data/v1';
+import { withBase } from '../lib/site';
 
-const hasPaymentApi = Boolean(PAYMENT_API_BASE);
+const flagship = weapons.find((w) => w.id === '108')!;
+const fixture108 = fixtures['108'];
+const primaryCases = cases.slice(0, 2);
+const extraCases = cases.slice(2);
 
-const catalogItems = await getAllCatalogItems();
-const catalogMap = new Map(catalogItems.map((item) => [item.key, item]));
+const SHOP_URL = 'https://shop.quceku.app/';
 
-const playbooks = (await getCollection('playbooks')).sort(
-  (a, b) => (a.data.order ?? 99) - (b.data.order ?? 99)
-);
-const playbookCards = playbooks.map((pb) => ({
-  id: pb.id,
-  data: pb.data,
-  linked: pb.data.itemIds
-    .map((id) => catalogMap.get(id))
-    .filter((x): x is NonNullable<typeof x> => Boolean(x)),
-}));
+const weaponCatalog = weapons.map((w) => {
+  const cipher = ciphers.find((c) => c.weaponId === w.id);
+  return {
+    id: w.id,
+    cipher: w.cipher,
+    command: cipher?.command || `/quceku ${w.id}`,
+    name: w.name,
+    route: withBase(w.route),
+    trigger: w.trigger,
+    painTags: w.painTags,
+    format: w.format,
+    trial: w.trial,
+    proIncludes: w.proIncludes,
+    cliSkill: w.cliSkill,
+  };
+});
 
-const skillCount = catalogItems.filter((i) => i.type === 'skill').length;
-const sheetCount = catalogItems.filter((i) => i.type === 'sheet').length;
-const articleCount = catalogItems.filter((i) => i.type === 'article').length;
-const freeCount = catalogItems.filter((i) => i.tier === 'free').length;
-const proCount = catalogItems.filter((i) => i.tier === 'pro').length;
-
-// 3 Real Engineering-Grade Flagship Projects
-const flagshipDiagnosis = catalogMap.get('skills/ec-ops-diagnosis')!;
-const flagshipJobHunter = catalogMap.get('skills/job-hunter-ops')!;
-const flagshipMemory = catalogMap.get('skills/personal-memory')!;
-
-const DEFAULT_VISIBLE_LIMIT = 10;
-
-// 首屏「你现在遇到了什么问题？」6 个真实工作场景入口
-const PROBLEM_ENTRIES = [
-  {
-    question: '店铺销售额突然下滑',
-    meta: '先定位，再动手',
-    href: withBase('/skills/ec-ops-diagnosis/'),
-    hot: false,
-  },
-  {
-    question: '推广有成交，但不赚钱',
-    meta: '免费使用',
-    href: withBase('/tools/roi-calculator/'),
-    hot: true,
-  },
-  {
-    question: '老板明天要听周复盘',
-    meta: '模板 + 口径',
-    href: withBase('/playbooks/monday-ad-review/'),
-    hot: false,
-  },
-  {
-    question: '新品测了 7 天，要不要停',
-    meta: '止损判断',
-    href: withBase('/playbooks/new-product-launch/'),
-    hot: false,
-  },
-  {
-    question: '主图换了多次点击还是低',
-    meta: '视觉诊断',
-    href: withBase('/roles/design/'),
-    hot: false,
-  },
-  {
-    question: '准备跳槽涨薪',
-    meta: '履历 + 投递',
-    href: withBase('/skills/job-hunter-ops/'),
-    hot: false,
-  },
-];
-
-// 三块旗舰卡上方的职业价值链
-const CAREER_CHAIN = [
-  {
-    idx: '01',
-    title: '解决当下工作问题',
-    desc: '诊断、测算、复盘，先把这周的工作做对',
-    tool: 'ec-ops-diagnosis',
-    href: withBase('/skills/ec-ops-diagnosis/'),
-  },
-  {
-    idx: '02',
-    title: '沉淀个人操盘档案',
-    desc: '把口径、案例与结果留在本机，形成可复用履历',
-    tool: 'Personal Memory',
-    href: withBase('/skills/personal-memory/'),
-  },
-  {
-    idx: '03',
-    title: '转化为涨薪 Offer',
-    desc: '把能力变成可展示的案例与投递流程，谈更高薪资',
-    tool: 'job-hunter-ops',
-    href: withBase('/skills/job-hunter-ops/'),
-  },
-];
+const max108Sales = Math.max(...fixture108.days.map((d) => d.sales));
+const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
 ---
 
-<BaseLayout activeNav="square">
-  <!-- SECTION 2: Left-Aligned Editorial Manifesto + 3 Real Engineering Flagships -->
-  <section class="hero" id="top">
-    <div class="container">
-      <div class="hero-copy">
-        <span class="kicker hero-kicker">
-          E-COMMERCE OPERATOR WORKBENCH
+<V1Layout activeNav="today">
+  <!-- 顶部轻状态栏 -->
+  <section class="v1-status-strip" aria-label="当前视角与私人库状态">
+    <div class="v1-container v1-status-inner v1-num">
+      <div class="v1-status-group">
+        <label class="v1-perspective-wrap">
+          <span>当前视角：</span>
+          <select id="v1-perspective-select" class="v1-perspective-select" aria-label="切换日常经营视角">
+            <option value="taotian">淘天日常经营</option>
+            <option value="doudian">抖店日常经营</option>
+            <option value="pdd">拼多多日常经营</option>
+            <option value="xhs">小红书日常经营</option>
+          </select>
+        </label>
+        <span class="v1-status-dot" aria-hidden="true">·</span>
+        <span class="v1-status-metric">
+          已替你滤掉 <strong id="v1-noise-count" class="v1-mono">14</strong> 条噪音
         </span>
-        <h1 class="hero-title">
-          把一线电商运营的测算工具、复盘口径与 AI 工作流，<br class="hero-br" />装进你的电脑
+        <span class="v1-status-dot" aria-hidden="true">·</span>
+        <button type="button" class="v1-status-vault-btn" data-open-vault>
+          <span>私人库：</span>
+          <strong class="v1-mono" data-v1-vault-count>0</strong>
+          <span>件</span>
+        </button>
+      </div>
+      <span id="v1-perspective-note" class="v1-status-note">
+        优先聚焦生意参谋、万相台全站推广、大促叠券毛利与体验分 PXI
+      </span>
+    </div>
+  </section>
+
+  <!-- 第 1 屏｜本周降噪判定（三色卡） -->
+  <section class="v1-screen v1-screen-briefs" id="briefs" aria-labelledby="briefs-heading">
+    <div class="v1-container">
+      <header class="v1-masthead">
+        <div class="v1-masthead-top">
+          <span class="v1-kicker">SCREEN 01 · 本周降噪判定 · {cutoffDateLabel} 口径</span>
+          <span class="v1-masthead-pill">先替你做减法，不追无用热点</span>
+        </div>
+        <h1 id="briefs-heading" class="v1-hero-title">
+          这周哪些 AI 噪音可以直接跳过，<br class="v1-br" />哪些事今天下班前顺手做了就够
         </h1>
-        <p class="hero-subtitle">
-          提供店铺全链路诊断与求职巡检工作流、本机记忆库、单品保本 ROI 计算器及各岗位运营指南，辅助完成诊断、算账与日常复盘。
+        <p class="v1-hero-sub">
+          每条控制在三分钟内看完：直接给拍板结论与原因。点「对我没用」立刻折叠并帮视角收窄，点「跟我有关」高亮置前并存进防身库。
         </p>
+      </header>
 
-        <div class="hero-cta-row">
-          <a href="#roles" class="btn">进入五大岗位工作台 →</a>
-          <button
-            type="button"
-            class="btn btn-primary"
-            data-open-pro-modal="early-bird"
-          >
-            {hasPaymentApi ? '开通会员 · 支付宝付款' : '查看当前会员价格'}
-          </button>
-          <a href={withBase('/unlock')} class="btn btn-subtle">{SITE_CONFIG.claimLabel}</a>
-        </div>
-      </div>
-
-      <!-- 6 Problem Entries: 2 × 3 Hairline Matrix -->
-      <div class="problem-block" aria-labelledby="problem-title">
-        <div class="problem-head">
-          <span class="kicker section-kicker">START HERE · 从今天的问题开始</span>
-          <h2 class="problem-title" id="problem-title">你现在遇到了什么问题？</h2>
-          <p class="problem-note">按当下最急的那件事直接进入，不需要先读完整个目录。</p>
-        </div>
-
-        <div class="problem-grid">
-          {PROBLEM_ENTRIES.map((entry, idx) => (
-            <a
-              href={entry.href}
-              class:list={['problem-cell', { 'is-hot': entry.hot }]}
-            >
-              <span class="problem-idx mono tabular-nums">0{idx + 1}</span>
-              <span class="problem-question">{entry.question}</span>
-              <span class="problem-meta tabular-nums">
-                {entry.hot && <span class="problem-hot-tag">30 秒即算</span>}
-                <span class="problem-meta-text">{entry.meta}</span>
-                <span class="problem-arrow" aria-hidden="true">→</span>
-              </span>
-            </a>
-          ))}
-        </div>
-
-        <a href={withBase('/tools/roi-calculator/')} class="roi-entry">
-          <span class="roi-entry-copy">
-            <span class="kicker roi-entry-kicker">ROI CALCULATOR · 免费交互工具</span>
-            <span class="roi-entry-title">推广有成交，但不赚钱？先把真实保本 ROI 算清楚。</span>
-            <span class="roi-entry-desc">
-              退款率、达人佣金、退货损耗与广告费一起算，看清每一单到底赚多少、预算加下去是放大利润还是放大亏损。
-            </span>
-          </span>
-          <span class="roi-entry-cta">打开 ROI 计算器 →</span>
-        </a>
-      </div>
-
-      <!-- 3-Step Career Value Chain -->
-      <div class="career-chain" aria-label="从解决工作问题到涨薪 Offer 的三步价值链">
-        <div class="career-chain-head">
-          <span class="kicker section-kicker">CAREER VALUE CHAIN · 三步把工作变成身价</span>
-          <p class="career-chain-note">不是先学一堆课，而是从手上的问题开始，留下证据，再换更好的位置。</p>
-        </div>
-        <div class="career-chain-grid">
-          {CAREER_CHAIN.map((step, idx) => (
-            <>
-              {idx > 0 && (
-                <span class="career-chain-arrow" aria-hidden="true">→</span>
-              )}
-              <a href={step.href} class="career-step">
-                <span class="career-step-top tabular-nums">
-                  <span class="career-step-idx mono">{step.idx}</span>
-                  <span class="career-step-tool mono">{step.tool}</span>
-                </span>
-                <span class="career-step-title">{step.title}</span>
-                <span class="career-step-desc">{step.desc}</span>
-              </a>
-            </>
-          ))}
-        </div>
-      </div>
-
-      <!-- Asymmetric 3-Color Matte Flagship Collage (Clay / Sage / Oat) -->
-      <div class="bento-grid" aria-label="三个真实工程旗舰项目">
-        <!-- Clay Card: ec-ops-diagnosis (Open Free) -->
-        <article class="bento-card bento-clay">
-          <div class="bento-top">
-            <span class="bento-kicker">OPEN SKILL · 开源免费</span>
-            <span class="bento-meta mono">v1.8.0 · CC BY-NC 4.0</span>
-          </div>
-          <a href={flagshipDiagnosis.href} class="bento-title-link">
-            <h2 class="bento-title">
-              电商运营诊断 Skill v1.8.0
-              <span class="bento-title-sub">含运营助手「张发财」· 五段全链路诊断</span>
-            </h2>
-          </a>
-          <p class="bento-desc">
-            主图 → 详情页 → 人群 → 数据 → 运营策略五段全链路诊断；无真实数据不硬给结论、不编百分比、输出六槽位决策卡。
-          </p>
-          <div class="clay-cmd-bar">
-            <code class="clay-cmd mono">{flagshipDiagnosis.installCmd}</code>
-            <button
-              type="button"
-              class="clay-copy-btn"
-              data-copy-text={flagshipDiagnosis.installCmd}
-              data-copy-msg="已复制 ec-ops-diagnosis 安装命令"
-            >
-              复制
-            </button>
-          </div>
-          <div class="bento-foot">
-            <span class="bento-delta tabular-nums">2 小时人工拼表 → 15 分钟决策卡</span>
-            <a href={flagshipDiagnosis.href} class="bento-cta">查看架构 →</a>
-          </div>
-        </article>
-
-        <!-- Sage Card: job-hunter-ops (Pro Flagship) -->
-        <article class="bento-card bento-sage">
-          <div class="bento-top">
-            <span class="bento-kicker">会员 · 求职投递与复盘</span>
-            <span class="bento-meta mono">11脚本 · 8 SOP</span>
-          </div>
-          <a href={flagshipJobHunter.href} class="bento-title-link">
-            <h2 class="bento-title">
-              求职巡检流程
-              <span class="bento-title-sub mono">job-hunter-ops · 三平台发前校验</span>
-            </h2>
-          </a>
-          <p class="bento-desc">
-            覆盖 BOSS直聘 / 智联 / 猎聘 7 步发前校验流程：客观硬筛 + HR 复核 + 默认 dry-run 双核对发送 + 三层模型降本。
-          </p>
-          <div class="sage-spec-rows tabular-nums">
-            <div class="sage-spec-row">
-              <span>执行纪律</span>
-              <span class="mono">草稿确认 · 零群发</span>
-            </div>
-            <div class="sage-spec-row">
-              <span>效率对比</span>
-              <span class="mono">2 小时 → 10 分钟确认</span>
-            </div>
-          </div>
-          <div class="bento-foot">
-            <button
-              type="button"
-              class="bento-cta-btn"
-              data-open-pro-modal="early-bird"
-              data-pro-item={flagshipJobHunter.title}
-            >
-              查看会员方案
-            </button>
-            <a href={flagshipJobHunter.href} class="bento-cta">产品介绍 →</a>
-          </div>
-        </article>
-
-        <!-- Oat Card: Personal Memory (Open Preview) -->
-        <article class="bento-card bento-oat">
-          <div class="bento-top">
-            <span class="bento-kicker">LOCAL MCP · 开源预览</span>
-            <span class="bento-meta mono">Windows x64</span>
-          </div>
-          <a href={flagshipMemory.href} class="bento-title-link">
-            <h2 class="bento-title">
-              Personal Memory
-              <span class="bento-title-sub">本机 AI 持久记忆库（MCP）</span>
-            </h2>
-          </a>
-          <p class="bento-desc">
-            记忆默认在本机保存。开启 AI 自动提炼时，所选文本会发给 DeepSeek 并产生费用。
-          </p>
-          <div class="oat-spec-rows tabular-nums">
-            <div class="oat-spec-row">
-              <span>隐私架构</span>
-              <span class="mono">本机存储 · 只读 MCP</span>
-            </div>
-            <div class="oat-spec-row">
-              <span>效率对比</span>
-              <span class="mono">免 20 分钟重贴背景</span>
-            </div>
-          </div>
-          <div class="bento-foot">
-            <a
-              href={flagshipMemory.repoUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="bento-cta"
-            >
-              GitHub 预览 ↗
-            </a>
-            <a href={flagshipMemory.href} class="bento-cta">查看详情 →</a>
-          </div>
-        </article>
-      </div>
-
-      <!-- 5-Role Equal Warehousing 1px Hairline Matrix -->
-      <div id="roles" class="roles-hub">
-        <div class="roles-hub-head">
-          <div>
-            <span class="kicker section-kicker">FIVE ROLES · 五大岗位工作台</span>
-            <h2 class="section-title">五个岗位独立成台，按真实后台与业务指标组织工具</h2>
-          </div>
-          <div class="axiom-ribbon tabular-nums" aria-label="电商运营诊断 Skill 的 6 项交付标准">
-            {DELIVERY_STANDARDS.map((ax, idx) => (
-              <>
-                {idx > 0 && <span class="axiom-arrow" aria-hidden="true">→</span>}
-                <span class="axiom-step">
-                  <span class="mono">{ax.code}</span> {ax.name}
-                </span>
-              </>
-            ))}
-          </div>
-        </div>
-
-        <div class="roles-matrix" aria-label="五个独立岗位工作台入口">
-          {ROLES.map((role) => {
-            const roleItemCount = getRoleResourceCount(role.key, catalogItems);
-            return (
-              <a href={withBase(`/roles/${role.key}`)} class="role-cell">
-                <div class="role-cell-top tabular-nums">
-                  <span class="role-cell-idx mono">{role.index}</span>
-                  <span class="role-cell-status">{role.shortName}工作台</span>
-                </div>
-                <h3 class="role-cell-name">{role.name}</h3>
-                <p class="role-cell-progress">{role.progressSummary}</p>
-                <div class="role-cell-foot tabular-nums">
-                  <span class="role-cell-count">可用工具与指南 {roleItemCount} 项</span>
-                  <span class="role-cell-go">进入工作台 →</span>
-                </div>
-              </a>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- SECTION 3: Efficiency Delta Comparison + 3 Workplace Playbooks -->
-  <section class="delta-section" id="efficiency">
-    <div class="container">
-      <div class="section-head">
-        <div>
-          <span class="kicker section-kicker">EFFICIENCY DELTA · 新旧做法对照</span>
-          <h2 class="section-title">覆盖高频经营环节，把重复导表与手工核算换成标准化工作流</h2>
-          <p class="section-desc">
-            围绕全链路诊断、保本 ROI 测算、视觉转化审稿、私域复购与求职沉淀，把散落的多平台导出表整理为可直接执行的动作单。
-          </p>
-        </div>
-      </div>
-
-      <!-- Hairline Two-Column Editorial Comparison Table -->
-      <div class="delta-table" role="table" aria-label="新旧效率对照">
-        <div class="delta-row delta-head" role="row">
-          <div class="delta-col-scene" role="columnheader">岗位与高频动作</div>
-          <div class="delta-col-old" role="columnheader">纯手工硬扛的传统做法</div>
-          <div class="delta-col-new" role="columnheader">使用电商策库工作流</div>
-        </div>
-        {EFFICIENCY_DELTA_ROWS.map((row) => (
-          <div class="delta-row" role="row">
-            <div class="delta-col-scene" role="cell">
-              <a href={withBase(row.href || `/roles/${row.roleKey}`)} class="delta-role-link">
-                <span class="delta-scene-name">{row.roleName} · {row.scenario}</span>
-              </a>
-            </div>
-            <div class="delta-col-old" role="cell">
-              <p class="delta-text">{row.legacyWay}</p>
-              <span class="delta-cost is-warn mono tabular-nums">{row.legacyCost}</span>
-            </div>
-            <div class="delta-col-new" role="cell">
-              <p class="delta-text is-strong">{row.workbenchWay}</p>
-              <span class="delta-cost is-good mono tabular-nums">
-                {row.workbenchCost}
-              </span>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <!-- 10-Minute Onboarding Strip -->
-      <div class="onboarding-strip">
-        <div class="onboarding-head">
-          <span class="kicker">10-MINUTE ONBOARDING</span>
-          <span class="onboarding-label">买完 10 分钟上手 3 步路径</span>
-        </div>
-        <div class="onboarding-grid">
-          {ONBOARDING_STEPS.map((step) => (
-            <div class="onboarding-step">
-              <div class="onboarding-step-top tabular-nums">
-                <span class="onboarding-idx mono">{step.index}</span>
-                <span class="onboarding-dur">{step.duration}</span>
-              </div>
-              <h3 class="onboarding-title">{step.title}</h3>
-              <p class="onboarding-desc">{step.desc}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <!-- 3 Workplace Playbooks -->
-      <div id="playbooks" class="playbooks-block">
-        <div class="section-head">
-          <div>
-            <span class="kicker section-kicker">WORKPLACE PLAYBOOKS · 高频业务场景方案</span>
-            <h2 class="section-title">按一线高频业务痛点打包，照着清单逐步执行</h2>
-            <p class="section-desc">
-              围绕周一早会复盘、新品测款止损与求职投递三个高频场景，串联工具、保本测算器与复盘文章。
-            </p>
-          </div>
-        </div>
-
-        <div class="playbook-grid">
-          {playbookCards.map((pb, idx) => (
-            <a href={withBase(`/playbooks/${pb.id}`)} class="pb-card">
-              <div class="pb-top">
-                <span class="kicker tabular-nums">0{idx + 1} · {pb.data.scene}</span>
-                <span class="pb-duration tabular-nums">{pb.data.duration}</span>
-              </div>
-              <h3 class="pb-title">{pb.data.title}</h3>
-              <p class="pb-summary">{pb.data.summary}</p>
-
-              <div class="pb-steps">
-                {pb.linked.map((item, sIdx) => (
-                  <div class="pb-step">
-                    <span class="pb-step-index mono tabular-nums">0{sIdx + 1} {item.shortTypeLabel}</span>
-                    <span class="pb-step-name">{item.title}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div class="pb-foot">
-                <span class="pb-role">{pb.data.roleLevel ?? pb.data.scene}</span>
-                <span class="pb-go">查看方案 →</span>
-              </div>
-            </a>
-          ))}
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- SECTION 4: High-Density Full Resource Directory (#directory) -->
-  <section id="directory" class="index-section">
-    <div class="container">
-      <div class="section-head directory-head">
-        <div>
-          <span class="kicker section-kicker">TOOL INDEX · 全部工具与模板索引</span>
-          <h2 class="section-title">按岗位、权限、场景与平台即时检索</h2>
-          <p class="section-desc">
-            覆盖可直接使用的 AI Skill 与深度实操文章，标明免费与会员内容范围；支持 <span class="mono">⌘K</span> 全量秒搜。
-          </p>
-        </div>
-      </div>
-
-      <div class="index-toolbar">
-        <div class="type-tabs" role="tablist" aria-label="资源类型切换">
-          <button type="button" role="tab" aria-selected="true" class="type-tab is-active" data-type="all">
-            全部 <span class="tab-count tabular-nums" data-count-for="all">{catalogItems.length}</span>
-          </button>
-          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="skill">
-            实战 Skill <span class="tab-count tabular-nums" data-count-for="skill">{skillCount}</span>
-          </button>
-          {sheetCount > 0 && (
-            <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="sheet">
-              表格模型 <span class="tab-count tabular-nums" data-count-for="sheet">{sheetCount}</span>
-            </button>
-          )}
-          <button type="button" role="tab" aria-selected="false" class="type-tab" data-type="article">
-            深度文章 <span class="tab-count tabular-nums" data-count-for="article">{articleCount}</span>
-          </button>
-        </div>
-
-        <div class="search-line">
-          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="11" cy="11" r="8"></circle>
-            <path d="m21 21-4.3-4.3"></path>
-          </svg>
-          <input
-            id="global-search"
-            type="search"
-            placeholder="搜索张发财、求职巡检、退货、复盘..."
-            autocomplete="off"
-            aria-label="搜索实战资源"
-          />
-          <button type="button" id="search-clear" class="search-clear" hidden aria-label="清空搜索">清空</button>
-          <kbd class="search-kbd mono" aria-hidden="true">⌘K</kbd>
-        </div>
-      </div>
-
-      <!-- Monochrome Hairline Filters: Role + Tier + Scene + Platform -->
-      <div class="filter-strip">
-        <div class="filter-group" role="group" aria-label="按五大岗位筛选">
-          <span class="filter-label">岗位</span>
-          <button type="button" class="filter-chip is-active" data-role="all">全部五岗</button>
-          {ROLES.map((role) => (
-            <button type="button" class="filter-chip" data-role={role.key}>{role.name}</button>
-          ))}
-        </div>
-
-        <div class="filter-group" role="group" aria-label="按免费或会员内容筛选">
-          <span class="filter-label">权限</span>
-          <button type="button" class="filter-chip is-active" data-tier="all">全部</button>
-          <button type="button" class="filter-chip" data-tier="free">免费使用或阅读（{freeCount}）</button>
-          <button type="button" class="filter-chip" data-tier="pro">会员专享（{proCount}）</button>
-        </div>
-
-        <div class="filter-group" role="group" aria-label="按业务场景筛选">
-          <span class="filter-label">场景</span>
-          <button type="button" class="filter-chip is-active" data-scene="all">全部</button>
-          {SCENES.map((scene) => (
-            <button type="button" class="filter-chip" data-scene={scene}>{scene}</button>
-          ))}
-        </div>
-
-        <div class="filter-group" role="group" aria-label="按适用平台筛选">
-          <span class="filter-label">平台</span>
-          <button type="button" class="filter-chip is-active" data-platform="all">全部</button>
-          {PLATFORMS.map((platform) => (
-            <button type="button" class="filter-chip" data-platform={platform}>{platform}</button>
-          ))}
-        </div>
-      </div>
-
-      <div class="index-meta-bar">
-        <span id="result-summary" class="result-summary tabular-nums">
-          共检索到 <strong>{Math.min(DEFAULT_VISIBLE_LIMIT, catalogItems.length)}</strong> 项精选资源 · 点击任意一行展开详情速览
-        </span>
-        <button type="button" id="reset-filters" class="btn btn-sm" hidden>重置筛选</button>
-      </div>
-
-      <!-- Hairline Index List -->
-      <div id="resource-grid" class="index-list">
-        {catalogItems.map((item, idx) => (
+      <div id="v1-briefs-grid" class="v1-briefs-grid">
+        {briefs.map((item, idx) => (
           <article
-            class="index-row"
-            data-key={item.key}
-            data-type={item.type}
-            data-tier={item.tier}
-            data-roles={item.roles.join('|')}
-            data-scene={item.scene}
-            data-platforms={item.platforms.join('|')}
-            data-search={item.searchText}
-            data-index={idx}
-            hidden={idx >= DEFAULT_VISIBLE_LIMIT}
-            tabindex="0"
-            role="button"
-            aria-label={`预览 ${item.title}`}
+            class={`v1-brief-card is-${item.level}`}
+            data-brief-id={item.id}
+            data-brief-level={item.level}
+            data-brief-order={idx}
           >
-            <!-- Col 1: Kicker + Tier + Scene (158px) -->
-            <div class="row-col-type">
-              <span class="kicker">{item.typeKicker}</span>
-              <div class="row-tier-line">
-                <span class:list={['tier-pill', item.tier === 'pro' ? 'is-pro' : 'is-free']}>
-                  {item.tierLabel}
-                </span>
-                <span class="row-scene">{item.scene}</span>
-              </div>
-              <span class="row-role">
-                {item.roles.length === 5 ? '全 5 岗通用' : item.roleNames.join(' / ')}
-              </span>
-            </div>
-
-            <!-- Col 2: Serif Title + Summary + Micro Preview (1fr) -->
-            <div class="row-col-main">
-              <h3 class="row-title">{item.title}</h3>
-              <p class="row-summary">{item.summary}</p>
-
-              {item.timeSaved && (
-                <div class="row-micro row-micro-delta tabular-nums">
-                  <span class="micro-delta-k mono">提效</span>
-                  <span class="micro-delta-v">{item.timeSaved}</span>
-                </div>
-              )}
-
-              {!item.timeSaved && item.type === 'skill' && (
-                <div class="row-micro row-micro-skill mono">
-                  <span class="micro-label">输入</span>
-                  <span class="micro-text">{item.flowIn}</span>
-                  <span class="micro-arrow" aria-hidden="true">→</span>
-                  <span class="micro-label">输出</span>
-                  <span class="micro-text">{item.flowOut}</span>
-                </div>
-              )}
-
-              {item.type === 'sheet' && item.inlineMetrics && item.inlineMetrics.length > 0 && (
-                <div class="row-micro row-micro-sheet tabular-nums">
-                  {item.inlineMetrics.map((m, mIdx) => (
-                    <>
-                      {mIdx > 0 && <span class="micro-dot" aria-hidden="true">·</span>}
-                      <span class="micro-metric">
-                        <span class="micro-metric-k">{m.label}</span>
-                        <span
-                          class:list={[
-                            'micro-metric-v mono',
-                            {
-                              'is-good': m.tone === 'good',
-                              'is-warn': m.tone === 'warn',
-                            },
-                          ]}
-                        >
-                          {m.value}
-                        </span>
-                      </span>
-                    </>
+            <div class="v1-brief-full">
+              <div class="v1-brief-top">
+                <span class={`v1-brief-badge is-${item.level}`}>{item.label}</span>
+                <div class="v1-brief-tags">
+                  {item.tags.map((tag) => (
+                    <span class="v1-tag">{tag}</span>
                   ))}
                 </div>
-              )}
+              </div>
 
-              {item.type === 'article' && item.takeaway && (
-                <div class="row-micro row-micro-article">
-                  <span class="micro-dash" aria-hidden="true">—</span>
-                  <span class="micro-quote">“{item.takeaway}”</span>
+              <h2 class="v1-brief-title">{item.title}</h2>
+
+              <div class="v1-brief-verdict">
+                <span class="v1-brief-verdict-k">拍板结论</span>
+                <p>{item.verdict}</p>
+              </div>
+
+              <p class="v1-brief-reason">{item.reason}</p>
+
+              <div class="v1-brief-foot">
+                <span class="v1-brief-date v1-mono v1-num">截止 {item.contentCutoffAt.slice(0, 10)}</span>
+                <div class="v1-brief-actions">
+                  <button
+                    type="button"
+                    class="v1-btn v1-btn-sm"
+                    data-brief-useful={item.id}
+                    aria-pressed="false"
+                  >
+                    跟我有关
+                  </button>
+                  <button
+                    type="button"
+                    class="v1-btn v1-btn-sm v1-btn-subtle"
+                    data-brief-ignore={item.id}
+                  >
+                    对我没用
+                  </button>
                 </div>
-              )}
+              </div>
             </div>
 
-            <!-- Col 3: Platform & Format (150px) -->
-            <div class="row-col-plat">
-              <span class="row-plat-main">{item.platforms.slice(0, 2).join(' · ')}</span>
-              {item.type === 'skill' && item.agents && (
-                <span class="row-plat-sub mono">{item.agents.slice(0, 2).join(' / ')}</span>
-              )}
-              {item.type === 'sheet' && item.formats && (
-                <span class="row-plat-sub">{item.formats.slice(0, 2).join(' / ')}</span>
-              )}
-              {item.type === 'article' && (
-                <span class="row-plat-sub tabular-nums">
-                  {item.readingTime}阅读
-                </span>
-              )}
+            <div class="v1-brief-collapsed" hidden>
+              <div class="v1-brief-collapsed-left">
+                <span class="v1-tag">已过滤</span>
+                <span class="v1-brief-collapsed-title">{item.title}</span>
+              </div>
+              <button
+                type="button"
+                class="v1-btn v1-btn-sm"
+                data-brief-undo={item.id}
+              >
+                撤销
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- 第 2 屏｜顺手收一件现成武器（首单转化核心） -->
+  <section class="v1-screen v1-screen-weapons" id="weapons" aria-labelledby="weapons-heading">
+    <div class="v1-container">
+      <div class="v1-sec-head">
+        <div>
+          <span class="v1-kicker">SCREEN 02 · 顺手收一件现成武器</span>
+          <h2 id="weapons-heading" class="v1-sec-title">30 秒脱敏试玩，合手再收进私人库</h2>
+          <p class="v1-sec-desc">
+            专挑一线电商最贵、最烦的脏活：网页端直接用虚构脱敏数据试手感，正式版全部在本机运行，店铺原始导表绝不上传云端。
+          </p>
+        </div>
+        <a href={withBase('/arsenal/')} class="v1-btn v1-btn-sm">查看全部武器库 →</a>
+      </div>
+
+      <!-- 旗舰主卡：108 日销 + 推广异常诊断轻量离线看板 -->
+      <article class="v1-flagship-card">
+        <div class="v1-flagship-main">
+          <div class="v1-flagship-meta">
+            <span class="v1-tag v1-tag-clay v1-mono">旗舰 1 号 · 暗号 {flagship.cipher}</span>
+            {flagship.painTags.map((tag) => (
+              <span class="v1-tag">{tag}</span>
+            ))}
+            <span class="v1-tag v1-tag-good">数据留本机，不上传</span>
+            <span class="v1-flagship-cutoff v1-mono v1-num">源口径 {cutoffDateLabel}</span>
+          </div>
+
+          <h3 class="v1-flagship-title">{flagship.name}</h3>
+          <p class="v1-flagship-trigger">
+            <strong>触发瞬间：</strong>{flagship.trigger}
+          </p>
+          <p class="v1-flagship-trial">
+            <strong>30 秒试玩内容：</strong>{flagship.trial}。点击跌幅日立即拆出进店/转化/推广/链接主因，未导入退货明细时强制标灰「暂不估算」，并支持一键导出零依赖早会只读离线快照。
+          </p>
+
+          <div class="v1-flagship-pro-pills">
+            {flagship.proIncludes.map((item) => (
+              <span class="v1-flagship-pill">Pro 含：{item}</span>
+            ))}
+          </div>
+
+          <div class="v1-flagship-actions">
+            <a href={withBase(flagship.route)} class="v1-btn v1-btn-primary">
+              30 秒脱敏试玩 →
+            </a>
+            <button
+              type="button"
+              class="v1-btn"
+              data-save-weapon={flagship.id}
+              data-weapon-label={flagship.name}
+            >
+              收进我的防身库
+            </button>
+            <button
+              type="button"
+              class="v1-btn v1-btn-clay"
+              data-open-pro={flagship.id}
+            >
+              带走 Pro 完整包
+            </button>
+          </div>
+        </div>
+
+        <!-- 哑光纸感微缩看板预览（真实来自 fixtures['108']） -->
+        <div class="v1-flagship-preview" aria-label="108 看板 7 日成交与异动预览">
+          <div class="v1-mini-head">
+            <span class="v1-kicker">{fixture108.shop} · 7 日脱敏样本</span>
+            <span class="v1-tag v1-tag-warn v1-mono v1-num">12-25 {fixture108.diagnosis.salesChangePct}%</span>
+          </div>
+
+          <div class="v1-mini-bars v1-num" role="img" aria-label="12月19日至25日成交走势，25日环比下滑18.7%">
+            {fixture108.days.map((d) => {
+              const pct = Math.round((d.sales / max108Sales) * 100);
+              const isDrop = d.date === fixture108.diagnosis.date;
+              return (
+                <div class:list={['v1-mini-bar-col', { 'is-drop': isDrop }]}>
+                  <span class="v1-mini-bar-val v1-mono">{(d.sales / 10000).toFixed(1)}w</span>
+                  <div class="v1-mini-bar-track">
+                    <div class="v1-mini-bar-fill" style={`height:${pct}%`}></div>
+                  </div>
+                  <span class="v1-mini-bar-day v1-mono">{d.date.slice(5)}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div class="v1-mini-notes">
+            <div class="v1-mini-note-row">
+              <span>跌幅归因</span>
+              <strong>主推款 A + 老款 B 占 80%</strong>
+            </div>
+            <div class="v1-mini-note-row">
+              <span>主推款 A 拆解</span>
+              <strong>点击率持平 · 手淘搜索 -31%</strong>
+            </div>
+            <div class="v1-mini-note-row is-muted">
+              <span>未导退货明细时</span>
+              <span class="v1-mono">未接入源，暂不估算</span>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- 全量 7 件首单硬货快速切换条（暗号 108–114） -->
+      <div class="v1-switcher-wrap" aria-label="全部 7 件首单武器快速切换">
+        <div class="v1-switcher-head">
+          <span class="v1-kicker">ALL 7 WEAPONS · 全量 7 件硬货暗号切换（108–114）</span>
+          <span class="v1-switcher-hint">点击编号即时预览触发场景并直达 30 秒脱敏试玩</span>
+        </div>
+
+        <div class="v1-cipher-tabs" role="tablist" aria-label="选择武器暗号">
+          {weaponCatalog.map((w, idx) => (
+            <button
+              type="button"
+              role="tab"
+              class:list={['v1-cipher-tab', { 'is-active': idx === 0 }]}
+              aria-selected={idx === 0 ? 'true' : 'false'}
+              data-weapon-tab={w.id}
+            >
+              <span class="v1-cipher-num v1-mono">{w.cipher}</span>
+              <span class="v1-cipher-short">{w.name.length > 12 ? `${w.name.slice(0, 12)}…` : w.name}</span>
+              <span class="v1-cipher-pain">{w.painTags.join('/')}</span>
+            </button>
+          ))}
+        </div>
+
+        <div id="v1-weapon-preview" class="v1-weapon-preview">
+          <div class="v1-wp-main">
+            <div class="v1-wp-meta">
+              <span id="v1-wp-cipher" class="v1-tag v1-tag-clay v1-mono">暗号 108 · /quceku 108</span>
+              <span id="v1-wp-pain" class="v1-tag">最贵 · 最烦</span>
+              <span id="v1-wp-format" class="v1-tag">{flagship.format}</span>
+            </div>
+            <h3 id="v1-wp-name" class="v1-wp-name">{flagship.name}</h3>
+            <p id="v1-wp-trigger" class="v1-wp-trigger">{flagship.trigger}</p>
+            <p id="v1-wp-trial" class="v1-wp-trial">30 秒试玩：{flagship.trial}</p>
+          </div>
+          <div class="v1-wp-actions">
+            <a id="v1-wp-try-link" href={withBase(flagship.route)} class="v1-btn v1-btn-primary">
+              进入 30 秒脱敏试玩 →
+            </a>
+            <button
+              type="button"
+              id="v1-wp-save-btn"
+              class="v1-btn"
+              data-save-weapon={flagship.id}
+              data-weapon-label={flagship.name}
+            >
+              收进我的防身库
+            </button>
+            <button
+              type="button"
+              id="v1-wp-pro-btn"
+              class="v1-btn v1-btn-subtle"
+              data-open-pro={flagship.id}
+            >
+              Pro 完整包
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 第 3 屏｜和你一样的人，正在往哪走 -->
+  <section class="v1-screen v1-screen-cases" id="cases" aria-labelledby="cases-heading">
+    <div class="v1-container">
+      <div class="v1-sec-head">
+        <div>
+          <span class="v1-kicker">SCREEN 03 · 同类破局切片</span>
+          <h2 id="cases-heading" class="v1-sec-title">和你一样的人，正在往哪走</h2>
+          <p class="v1-sec-desc">
+            不画大饼、不造暴富神话；每条都写明老经验怎么配新工具，以及「哪类人别碰」的硬边界。合胃口就先留作备选方向。
+          </p>
+        </div>
+      </div>
+
+      <div class="v1-cases-grid">
+        {primaryCases.map((c, idx) => (
+          <article class="v1-case-card" data-case-id={c.id}>
+            <div class="v1-case-top">
+              <span class="v1-kicker v1-mono">SLICE 0{idx + 1}</span>
+              <span class="v1-tag">{c.tools}</span>
             </div>
 
-            <!-- Col 4: Right Action (108px) -->
-            <div class="row-col-action">
-              {item.tier === 'pro' ? (
-                <button
-                  type="button"
-                  class="row-pro-btn"
-                  data-stop-drawer
-                  data-open-pro-modal="early-bird"
-                  data-pro-item={item.title}
-                >
-                  查看会员方案
-                </button>
-              ) : item.type === 'skill' && item.installCmd ? (
-                <button
-                  type="button"
-                  class="row-copy-btn"
-                  data-copy-text={item.installCmd}
-                  data-copy-msg={`已复制 ${item.slug} 安装命令`}
-                  title="复制安装命令"
-                >
-                  复制命令
-                </button>
-              ) : (
-                <a
-                  href={item.href}
-                  class="row-read-link"
-                  data-stop-drawer
-                >
-                  查阅 →
-                </a>
-              )}
+            <h3 class="v1-case-bg">{c.background}</h3>
+
+            <dl class="v1-case-facts">
+              <div>
+                <dt>原有经验</dt>
+                <dd>{c.experience}</dd>
+              </div>
+              <div>
+                <dt>怎么切入</dt>
+                <dd>{c.path}</dd>
+              </div>
+            </dl>
+
+            <div class="v1-avoid-box" role="note" aria-label="哪类人别碰">
+              <span class="v1-avoid-label">哪类人别碰</span>
+              <p class="v1-avoid-text">{c.avoidIf}</p>
+            </div>
+
+            <div class="v1-case-foot">
+              <button
+                type="button"
+                class="v1-btn v1-btn-sm"
+                data-save-case={c.id}
+                data-case-label={c.background}
+              >
+                留作备选方向
+              </button>
+              <span class="v1-case-hint">仅留在本机防身库，不催行动</span>
             </div>
           </article>
         ))}
       </div>
 
-      <!-- Expand All Toggle (shown in default unfiltered collapsed view) -->
-      {catalogItems.length > DEFAULT_VISIBLE_LIMIT && (
-        <div id="expand-wrap" class="expand-wrap">
-          <button type="button" id="expand-all-btn" class="btn">
-            展开全部 {catalogItems.length} 项工具
-          </button>
-        </div>
-      )}
-
-      <!-- Empty State -->
-      <div id="empty-state" class="empty-state" hidden>
-        <p class="empty-title">未检索到匹配当前条件的条目</p>
-        <p class="empty-sub">可以尝试缩短关键词，或重置权限、场景与平台筛选条件。</p>
-        <button type="button" id="empty-reset-btn" class="btn">查看全部 {catalogItems.length} 项索引</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- SECTION 5: Weekly Iteration Changelog -->
-  <section id="updates" class="updates-section">
-    <div class="container">
-      <div class="updates-grid">
-        <div class="updates-intro">
-          <div class="updates-head">
-            <span class="kicker">CHANGELOG · 持续迭代日志</span>
-            <h2 class="updates-title">工具与指南持续更新，紧跟一线平台规则变化</h2>
-            <p class="updates-desc">
-              不做一次性资料包；每次版本迭代都有明确的工具产出与口径更新，永久买断持续免费同步。
-            </p>
-          </div>
-          <a href={withBase('/submit/')} class="btn btn-sm">查看投稿与维护指南 →</a>
-        </div>
-
-        <div class="changelog-col">
-          <div class="changelog-list">
-            {CHANGELOG_ENTRIES.map((entry) => (
-              <article class="changelog-row">
-                <div class="changelog-meta tabular-nums">
-                  <span class="changelog-date mono">{entry.date}</span>
-                  <span class="changelog-tag">{entry.tag}</span>
+      {extraCases.length > 0 && (
+        <details class="v1-more-cases">
+          <summary class="v1-more-cases-trigger">再看 1 条同背景切片（跨节点半年沉淀样本）</summary>
+          <div class="v1-cases-grid v1-cases-extra">
+            {extraCases.map((c, idx) => (
+              <article class="v1-case-card" data-case-id={c.id}>
+                <div class="v1-case-top">
+                  <span class="v1-kicker v1-mono">SLICE 0{idx + 3}</span>
+                  <span class="v1-tag">{c.tools}</span>
                 </div>
-                <div class="changelog-body">
-                  <h3 class="changelog-item-title">{entry.title}</h3>
-                  <p class="changelog-item-desc">{entry.detail}</p>
+                <h3 class="v1-case-bg">{c.background}</h3>
+                <dl class="v1-case-facts">
+                  <div>
+                    <dt>原有经验</dt>
+                    <dd>{c.experience}</dd>
+                  </div>
+                  <div>
+                    <dt>怎么切入</dt>
+                    <dd>{c.path}</dd>
+                  </div>
+                </dl>
+                <div class="v1-avoid-box" role="note" aria-label="哪类人别碰">
+                  <span class="v1-avoid-label">哪类人别碰</span>
+                  <p class="v1-avoid-text">{c.avoidIf}</p>
+                </div>
+                <div class="v1-case-foot">
+                  <button
+                    type="button"
+                    class="v1-btn v1-btn-sm"
+                    data-save-case={c.id}
+                    data-case-label={c.background}
+                  >
+                    留作备选方向
+                  </button>
+                  <span class="v1-case-hint">仅留在本机防身库，不催行动</span>
                 </div>
               </article>
             ))}
           </div>
-        </div>
-      </div>
+        </details>
+      )}
     </div>
   </section>
 
-  <!-- SECTION 6: Knowledge & Tools Pricing (#pricing) + Minimal FAQ -->
-  <section id="pricing" class="pricing-section">
-    <div class="container">
-      <div class="section-head">
+  <!-- 底部轻收口（保留 #pricing 锚点） -->
+  <section class="v1-screen v1-screen-pricing" id="pricing" aria-labelledby="pricing-heading">
+    <div class="v1-container">
+      <div class="v1-sec-head">
         <div>
-          <span class="kicker section-kicker">MEMBERSHIP · 工具与资料会员</span>
-          <h2 class="section-title">年度会员与永久买断</h2>
-          <p class="section-desc">
-            解锁站内私有工具包及五大岗位后续新增工具与表格更新，两档二选一；海外账号代充与外区礼品卡请前往独立商店单独开通。
+          <span class="v1-kicker">FREE VS PRO · 免费层与 Pro 年费边界</span>
+          <h2 id="pricing-heading" class="v1-sec-title">先免费试透，真正省下时间与真金白银再带走 Pro</h2>
+          <p class="v1-sec-desc">
+            不设焦虑倒计时，不卖厚重系统课。到期后本机 <span class="v1-mono">~/.quceku/</span> 档案永久保留不删除，仅停止同步新武器与每周 Pro 内参。
           </p>
         </div>
       </div>
 
-      <!-- Restrained Warm-Paper 24h Status Strip + Replay Button -->
-      <div class="promo-status-bar">
-        <div class="promo-status-left promo-block" data-promo>
-          <span class="promo-status-dot" aria-hidden="true"></span>
-          <span class="promo-status-before" data-promo-before data-promo-pending={PROMO_CONFIG.pendingBanner}>
-            会员方案与当前价格
-          </span>
-          <span class="promo-status-live" data-promo-live hidden>
-            <span class="promo-status-label">{PROMO_CONFIG.activeBanner}</span>
-            <span class="promo-status-timer mono tabular-nums" data-promo-aria-active="早鸟剩余时间">
-              <span class="promo-status-num" data-promo-unit="h">23</span>时
-              <span class="promo-status-num" data-promo-unit="m">59</span>分
-              <span class="promo-status-num" data-promo-unit="s">59</span>秒
-            </span>
-            <span class="promo-status-tail">· {PROMO_CONFIG.activeBannerTail}</span>
-          </span>
-          <span class="promo-status-fallback" data-promo-fallback hidden>
-            {PROMO_CONFIG.countdownFallback} · 已恢复原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          class="promo-replay-btn"
-          data-promo-replay data-early-only
-          hidden
-          data-promo-title-active="查看 24 小时早鸟买断说明"
-        >
-          查看早鸟说明
-        </button>
-      </div>
-
-      <!-- Exactly 2 Cards: Classic Warm-Gray Annual + Matte Terracotta Early-Bird -->
-      <div class="promo-price-grid">
-        <article class="price-card promo-price-card">
-          <div class="price-top">
-            <span class="kicker">ANNUAL PASS</span>
-            <span class="price-tag">按年订阅</span>
+      <div class="v1-pricing-grid">
+        <article class="v1-tier-card">
+          <div class="v1-tier-head">
+            <span class="v1-kicker">FREE TIER · 免费层</span>
+            <div class="v1-tier-price v1-num">
+              <strong class="v1-mono">¥0</strong>
+              <span>随时可用</span>
+            </div>
           </div>
-          <h3 class="price-name">年度会员</h3>
-          <div class="price-num-row tabular-nums">
-            <span class="price-amount mono">¥{SITE_CONFIG.yearlyPrice}</span>
-            <span class="price-period">/ 年</span>
-          </div>
-
-          <ul class="promo-lines" aria-label="年度会员权益">
-            <li class="promo-line is-yes">
-              <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>包含 job-hunter-ops 求职自动化完整代码包（11 脚本 + 8 SOP）</span>
-            </li>
-            <li class="promo-line is-yes">
-              <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>1 年内持续获取新增实战工具与表格更新</span>
-            </li>
-            <li class="promo-line is-yes">
-              <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>多岗资料同步：覆盖电商运营与各岗位后续新增工具及表格资料</span>
-            </li>
-            <li class="promo-line is-no">
-              <span class="promo-mark" aria-hidden="true">✕</span>
-              <span>不含独立商店会员权益</span>
-            </li>
+          <ul class="v1-tier-list">
+            <li>每周降噪判定（放心忽略 / 先留个眼 / 立刻可用）</li>
+            <li>全量 7 件武器 30 秒脱敏在线交互试玩</li>
+            <li>开源基础技能与浏览器本机「我的防身库」</li>
+            <li>支持一键导出 108 看板早会只读离线快照</li>
           </ul>
-
-          <div class="price-foot">
-            <button
-              type="button"
-              class="btn price-cta"
-              data-open-pro-modal="yearly"
-              data-pro-item={`年度会员 ¥${SITE_CONFIG.yearlyPrice} / 年`}
-            >
-              开通年度 ¥{SITE_CONFIG.yearlyPrice}
-            </button>
-            <p class="eb-cta-note">按年订阅 · 到期不自动扣费</p>
+          <div class="v1-tier-actions">
+            <a href={withBase('/try/108-daily-ops-board/')} class="v1-btn">
+              先试 108 旗舰看板 →
+            </a>
+            <a href={withBase('/cli/')} class="v1-btn v1-btn-subtle">
+              免费装 CLI
+            </a>
           </div>
         </article>
 
-        <article class="price-card price-card-clay promo-price-card promo-price-card-hot">
-          <div class="price-top">
-            <span class="price-clay-kicker">LIFETIME</span>
-            <span class="price-clay-dock" data-promo data-dock-pricing>
-              <span data-promo-before data-promo-pending="主推 · 限时 24 小时">主推方案</span>
-              <span class="price-clay-dock-live mono tabular-nums" data-promo-live hidden>
-                <span class="price-clay-dock-dot" aria-hidden="true"></span>
-                <span>限时</span>
-                <span data-promo-unit="h">23</span>:<span data-promo-unit="m">59</span>:<span data-promo-unit="s">59</span>
-              </span>
-              <span data-promo-fallback hidden>早鸟已结束</span>
-            </span>
-          </div>
-          <h3 class="price-name" data-promo-label-active="早鸟永久买断" data-expired-label="永久买断">永久买断</h3>
-          <div class="price-num-row tabular-nums">
-            <span class="price-amount mono" data-promo-label-active={`¥${SITE_CONFIG.earlyBirdPrice}`} data-expired-label={`¥${SITE_CONFIG.lifetimeOriginalPrice}`}>¥{SITE_CONFIG.lifetimeOriginalPrice}</span>
-            <del data-early-only class="price-origin mono" hidden>原价 ¥{SITE_CONFIG.lifetimeOriginalPrice}</del>
-          </div>
-
-          <p data-early-only class="promo-ribbon tabular-nums" hidden>
-            直降 ¥{PROMO_MATH.earlyBirdSavings} · {PROMO_MATH.discountLabel} 折 · 比年卡省 ¥{PROMO_MATH.yearlySavings}
-          </p>
-
-          <ul class="promo-lines" aria-label="永久买断权益">
-            <li class="promo-line is-yes">
-              <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>包含 job-hunter-ops 完整源码包（11 脚本 + 8 SOP）</span>
-            </li>
-            <li class="promo-line is-yes">
-              <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>永久同步更新：后续五大岗位新增工具与表格更新免二次付费</span>
-            </li>
-            <li class="promo-line is-yes">
-              <span class="promo-mark" aria-hidden="true">✓</span>
-              <span>一次买断，永久有效，无需续费</span>
-            </li>
-            <li class="promo-line is-no">
-              <span class="promo-mark" aria-hidden="true">✕</span>
-              <span>不含独立商店会员权益</span>
-            </li>
-          </ul>
-
-          <div class="price-foot">
-            <button
-              type="button"
-              class="btn btn-primary price-cta price-cta-clay"
-              data-open-pro-modal="early-bird"
-              data-promo-label-active={`${EARLY_BIRD_PROMO.ctaLabel} →`}
-              data-expired-label={`选择永久买断 ¥${SITE_CONFIG.lifetimeOriginalPrice} →`}
-            >
-              查看会员方案 →
-            </button>
-            <p class="eb-cta-note" data-promo-label-active={EARLY_BIRD_PROMO.ctaNote} data-expired-label="一次买断永久有效 · 后续更新不加价">一次买断永久有效</p>
-          </div>
-        </article>
-      </div>
-
-      <p class="pricing-open-source-note">
-        {hasPaymentApi
-          ? '支持支付宝官方收银台（PC 与手机通用），核验到账后查看卡密或补发进度。'
-          : `人工开通请添加客服微信 ${SITE_CONFIG.wechatId} 核对金额和开通方式。`}
-        开源工具（<span class="mono">ec-ops-diagnosis</span>、<span class="mono">Personal Memory</span>）的基础功能免费，无需开通会员。Personal Memory 的可选 AI 提炼另行计费。
-      </p>
-
-      <!-- Restrained Hairline Strip: Redeem Center + Companion Services -->
-      <div class="ecosystem-strip">
-        <div class="eco-cell">
-          <div>
-            <span class="kicker">MEMBER SERVICES · 会员服务</span>
-            <h3 class="eco-title">已付款？查看订单与资料领取方式</h3>
-            <p class="eco-desc">
-              {SITE_CONFIG.claimGuide}
-              {hasPaymentApi ? '在线订单核验到账后可查看卡密或补发进度。' : '当前无法在线查单，可回看本机记录。'}
-            </p>
-          </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <a href={withBase('/pay/result/')} class="btn btn-sm">{SITE_CONFIG.ordersLabel}</a>
-            <a href={withBase('/unlock/')} class="btn btn-sm">{SITE_CONFIG.claimLabel} →</a>
-          </div>
-        </div>
-
-        <div class="eco-cell">
-          <div>
-            <span class="kicker">OVERSEAS STORE · 海外 AI 订阅</span>
-            <h3 class="eco-title">AI 官方账号代充值与美区 / 港区礼品卡独立商店</h3>
-            <p class="eco-desc">
-              解决运行本库 AI Skill 时的海外账号订阅与支付最后一公里：仅协助官方正规渠道，明示风控边界，拒绝黑号拼车。
-            </p>
-          </div>
-          <a href={STORE_URL} class="btn btn-sm">前往独立商店 →</a>
-        </div>
-      </div>
-
-      <!-- Minimal 4-Question Hairline FAQ Accordion -->
-      <div class="faq-block" id="faq">
-        <div class="faq-head">
-          <span class="kicker">FAQ · 常见问题</span>
-          <h3 class="faq-heading">解锁前你最关心的 {FAQ_ITEMS.length} 个问题</h3>
-        </div>
-
-        <div class="faq-list">
-          {FAQ_ITEMS.map((item, idx) => (
-            <details class="faq-item" open={idx === 0}>
-              <summary class="faq-summary">
-                <span class="faq-q-wrap">
-                  <span class="faq-num mono tabular-nums">0{idx + 1}</span>
-                  <span class="faq-q">{item.question}</span>
-                </span>
-                <span class="faq-toggle-mark mono" aria-hidden="true"></span>
-              </summary>
-              <div class="faq-answer">
-                <p>{item.showLifetimePrice && (
-                  <span data-promo-label-active={`早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}，优惠结束后恢复 ¥${SITE_CONFIG.lifetimeOriginalPrice}。`} data-expired-label={`永久买断 ¥${SITE_CONFIG.lifetimeOriginalPrice}，一次付费永久有效。`}>
-                    永久买断 ¥{SITE_CONFIG.lifetimeOriginalPrice}，一次付费永久有效。
-                  </span>
-                )}{item.answer}</p>
+        <article class="v1-tier-card is-pro">
+          <div class="v1-tier-head">
+            <span class="v1-kicker v1-pro-kicker">PRO ANNUAL · 完整武器包与全年更新</span>
+            <div class="v1-tier-price-stack v1-num">
+              <div class="v1-tier-price">
+                <span class="v1-tier-role">个人早鸟</span>
+                <strong class="v1-mono">¥99</strong>
+                <span>/ 年</span>
+                <del class="v1-mono">常规 ¥199/年</del>
               </div>
-            </details>
-          ))}
-        </div>
+              <div class="v1-tier-price is-sub">
+                <span class="v1-tier-role">小店铺版</span>
+                <strong class="v1-mono">¥999</strong>
+                <span>/ 年</span>
+              </div>
+            </div>
+          </div>
+          <ul class="v1-tier-list">
+            <li>完整本地清洗 / 核价 / 归因武器包（支持真实导表，数据留本机）</li>
+            <li>全年活武器更新、大促新口径适配与列名记忆红线</li>
+            <li>CLI 凭会员码动态同步，到期绝不删本机 <span class="v1-mono">~/.quceku/</span> 档案</li>
+            <li>小店铺版支持多运营共享规则口径与节点复盘看板</li>
+          </ul>
+          <div class="v1-tier-actions">
+            <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" class="v1-btn v1-btn-clay">
+              前往独立商店下单 ↗
+            </a>
+            <button type="button" class="v1-btn v1-btn-primary" data-open-pro="108">
+              已有会员码 · 下载 Pro 包
+            </button>
+            <a href={withBase('/unlock/')} class="v1-btn v1-btn-subtle">
+              卡密验证中心 →
+            </a>
+          </div>
+        </article>
       </div>
     </div>
   </section>
 
-  <ResourceDrawer items={catalogItems} />
-</BaseLayout>
+  <script
+    id="v1-home-weapons"
+    type="application/json"
+    data-arsenal-href={withBase('/arsenal/')}
+    set:html={JSON.stringify(weaponCatalog)}
+  ></script>
+</V1Layout>
 
 <style>
-  /* SECTION 2: Hero Manifesto + 3 Flagships */
-  .hero {
-    padding: 36px 0 var(--section-gap);
+  .v1-status-note {
+    font-size: 12px;
+    color: var(--ink-3);
   }
 
-  .hero-copy {
-    max-width: 1020px;
-    margin-bottom: 22px;
+  .v1-screen {
+    padding: 46px 0 18px;
   }
 
-  .hero-kicker {
-    display: inline-block;
-    margin-bottom: 10px;
+  .v1-screen + .v1-screen {
+    margin-top: 26px;
+    padding-top: 48px;
+    border-top: 1px solid var(--line);
   }
 
-  .hero-title {
-    margin: 0;
-    font-family: var(--font-serif);
-    font-size: clamp(28px, 3.05vw, 39px);
-    font-weight: 400;
+  .v1-masthead {
+    margin-bottom: 26px;
+  }
+
+  .v1-masthead-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .v1-masthead-pill {
+    font-size: 12px;
+    color: var(--ink-2);
+    padding: 3px 10px;
+    border-radius: var(--r-pill);
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .v1-hero-title {
+    margin: 0 0 12px;
+    font-size: clamp(27px, 3.6vw, 42px);
+    font-weight: 500;
     letter-spacing: -0.025em;
     line-height: 1.22;
     color: var(--ink);
   }
 
-  .hero-subtitle {
-    margin: 12px 0 0;
+  .v1-hero-sub {
+    margin: 0;
     font-size: 15px;
-    line-height: 1.66;
     color: var(--ink-2);
     max-width: 66ch;
+    line-height: 1.7;
   }
 
-  .hero-cta-row {
-    margin-top: 18px;
+  /* 第 1 屏：三色降噪卡 */
+  .v1-briefs-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  .v1-brief-card {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    overflow: hidden;
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .v1-brief-card.is-ignore {
+    border-top: 3px solid var(--positive);
+  }
+
+  .v1-brief-card.is-watch {
+    border-top: 3px solid #9A7B3E;
+  }
+
+  .v1-brief-card.is-action {
+    border-top: 3px solid var(--clay-accent);
+  }
+
+  .v1-brief-card.is-useful {
+    border-color: var(--ink);
+    background: var(--surface);
+  }
+
+  .v1-brief-card.is-collapsed {
+    grid-column: 1 / -1;
+    border-top-width: 1px;
+    background: var(--surface);
+  }
+
+  .v1-brief-full {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    padding: 18px 20px;
+    gap: 12px;
+  }
+
+  .v1-brief-top {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     flex-wrap: wrap;
-    gap: 10px;
   }
 
-  /* 6 Problem Entries · 2 × 3 hairline matrix */
-  .problem-block {
-    margin: 4px 0 30px;
-  }
-
-  .problem-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: 4px 20px;
-    margin-bottom: 14px;
-  }
-
-  .problem-head .kicker {
-    grid-column: 1 / -1;
-  }
-
-  .problem-note {
-    text-align: right;
-  }
-
-  .problem-title {
-    margin: 0;
-    font-family: var(--font-serif);
-    font-size: clamp(22px, 2.1vw, 27px);
-    font-weight: 400;
-    letter-spacing: -0.02em;
-    color: var(--ink);
-  }
-
-  .problem-note {
-    margin: 0;
-    font-size: 12.5px;
-    color: var(--ink-3);
-  }
-
-  .problem-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    border-top: 1px solid var(--line);
-    border-left: 1px solid var(--line);
-    background: var(--bg);
-  }
-
-  .problem-cell {
-    display: grid;
-    grid-template-columns: 30px minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 10px;
-    padding: 15px 18px;
-    border-right: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-    color: var(--ink);
-    text-decoration: none;
-    transition: background var(--t-fast);
-  }
-
-  .problem-cell:hover {
-    background: var(--surface);
-  }
-
-  .problem-cell.is-hot {
-    background: var(--surface);
-    box-shadow: inset 2px 0 0 var(--clay-accent);
-  }
-
-  .problem-idx {
-    font-size: 11px;
-    letter-spacing: 0.04em;
-    color: var(--ink-3);
-  }
-
-  .problem-question {
-    font-family: var(--font-serif);
-    font-size: 16.5px;
-    line-height: 1.45;
-  }
-
-  .problem-meta {
+  .v1-brief-badge {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    color: var(--ink-3);
-    white-space: nowrap;
-  }
-
-  .problem-hot-tag {
-    padding: 2px 7px;
-    border-radius: 999px;
-    background: var(--clay-card);
-    color: var(--clay-ink);
-    font-size: 11px;
-    letter-spacing: 0.02em;
-  }
-
-  .problem-arrow {
-    color: var(--ink-2);
-    transition: transform var(--t-fast);
-  }
-
-  .problem-cell:hover .problem-arrow {
-    transform: translateX(3px);
-  }
-
-  /* High-presence ROI entry */
-  .roi-entry {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 22px;
-    margin-top: 14px;
-    padding: 18px 22px;
-    border-radius: var(--r-lg);
-    background: var(--clay-card);
-    color: var(--clay-ink);
-    text-decoration: none;
-    transition: transform var(--t-fast);
-  }
-
-  .roi-entry:hover {
-    transform: translateY(-1px);
-  }
-
-  .roi-entry-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .roi-entry-kicker {
-    color: var(--clay-ink);
-    opacity: 0.7;
-  }
-
-  .roi-entry-title {
-    font-family: var(--font-serif);
-    font-size: 19px;
-    line-height: 1.35;
-    letter-spacing: -0.015em;
-  }
-
-  .roi-entry-desc {
     font-size: 12.5px;
-    line-height: 1.6;
-    color: var(--clay-ink-muted);
-    max-width: 72ch;
-  }
-
-  .roi-entry-cta {
-    flex-shrink: 0;
-    padding: 9px 14px;
-    border: 1px solid var(--clay-ink);
-    border-radius: var(--r-pill, 999px);
-    background: var(--bg);
-    color: var(--ink);
-    font-size: 13px;
     font-weight: 600;
-    white-space: nowrap;
+    padding: 3px 9px;
+    border-radius: var(--r-sm);
   }
 
-  /* 3-Step Career Value Chain */
-  .career-chain {
-    margin: 0 0 18px;
-    padding: 14px 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-lg);
-    background: var(--surface);
-  }
-
-  .career-chain-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px 20px;
-    margin-bottom: 10px;
-  }
-
-  .career-chain-note {
-    margin: 0;
-    font-size: 12px;
-    color: var(--ink-3);
-  }
-
-  .career-chain-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: stretch;
-    gap: 8px;
-  }
-
-  .career-step {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-md);
-    background: var(--bg);
-    color: var(--ink);
-    text-decoration: none;
-    transition: border-color var(--t-fast);
-  }
-
-  .career-step:hover {
-    border-color: var(--line-strong);
-  }
-
-  .career-step-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .career-step-idx {
-    font-size: 11px;
-    letter-spacing: 0.05em;
-    color: var(--clay-accent);
-  }
-
-  .career-step-tool {
-    font-size: 10px;
-    color: var(--ink-3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .career-step-title {
-    font-family: var(--font-serif);
-    font-size: 14.5px;
-    line-height: 1.4;
-  }
-
-  .career-step-desc {
-    font-size: 11.5px;
-    line-height: 1.5;
-    color: var(--ink-3);
-  }
-
-  .career-chain-arrow {
-    align-self: center;
-    color: var(--ink-3);
-    font-size: 13px;
-  }
-
-  .bento-grid {
-    display: grid;
-    grid-template-columns: 1.38fr 1fr 1fr;
-    gap: 16px;
-  }
-
-  .bento-card {
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--r-lg);
-    padding: 24px;
-    min-width: 0;
-    min-height: 262px;
-    box-shadow: none;
-    transition: transform var(--t-fast);
-  }
-
-  .bento-card:hover {
-    transform: translateY(-1px);
-  }
-
-  .bento-clay {
-    background: var(--clay-card);
-    color: var(--clay-ink);
-  }
-
-  .bento-sage {
+  .v1-brief-badge.is-ignore {
     background: var(--sage-card);
     color: var(--sage-ink);
   }
 
-  .bento-oat {
+  .v1-brief-badge.is-watch {
     background: var(--oat-card);
     color: var(--oat-ink);
   }
 
-  .bento-top {
+  .v1-brief-badge.is-action {
+    background: rgba(217, 119, 87, 0.22);
+    color: var(--ink);
+  }
+
+  .v1-brief-tags {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 14px;
+    gap: 6px;
+    flex-wrap: wrap;
   }
 
-  .bento-kicker {
-    font-size: 11px;
+  .v1-brief-title {
+    margin: 0;
+    font-size: 17.5px;
     font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    opacity: 0.8;
+    line-height: 1.38;
+    color: var(--ink);
   }
 
-  .bento-meta {
-    font-size: 11px;
-    opacity: 0.72;
+  .v1-brief-verdict {
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    background: var(--surface);
+    border: 1px solid var(--line);
   }
 
-  .bento-title-link:hover .bento-title {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-    text-decoration-thickness: 1px;
+  .v1-brief-card.is-useful .v1-brief-verdict {
+    background: var(--bg);
   }
 
-  .bento-title {
-    margin: 0 0 10px;
-    font-family: var(--font-serif);
-    font-size: 20px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    line-height: 1.26;
-    color: inherit;
-  }
-
-  .bento-clay .bento-title {
-    font-size: 22px;
-  }
-
-  .bento-title-sub {
+  .v1-brief-verdict-k {
     display: block;
-    margin-top: 4px;
-    font-family: var(--font-sans);
-    font-size: 12.5px;
-    font-weight: 450;
-    letter-spacing: 0;
-    opacity: 0.76;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--ink-3);
+    margin-bottom: 3px;
   }
 
-  .bento-title-sub.mono {
-    font-family: var(--font-mono);
-    font-size: 12px;
+  .v1-brief-verdict p {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.48;
   }
 
-  .bento-desc {
+  .v1-brief-reason {
     margin: 0;
     font-size: 13.5px;
-    line-height: 1.62;
-  }
-
-  .bento-clay .bento-desc {
-    color: var(--clay-ink-muted);
-  }
-
-  .bento-sage .bento-desc {
-    color: var(--sage-ink-muted);
-  }
-
-  .bento-oat .bento-desc {
-    color: var(--oat-ink-muted);
-  }
-
-  /* Clay one-line install strip */
-  .clay-cmd-bar {
-    margin-top: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 8px 11px;
-    border-radius: var(--r-sm);
-    border: 1px solid var(--clay-line);
-    background: rgba(20, 20, 19, 0.06);
-  }
-
-  :global(html[data-theme="dark"]) .clay-cmd-bar {
-    background: rgba(243, 241, 234, 0.07);
-  }
-
-  .clay-cmd {
-    font-size: 12px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: inherit;
-  }
-
-  .clay-copy-btn {
-    border: 1px solid var(--clay-line);
-    background: transparent;
-    color: inherit;
-    border-radius: var(--r-xs);
-    padding: 3px 9px;
-    font-size: 11.5px;
-    font-weight: 500;
-    flex-shrink: 0;
-    transition: background-color var(--t-fast);
-  }
-
-  .clay-copy-btn:hover {
-    background: rgba(20, 20, 19, 0.08);
-  }
-
-  .sage-spec-rows,
-  .oat-spec-rows {
-    margin-top: 14px;
-    border-top: 1px solid var(--sage-line);
-  }
-
-  .oat-spec-rows {
-    border-top-color: var(--oat-line);
-  }
-
-  .sage-spec-row,
-  .oat-spec-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 7px 0;
-    border-bottom: 1px solid var(--sage-line);
-    font-size: 12px;
-  }
-
-  .oat-spec-row {
-    border-bottom-color: var(--oat-line);
-  }
-
-  .sage-spec-row span:first-child {
-    color: var(--sage-ink-muted);
-  }
-
-  .oat-spec-row span:first-child {
-    color: var(--oat-ink-muted);
-  }
-
-  .bento-foot {
-    margin-top: auto;
-    padding-top: 18px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .bento-delta {
-    font-size: 12px;
-    opacity: 0.8;
-  }
-
-  .bento-cta {
-    font-size: 13px;
-    font-weight: 500;
-    letter-spacing: 0.01em;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .bento-cta:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  .bento-cta-btn {
-    border: 1px solid var(--sage-line);
-    background: rgba(20, 20, 19, 0.08);
-    color: inherit;
-    border-radius: var(--r-sm);
-    padding: 5px 11px;
-    font-size: 12px;
-    font-weight: 500;
-    transition: background-color var(--t-fast);
-  }
-
-  .bento-cta-btn:hover {
-    background: rgba(20, 20, 19, 0.14);
-  }
-
-  :global(html[data-theme="dark"]) .bento-cta-btn {
-    background: rgba(243, 241, 234, 0.1);
-  }
-
-  /* 5-Role Equal Warehousing 1px Hairline Matrix */
-  .roles-hub {
-    margin-top: 44px;
-    padding-top: 36px;
-    border-top: 1px solid var(--line);
-    scroll-margin-top: calc(var(--header-h) + 20px);
-  }
-
-  .roles-hub-head {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 18px;
-    flex-wrap: wrap;
-    margin-bottom: 20px;
-  }
-
-  .axiom-ribbon {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 8px;
-    padding: 8px 12px;
-    border-radius: var(--r-sm);
-    border: 1px solid var(--line);
-    background: var(--surface);
-    font-size: 11.5px;
     color: var(--ink-2);
+    line-height: 1.65;
+    flex: 1 1 auto;
   }
 
-  .axiom-step span {
-    color: var(--clay-accent);
-    font-weight: 500;
-  }
-
-  .axiom-arrow {
-    color: var(--ink-3);
-  }
-
-  .roles-matrix {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    border-top: 1px solid var(--line);
-    border-left: 1px solid var(--line);
-  }
-
-  .role-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 18px 16px;
-    border-right: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-    background: var(--bg);
-    transition: background-color var(--t-fast);
-    min-height: 176px;
-  }
-
-  .role-cell:hover {
-    background: var(--surface);
-  }
-
-  .role-cell-top {
+  .v1-brief-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-  }
-
-  .role-cell-idx {
-    font-size: 11.5px;
-    color: var(--ink-3);
-    font-weight: 500;
-  }
-
-  .role-cell-status {
-    font-size: 11px;
-    line-height: 1.25;
-  }
-
-  .role-cell-status.is-live {
-    color: var(--positive);
-    font-weight: 500;
-  }
-
-  .role-cell-status.is-polishing {
-    color: var(--clay-accent);
-  }
-
-  .role-cell-name {
-    margin: 0;
-    font-family: var(--font-serif);
-    font-size: 19px;
-    font-weight: 500;
-    color: var(--ink);
-    line-height: 1.28;
-  }
-
-  .role-cell-progress {
-    margin: 0;
-    font-size: 12.5px;
-    color: var(--ink-2);
-    line-height: 1.55;
-  }
-
-  .role-cell-foot {
-    margin-top: auto;
+    gap: 10px;
+    flex-wrap: wrap;
     padding-top: 12px;
     border-top: 1px solid var(--line);
+  }
+
+  .v1-brief-date {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .v1-brief-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .v1-brief-actions button[aria-pressed='true'] {
+    background: var(--ink);
+    color: var(--ink-inverse);
+    border-color: var(--ink);
+  }
+
+  .v1-brief-collapsed {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    font-size: 11.5px;
-  }
-
-  .role-cell-count {
-    color: var(--ink-3);
-  }
-
-  .role-cell-go {
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  .role-cell:hover .role-cell-go {
-    color: var(--clay-accent);
-  }
-
-  .delta-role-link:hover .delta-scene-name {
-    color: var(--clay-accent);
-  }
-
-  .delta-role-tag.is-live {
-    color: var(--positive);
-    border-color: var(--positive);
-  }
-
-  .delta-role-tag.is-polishing {
-    color: var(--clay-accent);
-    border-color: var(--clay-accent);
-  }
-
-  .delta-cost.is-pending {
-    color: var(--clay-accent);
-  }
-
-  .inline-accent-link {
-    color: var(--clay-accent);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  .filter-chip-link {
-    border-style: dashed;
-    color: var(--positive);
-  }
-
-  .readiness-pill {
-    display: inline-flex;
-    align-self: flex-start;
-    font-size: 10.5px;
-    line-height: 1.3;
-    padding: 2px 6px;
-    border-radius: var(--r-xs);
-    border: 1px solid var(--line);
-  }
-
-  .readiness-pill.is-live {
-    color: var(--positive);
-    border-color: var(--positive);
-    font-weight: 500;
-  }
-
-  .readiness-pill.is-blueprint {
-    background: var(--surface);
-    color: var(--ink-3);
-  }
-
-  /* Restrained Hairline Strip below Pricing */
-  .ecosystem-strip {
-    margin-top: 28px;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    border: 1px solid var(--line);
-    border-radius: var(--r-md);
-    overflow: hidden;
-    background: var(--surface);
-  }
-
-  .eco-cell {
-    padding: 20px 22px;
-    border-right: 1px solid var(--line);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-
-  .eco-cell:last-child {
-    border-right: none;
-  }
-
-  .eco-cell > div {
-    flex: 1 1 260px;
-  }
-
-  .eco-title {
-    margin: 6px 0 6px;
-    font-family: var(--font-serif);
-    font-size: 17px;
-    font-weight: 500;
-    color: var(--ink);
-  }
-
-  .eco-desc {
-    margin: 0;
-    font-size: 13px;
-    color: var(--ink-2);
-    line-height: 1.6;
-  }
-
-  .eco-desc code {
-    font-size: 0.9em;
-    padding: 1px 5px;
-    border-radius: var(--r-xs);
-    border: 1px solid var(--line);
-    background: var(--bg);
-    color: var(--ink);
-  }
-
-  /* SECTION 3: Efficiency Delta + Onboarding + Playbooks */
-  .delta-section {
-    padding: var(--section-gap) 0;
-    border-top: 1px solid var(--line);
-  }
-
-  .delta-table {
-    border-top: 1px solid var(--line-strong);
-    border-bottom: 1px solid var(--line-strong);
-  }
-
-  .delta-row {
-    display: grid;
-    grid-template-columns: 230px minmax(0, 1fr) minmax(0, 1.08fr);
-    gap: 24px;
-    padding: 20px 10px;
-    border-bottom: 1px solid var(--line);
-    align-items: start;
-  }
-
-  .delta-row:last-child {
-    border-bottom: none;
-  }
-
-  .delta-head {
-    padding: 12px 10px;
-    font-size: 11.5px;
-    font-weight: 500;
-    letter-spacing: 0.06em;
-    color: var(--ink-3);
-    border-bottom-color: var(--line-strong);
-    background: var(--surface);
-  }
-
-  .delta-col-scene {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .delta-scene-name {
-    font-family: var(--font-serif);
-    font-size: 16.5px;
-    font-weight: 500;
-    line-height: 1.35;
-    color: var(--ink);
-  }
-
-  .delta-role-tag {
-    display: inline-flex;
-    align-self: flex-start;
-    font-size: 11.5px;
-    color: var(--ink-3);
-    padding: 2px 7px;
-    border-radius: var(--r-xs);
-    border: 1px solid var(--line);
-  }
-
-  .delta-text {
-    margin: 0 0 8px;
-    font-size: 13.5px;
-    line-height: 1.62;
-    color: var(--ink-2);
-  }
-
-  .delta-text.is-strong {
-    color: var(--ink);
-  }
-
-  .delta-cost {
-    font-size: 12px;
-    font-weight: 500;
-  }
-
-  .delta-cost.is-warn {
-    color: var(--warn);
-  }
-
-  .delta-cost.is-good {
-    color: var(--positive);
-  }
-
-  /* 10-Minute Onboarding Strip */
-  .onboarding-strip {
-    margin-top: 28px;
-    padding: 22px 24px;
-    border-radius: var(--r-md);
-    border: 1px solid var(--line);
-    background: var(--surface);
-  }
-
-  .onboarding-head {
-    display: flex;
-    align-items: baseline;
     gap: 12px;
-    flex-wrap: wrap;
-    padding-bottom: 14px;
-    margin-bottom: 16px;
-    border-bottom: 1px solid var(--line);
+    padding: 10px 16px;
   }
 
-  .onboarding-label {
-    font-family: var(--font-serif);
-    font-size: 16px;
-    font-weight: 500;
-    color: var(--ink);
-  }
-
-  .onboarding-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 20px;
-  }
-
-  .onboarding-step-top {
+  .v1-brief-collapsed-left {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-bottom: 6px;
-  }
-
-  .onboarding-idx {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--clay-accent);
-  }
-
-  .onboarding-dur {
-    font-size: 11.5px;
-    color: var(--ink-3);
-  }
-
-  .onboarding-title {
-    margin: 0 0 6px;
-    font-family: var(--font-serif);
-    font-size: 16px;
-    font-weight: 500;
-    color: var(--ink);
-  }
-
-  .onboarding-desc {
-    margin: 0;
-    font-size: 13px;
-    color: var(--ink-2);
-    line-height: 1.6;
-  }
-
-  /* Playbooks inside Section 3 */
-  .playbooks-block {
-    margin-top: 52px;
-    scroll-margin-top: calc(var(--header-h) + 20px);
-  }
-
-  .playbook-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 18px;
-  }
-
-  .pb-card {
-    display: flex;
-    flex-direction: column;
-    padding: 26px;
-    border-radius: var(--r-lg);
-    border: 1px solid var(--line);
-    background: var(--surface);
-    box-shadow: none;
-    transition: border-color var(--t-fast);
-  }
-
-  .pb-card:hover {
-    border-color: var(--line-strong);
-  }
-
-  .pb-top {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
+    align-items: center;
     gap: 10px;
-    margin-bottom: 14px;
-  }
-
-  .pb-duration {
-    font-size: 11.5px;
-    color: var(--ink-3);
-  }
-
-  .pb-title {
-    margin: 0 0 10px;
-    font-family: var(--font-serif);
-    font-size: 19.5px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    line-height: 1.3;
-    color: var(--ink);
-  }
-
-  .pb-summary {
-    margin: 0 0 18px;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    line-height: 1.62;
-  }
-
-  .pb-steps {
-    border-top: 1px solid var(--line);
-  }
-
-  .pb-step {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line);
     min-width: 0;
   }
 
-  .pb-step-index {
-    font-size: 11.5px;
-    color: var(--ink-3);
-    flex-shrink: 0;
-    width: 54px;
-  }
-
-  .pb-step-name {
-    flex: 1 1 auto;
-    width: 0;
+  .v1-brief-collapsed-title {
     font-size: 13px;
-    color: var(--ink);
+    color: var(--ink-3);
+    text-decoration: line-through;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .pb-foot {
-    margin-top: auto;
-    padding-top: 18px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .pb-role {
-    font-size: 12px;
-    color: var(--ink-3);
-  }
-
-  .pb-go {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--ink);
-  }
-
-  /* SECTION 4: Core Resource Directory */
-  .index-section {
-    padding: var(--section-gap) 0;
-    border-top: 1px solid var(--line);
-    scroll-margin-top: calc(var(--header-h) + 16px);
-  }
-
-  .directory-head {
+  /* 第 2 屏：旗舰主卡 + 7 件切换条 */
+  .v1-flagship-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.95fr);
+    gap: 24px;
+    padding: 26px;
+    border-radius: var(--r-lg);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
     margin-bottom: 20px;
   }
 
-  .index-toolbar {
+  .v1-flagship-main {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .v1-flagship-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .v1-flagship-cutoff {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .v1-flagship-title {
+    margin: 2px 0 0;
+    font-size: clamp(22px, 2.6vw, 29px);
+    font-weight: 500;
+    line-height: 1.24;
+    color: var(--ink);
+  }
+
+  .v1-flagship-trigger,
+  .v1-flagship-trial {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink-2);
+    line-height: 1.66;
+  }
+
+  .v1-flagship-trigger strong,
+  .v1-flagship-trial strong {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .v1-flagship-pro-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .v1-flagship-pill {
+    padding: 4px 9px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .v1-flagship-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 6px;
+  }
+
+  .v1-flagship-preview {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 18px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .v1-mini-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .v1-mini-bars {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+    align-items: end;
+    height: 136px;
+    padding-top: 10px;
+  }
+
+  .v1-mini-bar-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    height: 100%;
+  }
+
+  .v1-mini-bar-val {
+    font-size: 10.5px;
+    color: var(--ink-3);
+  }
+
+  .v1-mini-bar-track {
+    width: 100%;
+    flex: 1 1 auto;
     display: flex;
     align-items: flex-end;
-    justify-content: space-between;
-    gap: 20px;
-    flex-wrap: wrap;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .type-tabs {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 24px;
-  }
-
-  .type-tab {
-    position: relative;
-    display: inline-flex;
-    align-items: baseline;
-    gap: 6px;
-    padding: 12px 0 13px;
-    border: none;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-    background: transparent;
-    color: var(--ink-2);
-    font-size: 14px;
-    font-weight: 450;
-    transition: color var(--t-fast), border-color var(--t-fast);
-  }
-
-  .type-tab:hover {
-    color: var(--ink);
-  }
-
-  .type-tab.is-active {
-    color: var(--ink);
-    font-weight: 500;
-    border-bottom-color: var(--ink);
-  }
-
-  .tab-count {
-    font-size: 11.5px;
-    color: var(--ink-3);
-  }
-
-  .type-tab.is-active .tab-count {
-    color: var(--ink-2);
-  }
-
-  .search-line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: min(340px, 100%);
-    padding: 8px 0 10px;
-    border-bottom: 1px solid var(--line-strong);
-    margin-bottom: -1px;
-    transition: border-color var(--t-fast);
-  }
-
-  .search-line:focus-within {
-    border-bottom-color: var(--ink);
-  }
-
-  .search-icon {
-    color: var(--ink-3);
-    flex-shrink: 0;
-  }
-
-  .search-line input {
-    flex: 1 1 auto;
-    min-width: 0;
-    border: none;
-    background: transparent;
-    font-size: 13.5px;
-    color: var(--ink);
-    outline: none;
-  }
-
-  .search-line input::placeholder {
-    color: var(--ink-3);
-  }
-
-  .search-clear {
-    border: none;
-    background: transparent;
-    color: var(--ink-2);
-    font-size: 12px;
-    padding: 0 4px;
-  }
-
-  .search-clear:hover {
-    color: var(--ink);
-  }
-
-  .search-kbd {
-    font-size: 11px;
-    color: var(--ink-3);
-    flex-shrink: 0;
-  }
-
-  .filter-strip {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 16px 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .filter-group {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .filter-label {
-    font-size: 11.5px;
-    color: var(--ink-3);
-    margin-right: 6px;
-  }
-
-  .filter-chip {
-    height: 28px;
-    padding: 0 11px;
-    border-radius: var(--r-pill);
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--ink-2);
-    font-size: 12.5px;
-    font-weight: 450;
-    transition: border-color var(--t-fast), background-color var(--t-fast), color var(--t-fast);
-  }
-
-  .filter-chip:hover {
-    border-color: var(--line-strong);
-    color: var(--ink);
-  }
-
-  .filter-chip.is-active {
-    background: var(--ink);
-    color: var(--ink-inverse);
-    border-color: var(--ink);
-  }
-
-  .index-meta-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 14px 0 10px;
-    min-height: 44px;
-  }
-
-  .result-summary {
-    font-size: 12.5px;
-    color: var(--ink-3);
-  }
-
-  .result-summary strong {
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  .index-list {
-    border-top: 1px solid var(--line);
-  }
-
-  .index-row {
-    display: grid;
-    grid-template-columns: 168px minmax(0, 1fr) 148px 104px;
-    align-items: start;
-    gap: 20px;
-    padding: 22px 12px;
-    border-bottom: 1px solid var(--line);
-    cursor: pointer;
-    transition: background-color var(--t-fast);
-  }
-
-  .index-row:hover {
     background: var(--surface);
-  }
-
-  .index-row[hidden] {
-    display: none;
-  }
-
-  .row-col-type {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    padding-top: 2px;
-  }
-
-  .row-tier-line {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .tier-pill {
-    display: inline-flex;
-    align-items: center;
-    height: 20px;
-    padding: 0 6px;
     border-radius: var(--r-xs);
-    border: 1px solid var(--line-strong);
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
+    padding: 2px;
   }
 
-  .tier-pill.is-free {
-    color: var(--positive);
-    border-color: var(--line);
-    background: transparent;
+  .v1-mini-bar-fill {
+    width: 100%;
+    border-radius: 3px;
+    background: var(--ink-2);
+    min-height: 8px;
   }
 
-  .tier-pill.is-pro {
-    color: var(--clay-accent);
-    border-color: var(--clay-accent);
-    background: transparent;
-  }
-
-  .row-scene {
-    font-size: 12px;
-    color: var(--ink-2);
-  }
-
-  .row-role {
-    font-size: 11.5px;
-    color: var(--ink-3);
-  }
-
-  .row-col-main {
-    min-width: 0;
-  }
-
-  .row-title {
-    margin: 0;
-    font-family: var(--font-serif);
-    font-size: 19px;
-    font-weight: 500;
-    letter-spacing: -0.015em;
-    line-height: 1.32;
-    color: var(--ink);
-  }
-
-  .row-summary {
-    margin: 6px 0 0;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    line-height: 1.62;
-    max-width: 66ch;
-  }
-
-  .row-micro {
-    margin-top: 10px;
-    font-size: 12.5px;
-    color: var(--ink-3);
-    line-height: 1.5;
-  }
-
-  .row-micro-delta {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-  }
-
-  .micro-delta-k {
-    font-size: 11px;
-    color: var(--clay-accent);
-    flex-shrink: 0;
-  }
-
-  .micro-delta-v {
-    color: var(--ink-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .row-micro-skill {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-
-  .micro-label {
-    color: var(--ink-3);
-    font-size: 11px;
-    flex-shrink: 0;
-  }
-
-  .micro-text {
-    color: var(--ink-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .micro-arrow {
-    color: var(--clay-accent);
-    flex-shrink: 0;
-  }
-
-  .row-micro-sheet {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-  }
-
-  .micro-metric {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 5px;
-  }
-
-  .micro-metric-k {
-    font-size: 11.5px;
-    color: var(--ink-3);
-  }
-
-  .micro-metric-v {
-    font-size: 12px;
-    color: var(--ink);
-  }
-
-  .micro-metric-v.is-good {
-    color: var(--positive);
-    font-weight: 600;
-  }
-
-  .micro-metric-v.is-warn {
-    color: var(--warn);
-    font-weight: 600;
-  }
-
-  .micro-dot {
-    color: var(--line-strong);
-  }
-
-  .row-micro-article {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .micro-dash {
-    color: var(--clay-accent);
-    flex-shrink: 0;
-  }
-
-  .micro-quote {
-    font-family: var(--font-serif);
-    font-size: 13px;
-    color: var(--ink-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .row-col-plat {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-top: 3px;
-    font-size: 12.5px;
-  }
-
-  .row-plat-main {
-    color: var(--ink-2);
-    line-height: 1.45;
-  }
-
-  .row-plat-sub {
-    font-size: 11.5px;
-    color: var(--ink-3);
-    line-height: 1.45;
-  }
-
-  .row-col-action {
-    display: flex;
-    justify-content: flex-end;
-    padding-top: 2px;
-  }
-
-  .row-copy-btn,
-  .row-pro-btn {
-    height: 30px;
-    padding: 0 11px;
-    border-radius: var(--r-sm);
-    border: 1px solid var(--line-strong);
-    background: transparent;
-    color: var(--ink);
-    font-size: 12px;
-    font-weight: 500;
-    white-space: nowrap;
-    transition: border-color var(--t-fast), background-color var(--t-fast), color var(--t-fast);
-  }
-
-  .row-copy-btn:hover {
-    border-color: var(--ink);
-    background: var(--bg);
-  }
-
-  .row-pro-btn {
-    border-color: var(--ink);
-    background: var(--ink);
-    color: var(--ink-inverse);
-  }
-
-  .row-pro-btn:hover {
-    opacity: 0.86;
-  }
-
-  .row-read-link {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--ink-2);
-    padding: 4px 0;
-    white-space: nowrap;
-    transition: color var(--t-fast);
-  }
-
-  .index-row:hover .row-read-link,
-  .row-read-link:hover {
-    color: var(--ink);
-  }
-
-  .expand-wrap {
-    margin-top: 22px;
-    display: flex;
-    justify-content: center;
-  }
-
-  .empty-state {
-    text-align: left;
-    padding: 40px 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .empty-title {
-    margin: 0 0 6px;
-    font-family: var(--font-serif);
-    font-size: 18px;
-    font-weight: 500;
-  }
-
-  .empty-sub {
-    margin: 0 0 18px;
-    font-size: 14px;
-    color: var(--ink-2);
-  }
-
-  /* SECTION 5: Weekly Iteration Changelog */
-  .updates-section {
-    padding: var(--section-gap) 0;
-    border-top: 1px solid var(--line);
-  }
-
-  .updates-grid {
-    display: grid;
-    grid-template-columns: 0.72fr 1.28fr;
-    gap: 44px;
-    align-items: start;
-  }
-
-  .updates-intro {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 18px;
-  }
-
-  .updates-head {
-    margin-bottom: 0;
-  }
-
-  .updates-title {
-    margin: 8px 0 8px;
-    font-family: var(--font-serif);
-    font-size: clamp(21px, 2.2vw, 25px);
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    line-height: 1.26;
-    color: var(--ink);
-  }
-
-  .updates-desc {
-    margin: 0;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    line-height: 1.65;
-  }
-
-  .changelog-list {
-    border-top: 1px solid var(--line);
-  }
-
-  .changelog-row {
-    display: grid;
-    grid-template-columns: 108px minmax(0, 1fr);
-    gap: 16px;
-    padding: 18px 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .changelog-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-top: 2px;
-  }
-
-  .changelog-date {
-    font-size: 12.5px;
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  .changelog-tag {
-    font-size: 10.5px;
-    letter-spacing: 0.08em;
-    color: var(--clay-accent);
-    font-weight: 500;
-  }
-
-  .changelog-item-title {
-    margin: 0 0 5px;
-    font-family: var(--font-serif);
-    font-size: 16.5px;
-    font-weight: 500;
-    line-height: 1.35;
-    color: var(--ink);
-  }
-
-  .changelog-item-desc {
-    margin: 0;
-    font-size: 13px;
-    color: var(--ink-2);
-    line-height: 1.6;
-  }
-
-  /* SECTION 6: Classic Anthropic Warm-Paper & Terracotta Pricing */
-  .pricing-section {
-    padding: var(--section-gap) 0 16px;
-    border-top: 1px solid var(--line);
-    scroll-margin-top: calc(var(--header-h) + 16px);
-  }
-
-  .product-line + .product-line {
-    margin-top: 44px;
-    padding-top: 36px;
-    border-top: 1px solid var(--line);
-  }
-
-  .product-line-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px 18px;
-    flex-wrap: wrap;
-    padding-bottom: 14px;
-    margin-bottom: 18px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .product-line-kicker {
-    color: var(--ink);
-  }
-
-  .product-line-note {
-    font-size: 12px;
-    color: var(--ink-3);
-    letter-spacing: 0.01em;
-  }
-
-  .pricing-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-    align-items: stretch;
-  }
-
-  .pricing-grid-single {
-    grid-template-columns: minmax(0, 1fr);
-    max-width: 760px;
-  }
-
-  .price-boundary {
-    margin: 18px 0 0;
-    padding: 10px 12px;
-    border-left: 2px solid var(--line-strong);
-    background: var(--bg);
-    font-size: 12px;
-    line-height: 1.6;
-    color: var(--ink-3);
-  }
-
-  .price-card-clay .price-boundary {
-    background: rgba(20, 20, 19, 0.06);
-    border-left-color: var(--clay-line);
-    color: var(--clay-ink-muted);
-  }
-
-  .pricing-open-source-note {
-    margin: 22px 0 0;
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
-    font-size: 12.5px;
-    line-height: 1.65;
-    color: var(--ink-3);
-  }
-
-  /* Restrained warm-paper hairline status bar + replay button */
-  .promo-status-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px 16px;
-    margin: 16px 0 18px;
-    padding: 11px 16px;
-    border: 1px solid var(--line-strong);
-    border-left: 3px solid var(--clay-card);
-    border-radius: var(--r-md);
-    background: var(--surface);
-    color: var(--ink);
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .promo-status-left {
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px 8px;
-  }
-
-  .promo-status-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--clay-card);
-    flex-shrink: 0;
-  }
-
-  .promo-status-before {
-    color: var(--ink-2);
-    font-weight: 500;
-  }
-
-  .promo-status-live {
-    display: inline-flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 4px 7px;
-  }
-
-  .promo-status-label {
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  .promo-status-timer {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 3px;
-    color: var(--ink-2);
-    font-size: 12.5px;
-  }
-
-  .promo-status-num {
-    display: inline-block;
-    min-width: 1.9em;
-    padding: 1px 5px;
-    border-radius: var(--r-xs);
-    background: var(--ink);
-    color: var(--ink-inverse);
-    font-weight: 600;
-    text-align: center;
-  }
-
-  .promo-status-tail {
-    color: var(--ink-3);
-    font-size: 12px;
-  }
-
-  .promo-status-fallback {
-    color: var(--ink-3);
-  }
-
-  .promo-replay-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    height: 28px;
-    padding: 0 10px;
-    border-radius: var(--r-sm);
-    border: 1px solid var(--line-strong);
-    background: var(--bg);
-    color: var(--ink-2);
-    font-size: 12px;
-    font-weight: 500;
-    white-space: nowrap;
-    transition: border-color var(--t-fast), color var(--t-fast), background-color var(--t-fast);
-  }
-
-  .promo-replay-btn:hover {
-    border-color: var(--ink);
-    color: var(--ink);
-    background: var(--surface-muted);
-  }
-
-  /* Exactly 2 cards: Classic Warm-Gray & Matte Terracotta */
-  .promo-price-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
-  }
-
-  .promo-price-card {
-    min-height: 0;
-  }
-
-  .price-card.promo-price-card-hot {
-    border: 1px solid var(--clay-card);
-    background: var(--clay-card);
-    color: var(--clay-ink);
-  }
-
-  .price-clay-dock {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 10px;
-    border-radius: var(--r-pill);
-    background: #141413;
-    color: #FAF9F5;
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-  }
-
-  :global(html[data-theme="dark"]) .price-clay-dock {
-    background: rgba(20, 20, 19, 0.72);
-    border: 1px solid rgba(243, 241, 234, 0.18);
-    color: #F3F1EA;
-  }
-
-  .price-clay-dock-live {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .price-clay-dock-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: #D97757;
-  }
-
-  .promo-ribbon {
-    display: inline-flex;
-    align-items: center;
-    align-self: flex-start;
-    margin: 14px 0 0;
-    padding: 5px 11px;
-    border-radius: var(--r-sm);
-    background: #141413;
-    color: #FAF9F5;
-    font-size: 12px;
-    font-weight: 500;
-    letter-spacing: 0.02em;
-  }
-
-  :global(html[data-theme="dark"]) .promo-ribbon {
-    background: rgba(20, 20, 19, 0.72);
-    color: #F3F1EA;
-    border: 1px solid rgba(243, 241, 234, 0.16);
-  }
-
-  .promo-lines {
-    list-style: none;
-    margin: 18px 0 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .promo-line {
-    display: grid;
-    grid-template-columns: 18px minmax(0, 1fr);
-    align-items: start;
-    gap: 8px;
-    font-size: 13px;
-    line-height: 1.62;
-  }
-
-  .promo-mark {
-    font-weight: 700;
-    line-height: 1.62;
-    text-align: center;
-  }
-
-  .promo-line.is-yes .promo-mark {
-    color: var(--positive);
-  }
-
-  .promo-line.is-no {
-    color: var(--ink-3);
-  }
-
-  .promo-line.is-no .promo-mark {
-    color: var(--ink-3);
-  }
-
-  .promo-price-card-hot .promo-line {
-    color: var(--clay-ink);
-  }
-
-  .promo-price-card-hot .promo-line.is-yes .promo-mark {
-    color: var(--clay-ink);
-  }
-
-  .promo-price-card-hot .promo-line.is-no {
-    color: var(--clay-ink-muted);
-  }
-
-  .promo-price-card-hot .promo-line.is-no .promo-mark {
-    color: var(--clay-ink-muted);
-  }
-
-  .promo-price-card .price-foot {
-    margin-top: auto;
-    padding-top: 20px;
-  }
-
-  .promo-price-card-hot .price-cta-clay {
-    background: #141413;
-    border-color: #141413;
-    color: #FAF9F5;
-  }
-
-  .promo-price-card-hot .price-cta-clay:hover {
-    opacity: 0.9;
-  }
-
-  .price-card {
-    display: flex;
-    flex-direction: column;
-    padding: 28px 26px;
-    border-radius: var(--r-lg);
-    border: 1px solid var(--line);
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: none;
-  }
-
-  .price-card-clay {
-    background: var(--clay-card);
-    border-color: var(--clay-card);
-    color: var(--clay-ink);
-  }
-
-  .price-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 14px;
-  }
-
-  .price-tag {
-    font-size: 11.5px;
-    color: var(--ink-3);
-  }
-
-  .price-clay-kicker {
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    opacity: 0.78;
-  }
-
-  .price-clay-badge {
-    font-size: 11.5px;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: var(--r-xs);
-    border: 1px solid var(--clay-line);
-    background: rgba(20, 20, 19, 0.08);
-  }
-
-  :global(html[data-theme="dark"]) .price-clay-badge {
-    background: rgba(243, 241, 234, 0.1);
-  }
-
-  .price-name {
-    margin: 0;
-    font-family: var(--font-serif);
-    font-size: 22px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    color: inherit;
-  }
-
-  .price-num-row {
-    margin-top: 12px;
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-  }
-
-  .price-amount {
-    font-size: 36px;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    line-height: 1.05;
-    color: inherit;
-  }
-
-  .price-period {
-    font-size: 13px;
-    color: var(--ink-3);
-  }
-
-  .price-origin {
-    font-size: 14px;
-    color: var(--clay-ink-muted);
-  }
-
-  /* PRODUCT 01 · 商店 Pro 回本锚点与 2 行权益对照 */
-  .store-anchor {
-    margin: 12px 0 0;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .store-anchor-tag {
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    color: var(--clay-accent);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--r-xs);
-    padding: 1px 5px;
-    line-height: 1.5;
-  }
-
-  .store-anchor-text {
-    font-size: 12.5px;
-    font-weight: 500;
-    color: var(--ink);
-    letter-spacing: 0.01em;
-  }
-
-  .store-compare {
-    margin-top: 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-sm);
-    background: var(--bg);
-    overflow: hidden;
-  }
-
-  .store-compare-row {
-    display: grid;
-    grid-template-columns: 92px minmax(0, 1fr);
-    gap: 10px;
-    padding: 8px 11px;
-    border-bottom: 1px solid var(--line);
-    font-size: 12px;
-    line-height: 1.5;
-  }
-
-  .store-compare-row:last-child {
-    border-bottom: none;
-  }
-
-  .sc-k {
-    color: var(--ink-3);
-    font-weight: 500;
-  }
-
-  .sc-v {
-    color: var(--ink-2);
-  }
-
-  .store-compare-row.is-pro .sc-k {
-    color: var(--clay-accent);
-  }
-
-  .store-compare-row.is-pro .sc-v {
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  /* PRODUCT 02 · 年度卡对比锚点 */
-  .annual-anchor {
-    margin: 10px 0 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    line-height: 1.5;
-    color: var(--ink-3);
-  }
-
-  .annual-anchor-line {
-    flex: none;
-    width: 2px;
-    height: 13px;
-    border-radius: 1px;
+  .v1-mini-bar-col.is-drop .v1-mini-bar-fill {
     background: var(--clay-accent);
   }
 
-  /* PRODUCT 02 · 早鸟买断 4 重催单 */
-  .eb-anchor {
-    margin: 12px 0 0;
-    display: inline-flex;
-    align-items: center;
-    width: fit-content;
-    max-width: 100%;
-    padding: 5px 10px;
-    border-radius: var(--r-sm);
-    background: var(--ink);
-    color: var(--ink-inverse);
-    font-size: 12px;
+  .v1-mini-bar-col.is-drop .v1-mini-bar-val,
+  .v1-mini-bar-col.is-drop .v1-mini-bar-day {
+    color: var(--clay-accent);
     font-weight: 600;
-    line-height: 1.35;
-    letter-spacing: 0.01em;
   }
 
-  .eb-countdown {
-    margin-top: 10px;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 6px;
-    padding: 7px 10px;
-    border-radius: var(--r-sm);
-    background: #141413;
-    color: #FAF9F5;
-    font-size: 11.5px;
-    line-height: 1.4;
-    border: 1px solid rgba(250, 249, 245, 0.12);
-  }
-
-  .eb-cd-prefix {
-    color: rgba(250, 249, 245, 0.78);
-  }
-
-  .eb-cd-suffix {
-    color: rgba(250, 249, 245, 0.6);
-  }
-
-  .eb-countdown .cd {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .eb-countdown .cd-live {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .eb-countdown .cd-seg {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 2px;
-  }
-
-  .eb-countdown .cd-num {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1.35;
-    letter-spacing: 0.02em;
-    color: #FAF9F5;
-    background: rgba(250, 249, 245, 0.1);
-    border: 1px solid rgba(250, 249, 245, 0.18);
-    border-radius: var(--r-xs);
-    padding: 0 4px;
-    min-width: 23px;
-    text-align: center;
-  }
-
-  .eb-countdown .cd-unit {
+  .v1-mini-bar-day {
     font-size: 10.5px;
-    color: rgba(250, 249, 245, 0.64);
-  }
-
-  .eb-countdown .cd-fallback {
-    font-size: 11.5px;
-    font-weight: 500;
-    color: #E8B49E;
-  }
-
-  .eb-ladder {
-    margin-top: 14px;
-    display: grid;
-    grid-template-columns: 1fr auto 1fr auto 1fr;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 0;
-    border-top: 1px solid var(--clay-line);
-    border-bottom: 1px solid var(--clay-line);
-  }
-
-  .eb-tier {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    text-align: center;
-  }
-
-  .eb-tier-label {
-    font-size: 10.5px;
-    letter-spacing: 0.04em;
-    color: var(--clay-ink-muted);
-  }
-
-  .eb-tier-price {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--clay-ink);
-    line-height: 1.25;
-  }
-
-  .eb-tier.is-current .eb-tier-price {
-    border-bottom: 1.5px solid var(--clay-ink);
-  }
-
-  .eb-tier-flag {
-    font-size: 9.5px;
-    letter-spacing: 0.08em;
-    line-height: 1.4;
-    padding: 0 3px;
-    border: 1px solid var(--clay-line);
-    border-radius: 3px;
-    color: var(--clay-ink-muted);
-  }
-
-  .eb-ladder-arrow {
-    font-size: 12px;
-    color: var(--clay-ink-muted);
-    opacity: 0.7;
-  }
-
-  .eb-seats {
-    margin-top: 10px;
-  }
-
-  .eb-seats-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    font-size: 11.5px;
-    line-height: 1.5;
-    color: var(--clay-ink-muted);
-  }
-
-  .eb-seats-left {
-    font-weight: 600;
-    color: var(--clay-ink);
-  }
-
-  .eb-seats-track {
-    margin-top: 6px;
-    height: 4px;
-    border-radius: var(--r-pill);
-    background: var(--clay-line);
-    overflow: hidden;
-  }
-
-  .eb-seats-fill {
-    display: block;
-    height: 100%;
-    min-width: 4px;
-    border-radius: inherit;
-    background: var(--clay-ink);
-  }
-
-  .eb-cta-note {
-    margin: 8px 0 0;
-    font-size: 11.5px;
-    line-height: 1.6;
-    text-align: center;
-    color: var(--clay-ink-muted);
-  }
-
-  .price-summary {
-    margin: 14px 0 0;
-    font-size: 13.5px;
-    line-height: 1.62;
-    color: var(--ink-2);
-  }
-
-  .price-card-clay .price-summary {
-    color: var(--clay-ink-muted);
-  }
-
-  .price-features {
-    margin: 20px 0 0;
-    padding: 18px 0 0;
-    border-top: 1px solid var(--line);
-    list-style: none;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    font-size: 13px;
-    line-height: 1.55;
-    color: var(--ink);
-  }
-
-  .price-card-clay .price-features {
-    border-top-color: var(--clay-line);
-    color: var(--clay-ink);
-  }
-
-  .price-features li {
-    position: relative;
-    padding-left: 16px;
-  }
-
-  .price-features li::before {
-    content: '—';
-    position: absolute;
-    left: 0;
     color: var(--ink-3);
   }
 
-  .price-card-clay .price-features li::before {
-    color: var(--clay-ink-muted);
-  }
-
-  .price-foot {
-    margin-top: auto;
-    padding-top: 24px;
-  }
-
-  .price-cta {
-    width: 100%;
-    height: 40px;
-  }
-
-  .price-cta-clay {
-    height: auto;
-    min-height: 44px;
-    padding: 10px 14px;
-    line-height: 1.35;
-    white-space: normal;
-    background: #141413;
-    color: #FAF9F5;
-    border-color: #141413;
-  }
-
-  .price-cta-clay:hover {
-    background: #141413;
-    color: #FAF9F5;
-    border-color: #141413;
-    opacity: 0.9;
-  }
-
-  /* Minimal Hairline FAQ Accordion */
-  .faq-block {
-    margin-top: 56px;
-    padding-top: 44px;
+  .v1-mini-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 10px;
     border-top: 1px solid var(--line);
+    font-size: 12px;
   }
 
-  .faq-head {
-    margin-bottom: 20px;
-  }
-
-  .faq-heading {
-    margin: 8px 0 0;
-    font-family: var(--font-serif);
-    font-size: 22px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    color: var(--ink);
-  }
-
-  .faq-list {
-    border-top: 1px solid var(--line);
-  }
-
-  .faq-item {
-    border-bottom: 1px solid var(--line);
-  }
-
-  .faq-summary {
-    list-style: none;
+  .v1-mini-note-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 18px 6px;
-    cursor: pointer;
-    transition: background-color var(--t-fast);
+    gap: 10px;
+    color: var(--ink-2);
   }
 
-  .faq-summary::-webkit-details-marker {
-    display: none;
+  .v1-mini-note-row strong {
+    color: var(--ink);
+    font-weight: 500;
   }
 
-  .faq-summary:hover {
+  .v1-mini-note-row.is-muted {
+    padding: 5px 8px;
+    border-radius: var(--r-xs);
+    border: 1px dashed var(--line-strong);
     background: var(--surface);
+    color: var(--ink-3);
   }
 
-  .faq-q-wrap {
+  /* 全量 7 件切换条 */
+  .v1-switcher-wrap {
+    padding: 18px 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
     display: flex;
-    align-items: baseline;
+    flex-direction: column;
     gap: 14px;
   }
 
-  .faq-num {
+  .v1-switcher-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .v1-switcher-hint {
     font-size: 12px;
     color: var(--ink-3);
-    flex-shrink: 0;
   }
 
-  .faq-q {
-    font-family: var(--font-serif);
-    font-size: 16.5px;
+  .v1-cipher-tabs {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .v1-cipher-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    padding: 9px 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    text-align: left;
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .v1-cipher-tab:hover {
+    border-color: var(--line-strong);
+  }
+
+  .v1-cipher-tab.is-active {
+    border-color: var(--clay-accent);
+    background: var(--bg);
+  }
+
+  .v1-cipher-num {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .v1-cipher-tab.is-active .v1-cipher-num {
+    color: var(--clay-accent);
+  }
+
+  .v1-cipher-short {
+    font-size: 11.5px;
+    color: var(--ink-2);
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .v1-cipher-pain {
+    font-size: 10.5px;
+    color: var(--ink-3);
+    margin-top: auto;
+  }
+
+  .v1-weapon-preview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 18px;
+    align-items: center;
+    padding: 16px 18px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .v1-wp-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 8px;
+  }
+
+  .v1-wp-name {
+    margin: 0 0 6px;
+    font-size: 19px;
     font-weight: 500;
     color: var(--ink);
-    line-height: 1.4;
   }
 
-  .faq-toggle-mark {
-    font-size: 16px;
+  .v1-wp-trigger {
+    margin: 0 0 4px;
+    font-size: 13.5px;
+    color: var(--ink-2);
+  }
+
+  .v1-wp-trial {
+    margin: 0;
+    font-size: 12.5px;
     color: var(--ink-3);
-    flex-shrink: 0;
   }
 
-  .faq-toggle-mark::before {
-    content: '+';
+  .v1-wp-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 170px;
   }
 
-  .faq-item[open] .faq-toggle-mark::before {
-    content: '—';
+  /* 第 3 屏：同类破局切片 */
+  .v1-cases-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
   }
 
-  .faq-answer {
-    padding: 0 6px 20px 36px;
+  .v1-case-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 22px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
   }
 
-  .faq-answer p {
+  .v1-case-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .v1-case-bg {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--ink);
+  }
+
+  .v1-case-facts {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1 1 auto;
+  }
+
+  .v1-case-facts dt {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    margin-bottom: 2px;
+  }
+
+  .v1-case-facts dd {
     margin: 0;
     font-size: 14px;
     color: var(--ink-2);
-    line-height: 1.72;
-    max-width: 78ch;
+    line-height: 1.65;
   }
 
-  /* Responsive */
-  @media (max-width: 980px) {
-    .roles-matrix {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+  .v1-avoid-box {
+    padding: 12px 14px;
+    border-radius: var(--r-sm);
+    border: 1px solid rgba(184, 75, 42, 0.35);
+    border-left: 3px solid var(--clay-accent);
+    background: var(--surface);
+  }
 
-    .ecosystem-strip {
+  .v1-avoid-label {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--clay-accent);
+    margin-bottom: 4px;
+  }
+
+  .v1-avoid-text {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink);
+    line-height: 1.6;
+  }
+
+  .v1-case-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  .v1-case-hint {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .v1-more-cases {
+    margin-top: 16px;
+  }
+
+  .v1-more-cases-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--ink-2);
+    cursor: pointer;
+    padding: 6px 0;
+  }
+
+  .v1-more-cases-trigger:hover {
+    color: var(--ink);
+  }
+
+  .v1-cases-extra {
+    margin-top: 14px;
+  }
+
+  /* 底部轻收口（免费 vs Pro） */
+  .v1-pricing-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .v1-tier-card {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px;
+    border-radius: var(--r-lg);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .v1-tier-card.is-pro {
+    border-color: var(--clay-accent);
+    background: var(--surface);
+  }
+
+  .v1-pro-kicker {
+    color: var(--clay-accent);
+  }
+
+  .v1-tier-price-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .v1-tier-price {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .v1-tier-price-stack .v1-tier-price {
+    margin-top: 0;
+  }
+
+  .v1-tier-role {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+
+  .v1-tier-price strong {
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.1;
+  }
+
+  .v1-tier-price.is-sub strong {
+    font-size: 20px;
+  }
+
+  .v1-tier-price span,
+  .v1-tier-price del {
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .v1-tier-list {
+    margin: 0;
+    padding: 0 0 0 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 14px;
+    color: var(--ink-2);
+    line-height: 1.55;
+    flex: 1 1 auto;
+  }
+
+  .v1-tier-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+
+  /* 响应式 */
+  @media (max-width: 1020px) {
+    .v1-briefs-grid {
       grid-template-columns: 1fr;
     }
 
-    .eco-cell {
-      border-right: none;
-      border-bottom: 1px solid var(--line);
-    }
-
-    .eco-cell:last-child {
-      border-bottom: none;
-    }
-
-    .bento-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .bento-clay {
-      grid-column: 1 / -1;
-    }
-
-    .delta-row {
-      grid-template-columns: 1fr;
-      gap: 10px;
-    }
-
-    .delta-head {
-      display: none;
-    }
-
-    .onboarding-grid,
-    .playbook-grid,
-    .pricing-grid,
-    .promo-price-grid,
-    .updates-grid {
+    .v1-flagship-card {
       grid-template-columns: 1fr;
     }
 
-    .career-chain-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .career-chain-arrow {
-      display: none;
-    }
-
-    .index-row {
-      grid-template-columns: 136px minmax(0, 1fr) 96px;
-    }
-
-    .row-col-plat {
-      display: none;
+    .v1-cipher-tabs {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
 
-  @media (max-width: 680px) {
-    .hero {
-      padding: 32px 0 44px;
+  @media (max-width: 780px) {
+    .v1-screen {
+      padding: 28px 0 12px;
     }
 
-    .hero-br {
+    .v1-screen + .v1-screen {
+      margin-top: 18px;
+      padding-top: 32px;
+    }
+
+    .v1-br {
       display: none;
     }
 
-    .hero-copy {
-      margin-bottom: 24px;
-    }
-
-    .bento-grid,
-    .roles-matrix {
-      grid-template-columns: 1fr;
-    }
-
-    .problem-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .problem-cell {
-      grid-template-columns: 26px minmax(0, 1fr);
-      row-gap: 4px;
-    }
-
-    .problem-meta {
-      grid-column: 2;
-    }
-
-    .problem-head {
-      grid-template-columns: 1fr;
-    }
-
-    .problem-note {
-      text-align: left;
-    }
-
-    .career-chain-head {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-
-    .roi-entry {
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 12px;
+    .v1-flagship-card {
       padding: 18px;
     }
 
-    .roi-entry-cta {
-      width: 100%;
-      text-align: center;
+    .v1-cipher-tabs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .promo-status-bar {
-      font-size: 12.5px;
-      padding: 10px 12px;
-    }
-
-    .bento-card {
-      min-height: 0;
-      padding: 22px;
-    }
-
-    .index-toolbar {
-      align-items: stretch;
-      gap: 8px;
-    }
-
-    .type-tabs {
-      gap: 16px;
-    }
-
-    .search-line {
-      width: 100%;
-      margin-bottom: 0;
-      border-bottom: none;
-      padding: 10px 0 12px;
-    }
-
-    .search-kbd {
-      display: none;
-    }
-
-    .index-row {
+    .v1-weapon-preview {
       grid-template-columns: 1fr;
-      gap: 10px;
-      padding: 18px 4px;
     }
 
-    .row-col-type {
+    .v1-wp-actions {
       flex-direction: row;
-      align-items: center;
       flex-wrap: wrap;
-      gap: 8px;
+      min-width: 0;
     }
 
-    .row-col-plat {
-      display: flex;
-      flex-direction: row;
-      gap: 10px;
-    }
-
-    .row-col-action {
-      justify-content: flex-start;
-    }
-
-    .changelog-row {
+    .v1-cases-grid,
+    .v1-pricing-grid {
       grid-template-columns: 1fr;
-      gap: 6px;
-    }
-
-    .faq-answer {
-      padding-left: 6px;
     }
   }
 </style>
 
-<script is:inline define:vars={{ DEFAULT_VISIBLE_LIMIT }}>
-  (function () {
-    var searchInput = document.getElementById('global-search');
-    var clearBtn = document.getElementById('search-clear');
-    var resetBtn = document.getElementById('reset-filters');
-    var emptyResetBtn = document.getElementById('empty-reset-btn');
-    var emptyState = document.getElementById('empty-state');
-    var resultSummary = document.getElementById('result-summary');
-    var grid = document.getElementById('resource-grid');
-    var expandWrap = document.getElementById('expand-wrap');
-    var expandBtn = document.getElementById('expand-all-btn');
-    if (!grid) return;
+<script>
+  import {
+    PERSPECTIVE_OPTIONS,
+    getFilteredNoiseCount,
+    readV1State,
+    toggleCaseSaved,
+    toggleWeaponSaved,
+    updateV1State,
+    type PerspectiveKey,
+  } from '../components/v1/state';
 
-    var rows = Array.prototype.slice.call(grid.querySelectorAll('.index-row'));
-    var typeTabs = Array.prototype.slice.call(document.querySelectorAll('.type-tab'));
-    var roleChips = Array.prototype.slice.call(document.querySelectorAll('.filter-chip[data-role]'));
-    var tierChips = Array.prototype.slice.call(document.querySelectorAll('.filter-chip[data-tier]'));
-    var sceneChips = Array.prototype.slice.call(document.querySelectorAll('.filter-chip[data-scene]'));
-    var platChips = Array.prototype.slice.call(document.querySelectorAll('.filter-chip[data-platform]'));
+  interface HomeWeapon {
+    id: string;
+    cipher: string;
+    command: string;
+    name: string;
+    route: string;
+    trigger: string;
+    painTags: string[];
+    format: string;
+    trial: string;
+    proIncludes: string[];
+    cliSkill: number | null;
+  }
 
-    var state = {
-      type: 'all',
-      role: 'all',
-      tier: 'all',
-      scene: 'all',
-      platform: 'all',
-      query: '',
-      expanded: false,
-    };
-
-    function matchesWithoutType(row) {
-      var roles = (row.getAttribute('data-roles') || '').split('|');
-      var tier = row.getAttribute('data-tier') || '';
-      var scene = row.getAttribute('data-scene') || '';
-      var platforms = (row.getAttribute('data-platforms') || '').split('|');
-      var search = row.getAttribute('data-search') || '';
-
-      if (state.role !== 'all' && roles.indexOf(state.role) === -1) return false;
-      if (state.tier !== 'all' && tier !== state.tier) return false;
-      if (state.scene !== 'all' && scene !== state.scene) return false;
-      if (state.platform !== 'all' && platforms.indexOf(state.platform) === -1) return false;
-      if (state.query) {
-        var terms = state.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        for (var i = 0; i < terms.length; i++) {
-          if (search.indexOf(terms[i]) === -1) return false;
-        }
-      }
-      return true;
+  // 旧锚点平滑跳转兼容
+  (function handleLegacyHash() {
+    const hash = window.location.hash;
+    if (!hash) return;
+    const arsenalBase =
+      document.getElementById('v1-home-weapons')?.getAttribute('data-arsenal-href') || '/arsenal/';
+    if (hash === '#directory') {
+      window.location.replace(arsenalBase);
+    } else if (hash === '#roles') {
+      window.location.replace(`${arsenalBase}#roles`);
+    } else if (hash === '#playbooks') {
+      window.location.replace(`${arsenalBase}#playbooks`);
+    } else if (hash === '#faq') {
+      const target = document.getElementById('pricing');
+      if (target) target.scrollIntoView({ behavior: 'smooth' });
     }
-
-    function render() {
-      var counts = { all: 0, skill: 0, sheet: 0, article: 0 };
-      var isFiltered =
-        state.type !== 'all' ||
-        state.role !== 'all' ||
-        state.tier !== 'all' ||
-        state.scene !== 'all' ||
-        state.platform !== 'all' ||
-        state.query.trim().length > 0;
-
-      var matchedRows = [];
-
-      rows.forEach(function (row) {
-        var rowType = row.getAttribute('data-type') || '';
-        var baseOk = matchesWithoutType(row);
-        if (baseOk) {
-          counts.all += 1;
-          if (counts[rowType] !== undefined) counts[rowType] += 1;
-        }
-        var matchAll = baseOk && (state.type === 'all' || rowType === state.type);
-        if (matchAll) {
-          matchedRows.push(row);
-        }
-        row.hidden = true;
-      });
-
-      var limit = isFiltered || state.expanded ? matchedRows.length : DEFAULT_VISIBLE_LIMIT;
-      var shownCount = 0;
-      for (var i = 0; i < matchedRows.length; i++) {
-        if (i < limit) {
-          matchedRows[i].hidden = false;
-          shownCount += 1;
-        }
-      }
-
-      ['all', 'skill', 'sheet', 'article'].forEach(function (t) {
-        var badge = document.querySelector('[data-count-for="' + t + '"]');
-        if (badge) badge.textContent = String(counts[t]);
-      });
-
-      typeTabs.forEach(function (tab) {
-        var active = tab.getAttribute('data-type') === state.type;
-        tab.classList.toggle('is-active', active);
-        tab.setAttribute('aria-selected', String(active));
-      });
-
-      roleChips.forEach(function (chip) {
-        chip.classList.toggle('is-active', chip.getAttribute('data-role') === state.role);
-      });
-
-      tierChips.forEach(function (chip) {
-        chip.classList.toggle('is-active', chip.getAttribute('data-tier') === state.tier);
-      });
-
-      sceneChips.forEach(function (chip) {
-        chip.classList.toggle('is-active', chip.getAttribute('data-scene') === state.scene);
-      });
-
-      platChips.forEach(function (chip) {
-        chip.classList.toggle('is-active', chip.getAttribute('data-platform') === state.platform);
-      });
-
-      if (clearBtn) clearBtn.hidden = state.query.trim().length === 0;
-      if (resetBtn) resetBtn.hidden = !isFiltered;
-      if (emptyState) emptyState.hidden = matchedRows.length > 0;
-
-      if (expandWrap && expandBtn) {
-        var shouldShowExpand = !isFiltered && !state.expanded && matchedRows.length > DEFAULT_VISIBLE_LIMIT;
-        expandWrap.hidden = !shouldShowExpand;
-        if (shouldShowExpand) {
-          expandBtn.textContent = '展开全部 ' + matchedRows.length + ' 项工具';
-        }
-      }
-
-      if (resultSummary) {
-        if (!matchedRows.length) {
-          resultSummary.textContent = '共检索到 0 项资源';
-        } else if (!isFiltered && !state.expanded && matchedRows.length > DEFAULT_VISIBLE_LIMIT) {
-          resultSummary.innerHTML =
-            '当前展示精选前 <strong>' +
-            shownCount +
-            '</strong> 项（共 ' +
-            matchedRows.length +
-            ' 项）· 点击任意一行展开详情速览';
-        } else {
-          resultSummary.innerHTML =
-            '共检索到 <strong>' +
-            matchedRows.length +
-            '</strong> 项精选资源 · 点击任意一行展开详情速览';
-        }
-      }
-    }
-
-    function resetAll() {
-      state.type = 'all';
-      state.role = 'all';
-      state.tier = 'all';
-      state.scene = 'all';
-      state.platform = 'all';
-      state.query = '';
-      if (searchInput) searchInput.value = '';
-      render();
-    }
-
-    function syncFromUrl() {
-      try {
-        var params = new URLSearchParams(window.location.search);
-        var typeParam = params.get('type');
-        if (
-          typeParam &&
-          typeTabs.some(function (t) {
-            return t.getAttribute('data-type') === typeParam;
-          })
-        ) {
-          state.type = typeParam;
-        }
-        var roleParam = params.get('role');
-        if (roleParam) {
-          var validRole = roleChips.some(function (p) {
-            return p.getAttribute('data-role') === roleParam;
-          });
-          if (validRole) state.role = roleParam;
-        }
-        var tierParam = params.get('tier');
-        if (tierParam === 'free' || tierParam === 'pro') {
-          state.tier = tierParam;
-        }
-        var sceneParam = params.get('scene');
-        if (sceneParam) {
-          var validScene = sceneChips.some(function (p) {
-            return p.getAttribute('data-scene') === sceneParam;
-          });
-          if (validScene) state.scene = sceneParam;
-        }
-      } catch (_) {}
-      render();
-    }
-
-    typeTabs.forEach(function (tab) {
-      tab.addEventListener('click', function () {
-        state.type = tab.getAttribute('data-type') || 'all';
-        render();
-      });
-    });
-
-    roleChips.forEach(function (chip) {
-      chip.addEventListener('click', function () {
-        state.role = chip.getAttribute('data-role') || 'all';
-        render();
-      });
-    });
-
-    tierChips.forEach(function (chip) {
-      chip.addEventListener('click', function () {
-        state.tier = chip.getAttribute('data-tier') || 'all';
-        render();
-      });
-    });
-
-    sceneChips.forEach(function (chip) {
-      chip.addEventListener('click', function () {
-        state.scene = chip.getAttribute('data-scene') || 'all';
-        render();
-      });
-    });
-
-    platChips.forEach(function (chip) {
-      chip.addEventListener('click', function () {
-        state.platform = chip.getAttribute('data-platform') || 'all';
-        render();
-      });
-    });
-
-    if (expandBtn) {
-      expandBtn.addEventListener('click', function () {
-        state.expanded = true;
-        render();
-      });
-    }
-
-    if (searchInput) {
-      searchInput.addEventListener('input', function () {
-        state.query = searchInput.value || '';
-        render();
-      });
-    }
-
-    if (clearBtn && searchInput) {
-      clearBtn.addEventListener('click', function () {
-        state.query = '';
-        searchInput.value = '';
-        searchInput.focus();
-        render();
-      });
-    }
-
-    if (resetBtn) resetBtn.addEventListener('click', resetAll);
-    if (emptyResetBtn) emptyResetBtn.addEventListener('click', resetAll);
-
-    // Open slide-over editorial drawer on row click or Enter/Space
-    rows.forEach(function (row) {
-      row.addEventListener('click', function (e) {
-        var target = e.target;
-        if (target instanceof Element) {
-          if (
-            target.closest('[data-stop-drawer]') ||
-            target.closest('[data-copy-text]') ||
-            target.closest('[data-open-pro-modal]')
-          ) {
-            return;
-          }
-        }
-        var key = row.getAttribute('data-key');
-        if (key && typeof window.__openResourceDrawer === 'function') {
-          window.__openResourceDrawer(key);
-        }
-      });
-
-      row.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') {
-          var target = e.target;
-          if (target instanceof Element && (target.closest('a') || target.closest('button'))) {
-            return;
-          }
-          e.preventDefault();
-          var key = row.getAttribute('data-key');
-          if (key && typeof window.__openResourceDrawer === 'function') {
-            window.__openResourceDrawer(key);
-          }
-        }
-      });
-    });
-
-    // Ctrl+K / Cmd+K focuses global search
-    document.addEventListener('keydown', function (e) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        if (searchInput) {
-          searchInput.focus();
-          searchInput.select();
-        }
-      }
-    });
-
-    syncFromUrl();
   })();
+
+  const perspectiveSelect = document.getElementById('v1-perspective-select') as HTMLSelectElement | null;
+  const perspectiveNote = document.getElementById('v1-perspective-note');
+  const noiseCountEl = document.getElementById('v1-noise-count');
+  const briefsGrid = document.getElementById('v1-briefs-grid');
+
+  const weaponsJsonEl = document.getElementById('v1-home-weapons');
+  const homeWeapons: HomeWeapon[] = weaponsJsonEl?.textContent
+    ? JSON.parse(weaponsJsonEl.textContent)
+    : [];
+
+  let activeWeaponId = '108';
+
+  function toast(msg: string) {
+    const w = window as unknown as { __qucekuToast?: (m: string) => void };
+    if (typeof w.__qucekuToast === 'function') w.__qucekuToast(msg);
+  }
+
+  function renderWeaponPreview(weaponId: string) {
+    const item = homeWeapons.find((w) => w.id === weaponId) || homeWeapons[0];
+    if (!item) return;
+    activeWeaponId = item.id;
+
+    document.querySelectorAll('[data-weapon-tab]').forEach((tab) => {
+      const active = tab.getAttribute('data-weapon-tab') === item.id;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+
+    const cipherEl = document.getElementById('v1-wp-cipher');
+    const painEl = document.getElementById('v1-wp-pain');
+    const formatEl = document.getElementById('v1-wp-format');
+    const nameEl = document.getElementById('v1-wp-name');
+    const triggerEl = document.getElementById('v1-wp-trigger');
+    const trialEl = document.getElementById('v1-wp-trial');
+    const tryLink = document.getElementById('v1-wp-try-link') as HTMLAnchorElement | null;
+    const saveBtn = document.getElementById('v1-wp-save-btn');
+    const proBtn = document.getElementById('v1-wp-pro-btn');
+
+    if (cipherEl) cipherEl.textContent = `暗号 ${item.cipher} · ${item.command}`;
+    if (painEl) painEl.textContent = item.painTags.join(' · ');
+    if (formatEl) formatEl.textContent = item.format;
+    if (nameEl) nameEl.textContent = item.name;
+    if (triggerEl) triggerEl.textContent = item.trigger;
+    if (trialEl) trialEl.textContent = `30 秒试玩：${item.trial}`;
+    if (tryLink) tryLink.href = item.route;
+    if (saveBtn) {
+      saveBtn.setAttribute('data-save-weapon', item.id);
+      saveBtn.setAttribute('data-weapon-label', item.name);
+    }
+    if (proBtn) proBtn.setAttribute('data-open-pro', item.id);
+
+    syncStateUI();
+  }
+
+  function syncStateUI() {
+    const state = readV1State();
+
+    // 1. 视角 & 噪音计数
+    if (perspectiveSelect && perspectiveSelect.value !== state.perspective) {
+      perspectiveSelect.value = state.perspective;
+    }
+    const pMeta = PERSPECTIVE_OPTIONS.find((p) => p.key === state.perspective);
+    if (perspectiveNote && pMeta) {
+      perspectiveNote.textContent = pMeta.note;
+    }
+    if (noiseCountEl) {
+      noiseCountEl.textContent = String(getFilteredNoiseCount(state));
+    }
+
+    // 2. 第 1 屏降噪判定卡状态与置前排序
+    if (briefsGrid) {
+      const cards = Array.from(briefsGrid.querySelectorAll<HTMLElement>('[data-brief-id]'));
+      for (const card of cards) {
+        const id = card.getAttribute('data-brief-id') || '';
+        const isIgnored = state.ignoredBriefIds.includes(id);
+        const isUseful = state.usefulBriefIds.includes(id);
+
+        const fullEl = card.querySelector<HTMLElement>('.v1-brief-full');
+        const collapsedEl = card.querySelector<HTMLElement>('.v1-brief-collapsed');
+        const usefulBtn = card.querySelector<HTMLButtonElement>('[data-brief-useful]');
+
+        card.classList.toggle('is-collapsed', isIgnored);
+        card.classList.toggle('is-useful', isUseful && !isIgnored);
+        if (fullEl) fullEl.hidden = isIgnored;
+        if (collapsedEl) collapsedEl.hidden = !isIgnored;
+        if (usefulBtn) {
+          usefulBtn.setAttribute('aria-pressed', String(isUseful));
+          usefulBtn.textContent = isUseful ? '✓ 跟我有关' : '跟我有关';
+        }
+      }
+
+      // 将标记「跟我有关」的卡片置前，被折叠卡片放末尾
+      cards.sort((a, b) => {
+        const idA = a.getAttribute('data-brief-id') || '';
+        const idB = b.getAttribute('data-brief-id') || '';
+        const rank = (id: string) =>
+          state.ignoredBriefIds.includes(id) ? 2 : state.usefulBriefIds.includes(id) ? 0 : 1;
+        const diff = rank(idA) - rank(idB);
+        if (diff !== 0) return diff;
+        return Number(a.getAttribute('data-brief-order') || 0) - Number(b.getAttribute('data-brief-order') || 0);
+      });
+      for (const card of cards) briefsGrid.appendChild(card);
+    }
+
+    // 3. 武器收藏按钮同步
+    document.querySelectorAll<HTMLButtonElement>('[data-save-weapon]').forEach((btn) => {
+      const wid = btn.getAttribute('data-save-weapon') || '';
+      const saved = state.savedWeaponIds.includes(wid);
+      btn.classList.toggle('is-saved', saved);
+      btn.setAttribute('aria-pressed', String(saved));
+      btn.textContent = saved ? '✓ 已收进防身库' : '收进我的防身库';
+    });
+
+    // 4. 破局切片留存按钮同步
+    document.querySelectorAll<HTMLButtonElement>('[data-save-case]').forEach((btn) => {
+      const cid = btn.getAttribute('data-save-case') || '';
+      const saved = state.savedCaseIds.includes(cid);
+      btn.classList.toggle('is-saved', saved);
+      btn.setAttribute('aria-pressed', String(saved));
+      btn.textContent = saved ? '✓ 已留作备选方向' : '留作备选方向';
+    });
+  }
+
+  perspectiveSelect?.addEventListener('change', () => {
+    const val = perspectiveSelect.value as PerspectiveKey;
+    updateV1State((prev) => ({ ...prev, perspective: val }));
+    const meta = PERSPECTIVE_OPTIONS.find((p) => p.key === val);
+    if (meta) toast(`已切换至「${meta.label}」视角`);
+  });
+
+  document.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+
+    const tab = target.closest('[data-weapon-tab]');
+    if (tab) {
+      const wid = tab.getAttribute('data-weapon-tab') || '108';
+      renderWeaponPreview(wid);
+      return;
+    }
+
+    const usefulBtn = target.closest('[data-brief-useful]');
+    if (usefulBtn) {
+      const id = usefulBtn.getAttribute('data-brief-useful') || '';
+      let nowUseful = false;
+      updateV1State((prev) => {
+        const exists = prev.usefulBriefIds.includes(id);
+        nowUseful = !exists;
+        return {
+          ...prev,
+          ignoredBriefIds: prev.ignoredBriefIds.filter((x) => x !== id),
+          usefulBriefIds: exists
+            ? prev.usefulBriefIds.filter((x) => x !== id)
+            : [...prev.usefulBriefIds, id],
+        };
+      });
+      toast(nowUseful ? '已标记为「跟我有关」并置前' : '已取消标记');
+      return;
+    }
+
+    const ignoreBtn = target.closest('[data-brief-ignore]');
+    if (ignoreBtn) {
+      const id = ignoreBtn.getAttribute('data-brief-ignore') || '';
+      updateV1State((prev) => ({
+        ...prev,
+        usefulBriefIds: prev.usefulBriefIds.filter((x) => x !== id),
+        ignoredBriefIds: prev.ignoredBriefIds.includes(id)
+          ? prev.ignoredBriefIds
+          : [...prev.ignoredBriefIds, id],
+      }));
+      toast('已替你折叠该条噪音，可随时点撤销恢复');
+      return;
+    }
+
+    const undoBtn = target.closest('[data-brief-undo]');
+    if (undoBtn) {
+      const id = undoBtn.getAttribute('data-brief-undo') || '';
+      updateV1State((prev) => ({
+        ...prev,
+        ignoredBriefIds: prev.ignoredBriefIds.filter((x) => x !== id),
+      }));
+      toast('已恢复该条降噪判定');
+      return;
+    }
+
+    const saveWeaponBtn = target.closest('[data-save-weapon]');
+    if (saveWeaponBtn) {
+      const wid = saveWeaponBtn.getAttribute('data-save-weapon') || '';
+      const label = saveWeaponBtn.getAttribute('data-weapon-label') || `武器 ${wid}`;
+      const { saved } = toggleWeaponSaved(wid);
+      toast(saved ? `已收进我的防身库：${label}` : `已从防身库移除：${label}`);
+      return;
+    }
+
+    const saveCaseBtn = target.closest('[data-save-case]');
+    if (saveCaseBtn) {
+      const cid = saveCaseBtn.getAttribute('data-save-case') || '';
+      const label = saveCaseBtn.getAttribute('data-case-label') || '备选方向';
+      const { saved } = toggleCaseSaved(cid);
+      toast(saved ? `已留作备选方向：${label}` : `已移除备选方向：${label}`);
+    }
+  });
+
+  window.addEventListener('quceku:state-change', syncStateUI);
+  renderWeaponPreview(activeWeaponId);
 </script>

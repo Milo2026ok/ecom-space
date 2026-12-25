@@ -1,0 +1,30 @@
+{
+  "weaponId": "112",
+  "fictional": true,
+  "sourceUpdatedAt": "2026-12-26T08:30:00+08:00",
+  "executedAt": "2026-12-26T08:52:00+08:00",
+  "contentCutoffAt": "2026-12-25T23:59:00+08:00",
+  "skus": [
+    {
+      "name": "过季棉拖",
+      "stock": 800,
+      "cost": 18,
+      "channelFloor": 22,
+      "directPrice": 16,
+      "giftPerOrder": 1,
+      "hostMargin": 23,
+      "addOnPrice": 9
+    },
+    {
+      "name": "临期清洁片",
+      "daysLeft": 40,
+      "stock": 240,
+      "cost": 9,
+      "channelFloor": 12,
+      "directPrice": 13,
+      "giftPerOrder": 2,
+      "hostMargin": 21,
+      "addOnPrice": 5
+    }
+  ]
+}
