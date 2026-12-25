@@ -1,0 +1,567 @@
+---
+import V1Layout from '../../layouts/V1Layout.astro';
+import TimingBar from '../../components/v1/TimingBar.astro';
+import { fixtures, weapons } from '../../data/v1';
+import { withBase } from '../../lib/site';
+
+const weapon = weapons.find((w) => w.id === '109')!;
+const data = fixtures['109'];
+---
+
+<V1Layout
+  title="109 · SKU 真实毛利与越价/破价体检器（30 秒脱敏试玩）"
+  description="12 个虚构 SKU 实时叠券测算：拖动满减、品类券、达人佣金、运费险与退货率，立刻红灯标出倒贴与破价越线款并计算每千单预计止损金额。"
+  activeNav="try"
+>
+  <div class="v1-container v1-try-page">
+    <nav class="v1-breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>今日内参</a>
+      <span>/</span>
+      <a href={withBase('/arsenal/')}>武器库</a>
+      <span>/</span>
+      <span>109 · SKU 真实毛利与破价体检</span>
+    </nav>
+
+    <header class="v1-try-head">
+      <div class="v1-try-meta">
+        <span class="v1-tag v1-tag-clay v1-mono">2 号硬货 · 暗号 {weapon.cipher}</span>
+        {weapon.painTags.map((t) => (
+          <span class="v1-tag">{t}</span>
+        ))}
+        <span class="v1-tag v1-tag-good">12 SKU 虚构脱敏试玩</span>
+      </div>
+      <h1 class="v1-try-title">{weapon.name}</h1>
+      <p class="v1-try-sub">
+        大促满减、品类券、达人佣金与运费险一叠加，很多看似热卖的链接其实每单都在倒贴。拖动下方参数，实时红灯揪出倒贴与击穿控价底线的 SKU。
+      </p>
+    </header>
+
+    <TimingBar
+      sourceUpdatedAt={data.sourceUpdatedAt}
+      executedAt={data.executedAt}
+      contentCutoffAt={data.contentCutoffAt}
+      note="公式透明：券后价 × (1 - 平台扣点 - 佣金) 扣成本、包材、运费险与退货损耗"
+    />
+
+    <!-- 参数调节板 -->
+    <section class="m109-controls v1-panel" aria-label="活动与损耗参数调节">
+      <div class="m109-controls-head">
+        <div>
+          <span class="v1-kicker">PROMO STACK · 实时调节大促叠券与损耗参数</span>
+          <p class="m109-formula-note">
+            单件实收净毛利 = (1 - 退货率) × [券后价 × (1 - 5%平台扣点 - 达人佣金%) - 货品成本] - 包材 ¥2 - 运费险
+          </p>
+        </div>
+        <button type="button" id="m109-reset" class="v1-btn v1-btn-sm">恢复默认参数</button>
+      </div>
+
+      <div class="m109-sliders v1-num">
+        <label class="m109-field">
+          <span class="m109-field-top">
+            <span>满减分摊</span>
+            <strong id="m109-val-full" class="v1-mono">¥10</strong>
+          </span>
+          <input id="m109-in-full" class="v1-range" type="range" min="0" max="30" step="1" value={data.defaults.fullReduction} />
+        </label>
+
+        <label class="m109-field">
+          <span class="m109-field-top">
+            <span>品类券 / 店铺券</span>
+            <strong id="m109-val-coupon" class="v1-mono">¥5</strong>
+          </span>
+          <input id="m109-in-coupon" class="v1-range" type="range" min="0" max="20" step="1" value={data.defaults.categoryCoupon} />
+        </label>
+
+        <label class="m109-field">
+          <span class="m109-field-top">
+            <span>达人佣金率</span>
+            <strong id="m109-val-comm" class="v1-mono">5%</strong>
+          </span>
+          <input id="m109-in-comm" class="v1-range" type="range" min="0" max="30" step="1" value="5" />
+        </label>
+
+        <label class="m109-field">
+          <span class="m109-field-top">
+            <span>运费险（元/单）</span>
+            <strong id="m109-val-ins" class="v1-mono">¥1.0</strong>
+          </span>
+          <input id="m109-in-ins" class="v1-range" type="range" min="0" max="6" step="0.5" value="1" />
+        </label>
+
+        <label class="m109-field">
+          <span class="m109-field-top">
+            <span>预估退货率</span>
+            <strong id="m109-val-ret" class="v1-mono">8%</strong>
+          </span>
+          <input id="m109-in-ret" class="v1-range" type="range" min="0" max="35" step="1" value="8" />
+        </label>
+      </div>
+    </section>
+
+    <!-- 汇总止损看板 -->
+    <section class="m109-kpi-grid v1-num" aria-label="12 SKU 体检汇总">
+      <article class="m109-kpi-card">
+        <span class="m109-kpi-k">倒贴亏钱 SKU</span>
+        <strong id="m109-loss-count" class="m109-kpi-v v1-mono is-warn">2 / 12 款</strong>
+        <span class="m109-kpi-sub">单件真实净毛利 &lt; ¥0</span>
+      </article>
+
+      <article class="m109-kpi-card">
+        <span class="m109-kpi-k">击穿控价限价 SKU</span>
+        <strong id="m109-floor-count" class="m109-kpi-v v1-mono is-warn">2 / 12 款</strong>
+        <span class="m109-kpi-sub">券后净到手价低于底价线</span>
+      </article>
+
+      <article class="m109-kpi-card">
+        <span class="m109-kpi-k">全盘平均真实毛利率</span>
+        <strong id="m109-avg-margin" class="m109-kpi-v v1-mono">—</strong>
+        <span class="m109-kpi-sub">已扣平台、佣金、运费险与退货</span>
+      </article>
+
+      <article class="m109-kpi-card is-highlight">
+        <span class="m109-kpi-k">每千单预计止损金额</span>
+        <strong id="m109-stoploss" class="m109-kpi-v v1-mono is-warn">¥0</strong>
+        <span id="m109-stoploss-note" class="m109-kpi-sub">先剔除红灯倒贴款再报大促</span>
+      </article>
+    </section>
+
+    <!-- 12 SKU 体检表 -->
+    <section class="m109-table-card">
+      <div class="m109-table-head">
+        <div>
+          <span class="v1-kicker">12 SKU AUDIT · 实时毛利与破价红灯表</span>
+          <h2 class="m109-table-title">逐款核算净到手价、真实毛利与控价红线</h2>
+        </div>
+        <div class="m109-filter-group" role="group" aria-label="筛选预警款">
+          <button type="button" class="v1-btn v1-btn-sm is-active" data-m109-filter="all">全部 12 款</button>
+          <button type="button" class="v1-btn v1-btn-sm" data-m109-filter="alert">仅看红灯预警</button>
+        </div>
+      </div>
+
+      <div class="m109-table-wrap">
+        <table class="m109-table v1-num">
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>标价</th>
+              <th>控价底线</th>
+              <th>券后到手价</th>
+              <th>货品成本</th>
+              <th>真实单件毛利</th>
+              <th>真实毛利率</th>
+              <th>红灯判定</th>
+            </tr>
+          </thead>
+          <tbody id="m109-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 底部收进与 Pro 入口 -->
+    <section class="v1-try-footer-bar">
+      <div class="v1-try-footer-copy">
+        <span class="v1-kicker">PRO WORKBENCH · 批量核价与报品基线</span>
+        <h3>正式版支持直接导入全店 SKU 成本表，一键批量跑大促叠券红灯</h3>
+        <p>Pro 含：{weapon.proIncludes.join(' · ')}；数据留在本机不上传。</p>
+      </div>
+      <div class="v1-try-footer-actions">
+        <button type="button" class="v1-btn" id="m109-save-btn">收进我的防身库</button>
+        <button type="button" class="v1-btn v1-btn-clay" data-open-pro="109">带走 Pro 完整包</button>
+        <button
+          type="button"
+          class="v1-cipher-chip v1-mono"
+          data-copy-text="/quceku 109"
+          data-copy-msg="已复制 CLI 暗号 /quceku 109"
+        >
+          <span>CLI：/quceku 109</span>
+          <span>复制</span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <script id="m109-fixture" type="application/json" set:html={JSON.stringify(data)}></script>
+</V1Layout>
+
+<style>
+  .m109-controls {
+    margin-top: 16px;
+    padding: 18px 20px;
+  }
+
+  .m109-controls-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+
+  .m109-formula-note {
+    margin: 5px 0 0;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .m109-sliders {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .m109-field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .m109-field-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .m109-field-top strong {
+    font-size: 15px;
+    color: var(--ink);
+  }
+
+  .m109-kpi-grid {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .m109-kpi-card {
+    padding: 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .m109-kpi-card.is-highlight {
+    border-color: var(--clay-accent);
+    background: var(--surface);
+  }
+
+  .m109-kpi-k {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .m109-kpi-v {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .m109-kpi-v.is-warn {
+    color: var(--warn);
+  }
+
+  .m109-kpi-v.is-good {
+    color: var(--positive);
+  }
+
+  .m109-kpi-sub {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .m109-table-card {
+    margin-top: 16px;
+    padding: 18px 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .m109-table-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .m109-table-title {
+    margin: 4px 0 0;
+    font-size: 18px;
+    font-weight: 500;
+  }
+
+  .m109-filter-group {
+    display: flex;
+    gap: 8px;
+  }
+
+  .m109-filter-group .is-active {
+    background: var(--ink);
+    color: var(--ink-inverse);
+    border-color: var(--ink);
+  }
+
+  .m109-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .m109-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    min-width: 680px;
+  }
+
+  .m109-table th,
+  .m109-table td {
+    padding: 10px 8px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .m109-table th {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+
+  :global(.m109-row-alert) {
+    background: rgba(158, 52, 34, 0.06);
+  }
+
+  :global(.m109-num-warn) {
+    color: var(--warn);
+    font-weight: 600;
+  }
+
+  :global(.m109-num-good) {
+    color: var(--positive);
+    font-weight: 500;
+  }
+
+  @media (max-width: 1020px) {
+    .m109-sliders {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .m109-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 560px) {
+    .m109-controls,
+    .m109-table-card {
+      padding: 14px;
+    }
+
+    .m109-sliders,
+    .m109-kpi-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  import { readV1State, toggleWeaponSaved } from '../../components/v1/state';
+
+  interface SkuRow {
+    id: string;
+    name: string;
+    price: number;
+    cost: number;
+    packaging: number;
+    shippingInsurance: number;
+    platformRate: number;
+    commissionRate: number;
+    floorPrice: number;
+  }
+
+  interface Fixture109 {
+    defaults: { fullReduction: number; categoryCoupon: number };
+    skus: SkuRow[];
+  }
+
+  const data: Fixture109 = JSON.parse(document.getElementById('m109-fixture')?.textContent || '{}');
+
+  const inFull = document.getElementById('m109-in-full') as HTMLInputElement | null;
+  const inCoupon = document.getElementById('m109-in-coupon') as HTMLInputElement | null;
+  const inComm = document.getElementById('m109-in-comm') as HTMLInputElement | null;
+  const inIns = document.getElementById('m109-in-ins') as HTMLInputElement | null;
+  const inRet = document.getElementById('m109-in-ret') as HTMLInputElement | null;
+  const resetBtn = document.getElementById('m109-reset');
+  const tbody = document.getElementById('m109-tbody');
+  const saveBtn = document.getElementById('m109-save-btn');
+
+  let filterMode: 'all' | 'alert' = 'all';
+
+  function render() {
+    const full = Number(inFull?.value ?? data.defaults.fullReduction);
+    const coupon = Number(inCoupon?.value ?? data.defaults.categoryCoupon);
+    const commPct = Number(inComm?.value ?? 5);
+    const ins = Number(inIns?.value ?? 1);
+    const retPct = Number(inRet?.value ?? 8);
+
+    const setVal = (id: string, txt: string) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = txt;
+    };
+
+    setVal('m109-val-full', `¥${full}`);
+    setVal('m109-val-coupon', `¥${coupon}`);
+    setVal('m109-val-comm', `${commPct}%`);
+    setVal('m109-val-ins', `¥${ins.toFixed(1)}`);
+    setVal('m109-val-ret', `${retPct}%`);
+
+    const commRate = commPct / 100;
+    const retRate = retPct / 100;
+
+    const evaluated = data.skus.map((sku) => {
+      const netPrice = Math.max(0, sku.price - full - coupon);
+      const netRevAfterFee = netPrice * (1 - sku.platformRate - commRate);
+      const profit = (1 - retRate) * (netRevAfterFee - sku.cost) - sku.packaging - ins;
+      const marginPct = netPrice > 0 ? (profit / netPrice) * 100 : -100;
+      const isLoss = profit < 0;
+      const isFloorBreach = netPrice < sku.floorPrice;
+      const isThin = !isLoss && marginPct < 10;
+      return { sku, netPrice, profit, marginPct, isLoss, isFloorBreach, isThin };
+    });
+
+    const lossSkus = evaluated.filter((x) => x.isLoss);
+    const floorSkus = evaluated.filter((x) => x.isFloorBreach);
+    const avgMargin =
+      evaluated.reduce((acc, x) => acc + x.marginPct, 0) / Math.max(1, evaluated.length);
+
+    // 每千单预计止损：若 1000 单均匀落在倒贴款上的单笔均值损失，按全盘 12 款均摊 1000 单测算停报红灯款止损额
+    const stopLossPer1k = Math.round(
+      lossSkus.reduce((acc, x) => acc + Math.abs(x.profit) * (1000 / data.skus.length), 0)
+    );
+    const worstLossPer1k = lossSkus.length
+      ? Math.round(Math.max(...lossSkus.map((x) => Math.abs(x.profit))) * 1000)
+      : 0;
+
+    const lossEl = document.getElementById('m109-loss-count');
+    if (lossEl) {
+      lossEl.textContent = `${lossSkus.length} / ${data.skus.length} 款`;
+      lossEl.className = 'm109-kpi-v v1-mono ' + (lossSkus.length ? 'is-warn' : 'is-good');
+    }
+
+    const floorEl = document.getElementById('m109-floor-count');
+    if (floorEl) {
+      floorEl.textContent = `${floorSkus.length} / ${data.skus.length} 款`;
+      floorEl.className = 'm109-kpi-v v1-mono ' + (floorSkus.length ? 'is-warn' : 'is-good');
+    }
+
+    const avgEl = document.getElementById('m109-avg-margin');
+    if (avgEl) {
+      avgEl.textContent = `${avgMargin.toFixed(1)}%`;
+      avgEl.className = 'm109-kpi-v v1-mono ' + (avgMargin < 10 ? 'is-warn' : 'is-good');
+    }
+
+    const stopEl = document.getElementById('m109-stoploss');
+    const stopNote = document.getElementById('m109-stoploss-note');
+    if (stopEl) {
+      stopEl.textContent = `¥${stopLossPer1k.toLocaleString('zh-CN')}`;
+      stopEl.className = 'm109-kpi-v v1-mono ' + (stopLossPer1k > 0 ? 'is-warn' : 'is-good');
+    }
+    if (stopNote) {
+      stopNote.textContent =
+        stopLossPer1k > 0
+          ? `全盘均摊每千单止损；最亏单款放量千单将倒贴 ¥${worstLossPer1k.toLocaleString('zh-CN')}`
+          : '当前参数下无倒贴 SKU，仍建议盯紧控价红线';
+    }
+
+    const visible =
+      filterMode === 'alert'
+        ? evaluated.filter((x) => x.isLoss || x.isFloorBreach)
+        : evaluated;
+
+    if (tbody) {
+      if (!visible.length) {
+        tbody.innerHTML =
+          '<tr><td colspan="8" style="text-align:center;color:var(--ink-3);padding:20px;">当前参数下暂无红灯预警 SKU。</td></tr>';
+      } else {
+        tbody.innerHTML = visible
+          .map(({ sku, netPrice, profit, marginPct, isLoss, isFloorBreach, isThin }) => {
+            const flags: string[] = [];
+            if (isLoss) flags.push('<span class="v1-tag v1-tag-warn">红灯 · 倒贴</span>');
+            if (isFloorBreach) flags.push('<span class="v1-tag v1-tag-warn">红灯 · 破价</span>');
+            if (!isLoss && !isFloorBreach && isThin)
+              flags.push('<span class="v1-tag v1-tag-clay">黄灯 · 薄利</span>');
+            if (!flags.length) flags.push('<span class="v1-tag v1-tag-good">安全可报</span>');
+
+            const isAlert = isLoss || isFloorBreach;
+            return `
+              <tr class="${isAlert ? 'm109-row-alert' : ''}">
+                <td><strong>${sku.name}</strong> <span class="v1-mono" style="color:var(--ink-3);font-size:11.5px;">${sku.id}</span></td>
+                <td class="v1-mono">¥${sku.price.toFixed(0)}</td>
+                <td class="v1-mono">¥${sku.floorPrice.toFixed(0)}</td>
+                <td class="v1-mono ${isFloorBreach ? 'm109-num-warn' : ''}">¥${netPrice.toFixed(1)}</td>
+                <td class="v1-mono">¥${sku.cost.toFixed(0)}</td>
+                <td class="v1-mono ${isLoss ? 'm109-num-warn' : 'm109-num-good'}">${profit >= 0 ? '+' : ''}¥${profit.toFixed(2)}</td>
+                <td class="v1-mono ${isLoss ? 'm109-num-warn' : isThin ? '' : 'm109-num-good'}">${marginPct.toFixed(1)}%</td>
+                <td style="display:flex;gap:6px;flex-wrap:wrap;">${flags.join('')}</td>
+              </tr>`;
+          })
+          .join('');
+      }
+    }
+  }
+
+  [inFull, inCoupon, inComm, inIns, inRet].forEach((el) => {
+    el?.addEventListener('input', render);
+  });
+
+  resetBtn?.addEventListener('click', () => {
+    if (inFull) inFull.value = String(data.defaults.fullReduction);
+    if (inCoupon) inCoupon.value = String(data.defaults.categoryCoupon);
+    if (inComm) inComm.value = '5';
+    if (inIns) inIns.value = '1';
+    if (inRet) inRet.value = '8';
+    render();
+  });
+
+  document.querySelectorAll('[data-m109-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      filterMode = (btn.getAttribute('data-m109-filter') as 'all' | 'alert') || 'all';
+      document.querySelectorAll('[data-m109-filter]').forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+      render();
+    });
+  });
+
+  function syncSave() {
+    if (!saveBtn) return;
+    const saved = readV1State().savedWeaponIds.includes('109');
+    saveBtn.classList.toggle('is-saved', saved);
+    saveBtn.textContent = saved ? '✓ 已收进防身库' : '收进我的防身库';
+  }
+
+  saveBtn?.addEventListener('click', () => {
+    const { saved } = toggleWeaponSaved('109');
+    const w = window as unknown as { __qucekuToast?: (m: string) => void };
+    if (typeof w.__qucekuToast === 'function') {
+      w.__qucekuToast(saved ? '已收进我的防身库：109 SKU 真实毛利与破价体检器' : '已从防身库移除');
+    }
+  });
+
+  window.addEventListener('quceku:state-change', syncSave);
+  render();
+  syncSave();
+</script>

@@ -1,0 +1,375 @@
+---
+import { withBase } from '../../lib/site';
+
+interface Props {
+  activeNav?: 'today' | 'arsenal' | 'cli' | 'try';
+}
+
+const { activeNav = 'today' } = Astro.props;
+const SHOP_URL = 'https://shop.quceku.app/';
+---
+
+<header class="v1-header">
+  <div class="v1-container v1-header-inner">
+    <a href={withBase('/')} class="v1-brand" aria-label="趣策库首页">
+      <span class="v1-brand-cn">趣策库</span>
+      <span class="v1-brand-sep" aria-hidden="true"></span>
+      <span class="v1-brand-en">QUCEKU</span>
+    </a>
+
+    <nav class="v1-nav-desktop" aria-label="主导航">
+      <a href={withBase('/')} class:list={['v1-nav-link', { 'is-active': activeNav === 'today' }]}>
+        今日内参
+      </a>
+      <a href={withBase('/arsenal/')} class:list={['v1-nav-link', { 'is-active': activeNav === 'arsenal' || activeNav === 'try' }]}>
+        武器库
+      </a>
+      <a href={withBase('/cli/')} class:list={['v1-nav-link', { 'is-active': activeNav === 'cli' }]}>
+        CLI 与安装
+      </a>
+      <button type="button" class="v1-nav-vault" data-open-vault aria-label="打开我的防身库">
+        <span>我的防身库</span>
+        <span class="v1-nav-count v1-num" data-v1-vault-count>0</span>
+      </button>
+      <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" class="v1-nav-link v1-nav-shop">
+        独立商店 <span aria-hidden="true">↗</span>
+      </a>
+    </nav>
+
+    <div class="v1-header-tools">
+      <button
+        type="button"
+        class="v1-vault-compact"
+        data-open-vault
+        aria-label="打开我的防身库"
+      >
+        <span>防身库</span>
+        <span class="v1-nav-count v1-num" data-v1-vault-count>0</span>
+      </button>
+
+      <button
+        type="button"
+        class="v1-icon-btn"
+        id="v1-theme-toggle"
+        aria-label="切换浅色或深色画布"
+        title="切换暖纸浅色 / 暖墨深色"
+      >
+        <svg class="v1-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <svg class="v1-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="v1-icon-btn v1-mobile-trigger"
+        id="v1-mobile-menu-btn"
+        aria-expanded="false"
+        aria-controls="v1-mobile-nav"
+        aria-label="展开导航菜单"
+      >
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M4 7h16M4 12h16M4 17h16"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <nav id="v1-mobile-nav" class="v1-nav-mobile" hidden aria-label="移动端导航">
+    <div class="v1-container v1-nav-mobile-inner">
+      <a href={withBase('/')} class:list={['v1-mobile-link', { 'is-active': activeNav === 'today' }]}>
+        今日内参
+      </a>
+      <a href={withBase('/arsenal/')} class:list={['v1-mobile-link', { 'is-active': activeNav === 'arsenal' || activeNav === 'try' }]}>
+        武器库
+      </a>
+      <a href={withBase('/cli/')} class:list={['v1-mobile-link', { 'is-active': activeNav === 'cli' }]}>
+        CLI 与安装
+      </a>
+      <button type="button" class="v1-mobile-link v1-mobile-btn" data-open-vault>
+        <span>我的防身库</span>
+        <span class="v1-nav-count v1-num" data-v1-vault-count>0</span>
+      </button>
+      <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" class="v1-mobile-link v1-mobile-shop">
+        独立商店 ↗
+      </a>
+    </div>
+  </nav>
+</header>
+
+<style>
+  .v1-header {
+    position: sticky;
+    top: 0;
+    z-index: 400;
+    background: var(--bg-header);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .v1-header-inner {
+    height: var(--header-h);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .v1-brand {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .v1-brand-cn {
+    font-family: var(--font-serif);
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    color: var(--ink);
+  }
+
+  .v1-brand-sep {
+    width: 1px;
+    height: 12px;
+    background: var(--line-strong);
+    align-self: center;
+  }
+
+  .v1-brand-en {
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.14em;
+    color: var(--ink-3);
+  }
+
+  .v1-nav-desktop {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .v1-nav-link {
+    position: relative;
+    padding: 6px 0;
+    font-size: 13.5px;
+    font-weight: 450;
+    color: var(--ink-2);
+    transition: color var(--t-fast);
+    white-space: nowrap;
+  }
+
+  .v1-nav-link:hover,
+  .v1-nav-link.is-active {
+    color: var(--ink);
+  }
+
+  .v1-nav-link.is-active {
+    font-weight: 500;
+  }
+
+  .v1-nav-link.is-active::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 1.5px;
+    background: var(--ink);
+  }
+
+  .v1-nav-shop {
+    color: var(--clay-accent);
+    font-weight: 500;
+  }
+
+  .v1-nav-vault {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .v1-nav-vault:hover {
+    border-color: var(--ink);
+    background: var(--surface-muted);
+  }
+
+  .v1-nav-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: var(--r-pill);
+    background: var(--ink);
+    color: var(--ink-inverse);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .v1-header-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .v1-vault-compact {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 9px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+
+  .v1-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-2);
+    transition: border-color var(--t-fast), color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .v1-icon-btn:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+    background: var(--surface);
+  }
+
+  .v1-sun {
+    display: none;
+  }
+
+  :global(html[data-theme='dark']) .v1-sun {
+    display: block;
+  }
+
+  :global(html[data-theme='dark']) .v1-moon {
+    display: none;
+  }
+
+  .v1-mobile-trigger {
+    display: none;
+  }
+
+  .v1-nav-mobile {
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .v1-nav-mobile-inner {
+    display: flex;
+    flex-direction: column;
+    padding-top: 6px;
+    padding-bottom: 14px;
+  }
+
+  .v1-mobile-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 2px;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+    color: var(--ink-2);
+    background: transparent;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    text-align: left;
+  }
+
+  .v1-mobile-link:last-child {
+    border-bottom: none;
+  }
+
+  .v1-mobile-link.is-active {
+    color: var(--ink);
+    font-weight: 500;
+  }
+
+  .v1-mobile-shop {
+    color: var(--clay-accent);
+    font-weight: 500;
+  }
+
+  @media (max-width: 900px) {
+    .v1-nav-desktop {
+      display: none;
+    }
+
+    .v1-vault-compact,
+    .v1-mobile-trigger {
+      display: inline-flex;
+    }
+  }
+
+  @media (max-width: 440px) {
+    .v1-brand-sep,
+    .v1-brand-en {
+      display: none;
+    }
+  }
+</style>
+
+<script is:inline>
+  (function () {
+    var toggle = document.getElementById('v1-theme-toggle');
+    if (toggle) {
+      toggle.addEventListener('click', function () {
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        var next = isDark ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try {
+          localStorage.setItem('ecom-space-theme', next);
+        } catch (_) {}
+      });
+    }
+
+    var menuBtn = document.getElementById('v1-mobile-menu-btn');
+    var mobileNav = document.getElementById('v1-mobile-nav');
+    if (menuBtn && mobileNav) {
+      menuBtn.addEventListener('click', function () {
+        var expanded = menuBtn.getAttribute('aria-expanded') === 'true';
+        menuBtn.setAttribute('aria-expanded', String(!expanded));
+        mobileNav.hidden = expanded;
+      });
+      mobileNav.addEventListener('click', function (e) {
+        if (e.target instanceof Element && (e.target.closest('a') || e.target.closest('button'))) {
+          menuBtn.setAttribute('aria-expanded', 'false');
+          mobileNav.hidden = true;
+        }
+      });
+    }
+  })();
+</script>

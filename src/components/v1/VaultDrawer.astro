@@ -1,0 +1,510 @@
+---
+import { briefs, cases, weapons } from '../../data/v1';
+import { withBase } from '../../lib/site';
+
+const vaultCatalog = {
+  weapons: weapons.map((w) => ({
+    id: w.id,
+    cipher: w.cipher,
+    name: w.name,
+    route: withBase(w.route),
+    format: w.format,
+    painTags: w.painTags,
+  })),
+  cases: cases.map((c) => ({
+    id: c.id,
+    background: c.background,
+    tools: c.tools,
+    path: c.path,
+    avoidIf: c.avoidIf,
+  })),
+  briefs: briefs.map((b) => ({
+    id: b.id,
+    level: b.level,
+    label: b.label,
+    title: b.title,
+    verdict: b.verdict,
+  })),
+};
+---
+
+<div id="v1-vault-drawer" class="v1-drawer-root" hidden aria-hidden="true">
+  <div class="v1-drawer-backdrop" data-close-vault></div>
+
+  <aside class="v1-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="v1-vault-title">
+    <div class="v1-drawer-head">
+      <div>
+        <span class="v1-kicker">PRIVATE VAULT · 私人资产</span>
+        <h2 id="v1-vault-title" class="v1-drawer-title">我的防身库</h2>
+      </div>
+      <button type="button" class="v1-drawer-close" data-close-vault aria-label="关闭我的防身库">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div class="v1-drawer-summary v1-num">
+      <span>已收武器 <strong id="v1-vault-weapons-n">0</strong> 件</span>
+      <span class="v1-status-dot">·</span>
+      <span>备选方向 <strong id="v1-vault-cases-n">0</strong> 条</span>
+      <span class="v1-status-dot">·</span>
+      <span>标记有用 <strong id="v1-vault-briefs-n">0</strong> 条</span>
+    </div>
+
+    <div class="v1-drawer-body">
+      <section class="v1-drawer-sec" aria-labelledby="vault-sec-weapons">
+        <div class="v1-drawer-sec-head">
+          <h3 id="vault-sec-weapons">已收武器</h3>
+          <a href={withBase('/arsenal/')} class="v1-drawer-link">浏览全部 7 件 →</a>
+        </div>
+        <div id="v1-vault-weapons-list" class="v1-drawer-list"></div>
+      </section>
+
+      <section class="v1-drawer-sec" aria-labelledby="vault-sec-cases">
+        <div class="v1-drawer-sec-head">
+          <h3 id="vault-sec-cases">已留备选方向</h3>
+        </div>
+        <div id="v1-vault-cases-list" class="v1-drawer-list"></div>
+      </section>
+
+      <section class="v1-drawer-sec" aria-labelledby="vault-sec-briefs">
+        <div class="v1-drawer-sec-head">
+          <h3 id="vault-sec-briefs">标记「跟我有关」的降噪条目</h3>
+        </div>
+        <div id="v1-vault-briefs-list" class="v1-drawer-list"></div>
+      </section>
+    </div>
+
+    <div class="v1-drawer-foot">
+      <p class="v1-drawer-note">
+        所有收藏保存在当前浏览器本机，不上传云端。搭配 <a href={withBase('/cli/')} class="v1-inline-anchor">quceku CLI</a> 可把红线与快照沉淀到本机 <span class="v1-mono">~/.quceku/</span>。
+      </p>
+      <div class="v1-drawer-foot-actions">
+        <button type="button" class="v1-btn v1-btn-sm v1-btn-primary" data-open-pro="108">
+          带走 Pro 完整包
+        </button>
+        <a href={withBase('/cli/')} class="v1-btn v1-btn-sm">CLI 安装说明</a>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script id="v1-vault-catalog" type="application/json" set:html={JSON.stringify(vaultCatalog)}></script>
+
+<style>
+  .v1-drawer-root {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .v1-drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--backdrop);
+  }
+
+  .v1-drawer-panel {
+    position: relative;
+    z-index: 1;
+    width: min(460px, 100vw);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border-left: 1px solid var(--line-strong);
+  }
+
+  .v1-drawer-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .v1-drawer-title {
+    margin: 4px 0 0;
+    font-size: 21px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .v1-drawer-close {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-2);
+  }
+
+  .v1-drawer-close:hover {
+    border-color: var(--line-strong);
+    color: var(--ink);
+    background: var(--surface);
+  }
+
+  .v1-drawer-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 22px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .v1-drawer-summary strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .v1-drawer-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 18px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .v1-drawer-sec-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .v1-drawer-sec-head h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .v1-drawer-link {
+    font-size: 12px;
+    color: var(--clay-accent);
+  }
+
+  .v1-drawer-link:hover {
+    text-decoration: underline;
+  }
+
+  .v1-drawer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  :global(.v1-vault-empty) {
+    margin: 0;
+    padding: 13px 14px;
+    border-radius: var(--r-md);
+    border: 1px dashed var(--line-strong);
+    background: var(--surface);
+    font-size: 12.5px;
+    color: var(--ink-3);
+    line-height: 1.55;
+  }
+
+  :global(.v1-vault-item) {
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  :global(.v1-vault-item-top) {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  :global(.v1-vault-item-title) {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1.36;
+  }
+
+  :global(.v1-vault-item-sub) {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    line-height: 1.55;
+  }
+
+  :global(.v1-vault-avoid) {
+    margin: 0;
+    padding: 7px 10px;
+    border-left: 2px solid var(--clay-accent);
+    background: var(--bg);
+    font-size: 12px;
+    color: var(--ink-2);
+    line-height: 1.5;
+  }
+
+  :global(.v1-vault-item-actions) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-top: 4px;
+  }
+
+  :global(.v1-vault-remove) {
+    border: none;
+    background: transparent;
+    padding: 2px 4px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  :global(.v1-vault-remove:hover) {
+    color: var(--warn);
+    text-decoration: underline;
+  }
+
+  .v1-drawer-foot {
+    padding: 14px 22px 18px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .v1-drawer-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--ink-2);
+    line-height: 1.58;
+  }
+
+  .v1-inline-anchor {
+    color: var(--clay-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .v1-drawer-foot-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+</style>
+
+<script>
+  import { readV1State, updateV1State, getVaultCount } from './state';
+
+  interface VaultCatalog {
+    weapons: { id: string; cipher: string; name: string; route: string; format: string; painTags: string[] }[];
+    cases: { id: string; background: string; tools: string; path: string; avoidIf: string }[];
+    briefs: { id: string; level: string; label: string; title: string; verdict: string }[];
+  }
+
+  const root = document.getElementById('v1-vault-drawer');
+  const catalogEl = document.getElementById('v1-vault-catalog');
+  const weaponsList = document.getElementById('v1-vault-weapons-list');
+  const casesList = document.getElementById('v1-vault-cases-list');
+  const briefsList = document.getElementById('v1-vault-briefs-list');
+  const weaponsN = document.getElementById('v1-vault-weapons-n');
+  const casesN = document.getElementById('v1-vault-cases-n');
+  const briefsN = document.getElementById('v1-vault-briefs-n');
+
+  const catalog: VaultCatalog = catalogEl?.textContent
+    ? JSON.parse(catalogEl.textContent)
+    : { weapons: [], cases: [], briefs: [] };
+
+  function esc(str: string): string {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderVault() {
+    const state = readV1State();
+    const totalCount = getVaultCount(state);
+
+    document.querySelectorAll('[data-v1-vault-count]').forEach((el) => {
+      el.textContent = String(totalCount);
+    });
+
+    const savedWeapons = state.savedWeaponIds
+      .map((id) => catalog.weapons.find((w) => w.id === id))
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    const savedCases = state.savedCaseIds
+      .map((id) => catalog.cases.find((c) => c.id === id))
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    const usefulBriefs = state.usefulBriefIds
+      .map((id) => catalog.briefs.find((b) => b.id === id))
+      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    if (weaponsN) weaponsN.textContent = String(savedWeapons.length);
+    if (casesN) casesN.textContent = String(savedCases.length);
+    if (briefsN) briefsN.textContent = String(usefulBriefs.length);
+
+    if (weaponsList) {
+      weaponsList.innerHTML = savedWeapons.length
+        ? savedWeapons
+            .map(
+              (w) => `
+          <article class="v1-vault-item">
+            <div class="v1-vault-item-top">
+              <h4 class="v1-vault-item-title">${esc(w.name)}</h4>
+              <span class="v1-tag v1-mono">暗号 ${esc(w.cipher)}</span>
+            </div>
+            <p class="v1-vault-item-sub">${esc(w.format)}</p>
+            <div class="v1-vault-item-actions">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <a class="v1-btn v1-btn-sm v1-btn-primary" href="${esc(w.route)}">30 秒试玩 →</a>
+                <button type="button" class="v1-btn v1-btn-sm" data-open-pro="${esc(w.id)}">Pro 完整包</button>
+              </div>
+              <button type="button" class="v1-vault-remove" data-vault-rm-weapon="${esc(w.id)}">移除</button>
+            </div>
+          </article>`
+            )
+            .join('')
+        : '<p class="v1-vault-empty">还没有收入武器。去首页或武器库挑一件顺手的，点「收进我的防身库」就能留在这里。</p>';
+    }
+
+    if (casesList) {
+      casesList.innerHTML = savedCases.length
+        ? savedCases
+            .map(
+              (c) => `
+          <article class="v1-vault-item">
+            <div class="v1-vault-item-top">
+              <h4 class="v1-vault-item-title">${esc(c.background)}</h4>
+              <span class="v1-tag">${esc(c.tools)}</span>
+            </div>
+            <p class="v1-vault-item-sub">${esc(c.path)}</p>
+            <p class="v1-vault-avoid"><strong>哪类人别碰：</strong>${esc(c.avoidIf)}</p>
+            <div class="v1-vault-item-actions">
+              <span class="v1-kicker">备选方向</span>
+              <button type="button" class="v1-vault-remove" data-vault-rm-case="${esc(c.id)}">移除</button>
+            </div>
+          </article>`
+            )
+            .join('')
+        : '<p class="v1-vault-empty">还没有留存备选方向。看到同路人的合适路径，可以点「留作备选方向」慢慢攒着。</p>';
+    }
+
+    if (briefsList) {
+      briefsList.innerHTML = usefulBriefs.length
+        ? usefulBriefs
+            .map(
+              (b) => `
+          <article class="v1-vault-item">
+            <div class="v1-vault-item-top">
+              <h4 class="v1-vault-item-title">${esc(b.title)}</h4>
+              <span class="v1-tag">${esc(b.label)}</span>
+            </div>
+            <p class="v1-vault-item-sub">${esc(b.verdict)}</p>
+            <div class="v1-vault-item-actions">
+              <span class="v1-kicker">已标记跟我有关</span>
+              <button type="button" class="v1-vault-remove" data-vault-rm-brief="${esc(b.id)}">移除</button>
+            </div>
+          </article>`
+            )
+            .join('')
+        : '<p class="v1-vault-empty">在今日内参点击「跟我有关」的判定条目会集中留在这里，方便开会或复盘前翻看。</p>';
+    }
+  }
+
+  function openVault() {
+    if (!root) return;
+    renderVault();
+    root.hidden = false;
+    root.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeVault() {
+    if (!root) return;
+    root.hidden = true;
+    root.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+  }
+
+  document.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+
+    if (target.closest('[data-open-vault]')) {
+      e.preventDefault();
+      openVault();
+      return;
+    }
+
+    if (target.closest('[data-close-vault]')) {
+      e.preventDefault();
+      closeVault();
+      return;
+    }
+
+    const rmWeapon = target.closest('[data-vault-rm-weapon]');
+    if (rmWeapon) {
+      const id = rmWeapon.getAttribute('data-vault-rm-weapon') || '';
+      updateV1State((prev) => ({
+        ...prev,
+        savedWeaponIds: prev.savedWeaponIds.filter((x) => x !== id),
+      }));
+      return;
+    }
+
+    const rmCase = target.closest('[data-vault-rm-case]');
+    if (rmCase) {
+      const id = rmCase.getAttribute('data-vault-rm-case') || '';
+      updateV1State((prev) => ({
+        ...prev,
+        savedCaseIds: prev.savedCaseIds.filter((x) => x !== id),
+      }));
+      return;
+    }
+
+    const rmBrief = target.closest('[data-vault-rm-brief]');
+    if (rmBrief) {
+      const id = rmBrief.getAttribute('data-vault-rm-brief') || '';
+      updateV1State((prev) => ({
+        ...prev,
+        usefulBriefIds: prev.usefulBriefIds.filter((x) => x !== id),
+      }));
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && root && !root.hidden) {
+      closeVault();
+    }
+  });
+
+  window.addEventListener('quceku:state-change', renderVault);
+  renderVault();
+</script>

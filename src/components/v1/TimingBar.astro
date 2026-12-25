@@ -1,0 +1,39 @@
+---
+interface Props {
+  sourceUpdatedAt: string;
+  executedAt: string;
+  contentCutoffAt: string;
+  note?: string;
+}
+
+const {
+  sourceUpdatedAt,
+  executedAt,
+  contentCutoffAt,
+  note = '虚构脱敏样本 · 正式版数据仅留本机',
+} = Astro.props;
+
+function formatCnTime(iso: string): string {
+  const match = iso.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+  if (match) return `${match[1]} ${match[2]}`;
+  return iso;
+}
+---
+
+<div class="v1-timing-bar v1-num" role="status" aria-label="口径时间状态">
+  <div class="v1-timing-items">
+    <span class="v1-timing-item">
+      <span class="v1-timing-k">源数据更新</span>
+      <span class="v1-timing-v">{formatCnTime(sourceUpdatedAt)}</span>
+    </span>
+    <span class="v1-timing-item">
+      <span class="v1-timing-k">任务执行时间</span>
+      <span class="v1-timing-v">{formatCnTime(executedAt)}</span>
+    </span>
+    <span class="v1-timing-item">
+      <span class="v1-timing-k">内容截止时间</span>
+      <span class="v1-timing-v">{formatCnTime(contentCutoffAt)}</span>
+    </span>
+  </div>
+  <span class="v1-timing-note">{note}</span>
+</div>
