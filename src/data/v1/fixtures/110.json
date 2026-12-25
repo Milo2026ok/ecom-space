@@ -1,0 +1,52 @@
+{
+  "weaponId": "110",
+  "fictional": true,
+  "sourceUpdatedAt": "2026-12-26T08:30:00+08:00",
+  "executedAt": "2026-12-26T08:52:00+08:00",
+  "contentCutoffAt": "2026-12-25T23:59:00+08:00",
+  "periodDays": 30,
+  "pxi": 4.74,
+  "total": 320,
+  "clusters": [
+    {
+      "reason": "仓库",
+      "count": 105,
+      "sample": "外箱完好，篮角压扁了"
+    },
+    {
+      "reason": "美工",
+      "count": 83,
+      "sample": "实物颜色比首图深"
+    },
+    {
+      "reason": "尺码",
+      "count": 96,
+      "sample": "柜子放不下，没算提手宽度"
+    },
+    {
+      "reason": "异常待核",
+      "count": 36,
+      "sample": "同一件重复提交退货申请"
+    }
+  ],
+  "tickets": [
+    {
+      "owner": "仓库",
+      "issue": "篮角压扁",
+      "action": "出库加护角，抽查首批 20 箱",
+      "check": "记录破损件数"
+    },
+    {
+      "owner": "美工",
+      "issue": "颜色偏差",
+      "action": "补自然光实拍与含把手尺寸图",
+      "check": "核对三款尺寸"
+    },
+    {
+      "owner": "客服",
+      "issue": "重复申请",
+      "action": "逐单核对售后流水与物流凭据",
+      "check": "标记合并结果，保留争议单"
+    }
+  ]
+}

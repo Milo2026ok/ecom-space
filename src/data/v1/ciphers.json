@@ -1,0 +1,58 @@
+[
+  {
+    "cipher": "108",
+    "weaponId": "108",
+    "name": "日销 + 推广异常诊断轻量离线看板",
+    "route": "/try/108-daily-ops-board/",
+    "command": "/quceku 108",
+    "summary": "虚构家居店 7 天脱敏交互试玩 + 早会截图"
+  },
+  {
+    "cipher": "109",
+    "weaponId": "109",
+    "name": "SKU 真实毛利与越价/破价体检器",
+    "route": "/try/109-sku-margin/",
+    "command": "/quceku 109",
+    "summary": "12 SKU 叠券红灯试玩"
+  },
+  {
+    "cipher": "110",
+    "weaponId": "110",
+    "name": "近 30 天退货差评与体验分(PXI)止血归因",
+    "route": "/try/110-pxi-returns/",
+    "command": "/quceku 110",
+    "summary": "320 条脱敏聚类演示"
+  },
+  {
+    "cipher": "111",
+    "weaponId": "111",
+    "name": "多平台导表拼日报/周会一页纸",
+    "route": "/try/111-weekly-report/",
+    "command": "/quceku 111",
+    "summary": "3 平台合并对比预览"
+  },
+  {
+    "cipher": "112",
+    "weaponId": "112",
+    "name": "滞销/临期 SKU 搭赠与清仓止损计算卡",
+    "route": "/try/112-clearance/",
+    "command": "/quceku 112",
+    "summary": "单品 3 种清仓打法对比"
+  },
+  {
+    "cipher": "113",
+    "weaponId": "113",
+    "name": "竞品详情与问答痛点拆解 → 主图卖点重排卡",
+    "route": "/try/113-selling-points/",
+    "command": "/quceku 113",
+    "summary": "1 款日用品样本重排前后对比"
+  },
+  {
+    "cipher": "114",
+    "weaponId": "114",
+    "name": "直播/大促防踩坑手卡与客服异议避雷包",
+    "route": "/try/114-live-promo-handcard/",
+    "command": "/quceku 114",
+    "summary": "脱敏机制表 30 秒生成 10 行防嘴瓢卡"
+  }
+]

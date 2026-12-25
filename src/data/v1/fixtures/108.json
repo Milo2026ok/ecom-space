@@ -1,0 +1,471 @@
+{
+  "weaponId": "108",
+  "fictional": true,
+  "sourceUpdatedAt": "2026-12-26T08:30:00+08:00",
+  "executedAt": "2026-12-26T08:52:00+08:00",
+  "contentCutoffAt": "2026-12-25T23:59:00+08:00",
+  "shop": "禾木居家旗舰店",
+  "days": [
+    {
+      "date": "2026-12-19",
+      "sales": 88000,
+      "orders": 880,
+      "visitors": 17600,
+      "conversionPct": 5,
+      "adSpend": 6400,
+      "links": [
+        {
+          "id": "A",
+          "name": "主推款 A",
+          "sales": 42000,
+          "orders": 420,
+          "visitors": 8400,
+          "searchVisitors": 4200,
+          "impressions": 50000,
+          "clicks": 1750,
+          "ctrPct": 3.5,
+          "adSpend": 3500
+        },
+        {
+          "id": "B",
+          "name": "老款 B",
+          "sales": 26000,
+          "orders": 260,
+          "visitors": 5200,
+          "searchVisitors": 2080,
+          "impressions": 40000,
+          "clicks": 1000,
+          "ctrPct": 2.5,
+          "adSpend": 2000
+        },
+        {
+          "id": "C",
+          "name": "长尾款 C",
+          "sales": 20000,
+          "orders": 200,
+          "visitors": 4000,
+          "searchVisitors": 1600,
+          "impressions": 30000,
+          "clicks": 450,
+          "ctrPct": 1.5,
+          "adSpend": 900
+        }
+      ]
+    },
+    {
+      "date": "2026-12-20",
+      "sales": 94000,
+      "orders": 940,
+      "visitors": 18800,
+      "conversionPct": 5,
+      "adSpend": 6160,
+      "links": [
+        {
+          "id": "A",
+          "name": "主推款 A",
+          "sales": 46000,
+          "orders": 460,
+          "visitors": 9200,
+          "searchVisitors": 4600,
+          "impressions": 50000,
+          "clicks": 1700,
+          "ctrPct": 3.4,
+          "adSpend": 3400
+        },
+        {
+          "id": "B",
+          "name": "老款 B",
+          "sales": 26500,
+          "orders": 265,
+          "visitors": 5300,
+          "searchVisitors": 2120,
+          "impressions": 40000,
+          "clicks": 960,
+          "ctrPct": 2.4,
+          "adSpend": 1920
+        },
+        {
+          "id": "C",
+          "name": "长尾款 C",
+          "sales": 21500,
+          "orders": 215,
+          "visitors": 4300,
+          "searchVisitors": 1720,
+          "impressions": 30000,
+          "clicks": 420,
+          "ctrPct": 1.4,
+          "adSpend": 840
+        }
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "sales": 96400,
+      "orders": 964,
+      "visitors": 19280,
+      "conversionPct": 5,
+      "adSpend": 6640,
+      "links": [
+        {
+          "id": "A",
+          "name": "主推款 A",
+          "sales": 46500,
+          "orders": 465,
+          "visitors": 9300,
+          "searchVisitors": 4700,
+          "impressions": 50000,
+          "clicks": 1800,
+          "ctrPct": 3.6,
+          "adSpend": 3600
+        },
+        {
+          "id": "B",
+          "name": "老款 B",
+          "sales": 27900,
+          "orders": 279,
+          "visitors": 5580,
+          "searchVisitors": 2232,
+          "impressions": 40000,
+          "clicks": 1040,
+          "ctrPct": 2.6,
+          "adSpend": 2080
+        },
+        {
+          "id": "C",
+          "name": "长尾款 C",
+          "sales": 22000,
+          "orders": 220,
+          "visitors": 4400,
+          "searchVisitors": 1760,
+          "impressions": 30000,
+          "clicks": 480,
+          "ctrPct": 1.6,
+          "adSpend": 960
+        }
+      ]
+    },
+    {
+      "date": "2026-12-22",
+      "sales": 99400,
+      "orders": 994,
+      "visitors": 19880,
+      "conversionPct": 5,
+      "adSpend": 5920,
+      "links": [
+        {
+          "id": "A",
+          "name": "主推款 A",
+          "sales": 48000,
+          "orders": 480,
+          "visitors": 9600,
+          "searchVisitors": 4800,
+          "impressions": 50000,
+          "clicks": 1650,
+          "ctrPct": 3.3,
+          "adSpend": 3300
+        },
+        {
+          "id": "B",
+          "name": "老款 B",
+          "sales": 29000,
+          "orders": 290,
+          "visitors": 5800,
+          "searchVisitors": 2320,
+          "impressions": 40000,
+          "clicks": 920,
+          "ctrPct": 2.3,
+          "adSpend": 1840
+        },
+        {
+          "id": "C",
+          "name": "长尾款 C",
+          "sales": 22400,
+          "orders": 224,
+          "visitors": 4480,
+          "searchVisitors": 1792,
+          "impressions": 30000,
+          "clicks": 390,
+          "ctrPct": 1.3,
+          "adSpend": 780
+        }
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "sales": 100200,
+      "orders": 1002,
+      "visitors": 20040,
+      "conversionPct": 5,
+      "adSpend": 6160,
+      "links": [
+        {
+          "id": "A",
+          "name": "主推款 A",
+          "sales": 49000,
+          "orders": 490,
+          "visitors": 9800,
+          "searchVisitors": 4900,
+          "impressions": 50000,
+          "clicks": 1700,
+          "ctrPct": 3.4,
+          "adSpend": 3400
+        },
+        {
+          "id": "B",
+          "name": "老款 B",
+          "sales": 30000,
+          "orders": 300,
+          "visitors": 6000,
+          "searchVisitors": 2400,
+          "impressions": 40000,
+          "clicks": 960,
+          "ctrPct": 2.4,
+          "adSpend": 1920
+        },
+        {
+          "id": "C",
+          "name": "长尾款 C",
+          "sales": 21200,
+          "orders": 212,
+          "visitors": 4240,
+          "searchVisitors": 1696,
+          "impressions": 30000,
+          "clicks": 420,
+          "ctrPct": 1.4,
+          "adSpend": 840
+        }
+      ]
+    },
+    {
+      "date": "2026-12-24",
+      "sales": 100000,
+      "orders": 1000,
+      "visitors": 20000,
+      "conversionPct": 5,
+      "adSpend": 6160,
+      "links": [
+        {
+          "id": "A",
+          "name": "主推款 A",
+          "sales": 50000,
+          "orders": 500,
+          "visitors": 10000,
+          "searchVisitors": 5000,
+          "impressions": 50000,
+          "clicks": 1700,
+          "ctrPct": 3.4,
+          "adSpend": 3400
+        },
+        {
+          "id": "B",
+          "name": "老款 B",
+          "sales": 30000,
+          "orders": 300,
+          "visitors": 6000,
+          "searchVisitors": 2400,
+          "impressions": 40000,
+          "clicks": 960,
+          "ctrPct": 2.4,
+          "adSpend": 1920
+        },
+        {
+          "id": "C",
+          "name": "长尾款 C",
+          "sales": 20000,
+          "orders": 200,
+          "visitors": 4000,
+          "searchVisitors": 1600,
+          "impressions": 30000,
+          "clicks": 420,
+          "ctrPct": 1.4,
+          "adSpend": 840
+        }
+      ]
+    },
+    {
+      "date": "2026-12-25",
+      "sales": 81300,
+      "orders": 812,
+      "visitors": 17740,
+      "conversionPct": 4.58,
+      "adSpend": 5920,
+      "links": [
+        {
+          "id": "A",
+          "name": "主推款 A",
+          "sales": 39000,
+          "orders": 390,
+          "visitors": 8300,
+          "searchVisitors": 3450,
+          "impressions": 50000,
+          "clicks": 1650,
+          "ctrPct": 3.3,
+          "adSpend": 3300
+        },
+        {
+          "id": "B",
+          "name": "老款 B",
+          "sales": 26040,
+          "orders": 260,
+          "visitors": 5700,
+          "searchVisitors": 2080,
+          "impressions": 40000,
+          "clicks": 920,
+          "ctrPct": 2.3,
+          "adSpend": 1840
+        },
+        {
+          "id": "C",
+          "name": "长尾款 C",
+          "sales": 16260,
+          "orders": 162,
+          "visitors": 3740,
+          "searchVisitors": 1296,
+          "impressions": 30000,
+          "clicks": 390,
+          "ctrPct": 1.3,
+          "adSpend": 780
+        }
+      ]
+    }
+  ],
+  "returns": [
+    {
+      "date": "2026-12-19",
+      "linkId": "A",
+      "refund": 1000,
+      "count": 10
+    },
+    {
+      "date": "2026-12-19",
+      "linkId": "B",
+      "refund": 1100,
+      "count": 11
+    },
+    {
+      "date": "2026-12-19",
+      "linkId": "C",
+      "refund": 1200,
+      "count": 12
+    },
+    {
+      "date": "2026-12-20",
+      "linkId": "A",
+      "refund": 1100,
+      "count": 11
+    },
+    {
+      "date": "2026-12-20",
+      "linkId": "B",
+      "refund": 1200,
+      "count": 12
+    },
+    {
+      "date": "2026-12-20",
+      "linkId": "C",
+      "refund": 1300,
+      "count": 13
+    },
+    {
+      "date": "2026-12-21",
+      "linkId": "A",
+      "refund": 1200,
+      "count": 12
+    },
+    {
+      "date": "2026-12-21",
+      "linkId": "B",
+      "refund": 1300,
+      "count": 13
+    },
+    {
+      "date": "2026-12-21",
+      "linkId": "C",
+      "refund": 1400,
+      "count": 14
+    },
+    {
+      "date": "2026-12-22",
+      "linkId": "A",
+      "refund": 1300,
+      "count": 13
+    },
+    {
+      "date": "2026-12-22",
+      "linkId": "B",
+      "refund": 1400,
+      "count": 14
+    },
+    {
+      "date": "2026-12-22",
+      "linkId": "C",
+      "refund": 1500,
+      "count": 15
+    },
+    {
+      "date": "2026-12-23",
+      "linkId": "A",
+      "refund": 1400,
+      "count": 14
+    },
+    {
+      "date": "2026-12-23",
+      "linkId": "B",
+      "refund": 1500,
+      "count": 15
+    },
+    {
+      "date": "2026-12-23",
+      "linkId": "C",
+      "refund": 1600,
+      "count": 16
+    },
+    {
+      "date": "2026-12-24",
+      "linkId": "A",
+      "refund": 1500,
+      "count": 15
+    },
+    {
+      "date": "2026-12-24",
+      "linkId": "B",
+      "refund": 1600,
+      "count": 16
+    },
+    {
+      "date": "2026-12-24",
+      "linkId": "C",
+      "refund": 1700,
+      "count": 17
+    },
+    {
+      "date": "2026-12-25",
+      "linkId": "A",
+      "refund": 1600,
+      "count": 16
+    },
+    {
+      "date": "2026-12-25",
+      "linkId": "B",
+      "refund": 1700,
+      "count": 17
+    },
+    {
+      "date": "2026-12-25",
+      "linkId": "C",
+      "refund": 1800,
+      "count": 18
+    }
+  ],
+  "diagnosis": {
+    "date": "2026-12-25",
+    "salesChangePct": -18.7,
+    "topLossSharePct": 80,
+    "linkIds": [
+      "A",
+      "B"
+    ],
+    "searchChangePctA": -31,
+    "missingReturns": "暂不估算"
+  }
+}

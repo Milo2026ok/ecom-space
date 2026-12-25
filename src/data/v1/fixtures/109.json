@@ -1,0 +1,145 @@
+{
+  "weaponId": "109",
+  "fictional": true,
+  "sourceUpdatedAt": "2026-12-26T08:30:00+08:00",
+  "executedAt": "2026-12-26T08:52:00+08:00",
+  "contentCutoffAt": "2026-12-25T23:59:00+08:00",
+  "defaults": {
+    "fullReduction": 10,
+    "categoryCoupon": 5
+  },
+  "skus": [
+    {
+      "id": "HM-1",
+      "name": "收纳篮小",
+      "price": 65,
+      "cost": 46,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 53
+    },
+    {
+      "id": "HM-2",
+      "name": "棉拖小",
+      "price": 67,
+      "cost": 49,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 54
+    },
+    {
+      "id": "HM-3",
+      "name": "桌垫小",
+      "price": 69,
+      "cost": 35,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 55
+    },
+    {
+      "id": "HM-4",
+      "name": "盖毯小",
+      "price": 71,
+      "cost": 36,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 56
+    },
+    {
+      "id": "HM-5",
+      "name": "收纳篮中",
+      "price": 73,
+      "cost": 37,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 57
+    },
+    {
+      "id": "HM-6",
+      "name": "棉拖中",
+      "price": 75,
+      "cost": 38,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 58
+    },
+    {
+      "id": "HM-7",
+      "name": "桌垫中",
+      "price": 77,
+      "cost": 39,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 59
+    },
+    {
+      "id": "HM-8",
+      "name": "盖毯中",
+      "price": 79,
+      "cost": 40,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 60
+    },
+    {
+      "id": "HM-9",
+      "name": "收纳篮大",
+      "price": 81,
+      "cost": 41,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 61
+    },
+    {
+      "id": "HM-10",
+      "name": "棉拖大",
+      "price": 83,
+      "cost": 42,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 62
+    },
+    {
+      "id": "HM-11",
+      "name": "桌垫大",
+      "price": 85,
+      "cost": 43,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 63
+    },
+    {
+      "id": "HM-12",
+      "name": "盖毯大",
+      "price": 87,
+      "cost": 44,
+      "packaging": 2,
+      "shippingInsurance": 1,
+      "platformRate": 0.05,
+      "commissionRate": 0.05,
+      "floorPrice": 64
+    }
+  ]
+}
