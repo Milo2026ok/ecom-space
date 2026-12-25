@@ -1,0 +1,290 @@
+---
+import { getCollection } from 'astro:content';
+import SubLayout from '../../components/v1-sub/SubLayout.astro';
+import { weapons } from '../../data/v1';
+import { ROLES } from '../../data/roles';
+import { withBase } from '../../lib/site';
+
+const liveSkills = (await getCollection('skills'))
+  .filter((s) => s.data.readiness === 'live')
+  .sort((a, b) => (a.data.featuredRank ?? 99) - (b.data.featuredRank ?? 99));
+
+const playbooks = (await getCollection('playbooks')).sort(
+  (a, b) => (a.data.order ?? 99) - (b.data.order ?? 99)
+);
+
+const articles = (await getCollection('articles')).sort(
+  (a, b) => (a.data.featuredRank ?? 99) - (b.data.featuredRank ?? 99)
+);
+---
+
+<SubLayout
+  title="武器库"
+  description="趣策库首批 7 件首单硬通货武器（暗号 108–114）、5 大岗位工作台、3 篇独立打法、免费保本 ROI 计算器、3 个已上线开源 Skill 与 6 篇实操文章。"
+  activeNav="arsenal"
+>
+  <div class="v1s-container">
+    <nav class="v1s-crumbs" aria-label="面包屑">
+      <a href={withBase('/')}>今日内参</a>
+      <span>/</span>
+      <span>武器库</span>
+    </nav>
+
+    <header class="v1s-hero">
+      <span class="v1s-kicker">ARSENAL · 现成防身武器库</span>
+      <h1 class="v1s-title">专抓「最贵」与「最烦」的现成武器，先试玩再带走</h1>
+      <p class="v1s-lead">
+        所有武器均先提供 30 秒脱敏在线试玩，数据 100% 留在本机；觉得顺手再收进我的防身库。下方同步收纳五大岗位工作台、独立打法、ROI 计算器与已上线公开资产。
+      </p>
+    </header>
+
+    <!-- 1. 首批 7 件首单硬通货武器（暗号 108–114） -->
+    <section class="v1s-section" id="core-weapons" aria-label="首批 7 件首单硬通货武器">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">FLAGSHIP 07 · 暗号 108–114</span>
+          <h2 class="v1s-section-title">首批 7 件首单硬通货武器</h2>
+          <p class="v1s-section-desc">
+            按真实卡住的痛点瞬间轻筛选；前 3 件（108 / 109 / 110）自带 CLI 本地离线实战引擎。
+          </p>
+        </div>
+        <a href={withBase('/cli/')} class="v1s-btn v1s-btn-sm">
+          装进 AI 办公助手 →
+        </a>
+      </div>
+
+      <div class="v1s-chips" role="tablist" aria-label="按痛点筛选武器">
+        <button type="button" class="v1s-chip is-active" data-arsenal-filter="all" role="tab" aria-selected="true">
+          全部（7）
+        </button>
+        <button type="button" class="v1s-chip" data-arsenal-filter="最贵" role="tab" aria-selected="false">
+          最贵的问题
+        </button>
+        <button type="button" class="v1s-chip" data-arsenal-filter="最烦" role="tab" aria-selected="false">
+          最烦的脏活
+        </button>
+        <button type="button" class="v1s-chip" data-arsenal-filter="cli" role="tab" aria-selected="false">
+          支持 CLI 本地引擎
+        </button>
+      </div>
+
+      <div class="v1s-grid-2" id="arsenal-weapons-grid">
+        {weapons.map((w) => (
+          <article
+            class:list={['v1s-card', w.cliSkill !== null ? 'v1s-card-surface' : '']}
+            data-weapon-card
+            data-pain={w.painTags.join(',')}
+            data-cli={w.cliSkill !== null ? 'yes' : 'no'}
+          >
+            <div class="v1s-card-meta">
+              <span class="v1s-badge v1s-badge-clay v1s-mono">暗号 {w.cipher}</span>
+              {w.painTags.map((tag) => (
+                <span class="v1s-badge">{tag}</span>
+              ))}
+              {w.cliSkill !== null && (
+                <span class="v1s-badge v1s-badge-pos">CLI 本地引擎 #{w.cliSkill}</span>
+              )}
+            </div>
+
+            <h3 class="v1s-card-title">{w.name}</h3>
+            <p class="v1s-card-text">
+              <strong>触发场景：</strong>{w.trigger}
+            </p>
+            <p class="v1s-card-text">
+              <strong>30 秒试玩亮点：</strong>{w.trial}
+            </p>
+            <div class="v1s-card-meta">
+              <span class="v1s-badge v1s-badge-solid">{w.format}</span>
+              <span class="v1s-badge v1s-num">试玩免费 · 年费早鸟 ¥{w.pricing.earlyAnnual}</span>
+            </div>
+
+            <div class="v1s-card-actions">
+              <a href={withBase(w.route)} class="v1s-btn v1s-btn-sm v1s-btn-primary">
+                30 秒脱敏试玩 →
+              </a>
+              <button
+                type="button"
+                class="v1s-btn v1s-btn-sm"
+                data-v1s-save-weapon={w.id}
+                data-label-default="收进我的防身库"
+                data-label-saved="已收进防身库"
+              >
+                收进我的防身库
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- 2. #roles 五大岗位工作台入口 -->
+    <section class="v1s-section" id="roles" aria-label="五大岗位工作台">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">ROLES · 05</span>
+          <h2 class="v1s-section-title">五大岗位工作台入口</h2>
+          <p class="v1s-section-desc">
+            按电商一线岗位归档日常核对口径、指标定义与对应工具入口。
+          </p>
+        </div>
+      </div>
+
+      <div class="v1s-grid-3">
+        {ROLES.map((role) => (
+          <a href={withBase(`/roles/${role.key}/`)} class="v1s-card">
+            <div class="v1s-card-meta">
+              <span class="v1s-badge v1s-mono">{role.index}</span>
+              <span class="v1s-badge v1s-badge-solid">{role.enLabel}</span>
+            </div>
+            <h3 class="v1s-card-title">{role.name}工作台</h3>
+            <p class="v1s-card-text">{role.headline}</p>
+            <div class="v1s-card-actions">
+              <span class="v1s-btn v1s-btn-sm">进入工作台 →</span>
+            </div>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <!-- 3. #playbooks 独立打法与 ROI 计算器 -->
+    <section class="v1s-section" id="playbooks" aria-label="独立打法与在线工具">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">PLAYBOOKS &amp; TOOL</span>
+          <h2 class="v1s-section-title">3 篇独立打法与单品保本 ROI 计算器</h2>
+          <p class="v1s-section-desc">
+            把高频经营问题打包成照着走的闭环清单，打开就能核账。
+          </p>
+        </div>
+      </div>
+
+      <div class="v1s-grid-2">
+        <a href={withBase('/tools/roi-calculator/')} class="v1s-card v1s-card-clay">
+          <div class="v1s-card-meta">
+            <span class="v1s-badge v1s-badge-solid">免费在线计算器</span>
+            <span class="v1s-badge">即时出结果</span>
+          </div>
+          <h3 class="v1s-card-title">单品保本 ROI 计算器</h3>
+          <p class="v1s-card-text" style="color: var(--clay-ink-muted);">
+            把售价、拿货成本、退货率、运费险、平台扣点与税负一次算清，自动反推扣退货真实保本 ROI，并保留本机测算历史。
+          </p>
+          <div class="v1s-card-actions">
+            <span class="v1s-btn v1s-btn-sm v1s-btn-primary">打开计算器 →</span>
+          </div>
+        </a>
+
+        {playbooks.map((pb) => (
+          <a href={withBase(`/playbooks/${pb.id}/`)} class="v1s-card">
+            <div class="v1s-card-meta">
+              <span class="v1s-badge">{pb.data.scene}</span>
+              <span class="v1s-badge v1s-num">{pb.data.duration}</span>
+              <span class:list={['v1s-badge', pb.data.tier === 'pro' ? 'v1s-badge-clay' : 'v1s-badge-pos']}>
+                {pb.data.tier === 'pro' ? '会员专享' : '免费'}
+              </span>
+            </div>
+            <h3 class="v1s-card-title">{pb.data.title}</h3>
+            <p class="v1s-card-text">{pb.data.summary}</p>
+            <div class="v1s-card-actions">
+              <span class="v1s-btn v1s-btn-sm">查看打法 →</span>
+            </div>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <!-- 4. 3 个已上线开源 Skill -->
+    <section class="v1s-section" id="live-skills" aria-label="已上线开源 Skill">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">LIVE SKILLS · 03</span>
+          <h2 class="v1s-section-title">3 个已上线实战 Skill</h2>
+          <p class="v1s-section-desc">
+            仅展示已通过验收、可直接投入使用的工程级 Skill。
+          </p>
+        </div>
+      </div>
+
+      <div class="v1s-grid-3">
+        {liveSkills.map((sk) => (
+          <a href={withBase(`/skills/${sk.id}/`)} class="v1s-card v1s-card-surface">
+            <div class="v1s-card-meta">
+              <span class="v1s-badge v1s-badge-pos">已上线</span>
+              <span class:list={['v1s-badge', sk.data.tier === 'pro' ? 'v1s-badge-clay' : '']}>
+                {sk.data.tier === 'pro' ? 'Pro' : '开源免费'}
+              </span>
+            </div>
+            <h3 class="v1s-card-title">{sk.data.title}</h3>
+            <p class="v1s-card-text">{sk.data.summary}</p>
+            <div class="v1s-card-actions">
+              <span class="v1s-btn v1s-btn-sm">查看详情 →</span>
+            </div>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <!-- 5. 6 篇已发布实操文章 -->
+    <section class="v1s-section" id="articles" aria-label="精选实操文章">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">FIELD NOTES · 06</span>
+          <h2 class="v1s-section-title">6 篇精选实操文章</h2>
+          <p class="v1s-section-desc">
+            覆盖测款、高退货止血、库存现金流、详情页前三屏、私域复购与投流日复盘的完整方法论。
+          </p>
+        </div>
+      </div>
+
+      <div class="v1s-grid-2">
+        {articles.map((art) => (
+          <a href={withBase(`/articles/${art.id}/`)} class="v1s-card">
+            <div class="v1s-card-meta">
+              <span class="v1s-badge">{art.data.scene}</span>
+              <span class="v1s-badge v1s-num">{art.data.readingTime}</span>
+              <span class:list={['v1s-badge', art.data.tier === 'pro' ? 'v1s-badge-clay' : 'v1s-badge-pos']}>
+                {art.data.tier === 'pro' ? '会员专享' : '免费阅读'}
+              </span>
+            </div>
+            <h3 class="v1s-card-title">{art.data.title}</h3>
+            <p class="v1s-card-text">{art.data.summary}</p>
+            <div class="v1s-card-actions">
+              <span class="v1s-btn v1s-btn-sm">阅读全文 →</span>
+            </div>
+          </a>
+        ))}
+      </div>
+    </section>
+  </div>
+
+  <script is:inline>
+    (function () {
+      const chips = Array.from(document.querySelectorAll('[data-arsenal-filter]'));
+      const cards = Array.from(document.querySelectorAll('[data-weapon-card]'));
+
+      function apply(filter) {
+        chips.forEach((chip) => {
+          const active = chip.getAttribute('data-arsenal-filter') === filter;
+          chip.classList.toggle('is-active', active);
+          chip.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        cards.forEach((card) => {
+          const pain = card.getAttribute('data-pain') || '';
+          const cli = card.getAttribute('data-cli') || 'no';
+          let show = true;
+          if (filter === 'cli') {
+            show = cli === 'yes';
+          } else if (filter !== 'all') {
+            show = pain.split(',').includes(filter);
+          }
+          card.style.display = show ? '' : 'none';
+        });
+      }
+
+      chips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          apply(chip.getAttribute('data-arsenal-filter') || 'all');
+        });
+      });
+    })();
+  </script>
+</SubLayout>

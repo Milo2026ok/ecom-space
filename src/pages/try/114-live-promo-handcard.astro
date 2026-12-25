@@ -1,0 +1,222 @@
+---
+import SubLayout from '../../components/v1-sub/SubLayout.astro';
+import TimingStamp from '../../components/v1-sub/TimingStamp.astro';
+import { fixtures, weapons } from '../../data/v1';
+import { withBase } from '../../lib/site';
+
+const weapon = weapons.find((w) => w.id === '114')!;
+const data = fixtures['114'];
+const m = data.mechanism;
+const finalPrice = m.price - m.coupon;
+
+const handcardText = [
+  `【10 行主播防嘴瓢手卡 · ${m.product}（虚构示例）】`,
+  ...data.handcard.map((line, i) => `${i + 1}. ${line}`),
+].join('\n');
+
+const responseEntries = Object.entries(data.responses);
+const allResponsesText = [
+  `【客服标准应答卡 · ${m.product}（虚构示例）】`,
+  ...responseEntries.map(([k, v]) => `[${k}] ${v}`),
+].join('\n');
+---
+
+<SubLayout
+  title={`暗号 114 · ${weapon.name}`}
+  description="30 秒脱敏在线试玩：从虚构大促机制表一键生成 10 行主播防嘴瓢手卡与客服价保/赠品/停发标准应答卡。"
+  activeNav="try"
+>
+  <div class="v1s-container">
+    <nav class="v1s-crumbs" aria-label="面包屑">
+      <a href={withBase('/')}>今日内参</a>
+      <span>/</span>
+      <a href={withBase('/arsenal/')}>武器库</a>
+      <span>/</span>
+      <span>暗号 114 脱敏试玩</span>
+    </nav>
+
+    <header class="v1s-hero">
+      <div class="v1s-card-meta" style="margin-bottom: 10px;">
+        <span class="v1s-badge v1s-badge-clay v1s-mono">暗号 114</span>
+        <span class="v1s-badge v1s-badge-pos">30 秒免费脱敏试玩</span>
+        <span class="v1s-badge">虚构大促机制：{m.product}</span>
+      </div>
+      <h1 class="v1s-title">{weapon.name}</h1>
+      <p class="v1s-lead">{weapon.trigger}。把机制表同时拆成主播能盯住的 10 行短句与客服可以直接粘贴的统一口径。</p>
+      <div class="v1s-card-actions" style="margin-top: 16px;">
+        <button
+          type="button"
+          class="v1s-btn v1s-btn-primary"
+          data-v1s-save-weapon="114"
+          data-label-default="收进我的防身库"
+          data-label-saved="已收进防身库"
+        >
+          收进我的防身库
+        </button>
+        <a href={withBase('/arsenal/')} class="v1s-btn">回武器库看全部 →</a>
+      </div>
+    </header>
+
+    <!-- 1. 大促机制底表 -->
+    <section class="v1s-section" aria-label="虚构大促机制表">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">MECHANISM · 输入机制底表</span>
+          <h2 class="v1s-section-title">{m.product} · 当场活动口径</h2>
+        </div>
+      </div>
+
+      <div class="v1s-table-wrap">
+        <table class="v1s-table">
+          <thead>
+            <tr>
+              <th>字段</th>
+              <th>活动约定（虚构示例）</th>
+              <th>易错风险</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>活动时间</td>
+              <td class="v1s-mono">{m.start} — {m.end}</td>
+              <td style="color: var(--ink-2);">口播易漏说结束时间</td>
+            </tr>
+            <tr>
+              <td>标价与用券</td>
+              <td class="v1s-mono">标价 ¥{m.price} − 券 ¥{m.coupon} = <strong>实付 ¥{finalPrice}</strong></td>
+              <td style="color: var(--ink-2);">未领券直接拍导致退差价</td>
+            </tr>
+            <tr>
+              <td>赠品名额</td>
+              <td>前 <strong class="v1s-mono">{m.giftQuota}</strong> 笔付款赠「{m.gift}」</td>
+              <td style="color: var(--ink-2);">必须说清“付款顺序”与“每单限一只”</td>
+            </tr>
+            <tr>
+              <td>价保周期</td>
+              <td class="v1s-mono">{m.protectionDays} 天</td>
+              <td style="color: var(--ink-2);">避免口径夸大成永久价保</td>
+            </tr>
+            <tr>
+              <td>停发安排</td>
+              <td style="color: var(--warn); font-weight: 500;">{m.shippingPause}暂停发货</td>
+              <td style="color: var(--ink-2);">提前说明避免延迟赔付投诉</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 2. 一键切换：10 行主播防嘴瓢手卡 vs 客服标准应答卡 -->
+    <section class="v1s-section" aria-label="手卡与应答卡切换">
+      <div class="v1s-chips" role="tablist" aria-label="切换输出卡片">
+        <button type="button" class="v1s-chip is-active" data-114-tab="handcard" role="tab" aria-selected="true">
+          10 行主播防嘴瓢手卡
+        </button>
+        <button type="button" class="v1s-chip" data-114-tab="responses" role="tab" aria-selected="false">
+          客服价保 / 赠品 / 停发应答卡
+        </button>
+      </div>
+
+      <!-- 主播手卡 -->
+      <div id="panel-114-handcard">
+        <div class="v1s-card v1s-card-oat">
+          <div class="v1s-section-head" style="margin-bottom: 12px;">
+            <div>
+              <span class="v1s-kicker" style="color: var(--oat-ink-muted);">HOST HANDCARD · 10 行短句</span>
+              <h2 class="v1s-card-title" style="margin-top: 4px;">开播贴在提词器旁边，防嘴瓢</h2>
+            </div>
+            <button
+              type="button"
+              class="v1s-btn v1s-btn-sm v1s-btn-primary"
+              data-v1s-copy={handcardText}
+              data-v1s-copy-msg="已复制 10 行主播防嘴瓢手卡"
+            >
+              一键复制全部 10 行
+            </button>
+          </div>
+          <ol style="margin: 0; padding-left: 22px; line-height: 2; font-size: 15px; font-weight: 500;">
+            {data.handcard.map((line) => (
+              <li>{line}</li>
+            ))}
+          </ol>
+        </div>
+      </div>
+
+      <!-- 客服应答卡 -->
+      <div id="panel-114-responses" style="display: none;">
+        <div class="v1s-section-head" style="margin-bottom: 12px;">
+          <p class="v1s-section-desc">开播前发到客服群统一粘贴，杜绝新旧口径打架。</p>
+          <button
+            type="button"
+            class="v1s-btn v1s-btn-sm v1s-btn-primary"
+            data-v1s-copy={allResponsesText}
+            data-v1s-copy-msg="已复制全部客服应答卡"
+          >
+            复制全部应答
+          </button>
+        </div>
+        <div class="v1s-grid-3">
+          {responseEntries.map(([topic, reply]) => (
+            <article class="v1s-card v1s-card-surface">
+              <div class="v1s-card-meta">
+                <span class="v1s-badge v1s-badge-clay">高频异议：{topic}</span>
+              </div>
+              <p class="v1s-card-text" style="color: var(--ink); font-size: 14px;">{reply}</p>
+              <div class="v1s-card-actions">
+                <button
+                  type="button"
+                  class="v1s-btn v1s-btn-sm"
+                  data-v1s-copy={reply}
+                  data-v1s-copy-msg={`已复制「${topic}」标准应答`}
+                >
+                  复制这一条
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+
+      <TimingStamp
+        contentCutoffAt={data.contentCutoffAt}
+        sourceUpdatedAt={data.sourceUpdatedAt}
+        executedAt={data.executedAt}
+      />
+    </section>
+
+    <div class="v1s-cta-strip">
+      <div class="v1s-cta-copy">
+        <span class="v1s-kicker">PRO PACKAGE · 完整版包含</span>
+        <h2 class="v1s-cta-title">临改机制 1 分钟同步给主播与客服</h2>
+        <p class="v1s-cta-desc">
+          Pro 版包含：{weapon.proIncludes.join('、')}。试玩数据为虚构示例。
+        </p>
+      </div>
+      <div class="v1s-cta-actions">
+        <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">卡密解锁 Pro →</a>
+        <a href="https://shop.quceku.app/" class="v1s-btn" target="_blank" rel="noopener noreferrer">独立商店 ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <script is:inline>
+    (function () {
+      const tabs = Array.from(document.querySelectorAll('[data-114-tab]'));
+      const handcardPanel = document.getElementById('panel-114-handcard');
+      const responsesPanel = document.getElementById('panel-114-responses');
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const target = tab.getAttribute('data-114-tab');
+          tabs.forEach((t) => {
+            const active = t.getAttribute('data-114-tab') === target;
+            t.classList.toggle('is-active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          if (handcardPanel) handcardPanel.style.display = target === 'handcard' ? '' : 'none';
+          if (responsesPanel) responsesPanel.style.display = target === 'responses' ? '' : 'none';
+        });
+      });
+    })();
+  </script>
+</SubLayout>

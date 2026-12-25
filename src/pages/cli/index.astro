@@ -1,0 +1,281 @@
+---
+import SubLayout from '../../components/v1-sub/SubLayout.astro';
+import { ciphers, weapons } from '../../data/v1';
+import { withBase } from '../../lib/site';
+
+const autoInstallPrompt =
+  '请帮我安装趣策库 CLI 与电商防身武器库：读取并按官方说明安装 Milo2026ok/quceku-skills，把本地私人档案放到 ~/.quceku/ 且升级绝不覆盖，然后运行 /quceku 给我看暗号 108–114 速查菜单。';
+
+const installTargets = [
+  {
+    id: 'workbuddy',
+    label: 'WorkBuddy',
+    cmd: 'quceku install --target workbuddy',
+    desc: '把总调度 /quceku 与 3 个离线实战 Skill 写入 WorkBuddy 技能目录，之后直接在对话框里说人话唤起。',
+  },
+  {
+    id: 'doubao',
+    label: '豆包办公',
+    cmd: 'quceku install --target doubao',
+    desc: '适配豆包办公本机文件夹与技能入口，表格清洗结果直接落盘在你的电脑，不上传原表。',
+  },
+  {
+    id: 'qwen',
+    label: '千问办公',
+    cmd: 'quceku install --target qwen',
+    desc: '写入千问办公本地工作流配置，支持拖入生意参谋、万相台与退货报表离线出看板。',
+  },
+  {
+    id: 'dev',
+    label: '通用开发者',
+    cmd: 'npx -y skills add Milo2026ok/quceku-skills -g --all\n# Claude Code 插件市场：\n/plugin marketplace add Milo2026ok/quceku-skills\n/plugin install quceku@Milo2026ok',
+    desc: '面向 Claude Code、Codex 与终端用户，一行命令全局安装全部公开基础能力。',
+  },
+];
+
+const cliSkills = weapons.filter((w) => w.cliSkill !== null);
+---
+
+<SubLayout
+  title="CLI 与安装"
+  description="把趣策库装进 WorkBuddy、豆包办公、千问办公或 Claude Code：数据留本机、~/.quceku/ 档案永不覆盖且年费到期绝不删档。"
+  activeNav="cli"
+>
+  <div class="v1s-container">
+    <nav class="v1s-crumbs" aria-label="面包屑">
+      <a href={withBase('/')}>今日内参</a>
+      <span>/</span>
+      <span>CLI 与安装</span>
+    </nav>
+
+    <header class="v1s-hero">
+      <span class="v1s-kicker">CLI &amp; AGENT SKILLS · 本机隐私优先</span>
+      <h1 class="v1s-title">把趣策库装进你每天用的 AI 办公助手</h1>
+      <p class="v1s-lead">
+        不用背复杂命令，也不用把店铺原表传到云端。所有清洗、核算与列名记忆都留在你的电脑里；
+        <span class="v1s-mono">~/.quceku/</span> 本机档案升级永不覆盖，年费到期绝不删档。
+      </p>
+    </header>
+
+    <!-- 1. 置顶推荐：不会用命令行的兜底方式 -->
+    <section class="v1s-section" aria-label="免命令行一键安装">
+      <div class="v1s-card v1s-card-clay">
+        <div class="v1s-card-meta">
+          <span class="v1s-badge v1s-badge-solid">置顶推荐 · 零命令行门槛</span>
+          <span class="v1s-badge">支持 WorkBuddy / 豆包办公 / 千问办公</span>
+        </div>
+        <h2 class="v1s-section-title" style="margin: 2px 0 4px;">
+          复制一句话，直接发给你的 AI 办公助手自动装
+        </h2>
+        <p class="v1s-card-text" style="color: var(--clay-ink-muted);">
+          打开 WorkBuddy、豆包办公或千问办公，把下面这段话直接粘贴发送即可完成安装与初始化。
+        </p>
+        <div class="v1s-code-box" style="background: rgba(250, 249, 245, 0.92); color: var(--ink); border-color: var(--clay-line);">
+          {autoInstallPrompt}
+        </div>
+        <div class="v1s-card-actions">
+          <button
+            type="button"
+            class="v1s-btn v1s-btn-primary"
+            data-v1s-copy={autoInstallPrompt}
+            data-v1s-copy-msg="已复制自动安装口令"
+          >
+            复制这句话发给助手
+          </button>
+          <a href={withBase('/arsenal/')} class="v1s-btn">
+            先去网页试玩武器 →
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 分平台安装 Tab -->
+    <section class="v1s-section" id="install" aria-label="按助手选择安装命令">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">INSTALL · 按你正在用的工具选一个</span>
+          <h2 class="v1s-section-title">分助手安装命令</h2>
+          <p class="v1s-section-desc">
+            已安装 <span class="v1s-mono">quceku</span> 后，选择你常用的办公助手执行对应一行命令。
+          </p>
+        </div>
+      </div>
+
+      <div class="v1s-chips" role="tablist" aria-label="安装目标切换">
+        {installTargets.map((t, idx) => (
+          <button
+            type="button"
+            class:list={['v1s-chip', { 'is-active': idx === 0 }]}
+            data-cli-tab={t.id}
+            role="tab"
+            aria-selected={idx === 0 ? 'true' : 'false'}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div class="v1s-grid-2">
+        {installTargets.map((t, idx) => (
+          <article
+            class:list={['v1s-card', idx === 0 ? 'v1s-card-surface' : '']}
+            data-cli-panel={t.id}
+            style={idx === 0 ? 'grid-column: 1 / -1;' : 'display: none; grid-column: 1 / -1;'}
+          >
+            <div class="v1s-card-meta">
+              <span class="v1s-badge v1s-badge-clay">{t.label}</span>
+              <span class="v1s-badge v1s-badge-pos">数据留本机</span>
+            </div>
+            <p class="v1s-card-text">{t.desc}</p>
+            <pre class="v1s-code-box" style="margin: 0;"><code>{t.cmd}</code></pre>
+            <div class="v1s-card-actions">
+              <button
+                type="button"
+                class="v1s-btn v1s-btn-sm v1s-btn-primary"
+                data-v1s-copy={t.cmd}
+                data-v1s-copy-msg={`已复制 ${t.label} 安装命令`}
+              >
+                复制命令
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- 3. 6 个核心能力一览 -->
+    <section class="v1s-section" id="capabilities" aria-label="6 个核心能力一览">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">CAPABILITIES · 06</span>
+          <h2 class="v1s-section-title">6 个核心能力一览</h2>
+          <p class="v1s-section-desc">
+            不贪多凑数：3 个轻量底座 + 3 个本地离线电商实战 Skill，覆盖每天最费劲的数据诊断与核账。
+          </p>
+        </div>
+      </div>
+
+      <div class="v1s-grid-3" style="margin-bottom: 24px;">
+        <article class="v1s-card v1s-card-surface">
+          <span class="v1s-kicker">01 · 总调度</span>
+          <h3 class="v1s-card-title"><span class="v1s-mono">/quceku</span></h3>
+          <p class="v1s-card-text">不用记具体命令名，直接描述你卡住的场景，自动路由到对应的离线武器与试玩样板。</p>
+        </article>
+        <article class="v1s-card v1s-card-surface">
+          <span class="v1s-kicker">02 · 本机私人档案</span>
+          <h3 class="v1s-card-title"><span class="v1s-mono">~/.quceku/</span></h3>
+          <p class="v1s-card-text">记住你的列名映射、毛利底线与退货红线，支持本机存档与恢复；升级绝不覆盖，过期绝不删档。</p>
+        </article>
+        <article class="v1s-card v1s-card-surface">
+          <span class="v1s-kicker">03 · 降噪与暗号</span>
+          <h3 class="v1s-card-title"><span class="v1s-mono">quceku brief</span></h3>
+          <p class="v1s-card-text">直接拉取公开降噪判定（<span class="v1s-mono">/data/briefs.json</span>），并支持短视频三位暗号一键直达对应武器。</p>
+        </article>
+      </div>
+
+      <div class="v1s-grid-3" style="margin-bottom: 28px;">
+        {cliSkills.map((w) => (
+          <article class="v1s-card">
+            <div class="v1s-card-meta">
+              <span class="v1s-badge v1s-badge-pos">本地实战 Skill #{w.cliSkill}</span>
+              <span class="v1s-badge v1s-mono">暗号 {w.cipher}</span>
+            </div>
+            <h3 class="v1s-card-title">{w.name}</h3>
+            <p class="v1s-card-text">{w.trigger}</p>
+            <div class="v1s-card-actions">
+              <a href={withBase(w.route)} class="v1s-btn v1s-btn-sm">30 秒脱敏试玩 →</a>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <h3 class="v1s-section-title" style="font-size: 19px; margin-bottom: 12px;">
+        短视频三位暗号速查表（108–114）
+      </h3>
+      <div class="v1s-table-wrap">
+        <table class="v1s-table">
+          <thead>
+            <tr>
+              <th>暗号</th>
+              <th>指令</th>
+              <th>武器名称</th>
+              <th>30 秒试玩亮点</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ciphers.map((c) => (
+              <tr>
+                <td class="v1s-mono v1s-num" style="font-weight: 600;">{c.cipher}</td>
+                <td>
+                  <button
+                    type="button"
+                    class="v1s-badge v1s-badge-solid v1s-mono"
+                    style="cursor: pointer;"
+                    data-v1s-copy={c.command}
+                    data-v1s-copy-msg={`已复制 ${c.command}`}
+                  >
+                    {c.command}
+                  </button>
+                </td>
+                <td>{c.name}</td>
+                <td style="color: var(--ink-2);">{c.summary}</td>
+                <td>
+                  <a href={withBase(c.route)} class="v1s-btn v1s-btn-sm">试玩 →</a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Pro 会员码解锁指引 -->
+    <section class="v1s-section" id="login" aria-label="Pro 会员码解锁指引">
+      <div class="v1s-cta-strip" style="margin-top: 0;">
+        <div class="v1s-cta-copy">
+          <span class="v1s-kicker">PRO UNLOCK · 本机安全鉴权</span>
+          <h2 class="v1s-cta-title">用 <span class="v1s-mono">quceku login</span> 解锁 Pro 武器包与全年更新</h2>
+          <p class="v1s-cta-desc">
+            在终端输入 <span class="v1s-mono">quceku login</span> 后按提示粘贴会员卡密；卡密默认隐藏输入防止终端历史留痕。年费到期后，你已保存在 <span class="v1s-mono">~/.quceku/</span> 的全部私人档案与历史快照永久保留在你的电脑里，绝不删档，仅停止拉取后续新武器与 Pro 更新。
+          </p>
+        </div>
+        <div class="v1s-cta-actions">
+          <button
+            type="button"
+            class="v1s-btn"
+            data-v1s-copy="quceku login"
+            data-v1s-copy-msg="已复制 quceku login"
+          >
+            复制 quceku login
+          </button>
+          <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">前往 /unlock/ 解锁 →</a>
+          <a href="https://shop.quceku.app/" class="v1s-btn" target="_blank" rel="noopener noreferrer">
+            独立商店 ↗
+          </a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script is:inline>
+    (function () {
+      const tabs = Array.from(document.querySelectorAll('[data-cli-tab]'));
+      const panels = Array.from(document.querySelectorAll('[data-cli-panel]'));
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const target = tab.getAttribute('data-cli-tab');
+          tabs.forEach((t) => {
+            const active = t.getAttribute('data-cli-tab') === target;
+            t.classList.toggle('is-active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          panels.forEach((p) => {
+            p.style.display = p.getAttribute('data-cli-panel') === target ? '' : 'none';
+          });
+        });
+      });
+    })();
+  </script>
+</SubLayout>
