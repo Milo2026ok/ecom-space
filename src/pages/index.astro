@@ -1314,7 +1314,7 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
   }
 
   // 旧锚点平滑跳转兼容
-  (function handleLegacyHash() {
+  function handleLegacyHash() {
     const hash = window.location.hash;
     if (!hash) return;
     const arsenalBase =
@@ -1329,7 +1329,9 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
       const target = document.getElementById('pricing');
       if (target) target.scrollIntoView({ behavior: 'smooth' });
     }
-  })();
+  }
+  handleLegacyHash();
+  window.addEventListener('hashchange', handleLegacyHash);
 
   const perspectiveSelect = document.getElementById('v1-perspective-select') as HTMLSelectElement | null;
   const perspectiveNote = document.getElementById('v1-perspective-note');

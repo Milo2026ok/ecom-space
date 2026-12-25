@@ -20,7 +20,7 @@ const articles = (await getCollection('articles')).sort(
 
 <SubLayout
   title="武器库"
-  description="趣策库首批 7 件首单硬通货武器（暗号 108–114）、5 大岗位工作台、3 篇独立打法、免费保本 ROI 计算器、3 个已上线开源 Skill 与 6 篇实操文章。"
+  description="趣策库首批 7 件首单硬通货武器（暗号 108–114）、5 大岗位工作台、3 篇独立打法、免费保本 ROI 计算器、3 个实战开源 Skill 与 6 篇实操文章。"
   activeNav="arsenal"
 >
   <div class="v1s-container">
@@ -34,7 +34,7 @@ const articles = (await getCollection('articles')).sort(
       <span class="v1s-kicker">ARSENAL · 现成防身武器库</span>
       <h1 class="v1s-title">专抓「最贵」与「最烦」的现成武器，先试玩再带走</h1>
       <p class="v1s-lead">
-        所有武器均先提供 30 秒脱敏在线试玩，数据 100% 留在本机；觉得顺手再收进我的防身库。下方同步收纳五大岗位工作台、独立打法、ROI 计算器与已上线公开资产。
+        所有武器均先提供 30 秒脱敏在线试玩，数据 100% 留在本机；觉得顺手再收进我的防身库。下方同步收纳五大岗位工作台、独立打法、ROI 计算器与现成公开资产。
       </p>
     </header>
 
@@ -192,12 +192,12 @@ const articles = (await getCollection('articles')).sort(
       </div>
     </section>
 
-    <!-- 4. 3 个已上线开源 Skill -->
-    <section class="v1s-section" id="live-skills" aria-label="已上线开源 Skill">
+    <!-- 4. 3 个实战开源 Skill -->
+    <section class="v1s-section" id="live-skills" aria-label="实战开源 Skill">
       <div class="v1s-section-head">
         <div>
           <span class="v1s-kicker">LIVE SKILLS · 03</span>
-          <h2 class="v1s-section-title">3 个已上线实战 Skill</h2>
+          <h2 class="v1s-section-title">3 个现成实战 Skill</h2>
           <p class="v1s-section-desc">
             仅展示已通过验收、可直接投入使用的工程级 Skill。
           </p>
@@ -208,7 +208,7 @@ const articles = (await getCollection('articles')).sort(
         {liveSkills.map((sk) => (
           <a href={withBase(`/skills/${sk.id}/`)} class="v1s-card v1s-card-surface">
             <div class="v1s-card-meta">
-              <span class="v1s-badge v1s-badge-pos">已上线</span>
+              <span class="v1s-badge v1s-badge-pos">可用</span>
               <span class:list={['v1s-badge', sk.data.tier === 'pro' ? 'v1s-badge-clay' : '']}>
                 {sk.data.tier === 'pro' ? 'Pro' : '开源免费'}
               </span>
