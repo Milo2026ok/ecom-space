@@ -13,7 +13,7 @@
  *   指向同一 Worker 根地址（同域共享 Worker）时，主站产物出现该共享地址本身不再算泄漏；
  *   但仍严格禁止商店专属路径 / 配置标记（/api/store/、PUBLIC_STORE_API_BASE、
  *   PUBLIC_STORE_ONLINE_ENABLED、data-store-online-enabled）进入主站 HTML 及其递归 JS 依赖图，
- *   并要求主站产物引用 /api/orders/ 与 /api/redeem、商店产物引用 PUBLIC_STORE_API_BASE。
+ *   并要求主站产物引用 /api/orders/ 与 V1 合法鉴权入口（/v1/auth/login 或 cli.quceku.app）、商店产物引用 PUBLIC_STORE_API_BASE。
  * - 跨域隔离（主站收款 / 兑换地址与商店地址不同）时，继续严格禁止共享地址以外的
  *   商店 API 地址出现在主站产物中。
  */
@@ -395,7 +395,7 @@ function extractReferencedAssets(html) {
  * - 主站页面（/store/ 之外）及其递归引用的 JS 不得包含商店 API 地址（跨域隔离）；
  * - 同域共享 Worker（mainBase / unlockBase 与 apiBase 相同）时，允许共享根地址出现在主站产物，
  *   但仍严格禁止商店专属标记进入主站 HTML / 递归 JS 依赖图，且主站产物必须引用
- *   /api/orders/ 与 /api/redeem；
+ *   /api/orders/ 与 V1 合法鉴权入口（/v1/auth/login 或 cli.quceku.app）；
  * - 在线收款开启时，商店产物必须实际引用 PUBLIC_STORE_API_BASE；
  * - 在线收款关闭（默认）时，商店产物不得出现显式启用标记。
  *
@@ -414,6 +414,7 @@ export function verifyBuiltSite({ distDir, config }) {
     sharedWorkerDomain: false,
     storeSpecificMarkersInMain: [],
     mainReferencesOrdersApi: false,
+    mainReferencesAuthEntry: false,
     mainReferencesRedeemApi: false,
   };
 
@@ -533,6 +534,8 @@ export function verifyBuiltSite({ distDir, config }) {
 
   const mainCorpus = mainCorpusParts.join('\n');
   stats.mainReferencesOrdersApi = mainCorpus.includes('/api/orders/');
+  stats.mainReferencesAuthEntry =
+    mainCorpus.includes('/v1/auth/login') || mainCorpus.includes('cli.quceku.app');
   stats.mainReferencesRedeemApi = mainCorpus.includes('/api/redeem');
   if (sharedWorkerDomain) {
     if (!stats.mainReferencesOrdersApi) {
@@ -540,9 +543,9 @@ export function verifyBuiltSite({ distDir, config }) {
         `同域共享 Worker 模式下主站构建产物未引用 /api/orders/（主站收款接口缺失或 PUBLIC_PAYMENT_API_BASE 未正确注入）`
       );
     }
-    if (!stats.mainReferencesRedeemApi) {
+    if (!stats.mainReferencesAuthEntry) {
       errors.push(
-        `同域共享 Worker 模式下主站构建产物未引用 /api/redeem（主站兑换接口缺失或 PUBLIC_UNLOCK_API_BASE 未正确注入）`
+        `同域共享 Worker 模式下主站构建产物未引用 V1 合法鉴权入口（/v1/auth/login 或 cli.quceku.app）`
       );
     }
   }

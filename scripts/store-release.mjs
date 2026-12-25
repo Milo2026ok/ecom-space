@@ -153,7 +153,7 @@ function runVerify(options) {
     console.log(
       `  - 同域共享 Worker 校验: 主站引用 /api/orders/ = ${
         distResult.stats.mainReferencesOrdersApi ? '是' : '否'
-      }；/api/redeem = ${distResult.stats.mainReferencesRedeemApi ? '是' : '否'}；主站商店专属标记 = ${
+      }；V1鉴权入口(/v1/auth/login|cli.quceku.app) = ${distResult.stats.mainReferencesAuthEntry ? '是' : '否'}；主站商店专属标记 = ${
         distResult.stats.storeSpecificMarkersInMain.length
           ? distResult.stats.storeSpecificMarkersInMain.join(', ')
           : '无'
@@ -439,7 +439,7 @@ function printHelp() {
   node scripts/store-release.mjs check
       校验 PUBLIC_STORE_API_BASE / PUBLIC_STORE_ONLINE_ENABLED / PUBLIC_UNLOCK_API_BASE（默认关闭在线收款）
   node scripts/store-release.mjs verify --dist dist
-      在 check 基础上校验构建产物：跨域隔离时主站页面不得混入商店 API 地址；同域共享 Worker 时主站必须引用 /api/orders/ 与 /api/redeem 且不得出现商店专属路径/配置标记；在线收款开关与产物一致
+      在 check 基础上校验构建产物：跨域隔离时主站页面不得混入商店 API 地址；同域共享 Worker 时主站必须引用 /api/orders/ 与 V1 合法鉴权入口（/v1/auth/login 或 cli.quceku.app）且不得出现商店专属路径/配置标记；在线收款开关与产物一致
   node scripts/store-release.mjs preflight [--dist dist] [--no-remote] [--repo owner/repo]
       部署前只读预检：环境变量 + 后端迁移/安全默认/生产回跳配置静态核对 + git 状态 + 构建产物 + GitHub Variables/Pages/环境只读核对
   node scripts/store-release.mjs rollback --to <40位提交SHA> [--repo owner/repo] [--execute]

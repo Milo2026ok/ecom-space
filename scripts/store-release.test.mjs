@@ -625,7 +625,7 @@ check('产物校验：同域共享 Worker 在线开启且主站仅引用共享�
   withTempDist(
     {
       'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
-      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/orders/create");const u="${SHARED_BASE}";fetch(u+"/api/redeem");`,
+      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/orders/create");const a="https://cli.quceku.app";fetch(a+"/v1/auth/login");`,
       'store/index.html': SHARED_STORE_HTML,
       '_astro/store.js': SHARED_STORE_JS,
     },
@@ -635,7 +635,7 @@ check('产物校验：同域共享 Worker 在线开启且主站仅引用共享�
       assert.equal(result.stats.sharedWorkerDomain, true);
       assert.equal(result.stats.storeApiBaseLeakedToMain, false);
       assert.equal(result.stats.mainReferencesOrdersApi, true);
-      assert.equal(result.stats.mainReferencesRedeemApi, true);
+      assert.equal(result.stats.mainReferencesAuthEntry, true);
       assert.deepEqual(result.stats.storeSpecificMarkersInMain, []);
       assert.equal(result.stats.storeApiBaseInStorePage, true);
       assert.equal(result.warnings.length, 0, JSON.stringify(result.warnings));
@@ -647,7 +647,7 @@ check('产物校验：同域共享 Worker 下主站 JS 出现 PUBLIC_STORE_API_B
   withTempDist(
     {
       'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
-      '_astro/main.js': `const env="PUBLIC_STORE_API_BASE";const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch(p+"/api/redeem");`,
+      '_astro/main.js': `const env="PUBLIC_STORE_API_BASE";const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch("https://cli.quceku.app/v1/auth/login");`,
       'store/index.html': SHARED_STORE_HTML,
       '_astro/store.js': SHARED_STORE_JS,
     },
@@ -667,7 +667,7 @@ check('产物校验：同域共享 Worker 下主站 JS 出现 PUBLIC_STORE_ONLIN
   withTempDist(
     {
       'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
-      '_astro/main.js': `const env="PUBLIC_STORE_ONLINE_ENABLED";const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch(p+"/api/redeem");`,
+      '_astro/main.js': `const env="PUBLIC_STORE_ONLINE_ENABLED";const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch("https://cli.quceku.app/v1/auth/login");`,
       'store/index.html': SHARED_STORE_HTML,
       '_astro/store.js': SHARED_STORE_JS,
     },
@@ -688,7 +688,7 @@ check('产物校验：同域共享 Worker 下主站间接 import 的 chunk 出�
   withTempDist(
     {
       'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
-      '_astro/main.js': `import{a}from"./shared.js";const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch(p+"/api/redeem");`,
+      '_astro/main.js': `import{a}from"./shared.js";const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch("https://cli.quceku.app/v1/auth/login");`,
       '_astro/shared.js': 'export const a="/api/store/lookup";',
       'store/index.html': SHARED_STORE_HTML,
       '_astro/store.js': SHARED_STORE_JS,
@@ -709,7 +709,7 @@ check('产物校验：同域共享 Worker 下主站页面出现 data-store-onlin
   withTempDist(
     {
       'index.html': `<html><body data-store-online-enabled="true"><script type="module" src="/_astro/main.js"></script></body></html>`,
-      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch(p+"/api/redeem");`,
+      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch("https://cli.quceku.app/v1/auth/login");`,
       'store/index.html': SHARED_STORE_HTML,
       '_astro/store.js': SHARED_STORE_JS,
     },
@@ -728,7 +728,7 @@ check('产物校验：同域共享 Worker 下主站产物未引用 /api/orders/ 
   withTempDist(
     {
       'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
-      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/redeem");`,
+      '_astro/main.js': `const p="${SHARED_BASE}";fetch("https://cli.quceku.app/v1/auth/login");`,
       'store/index.html': SHARED_STORE_HTML,
       '_astro/store.js': SHARED_STORE_JS,
     },
@@ -741,7 +741,7 @@ check('产物校验：同域共享 Worker 下主站产物未引用 /api/orders/ 
   );
 });
 
-check('产物校验：同域共享 Worker 下主站产物未引用 /api/redeem 失败', () => {
+check('产物校验：同域共享 Worker 下主站产物未引用 V1 合法鉴权入口失败', () => {
   withTempDist(
     {
       'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
@@ -752,8 +752,10 @@ check('产物校验：同域共享 Worker 下主站产物未引用 /api/redeem �
     (distDir) => {
       const result = verifyBuiltSite({ distDir, config: sharedReleaseConfig() });
       assert.equal(result.ok, false);
-      assert.equal(result.stats.mainReferencesRedeemApi, false);
-      assert.ok(result.errors.some((e) => e.includes('/api/redeem')));
+      assert.equal(result.stats.mainReferencesAuthEntry, false);
+      assert.ok(
+        result.errors.some((e) => e.includes('/v1/auth/login') || e.includes('cli.quceku.app'))
+      );
     }
   );
 });
@@ -762,7 +764,7 @@ check('产物校验：同域共享 Worker 下商店产物未引用 PUBLIC_STORE_
   withTempDist(
     {
       'index.html': '<html><script type="module" src="/_astro/main.js"></script></html>',
-      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch(p+"/api/redeem");`,
+      '_astro/main.js': `const p="${SHARED_BASE}";fetch(p+"/api/orders/create");fetch("https://cli.quceku.app/v1/auth/login");`,
       'store/index.html': '<html><body data-store-online-enabled="true"></body></html>',
       '_astro/store.js': 'const v="true".trim().toLowerCase()==="true";',
     },
@@ -1420,7 +1422,7 @@ check('产物校验：独立域名跳转页在同域共享 Worker + 在线开关
   withTempDist(
     {
       'index.html': `<html><script src="/_astro/pay.js"></script></html>`,
-      '_astro/pay.js': `const a="${sharedBase}/api/orders/create";const b="${sharedBase}/api/redeem";`,
+      '_astro/pay.js': `const a="${sharedBase}/api/orders/create";const b="https://cli.quceku.app/v1/auth/login";`,
       'store/index.html': `<html><head><meta http-equiv="refresh" content="0;url=https://shop.quceku.app/"><link rel="canonical" href="https://shop.quceku.app/"></head></html>`,
     },
     (distDir) => {
@@ -1437,7 +1439,7 @@ check('产物校验：独立域名跳转页在同域共享 Worker + 在线开关
       assert.equal(result.ok, true, result.errors.join('; '));
       assert.equal(result.stats.storeIsExternalRedirect, true);
       assert.equal(result.stats.mainReferencesOrdersApi, true);
-      assert.equal(result.stats.mainReferencesRedeemApi, true);
+      assert.equal(result.stats.mainReferencesAuthEntry, true);
     }
   );
 });
