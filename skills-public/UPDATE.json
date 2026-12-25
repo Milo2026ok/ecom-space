@@ -1,7 +1,7 @@
 {
   "name": "quceku-skills",
   "version": "1.0.0",
-  "updated_at": "2026-12-26T00:00:00+08:00",
+  "updated_at": "2026-12-25T08:52:00+08:00",
   "homepage": "https://quceku.app",
   "targets": ["workbuddy", "doubao", "qwen", "claude"],
   "skills": [

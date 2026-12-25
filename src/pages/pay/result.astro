@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
-import { PAYMENT_API_BASE, SITE_CONFIG, STORE_LOOKUP_URL, STORE_URL } from '../../data/site-config';
+import { PAYMENT_API_BASE, STORE_LOOKUP_URL, STORE_URL } from '../../data/site-config';
 import { withBase } from '../../lib/site';
 
 const homeHref = withBase('/');
@@ -9,16 +9,11 @@ const storeHref = STORE_URL;
 const storeLookupHref = STORE_LOOKUP_URL;
 const unlockHref = withBase('/unlock/');
 const hasPaymentApi = Boolean(PAYMENT_API_BASE);
-const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
 ---
 
 <BaseLayout
-  title={hasPaymentApi ? "订单核验与领取进度" : "本机订单与人工核对"}
-  description={hasPaymentApi
-    ? (hasOnlineRedeem
-      ? '查看本机订单，在线订单核验到账后可查看卡密或补发进度。'
-      : `查看本机订单。在线订单核验到账后，请凭订单号联系微信 ${SITE_CONFIG.wechatId} 核对领取方式，返回的卡密可保存为凭证。`)
-    : `查看本机订单。当前无法在线查单，请保留订单号，联系微信 ${SITE_CONFIG.wechatId} 核对。`}
+  title={hasPaymentApi ? '订单核验与卡密查询' : '趣策库 · 订单记录与查单指引'}
+  description="查看趣策库（quceku.app）主站 Pro 年费会员订单记录；独立商店订单请前往独立商店查单区，凭下单邮箱或 QQ 号与查单密码查询。"
 >
   <div
     id="pay-result-root"
@@ -28,30 +23,27 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
     data-store-href={storeHref}
     data-store-lookup-href={storeLookupHref}
     data-unlock-href={unlockHref}
-    data-wechat-id={SITE_CONFIG.wechatId}
   >
     <nav class="breadcrumbs" aria-label="面包屑导航">
       <a href={homeHref}>首页</a>
       <span>/</span>
-      <span>订单记录与核对</span>
+      <span>订单记录与查单指引</span>
     </nav>
 
     <header class="detail-header pay-header">
       <div class="detail-meta-row">
-        <span class="kicker">ORDER VERIFICATION · 订单状态核验</span>
+        <span class="kicker">ORDER VERIFICATION · 趣策库订单状态核验</span>
         <span class="detail-meta-sep">/</span>
         <span id="pay-channel-pill" class:list={['meta-tag', hasPaymentApi ? 'tag-live' : 'tag-neutral']}>
           {hasPaymentApi ? '实时核验已就绪' : '订单查询中心'}
         </span>
       </div>
-      <h1 class="detail-title">订单记录与领取进度</h1>
+      <h1 class="detail-title">趣策库 · 订单记录与卡密领取</h1>
       <p class="detail-summary">
         <span id="channel-summary">{hasPaymentApi
-          ? (hasOnlineRedeem
-            ? '在线订单核验到账后可查看卡密或补发进度。'
-            : `在线订单核验到账后，请凭订单号联系微信 ${SITE_CONFIG.wechatId} 核对领取方式。`)
-          : '当前无法在线查单，可查看本机订单。'}</span>
-        独立商店订单请前往独立商店查单区，凭下单邮箱或 QQ 号与自设 4–6 位查单密码查询状态与提取卡密；需人工核对时请携带订单号联系微信 {SITE_CONFIG.wechatId}。
+          ? '主站 Pro 年费订单核验到账后，可直接获取专属会员码并前往卡密验证页下载工具包。'
+          : '可查看当前浏览器保存的历史订单记录；已有 Pro 会员码可直接前往卡密验证页下载工具包。'}</span>
+        独立商店订单请前往独立商店查单区，凭下单邮箱或 QQ 号与自设 4–6 位查单密码查询状态与提取卡密。
       </p>
     </header>
 
@@ -122,20 +114,15 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
           <span class="kicker restock-kicker">RESTOCK QUEUE · 补货排队凭证</span>
           <div class="restock-actions">
             <button type="button" id="copy-support-voucher-btn" class="btn btn-sm btn-primary">
-              复制客服核验凭证
+              复制订单核验凭证
             </button>
-            <button
-              type="button"
-              class="btn btn-sm"
-              data-copy-text={SITE_CONFIG.wechatId}
-              data-copy-msg={`已复制客服微信号：${SITE_CONFIG.wechatId}`}
-            >
-              复制微信号：{SITE_CONFIG.wechatId}
-            </button>
+            <a href={storeLookupHref} target="_blank" rel="noopener noreferrer" class="btn btn-sm">
+              独立商店查单 ↗
+            </a>
           </div>
         </div>
         <p class="restock-note">
-          您的支付宝实付金额已完整留档并确认收款，请保留上方核验凭证并联系客服微信加速补发；补货完成后，点击下方「立即刷新状态」即可在本页直接领取卡密。
+          您的实付金额已完整留档并确认收款，请保留上方核验凭证；补货完成后，点击下方「立即刷新状态」即可在本页直接获取卡密，随后前往卡密验证页下载工具包。
         </p>
       </div>
 
@@ -148,7 +135,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
       <!-- Dynamic Action Row -->
       <div id="status-actions" class="status-actions">
         <a id="act-unlock-btn" href={unlockHref} class="btn btn-primary" hidden>
-          {SITE_CONFIG.claimLabel} →
+          前往卡密验证页 →
         </a>
         <a id="act-store-lookup-btn" href={storeLookupHref} class="btn btn-primary" hidden>
           前往独立商店查单与提取卡密 →
@@ -162,15 +149,13 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         <button type="button" id="act-copy-order-btn" class="btn btn-primary" hidden>
           复制订单号
         </button>
-        <button type="button" class="btn" data-copy-text={SITE_CONFIG.wechatId} data-copy-msg="已复制客服微信号">
-          复制客服微信
-        </button>
-        <a href={storeLookupHref} class="btn">独立商店查单</a>
+        <a href={unlockHref} class="btn">卡密验证页</a>
+        <a href={storeLookupHref} target="_blank" rel="noopener noreferrer" class="btn">独立商店查单 ↗</a>
         <a id="act-back-pricing-btn" href={pricingHref} class="btn btn-subtle">
-          返回主站会员方案
+          查看 Pro 年费方案
         </a>
-        <a id="act-back-store-btn" href={storeHref} class="btn btn-subtle">
-          前往独立商店
+        <a id="act-back-store-btn" href={storeHref} target="_blank" rel="noopener noreferrer" class="btn btn-subtle">
+          前往独立商店 ↗
         </a>
       </div>
     </section>
@@ -722,7 +707,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
 </style>
 
 <script>
-  import { PAYMENT_API_BASE, SITE_CONFIG, isQuoteOnly } from '../../data/site-config';
+  import { PAYMENT_API_BASE, isQuoteOnly } from '../../data/site-config';
   import {
     clearPayOrders,
     clearStorePayOrders,
@@ -747,7 +732,6 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
 
     const unlockHref = root.getAttribute('data-unlock-href') || '/unlock/';
     const storeLookupHref = root.getAttribute('data-store-lookup-href') || 'https://shop.quceku.app/lookup/';
-    const wechatId = root.getAttribute('data-wechat-id') || '';
 
     const channelPill = document.getElementById('pay-channel-pill');
     const statusCard = document.getElementById('pay-status-card');
@@ -805,14 +789,13 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
     let activeToken = '';
     let activeActivationCode = '';
     let activeIsProductionCode = true;
-    let activeIsManualClaimCode = false;
     let activeSupportSummary = '';
     let pollAttempts = 0;
     let pollTimer: number | null = null;
     let queryVersion = 0;
 
-    const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
-    const MANUAL_CLAIM_STATUS_LABEL = '已付款 · 联系微信核对领取';
+    const hasOnlineRedeem = true;
+    const MANUAL_CLAIM_STATUS_LABEL = '已付款 · 请前往卡密验证页';
 
     function esc(str: unknown): string {
       return String(str ?? '')
@@ -823,23 +806,22 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
     }
 
     function isManualClaimOrder(
-      isProduction: boolean,
-      status: string,
-      bizType: string | undefined,
-      hasCode: boolean
+      _isProduction: boolean,
+      _status: string,
+      _bizType: string | undefined,
+      _hasCode: boolean
     ): boolean {
-      return isProduction && status === 'PAID' && bizType === 'membership' && !hasOnlineRedeem && hasCode;
+      return false;
     }
 
     function manualClaimMessage(orderNo: string): string {
-      return `当前未开放在线兑换，无法直接在本页在线解锁。请复制订单号 ${orderNo}，联系微信 ${wechatId} 核对领取方式；下方返回的卡密可先保存为凭证。`;
+      return `订单号 ${orderNo} 已核验，请妥善保存返回的卡密并前往卡密验证页下载 Pro 工具包。`;
     }
 
     function manualClaimGuideLines(orderNo: string): string[] {
       return [
-        '订单已付款并核验成功；当前未开放在线兑换，无法直接在本页在线解锁。',
-        `请复制订单号 ${orderNo}，联系微信 ${wechatId} 核对领取方式。`,
-        '上方返回的卡密是可保存凭证，请妥善留存，领取方式以微信客服核对结果为准。',
+        `订单 ${orderNo} 已核验，请妥善保存上方 Pro 会员码。`,
+        '前往卡密验证页或终端运行 quceku login 即可验证并下载 Pro 工具包。',
       ];
     }
 
@@ -854,7 +836,6 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
     function resetDynamicPanels() {
       activeActivationCode = '';
       activeIsProductionCode = true;
-      activeIsManualClaimCode = false;
       activeSupportSummary = '';
       if (codeDeliveryBox) codeDeliveryBox.hidden = true;
       if (codeValuePre) codeValuePre.textContent = '—';
@@ -981,14 +962,13 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
       activationCode: string,
       instructions: string | undefined,
       bizType: string,
-      skuId: string,
+      _skuId: string,
       isProduction: boolean,
       orderNo = ''
     ) {
       activeActivationCode = activationCode;
       activeIsProductionCode = isProduction;
       const manualClaim = isManualClaimOrder(isProduction, 'PAID', bizType, Boolean(activationCode));
-      activeIsManualClaimCode = manualClaim;
       if (codeDeliveryBox) codeDeliveryBox.hidden = false;
       if (codeDeliveryKicker) {
         codeDeliveryKicker.textContent = manualClaim
@@ -998,26 +978,17 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
             : 'TEST RECORD · 测试订单回执（未实际扣款，非正式交付凭证）';
       }
       if (codeSaveTip) {
-        codeSaveTip.textContent = manualClaim
-          ? `当前未开放在线兑换，无法直接在本页在线解锁；上方返回的卡密是可保存凭证，请妥善留存。请凭订单号联系微信 ${wechatId} 核对领取方式。`
-          : isProduction
-            ? '请妥善保存上方激活卡密；本机近期订单记录已自动归档，刷新页面不丢失。'
-            : '当前为测试订单记录，未产生真实扣款，也不作为正式会员或商品交付凭证。';
+        codeSaveTip.textContent = isProduction
+          ? '请妥善保存上方激活卡密，前往卡密验证页或在终端运行 quceku login 即可使用；本机近期订单记录已自动归档。'
+          : '当前为测试订单记录，未产生真实扣款，也不作为正式会员或商品交付凭证。';
       }
       if (copyCodeBtn) {
-        copyCodeBtn.textContent = manualClaim
-          ? '复制返回卡密凭证'
-          : isProduction ? '一键复制卡密' : '复制测试回执';
+        copyCodeBtn.textContent = isProduction ? '一键复制卡密' : '复制测试回执';
       }
-      if (manualClaim && actCopyOrderBtn) actCopyOrderBtn.hidden = false;
       if (codeValuePre) codeValuePre.textContent = activationCode || '—';
 
       if (instructionsBlock && instructionsList) {
-        const guide = manualClaim
-          ? manualClaimGuideLines(orderNo || activeOrderNo).join('\n')
-          : bizType === 'membership' && !SITE_CONFIG.unlockApiUrl
-            ? SITE_CONFIG.claimGuide
-            : instructions;
+        const guide = instructions || manualClaimGuideLines(orderNo || activeOrderNo).join('\n');
         const lines = String(guide || '')
           .split(/\r?\n/)
           .map((line) => line.trim())
@@ -1032,13 +1003,8 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         }
       }
 
-      const firstCode = String(activationCode || '')
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean)[0] || '';
-
-      if (isProduction && SITE_CONFIG.unlockApiUrl && bizType === 'membership' && actUnlockBtn && firstCode) {
-        actUnlockBtn.href = `${unlockHref}?code=${encodeURIComponent(firstCode)}`;
+      if (isProduction && bizType === 'membership' && actUnlockBtn) {
+        actUnlockBtn.href = unlockHref;
         actUnlockBtn.hidden = false;
       } else if (bizType === 'store' && actStoreLookupBtn) {
         actStoreLookupBtn.href = storeLookupHref;
@@ -1143,8 +1109,8 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
           statusLabel: manualClaim ? MANUAL_CLAIM_STATUS_LABEL : delivered ? '已发放卡密' : '待补发',
           timeLabel: '支付时间',
           timeValue: formatDateTimeCN(data.paidAt),
-          extraLabel: data.refundedAmount ? '已退金额' : '售后微信',
-          extraValue: data.refundedAmount ? `¥${data.refundedAmount}` : wechatId,
+          extraLabel: data.refundedAmount ? '已退金额' : '使用入口',
+          extraValue: data.refundedAmount ? `¥${data.refundedAmount}` : '卡密验证页 / quceku login',
         });
         if (delivered) {
           renderPaidCodeSection(data.activationCode!, data.instructions, data.bizType, data.skuId, true, data.orderNo);
@@ -1181,8 +1147,8 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         });
         if (isQuoteOnly(data.skuId)) {
           stopPolling();
-          if (statusTitle) statusTitle.textContent = '礼品卡请先核对面额与报价';
-          if (statusMessage) statusMessage.textContent = `请联系微信 ${wechatId} 核对订单。如已付款，请勿重复支付。`;
+          if (statusTitle) statusTitle.textContent = '礼品卡请前往独立商店查单区核对';
+          if (statusMessage) statusMessage.textContent = '请前往独立商店查单区核对订单状态。如已付款，请勿重复支付。';
           if (actRefreshBtn) actRefreshBtn.hidden = false;
           return;
         }
@@ -1222,7 +1188,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         if (statusKicker) statusKicker.textContent = 'REFUNDED · 订单已退款';
         if (statusTitle) statusTitle.textContent = '该笔订单已完成退款';
         if (statusMessage) {
-          statusMessage.textContent = `如有疑问，请保留订单号，联系微信 ${wechatId} 核对退款记录。`;
+          statusMessage.textContent = '如有疑问，请保留订单号前往独立商店查单区核对退款记录。';
         }
         renderFacts({
           orderNo: data.orderNo,
@@ -1233,13 +1199,13 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
           timeLabel: '原支付时间',
           timeValue: formatDateTimeCN(data.paidAt),
           extraLabel: '退款金额',
-          extraValue: data.refundedAmount ? `¥${data.refundedAmount}` : '请联系客服核对',
+          extraValue: data.refundedAmount ? `¥${data.refundedAmount}` : '已原路退回',
         });
       } else if (data.status === 'CLOSED') {
         if (statusKicker) statusKicker.textContent = 'CLOSED · 订单已关闭';
         if (statusTitle) statusTitle.textContent = '该笔订单已关闭';
         if (statusMessage) {
-          statusMessage.textContent = `如已付款，请勿重复支付，请先联系微信 ${wechatId} 核对。`;
+          statusMessage.textContent = '如已付款，请勿重复支付，请保留订单号前往独立商店查单区核对。';
         }
         renderFacts({
           orderNo: data.orderNo,
@@ -1254,7 +1220,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         if (statusKicker) statusKicker.textContent = 'EXPIRED · 订单已过期';
         if (statusTitle) statusTitle.textContent = '订单已超过支付时限';
         if (statusMessage) {
-          statusMessage.textContent = `如已付款，请勿重复支付，请先联系微信 ${wechatId} 核对。`;
+          statusMessage.textContent = '如已付款，请勿重复支付，请保留订单号前往独立商店查单区核对。';
         }
         renderFacts({
           orderNo: data.orderNo,
@@ -1312,7 +1278,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
             if (statusTitle) statusTitle.textContent = '未查到该订单';
             if (statusMessage) {
               statusMessage.textContent =
-                `请核对订单号。如已付款，请勿重复支付，请先联系微信 ${wechatId} 核对。`;
+                '请核对订单号；独立商店订单请前往独立商店查单区查询。';
             }
             if (orderFacts) orderFacts.hidden = true;
           } else if (result.code === 'FORBIDDEN' || result.httpStatus === 403) {
@@ -1343,7 +1309,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
               );
             } else {
               renderNeutralState('暂时无法获取最新支付状态',
-                `请稍后重试。如已付款，请勿重复支付，请联系微信 ${wechatId} 核对。`, localOrder);
+                '请稍后重试，或前往独立商店查单区核对。如已付款，请勿重复支付。', localOrder);
             }
             if (actRefreshBtn) {
               actRefreshBtn.hidden = false;
@@ -1395,8 +1361,8 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         amount: '',
         amountLabel: '查单方式',
         statusLabel: '请前往独立商店查单',
-        timeLabel: '售后微信',
-        timeValue: wechatId || 'zhangfacai_ecom',
+        timeLabel: '查单入口',
+        timeValue: 'shop.quceku.app/lookup',
       });
       if (factAmount) factAmount.textContent = '邮箱/QQ + 查单密码';
       if (actCopyOrderBtn) actCopyOrderBtn.hidden = false;
@@ -1442,10 +1408,8 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
             ? MANUAL_CLAIM_STATUS_LABEL
             : formatOrderStatusLabel(ord.status, ord.mode);
           const storeOnlineOrder = isLocalStoreOnlineOrder(ord);
-          const guideHtml = manualClaim
-            ? `<div class="ro-guide">请复制订单号，联系微信 ${esc(wechatId)} 核对领取方式；返回的卡密可保存为凭证。</div>`
-            : storeOnlineOrder
-              ? '<div class="ro-guide">独立商店订单：请前往独立商店查单，主站不会向主站接口核验此单。</div>'
+          const guideHtml = storeOnlineOrder
+              ? '<div class="ro-guide">独立商店订单：请前往独立商店查单区查询，主站不向主站接口核验此单。</div>'
               : '';
           const copyOrderHtml = manualClaim
             ? `<button type="button" class="btn btn-sm" data-copy-order="${esc(ord.orderNo)}">复制订单号</button>`
@@ -1502,7 +1466,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         const copyFn = (window as unknown as { __ecomCopy?: (t: string, m?: string) => void }).__ecomCopy;
         const orderNo = activeOrderNo || (factOrderNo ? (factOrderNo.textContent || '').trim() : '');
         if (orderNo && typeof copyFn === 'function') {
-          copyFn(orderNo, `已复制订单号，请发送给微信 ${wechatId} 核对领取`);
+          copyFn(orderNo, '已复制订单号');
         }
       });
     }
@@ -1513,9 +1477,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
         if (typeof copyFn === 'function') {
           const msg = !activeIsProductionCode
             ? '已复制测试回执'
-            : activeIsManualClaimCode
-              ? `已复制返回卡密凭证，请凭订单号联系微信 ${wechatId} 核对领取`
-              : '已复制专属激活卡密';
+            : '已复制专属 Pro 会员码，可前往卡密验证页使用';
           copyFn(activeActivationCode, msg);
         }
       });
@@ -1555,7 +1517,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
           const orderNo = copyOrderBtn.getAttribute('data-copy-order') || '';
           const copyFn = (window as unknown as { __ecomCopy?: (t: string, m?: string) => void }).__ecomCopy;
           if (orderNo && typeof copyFn === 'function') {
-            copyFn(orderNo, `已复制订单号，请发送给微信 ${wechatId} 核对领取`);
+            copyFn(orderNo, '已复制订单号');
           }
           return;
         }
@@ -1638,7 +1600,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
 
     // Boot: update channel pill + determine order context strictly without trusting URL success params
     const resolvedApi = resolvePaymentApiBase(PAYMENT_API_BASE);
-    const offlineGuide = `当前无法在线查单。请保留订单号，联系微信 ${wechatId} 核对。如已付款，请勿重复支付。`;
+    const offlineGuide = '可查看当前浏览器保存的历史订单；已有 Pro 会员码可直接前往卡密验证页下载工具包，独立商店订单请前往独立商店查单区查询。';
     function showSaved(orderNo: string) {
       const localStoreOrder = findPayOrder(orderNo);
       if (localStoreOrder && isLocalStoreOnlineOrder(localStoreOrder)) {
@@ -1648,23 +1610,8 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
       activeOrderNo = orderNo;
       activeToken = '';
       const local = findPayOrder(orderNo);
-      const localManualClaim = Boolean(
-        local &&
-        isManualClaimOrder(
-          isProductionPayMode(local.mode),
-          local.status,
-          local.bizType,
-          Boolean(local.activationCode)
-        )
-      );
       if (/^ORD-/i.test(orderNo)) {
-        renderNeutralState('人工订单请在商店查看', `请前往独立商店查单区凭下单邮箱/QQ 号与查单密码查看进度，或将订单号发送至客服微信 ${wechatId} 核对。`);
-      } else if (localManualClaim && local) {
-        renderNeutralState(
-          '支付宝实付已确认，请凭订单号联系微信核对领取',
-          manualClaimMessage(local.orderNo),
-          local
-        );
+        renderNeutralState('独立商店订单请前往商店查单区', '请前往独立商店查单区凭下单邮箱/QQ 号与查单密码查看进度。');
       } else {
         renderNeutralState(local ? '本机保存的订单记录' : '未找到本机记录',
           local && !isProductionPayMode(local.mode) ? '本机测试记录，无实际资金变动。' : offlineGuide, local);
@@ -1675,9 +1622,7 @@ const hasOnlineRedeem = Boolean(SITE_CONFIG.unlockApiUrl);
     const tokenField = document.getElementById('token-field');
     const summary = document.getElementById('channel-summary');
     const formTitle = document.getElementById('manual-query-heading');
-    const onlineSummary = hasOnlineRedeem
-      ? '在线订单核验到账后可查看卡密或补发进度。'
-      : `在线订单核验到账后，请凭订单号联系微信 ${wechatId} 核对领取方式。`;
+    const onlineSummary = '在线订单核验到账后可查看 Pro 会员码，并前往卡密验证页下载工具包。';
     if (tokenField) tokenField.hidden = !resolvedApi;
     if (summary) summary.textContent = resolvedApi ? onlineSummary : '当前无法在线查单，可查看本机订单。';
     if (manualSubmitBtn) manualSubmitBtn.textContent = resolvedApi ? '立即核验订单状态' : '查找本机记录';

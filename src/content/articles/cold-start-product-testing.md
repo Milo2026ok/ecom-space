@@ -10,7 +10,7 @@ platforms:
   - "淘天/阿里妈妈"
 takeaway: "测款不是为了在测试期赚回本，而是用最低成本证伪“卖不动的款”，把 80% 的子弹留给前 20% 点击与转化双优的苗子。"
 readingTime: "7 分钟"
-sourceName: "电商策库编委会 · 实战方法论"
+sourceName: "趣策库编委会 · 实战方法论"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
 tier: "free"
 tierLabel: "免费阅读"

@@ -1,6 +1,6 @@
 ---
-import { SITE_CONFIG, STORE_URL } from '../data/site-config';
-import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site';
+import { STORE_URL } from '../data/site-config';
+import { SITE_NAME, withBase } from '../lib/site';
 ---
 
 <footer class="site-footer">
@@ -8,29 +8,27 @@ import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site'
     <div class="footer-brand">
       <div class="footer-title-row">
         <span class="footer-name">{SITE_NAME}</span>
-        <span class="footer-slug">ECOM-SPACE</span>
+        <span class="footer-slug">QUCEKU.APP</span>
       </div>
       <p class="footer-desc">
-        {SITE_TAGLINE}：开源工具免费直取；{SITE_CONFIG.claimGuide}海外 AI 账号代充与外区礼品卡请前往独立海外商店。
+        面向一线电商运营的个人防掉队内参：每周降噪判定、30 秒脱敏试玩工具、五大岗位工作台与本机离线 CLI 套件。
       </p>
     </div>
 
     <nav class="footer-links" aria-label="页脚导航">
-      <a href={withBase('/roles/ops')}>五岗工作台</a>
-      <a href={withBase('/#directory')}>全部工具与模板</a>
+      <a href={withBase('/')}>今日内参</a>
+      <a href={withBase('/arsenal/')}>工具库</a>
+      <a href={withBase('/cli/')}>CLI 与安装</a>
       <a href={withBase('/tools/roi-calculator/')}>ROI 计算器</a>
-      <a href={STORE_URL}>海外商店 ↗</a>
-      <a href={withBase('/pay/result/')}>{SITE_CONFIG.ordersLabel}</a>
-      <a href={withBase('/unlock')}>{SITE_CONFIG.claimLabel}</a>
-      <a href={withBase('/#pricing')}>定价权益</a>
-      <a href={withBase('/submit')}>投稿共建</a>
-      <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      <a href={withBase('/unlock/')}>卡密验证</a>
+      <a href={withBase('/pay/result/')}>订单记录</a>
+      <a href={STORE_URL} target="_blank" rel="noopener noreferrer">独立商店 ↗</a>
     </nav>
   </div>
 
   <div class="container footer-bottom">
-    <span>电商策库 · 五大电商岗位实战工具与模板库</span>
-    <span class="mono">github.com/Milo2026ok/ecom-space</span>
+    <span>趣策库 quceku.app · 试玩数据全部虚构脱敏，正式版数据留在本机</span>
+    <span class="mono">quceku.app</span>
   </div>
 </footer>
 
@@ -61,7 +59,7 @@ import { GITHUB_REPO_URL, SITE_NAME, SITE_TAGLINE, withBase } from '../lib/site'
     font-family: var(--font-serif);
     font-size: 16px;
     font-weight: 500;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.14em;
     color: var(--ink);
   }
 

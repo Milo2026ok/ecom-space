@@ -2,6 +2,7 @@
 import V1Layout from '../../layouts/V1Layout.astro';
 import TimingBar from '../../components/v1/TimingBar.astro';
 import { fixtures, weapons } from '../../data/v1';
+import { safeJsonForScript } from '../../lib/safe-json';
 import { withBase } from '../../lib/site';
 
 const weapon = weapons.find((w) => w.id === '109')!;
@@ -17,7 +18,7 @@ const data = fixtures['109'];
     <nav class="v1-breadcrumbs" aria-label="面包屑导航">
       <a href={withBase('/')}>今日内参</a>
       <span>/</span>
-      <a href={withBase('/arsenal/')}>武器库</a>
+      <a href={withBase('/arsenal/')}>工具库</a>
       <span>/</span>
       <span>109 · SKU 真实毛利与破价体检</span>
     </nav>
@@ -119,7 +120,7 @@ const data = fixtures['109'];
       </article>
 
       <article class="m109-kpi-card is-highlight">
-        <span class="m109-kpi-k">每千单预计止损金额</span>
+        <span class="m109-kpi-k">每千单预计止损金额（按未舍入单件毛利计算）</span>
         <strong id="m109-stoploss" class="m109-kpi-v v1-mono is-warn">¥0</strong>
         <span id="m109-stoploss-note" class="m109-kpi-sub">先剔除红灯倒贴款再报大促</span>
       </article>
@@ -165,8 +166,8 @@ const data = fixtures['109'];
         <p>Pro 含：{weapon.proIncludes.join(' · ')}；数据留在本机不上传。</p>
       </div>
       <div class="v1-try-footer-actions">
-        <button type="button" class="v1-btn" id="m109-save-btn">收进我的防身库</button>
-        <button type="button" class="v1-btn v1-btn-clay" data-open-pro="109">带走 Pro 完整包</button>
+        <button type="button" class="v1-btn" id="m109-save-btn">收藏工具</button>
+        <button type="button" class="v1-btn v1-btn-clay" data-open-pro="109">带走 Pro 完整工具包</button>
         <button
           type="button"
           class="v1-cipher-chip v1-mono"
@@ -180,7 +181,7 @@ const data = fixtures['109'];
     </section>
   </div>
 
-  <script id="m109-fixture" type="application/json" set:html={JSON.stringify(data)}></script>
+  <script id="m109-fixture" type="application/json" set:html={safeJsonForScript(data)}></script>
 </V1Layout>
 
 <style>
@@ -364,6 +365,72 @@ const data = fixtures['109'];
     }
   }
 
+  @media (max-width: 640px) {
+    .m109-table-wrap {
+      overflow: visible;
+    }
+
+    .m109-table {
+      min-width: 0;
+      display: block;
+    }
+
+    .m109-table thead {
+      display: none;
+    }
+
+    .m109-table tbody {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    :global(.m109-table tr) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 12px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--bg);
+    }
+
+    :global(.m109-table tr.m109-row-alert) {
+      border-color: var(--warn);
+      background: rgba(158, 52, 34, 0.05);
+    }
+
+    :global(.m109-table td) {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 0;
+      border: none;
+      white-space: normal;
+      min-width: 0;
+    }
+
+    :global(.m109-table td::before) {
+      content: attr(data-label);
+      font-size: 11px;
+      color: var(--ink-3);
+      font-weight: 500;
+    }
+
+    :global(.m109-table td.m109-cell-sku),
+    :global(.m109-table td.m109-cell-flag) {
+      grid-column: 1 / -1;
+    }
+
+    :global(.m109-table td.m109-cell-flag) {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 6px;
+      border-top: 1px dashed var(--line);
+    }
+  }
+
   @media (max-width: 560px) {
     .m109-controls,
     .m109-table-card {
@@ -508,14 +575,14 @@ const data = fixtures['109'];
             const isAlert = isLoss || isFloorBreach;
             return `
               <tr class="${isAlert ? 'm109-row-alert' : ''}">
-                <td><strong>${sku.name}</strong> <span class="v1-mono" style="color:var(--ink-3);font-size:11.5px;">${sku.id}</span></td>
-                <td class="v1-mono">¥${sku.price.toFixed(0)}</td>
-                <td class="v1-mono">¥${sku.floorPrice.toFixed(0)}</td>
-                <td class="v1-mono ${isFloorBreach ? 'm109-num-warn' : ''}">¥${netPrice.toFixed(1)}</td>
-                <td class="v1-mono">¥${sku.cost.toFixed(0)}</td>
-                <td class="v1-mono ${isLoss ? 'm109-num-warn' : 'm109-num-good'}">${profit >= 0 ? '+' : ''}¥${profit.toFixed(2)}</td>
-                <td class="v1-mono ${isLoss ? 'm109-num-warn' : isThin ? '' : 'm109-num-good'}">${marginPct.toFixed(1)}%</td>
-                <td style="display:flex;gap:6px;flex-wrap:wrap;">${flags.join('')}</td>
+                <td class="m109-cell-sku" data-label="SKU"><strong>${sku.name}</strong> <span class="v1-mono" style="color:var(--ink-3);font-size:11.5px;">${sku.id}</span></td>
+                <td class="v1-mono" data-label="标价">¥${sku.price.toFixed(0)}</td>
+                <td class="v1-mono" data-label="控价底线">¥${sku.floorPrice.toFixed(0)}</td>
+                <td class="v1-mono ${isFloorBreach ? 'm109-num-warn' : ''}" data-label="券后到手价">¥${netPrice.toFixed(1)}</td>
+                <td class="v1-mono" data-label="货品成本">¥${sku.cost.toFixed(0)}</td>
+                <td class="v1-mono ${isLoss ? 'm109-num-warn' : 'm109-num-good'}" data-label="真实单件毛利">${profit >= 0 ? '+' : ''}¥${profit.toFixed(2)}</td>
+                <td class="v1-mono ${isLoss ? 'm109-num-warn' : isThin ? '' : 'm109-num-good'}" data-label="真实毛利率">${marginPct.toFixed(1)}%</td>
+                <td class="m109-cell-flag" data-label="红灯判定"><span style="display:inline-flex;gap:6px;flex-wrap:wrap;">${flags.join('')}</span></td>
               </tr>`;
           })
           .join('');
@@ -550,14 +617,14 @@ const data = fixtures['109'];
     if (!saveBtn) return;
     const saved = readV1State().savedWeaponIds.includes('109');
     saveBtn.classList.toggle('is-saved', saved);
-    saveBtn.textContent = saved ? '✓ 已收进防身库' : '收进我的防身库';
+    saveBtn.textContent = saved ? '✓ 已收藏' : '收藏工具';
   }
 
   saveBtn?.addEventListener('click', () => {
     const { saved } = toggleWeaponSaved('109');
     const w = window as unknown as { __qucekuToast?: (m: string) => void };
     if (typeof w.__qucekuToast === 'function') {
-      w.__qucekuToast(saved ? '已收进我的防身库：109 SKU 真实毛利与破价体检器' : '已从防身库移除');
+      w.__qucekuToast(saved ? '已收藏到我的工具夹：109 SKU 真实毛利与破价体检器' : '已从我的工具夹移除');
     }
   });
 

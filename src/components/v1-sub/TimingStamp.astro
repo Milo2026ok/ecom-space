@@ -12,8 +12,8 @@ function fmt(iso: string) {
 }
 ---
 
-<div class="v1s-timing" aria-label="时间口径">
-  <span>内容截止：{fmt(contentCutoffAt)}</span>
+<div class="v1s-timing" role="status" aria-label="口径时间状态">
   <span>源数据更新：{fmt(sourceUpdatedAt)}</span>
-  <span>本次运行：{fmt(executedAt)}</span>
+  <span>任务执行时间：{fmt(executedAt)}</span>
+  <span>内容截止时间：{fmt(contentCutoffAt)}</span>
 </div>

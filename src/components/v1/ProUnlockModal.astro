@@ -1,5 +1,6 @@
 ---
 import { weapons } from '../../data/v1';
+import { safeJsonForScript } from '../../lib/safe-json';
 import { withBase } from '../../lib/site';
 
 const CLI_API_BASE = (
@@ -36,7 +37,7 @@ const publicWeapons = weapons.map((w) => ({
   <div class="v1-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="v1-pro-title">
     <div class="v1-modal-head">
       <div class="v1-modal-meta">
-        <span class="v1-kicker">PRO WEAPON PACK · 本地完整武器包</span>
+        <span class="v1-kicker">PRO TOOLKIT · 本地完整工具包</span>
         <span class="v1-status-dot">/</span>
         <span id="v1-pro-cipher-badge" class="v1-tag v1-mono">暗号 /quceku 108</span>
       </div>
@@ -49,24 +50,24 @@ const publicWeapons = weapons.map((w) => ({
 
     <div class="v1-modal-body">
       <div class="v1-pro-intro">
-        <h2 id="v1-pro-title" class="v1-pro-title">带走 Pro 完整武器包</h2>
+        <h2 id="v1-pro-title" class="v1-pro-title">带走 Pro 完整工具包</h2>
         <p id="v1-pro-subtitle" class="v1-pro-desc">
-          包含完整本地清洗、核价与归因技能包，数据只留在本机不上传；会员到期后不删除本机 <span class="v1-mono">~/.quceku/</span> 档案，仅停止同步新武器与每周 Pro 内参。
+          包含完整本地清洗、核价与归因技能包，数据只留在本机不上传；会员到期后不删除本机 <span class="v1-mono">~/.quceku/</span> 档案，仅停止同步新工具与每周 Pro 内参。
         </p>
         <ul id="v1-pro-includes" class="v1-pro-includes"></ul>
       </div>
 
       <!-- Pro 会员码核验与下载区 -->
-      <section class="v1-pro-auth-box" aria-label="输入 Pro 会员码下载武器包">
+      <section class="v1-pro-auth-box" aria-label="输入 Pro 会员码下载工具包">
         <form id="v1-pro-login-form" class="v1-pro-form" novalidate>
           <div class="v1-pro-form-head">
             <label for="v1-pro-code-input" class="v1-kicker">PRO CODE · 输入主站 Pro 会员码</label>
-            <span class="v1-pro-cli-hint">CLI 同样可用：<code id="v1-pro-cli-cmd" class="v1-mono">quceku login &lt;会员码&gt;</code></span>
+            <span class="v1-pro-cli-hint">CLI 同样可用：<code id="v1-pro-cli-cmd" class="v1-mono">quceku login</code>（隐藏输入）</span>
           </div>
           <div class="v1-pro-input-row">
             <input
               id="v1-pro-code-input"
-              type="text"
+              type="password"
               class="v1-pro-input v1-mono"
               placeholder="输入你的主站 Pro 会员码"
               autocomplete="off"
@@ -98,7 +99,7 @@ const publicWeapons = weapons.map((w) => ({
               <span>/ 年</span>
               <del class="v1-mono">常规 ¥199/年</del>
             </div>
-            <p>解锁全量 7 件 Pro 本地武器包 + 全年每周新武器与降噪同步</p>
+            <p>解锁全量 7 件 Pro 本地工具包 + 全年每周新工具与降噪同步</p>
           </div>
           <div class="v1-pro-plan-item">
             <span class="v1-kicker">小店铺年费</span>
@@ -115,7 +116,7 @@ const publicWeapons = weapons.map((w) => ({
             前往独立商店下单 ↗
           </a>
           <a href={UNLOCK_HREF} class="v1-btn">
-            前往 /unlock/ 验证卡密 →
+            前往卡密验证页 →
           </a>
           <button type="button" id="v1-pro-copy-cipher" class="v1-btn v1-btn-subtle v1-mono" data-copy-text="/quceku 108" data-copy-msg="已复制 CLI 暗号 /quceku 108">
             复制 /quceku 108
@@ -126,7 +127,7 @@ const publicWeapons = weapons.map((w) => ({
   </div>
 </div>
 
-<script id="v1-pro-weapons-json" type="application/json" set:html={JSON.stringify(publicWeapons)}></script>
+<script id="v1-pro-weapons-json" type="application/json" set:html={safeJsonForScript(publicWeapons)}></script>
 
 <style>
   .v1-modal-root {
@@ -454,20 +455,11 @@ const publicWeapons = weapons.map((w) => ({
 
   const weaponsList: PublicWeapon[] = dataEl?.textContent ? JSON.parse(dataEl.textContent) : [];
   const apiBase = (root?.getAttribute('data-cli-api-base') || 'https://cli.quceku.app').replace(/\/+$/, '');
-  const unlockHref = root?.getAttribute('data-unlock-href') || '/unlock/';
   const shopUrl = root?.getAttribute('data-shop-url') || 'https://shop.quceku.app/';
 
   let focusedWeaponId = '108';
   let bearerToken = '';
   let cachedPackages: ManifestPkg[] = [];
-
-  function esc(str: string): string {
-    return str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
 
   function setFeedback(text: string, tone: 'good' | 'warn' | '' = '') {
     if (!feedbackEl) return;
@@ -480,10 +472,16 @@ const publicWeapons = weapons.map((w) => ({
     focusedWeaponId = weaponId || '108';
     const w = weaponsList.find((x) => x.id === focusedWeaponId) || weaponsList[0];
     if (!w) return;
-    if (titleEl) titleEl.textContent = `带走「${w.name}」及全量 Pro 武器包`;
+    if (titleEl) titleEl.textContent = `带走「${w.name}」及全量 Pro 工具包`;
     if (cipherBadge) cipherBadge.textContent = `暗号 /quceku ${w.cipher}`;
     if (includesEl) {
-      includesEl.innerHTML = w.proIncludes.map((item) => `<li>✓ ${esc(item)}</li>`).join('');
+      includesEl.replaceChildren(
+        ...w.proIncludes.map((item) => {
+          const li = document.createElement('li');
+          li.textContent = `✓ ${item}`;
+          return li;
+        })
+      );
     }
     if (copyCipherBtn) {
       copyCipherBtn.textContent = `复制 /quceku ${w.cipher}`;
@@ -495,23 +493,34 @@ const publicWeapons = weapons.map((w) => ({
 
   function renderPackages(pkgs: ManifestPkg[]) {
     if (!packagesEl) return;
-    packagesEl.innerHTML = pkgs
-      .map((pkg) => {
+    packagesEl.replaceChildren(
+      ...pkgs.map((pkg) => {
         const meta = weaponsList.find((w) => w.id === pkg.weaponId);
-        const name = meta ? meta.name : `武器 ${pkg.weaponId}`;
+        const name = meta ? meta.name : `工具 ${pkg.weaponId}`;
         const isFocus = pkg.weaponId === focusedWeaponId;
-        return `
-          <div class="v1-pkg-row ${isFocus ? 'is-focus' : ''}">
-            <div class="v1-pkg-info">
-              <span class="v1-pkg-name">${esc(pkg.weaponId)} · ${esc(name)}</span>
-              <span class="v1-pkg-meta v1-mono">v${esc(pkg.version)} · SHA-256 ${esc(pkg.sha256.slice(0, 12))}…</span>
-            </div>
-            <button type="button" class="v1-btn v1-btn-sm v1-btn-primary" data-pro-dl="${esc(pkg.weaponId)}">
-              下载压缩包 ↓
-            </button>
-          </div>`;
+        const row = document.createElement('div');
+        row.className = `v1-pkg-row${isFocus ? ' is-focus' : ''}`;
+
+        const info = document.createElement('div');
+        info.className = 'v1-pkg-info';
+        const nameEl = document.createElement('span');
+        nameEl.className = 'v1-pkg-name';
+        nameEl.textContent = `${pkg.weaponId} · ${name}`;
+        const metaEl = document.createElement('span');
+        metaEl.className = 'v1-pkg-meta v1-mono';
+        metaEl.textContent = `v${pkg.version} · SHA-256 ${pkg.sha256.slice(0, 12)}…`;
+        info.append(nameEl, metaEl);
+
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'v1-btn v1-btn-sm v1-btn-primary';
+        dlBtn.dataset.proDl = pkg.weaponId;
+        dlBtn.textContent = '下载压缩包 ↓';
+
+        row.append(info, dlBtn);
+        return row;
       })
-      .join('');
+    );
   }
 
   async function downloadPackage(weaponId: string, btn: HTMLButtonElement) {
@@ -523,7 +532,7 @@ const publicWeapons = weapons.map((w) => ({
     btn.disabled = true;
     btn.textContent = '签发下载中...';
     try {
-      const ticketRes = await fetch(`${apiBase}/v1/pro/ticket/${weaponId}`, {
+      const ticketRes = await fetch(`${apiBase}/v1/pro/ticket/${encodeURIComponent(weaponId)}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${bearerToken}` },
       });
@@ -533,7 +542,7 @@ const publicWeapons = weapons.map((w) => ({
         } else if (ticketRes.status === 429) {
           setFeedback('请求过于频繁，请 1 分钟后再试。', 'warn');
         } else {
-          setFeedback('当前未能签发单次下载票据，请稍后重试或前往 /unlock/ 验证。', 'warn');
+          setFeedback('当前未能签发单次下载票据，请稍后重试或前往卡密验证页操作。', 'warn');
         }
         return;
       }
@@ -543,15 +552,20 @@ const publicWeapons = weapons.map((w) => ({
         return;
       }
 
-      const dlRes = await fetch(`${apiBase}/v1/pro/download/${weaponId}`, {
+      const dlRes = await fetch(`${apiBase}/v1/pro/download/${encodeURIComponent(weaponId)}`, {
         method: 'GET',
         headers: { Authorization: `Ticket ${ticketData.ticket}` },
       });
-      if (!dlRes.ok) {
-        setFeedback('压缩包暂时无法拉取，请稍后重试或改用 /unlock/ 下载。', 'warn');
+      const contentType = (dlRes.headers.get('content-type') || '').toLowerCase();
+      if (!dlRes.ok || contentType.includes('application/json') || contentType.includes('text/html')) {
+        setFeedback('压缩包校验未通过或暂时无法拉取，请稍后重试或前往卡密验证页下载。', 'warn');
         return;
       }
       const blob = await dlRes.blob();
+      if (!blob || blob.size === 0) {
+        setFeedback('下载内容为空，已取消保存，请稍后重试。', 'warn');
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -562,7 +576,7 @@ const publicWeapons = weapons.map((w) => ({
       URL.revokeObjectURL(url);
       setFeedback(`已开始下载 quceku-${weaponId}.zip。`, 'good');
     } catch {
-      setFeedback('当前网络未能连上分发节点，请检查网络或前往 /unlock/ 进行卡密核验。', 'warn');
+      setFeedback('当前网络未能连上分发节点，请检查网络或前往卡密验证页进行核验。', 'warn');
     } finally {
       btn.disabled = false;
       btn.textContent = prevText;
@@ -588,7 +602,7 @@ const publicWeapons = weapons.map((w) => ({
     e.preventDefault();
     const code = (codeInput?.value || '').trim();
     if (!code) {
-      setFeedback('请先输入主站 Pro 会员码；若尚未获取，可前往独立商店下单或查看 /unlock/。', 'warn');
+      setFeedback('请先输入主站 Pro 会员码；若尚未获取，可前往独立商店下单或前往卡密验证页查看。', 'warn');
       return;
     }
 
@@ -608,14 +622,14 @@ const publicWeapons = weapons.map((w) => ({
       if (!loginRes.ok) {
         if (loginRes.status === 401 || loginRes.status === 400) {
           setFeedback(
-            `会员码未通过核验，请检查拼写或前往 ${unlockHref} 复核；如需开通 Pro 会员请前往独立商店。`,
+            '会员码未通过核验，请检查拼写或前往卡密验证页复核；如需开通 Pro 会员请前往独立商店。',
             'warn'
           );
         } else if (loginRes.status === 429) {
           setFeedback('当前尝试次数较多，请等待 1 分钟后再试。', 'warn');
         } else {
           setFeedback(
-            `分发服务暂时不可用，请稍后重试，或直接前往 ${unlockHref} 验证卡密。`,
+            '分发服务暂时不可用，请稍后重试，或直接前往卡密验证页核验。',
             'warn'
           );
         }
@@ -629,6 +643,7 @@ const publicWeapons = weapons.map((w) => ({
         expiresAt?: string | null;
       };
       bearerToken = authData.token;
+      if (codeInput) codeInput.value = '';
 
       const manifestRes = await fetch(`${apiBase}/v1/pro/manifest`, {
         method: 'GET',
@@ -637,7 +652,7 @@ const publicWeapons = weapons.map((w) => ({
 
       if (!manifestRes.ok) {
         setFeedback(
-          `会员码有效，但当前分发清单暂未就绪，请稍后重试或前往 ${unlockHref} 下载。`,
+          '会员码有效，但当前分发清单暂未就绪，请稍后重试或前往卡密验证页下载。',
           'warn'
         );
         return;
@@ -654,10 +669,10 @@ const publicWeapons = weapons.map((w) => ({
       }
       renderPackages(cachedPackages);
       if (sessionEl) sessionEl.hidden = false;
-      setFeedback('验证通过，可直接选择需要的 Pro 武器包下载。', 'good');
+      setFeedback('验证通过，已清空卡密输入框，可直接选择需要的 Pro 工具包下载。', 'good');
     } catch {
       setFeedback(
-        `当前未能连接到在线分发节点（${apiBase}）。你可以前往 ${unlockHref} 核验卡密，或在独立商店（${shopUrl}）开通主站 Pro 会员。`,
+        `当前未能连接到在线分发节点。你可以前往卡密验证页核验，或在独立商店（${shopUrl}）开通主站 Pro 会员。`,
         'warn'
       );
     } finally {
@@ -680,7 +695,7 @@ const publicWeapons = weapons.map((w) => ({
     const target = e.target;
     if (!(target instanceof Element)) return;
 
-    const openBtn = target.closest('[data-open-pro]');
+    const openBtn = target.closest('[data-open-pro], [data-open-pro-modal]');
     if (openBtn) {
       e.preventDefault();
       const wid = openBtn.getAttribute('data-open-pro') || '108';

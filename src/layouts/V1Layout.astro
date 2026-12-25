@@ -15,13 +15,17 @@ interface Props {
 
 const {
   title,
-  description = '趣策库（quceku.app）— 面向一线电商人的降噪内参、30 秒脱敏试玩武器、同类破局切片与本机私人防身库。',
+  description = '趣策库（quceku.app）— 面向一线电商人的降噪内参、30 秒脱敏试玩工具、同类破局切片与本机工具夹。',
   activeNav = 'today',
 } = Astro.props;
 
 const fullTitle = title
   ? `${title} · 趣策库 (quceku.app)`
-  : '趣策库 · 个人防掉队内参、30 秒脱敏试玩武器与本机私人防身库';
+  : '趣策库 · 个人防掉队内参、30 秒脱敏试玩工具与本机工具夹';
+
+const canonicalUrl = Astro.site
+  ? new URL(withBase(Astro.url.pathname), Astro.site).toString()
+  : Astro.url.href;
 ---
 
 <!doctype html>
@@ -31,6 +35,8 @@ const fullTitle = title
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <meta property="og:url" content={canonicalUrl} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />

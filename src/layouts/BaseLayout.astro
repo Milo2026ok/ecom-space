@@ -1,13 +1,12 @@
 ---
 import '../styles/tokens.css';
+import '../styles/v1.css';
 import '../styles/global.css';
 import '../styles/markdown.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
-import ProModal from '../components/ProModal.astro';
-import PromoPopup from '../components/PromoPopup.astro';
+import ProUnlockModal from '../components/v1/ProUnlockModal.astro';
 import { SITE_DESCRIPTION, SITE_EN, SITE_NAME, withBase } from '../lib/site';
-import { PROMO_CONFIG } from '../data/site-config';
 
 interface Props {
   title?: string;
@@ -36,19 +35,14 @@ const {
 
 const fullTitle = title
   ? `${title} · ${SITE_NAME} (${SITE_EN})`
-  : `${SITE_NAME} · ${SITE_EN} — 面向电商 5 大一线岗位的实战工具与模板库`;
+  : `${SITE_NAME} · ${SITE_EN} — 面向一线电商运营的个人防掉队内参与实战工具库`;
 const canonicalUrl = Astro.site
   ? new URL(withBase(Astro.url.pathname), Astro.site).toString()
   : Astro.url.href;
 ---
 
 <!doctype html>
-<html
-  lang="zh-CN"
-  data-promo-hours={PROMO_CONFIG.earlyBirdTriggerHours}
-  data-promo-key={PROMO_CONFIG.storageKey}
-  data-promo-fallback={PROMO_CONFIG.countdownFallback}
->
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -90,14 +84,8 @@ const canonicalUrl = Astro.site
       <slot />
     </main>
     <Footer />
-    <ProModal />
-    <PromoPopup />
+    <ProUnlockModal />
     <div id="toast-root" class="toast-root" aria-live="polite"></div>
-
-    <script>
-      import { mountPromo } from '../scripts/urgency';
-      mountPromo();
-    </script>
 
     <script is:inline>
       (function () {
@@ -110,7 +98,7 @@ const canonicalUrl = Astro.site
           root.appendChild(item);
           window.setTimeout(function () {
             item.style.opacity = '0';
-            item.style.transform = 'translateY(6px)';
+            item.style.transform = 'translateY(-6px)';
             item.style.transition = 'opacity 160ms ease, transform 160ms ease';
             window.setTimeout(function () {
               item.remove();
@@ -141,6 +129,8 @@ const canonicalUrl = Astro.site
 
         window.__ecomToast = showToast;
         window.__ecomCopy = copyText;
+        window.__qucekuToast = showToast;
+        window.__qucekuCopy = copyText;
 
         document.addEventListener('click', function (e) {
           var target = e.target;

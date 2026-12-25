@@ -10,7 +10,7 @@ platforms:
   - "拼多多"
 takeaway: "把退货损失拆到款号、颜色和尺码，先处理最影响净利的 SKU，再评估投流是否值得继续。"
 readingTime: "9 分钟"
-sourceName: "电商策库编委会 · 财务经营"
+sourceName: "趣策库编委会 · 财务经营"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
 tier: "free"
 tierLabel: "免费阅读"

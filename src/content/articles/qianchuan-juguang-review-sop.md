@@ -9,7 +9,7 @@ platforms:
   - "小红书/聚光"
 takeaway: "样本不足时频繁改价可能干扰判断。先核对样本量和实收净 ROI，再决定是否调整出价或止损。"
 readingTime: "8 分钟"
-sourceName: "电商策库编委会 · 投流实战"
+sourceName: "趣策库编委会 · 投流实战"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
 tier: "free"
 tierLabel: "免费阅读"

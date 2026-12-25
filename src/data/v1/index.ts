@@ -60,8 +60,8 @@ export function validateV1() {
   }
   for (const t of [...briefs, ...Object.values(fixtures)]) {
     if (!(
-      Date.parse(t.contentCutoffAt) <= Date.parse(t.sourceUpdatedAt) &&
-      Date.parse(t.sourceUpdatedAt) <= Date.parse(t.executedAt)
+      Date.parse(t.sourceUpdatedAt) <= Date.parse(t.contentCutoffAt) &&
+      Date.parse(t.contentCutoffAt) <= Date.parse(t.executedAt)
     ))
       errors.push("timing");
   }

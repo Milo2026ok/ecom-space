@@ -543,21 +543,24 @@ kbd,
   cursor: pointer;
 }
 
-/* Toast */
+/* Toast：顶部居中，绝不遮挡抽屉底部按钮与 108 右侧早会正文 */
 .v1-toast-root {
   position: fixed;
-  right: 22px;
-  bottom: 22px;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 1300;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
   pointer-events: none;
+  max-width: min(92vw, 480px);
 }
 
 .v1-toast-item {
   pointer-events: auto;
-  padding: 10px 15px;
+  padding: 9px 16px;
   border-radius: var(--r-md);
   background: var(--ink);
   color: var(--ink-inverse);
@@ -570,7 +573,7 @@ kbd,
 @keyframes v1-toast-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(-6px);
   }
   to {
     opacity: 1;
@@ -594,9 +597,8 @@ kbd,
   }
 
   .v1-toast-root {
-    left: 16px;
-    right: 16px;
-    bottom: 16px;
+    top: 12px;
+    max-width: calc(100vw - 24px);
   }
 }
 

@@ -9,12 +9,15 @@
   "files": [
     "bin",
     "dist",
+    "skills-public",
     "README.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "cli": "node ./bin/quceku.mjs",
+    "prepack": "npm run build && node ./scripts/stage-skills.mjs",
+    "postpack": "node ./scripts/stage-skills.mjs --clean",
     "test": "npm run build && node --test test/*.test.mjs"
   },
   "engines": {

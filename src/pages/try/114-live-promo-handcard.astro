@@ -30,7 +30,7 @@ const allResponsesText = [
     <nav class="v1s-crumbs" aria-label="面包屑">
       <a href={withBase('/')}>今日内参</a>
       <span>/</span>
-      <a href={withBase('/arsenal/')}>武器库</a>
+      <a href={withBase('/arsenal/')}>工具库</a>
       <span>/</span>
       <span>暗号 114 脱敏试玩</span>
     </nav>
@@ -48,14 +48,30 @@ const allResponsesText = [
           type="button"
           class="v1s-btn v1s-btn-primary"
           data-v1s-save-weapon="114"
-          data-label-default="收进我的防身库"
-          data-label-saved="已收进防身库"
+          data-label-default="收藏工具"
+          data-label-saved="已收藏"
         >
-          收进我的防身库
+          收藏工具
         </button>
-        <a href={withBase('/arsenal/')} class="v1s-btn">回武器库看全部 →</a>
+        <button
+          type="button"
+          class="v1s-btn v1s-mono"
+          data-v1s-copy="/quceku 114"
+          data-v1s-copy-msg="已复制 CLI 暗号 /quceku 114"
+        >
+          CLI：/quceku 114 复制
+        </button>
+        <a href={withBase('/arsenal/')} class="v1s-btn">回工具库看全部 →</a>
       </div>
     </header>
+
+    <div style="margin-bottom: 24px;">
+      <TimingStamp
+        contentCutoffAt={data.contentCutoffAt}
+        sourceUpdatedAt={data.sourceUpdatedAt}
+        executedAt={data.executedAt}
+      />
+    </div>
 
     <!-- 1. 大促机制底表 -->
     <section class="v1s-section" aria-label="虚构大促机制表">
@@ -177,11 +193,6 @@ const allResponsesText = [
         </div>
       </div>
 
-      <TimingStamp
-        contentCutoffAt={data.contentCutoffAt}
-        sourceUpdatedAt={data.sourceUpdatedAt}
-        executedAt={data.executedAt}
-      />
     </section>
 
     <div class="v1s-cta-strip">
@@ -193,7 +204,15 @@ const allResponsesText = [
         </p>
       </div>
       <div class="v1s-cta-actions">
-        <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">卡密解锁 Pro →</a>
+        <button
+          type="button"
+          class="v1s-btn v1s-mono"
+          data-v1s-copy="/quceku 114"
+          data-v1s-copy-msg="已复制 CLI 暗号 /quceku 114"
+        >
+          CLI：/quceku 114 复制
+        </button>
+        <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">卡密验证 Pro →</a>
         <a href="https://shop.quceku.app/" class="v1s-btn" target="_blank" rel="noopener noreferrer">独立商店 ↗</a>
       </div>
     </div>

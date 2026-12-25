@@ -1,13 +1,34 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ensureArchive, maskSecretTail, readAuth, readConfig, saveAuth } from './archive.js';
+import { ensureArchive, readAuth, readConfig, saveAuth } from './archive.js';
 
 export interface ProLoginResult {
   tier: string;
-  key_tail: string;
-  expires_at: string;
+  tail: string;
+  tokenExpiresAt: string;
+  expiresAt: string | null;
   api_base_url: string;
   warning?: string;
+}
+
+export interface ProManifestPackage {
+  weaponId: string;
+  version: string;
+  sha256: string;
+  cliSkill: number | null;
+}
+
+export interface ProManifestResponse {
+  packages: ProManifestPackage[];
+}
+
+export interface ProStatusResult {
+  active: boolean;
+  tier: string;
+  tail: string;
+  expiresAt: string | null;
+  tokenExpiresAt: string;
 }
 
 export interface ProApiResult<T = unknown> {
@@ -20,6 +41,14 @@ export interface ProApiResult<T = unknown> {
 
 function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, '');
+}
+
+function isIsoDateString(val: unknown): val is string {
+  return typeof val === 'string' && val.trim().length > 0 && Number.isFinite(Date.parse(val));
+}
+
+function formatExpiryLabel(expiresAt: string | null): string {
+  return expiresAt ? expiresAt : '长期有效';
 }
 
 async function readCodeFromStdinHidden(): Promise<string> {
@@ -111,13 +140,24 @@ export async function loginWithCode(options: {
     };
   }
 
-  const token = String(body.token || body.access_token || '');
-  if (!token) {
-    return { ok: false, status: 502, message: '鉴权服务未返回有效短期令牌。' };
+  const token = typeof body.token === 'string' ? body.token.trim() : '';
+  const tail = typeof body.tail === 'string' ? body.tail.trim() : '';
+  const tier = typeof body.tier === 'string' ? body.tier.trim() : '';
+  const tokenExpiresAt = isIsoDateString(body.tokenExpiresAt) ? body.tokenExpiresAt.trim() : '';
+  const expiresAt =
+    body.expiresAt === null
+      ? null
+      : isIsoDateString(body.expiresAt)
+        ? body.expiresAt.trim()
+        : undefined;
+
+  if (!token || !tail || !tier || !tokenExpiresAt || expiresAt === undefined) {
+    return {
+      ok: false,
+      status: 502,
+      message: '鉴权服务返回字段不完整（缺少 token / tail / tier / tokenExpiresAt / expiresAt），已拒绝保存凭据。',
+    };
   }
-  const tier = String(body.tier || 'pro');
-  const expiresAt = String(body.expires_at || new Date(Date.now() + 24 * 3600 * 1000).toISOString());
-  const keyTail = String(body.key_tail || maskSecretTail(code));
 
   saveAuth(
     {
@@ -125,7 +165,9 @@ export async function loginWithCode(options: {
       token_type: 'Bearer',
       api_base_url: apiBaseUrl,
       tier,
-      key_tail: keyTail,
+      tail,
+      key_tail: tail,
+      token_expires_at: tokenExpiresAt,
       expires_at: expiresAt,
     },
     options.qucekuHome,
@@ -134,8 +176,8 @@ export async function loginWithCode(options: {
   return {
     ok: true,
     status: res.status,
-    message: `Pro 登录成功（档位：${tier}｜尾号：${keyTail}｜到期：${expiresAt}）。`,
-    data: { tier, key_tail: keyTail, expires_at: expiresAt, api_base_url: apiBaseUrl, warning },
+    message: `Pro 登录成功（档位：${tier}｜尾号：${tail}｜会员到期：${formatExpiryLabel(expiresAt)}｜会话到期：${tokenExpiresAt}）。`,
+    data: { tier, tail, tokenExpiresAt, expiresAt, api_base_url: apiBaseUrl, warning },
   };
 }
 
@@ -146,7 +188,7 @@ function expirationMessage(status: number, reason?: string): string {
 export async function fetchProStatus(options?: {
   apiBaseUrl?: string;
   qucekuHome?: string;
-}): Promise<ProApiResult> {
+}): Promise<ProApiResult<ProStatusResult>> {
   const auth = readAuth(options?.qucekuHome);
   if (!auth) {
     return {
@@ -173,18 +215,39 @@ export async function fetchProStatus(options?: {
   if (!res.ok) {
     return { ok: false, status: res.status, message: `查询状态失败（HTTP ${res.status}）。` };
   }
+
+  const tail = typeof body.tail === 'string' && body.tail.trim() ? body.tail.trim() : auth.tail || auth.key_tail;
+  const tier = typeof body.tier === 'string' && body.tier.trim() ? body.tier.trim() : auth.tier;
+  const tokenExpiresAt = isIsoDateString(body.tokenExpiresAt)
+    ? body.tokenExpiresAt.trim()
+    : auth.token_expires_at;
+  const expiresAt =
+    body.expiresAt === null
+      ? null
+      : isIsoDateString(body.expiresAt)
+        ? body.expiresAt.trim()
+        : auth.expires_at;
+
+  const statusData: ProStatusResult = {
+    active: Boolean(body.active),
+    tier,
+    tail,
+    expiresAt,
+    tokenExpiresAt,
+  };
+
   return {
     ok: true,
     status: res.status,
-    message: `Pro 状态正常（尾号：${auth.key_tail}｜档位：${String(body.tier || auth.tier)}｜到期：${String(body.expires_at || auth.expires_at)}）。`,
-    data: { ...body, key_tail: auth.key_tail },
+    message: `Pro 状态正常（尾号：${tail}｜档位：${tier}｜会员到期：${formatExpiryLabel(expiresAt)}｜会话到期：${tokenExpiresAt}）。`,
+    data: statusData,
   };
 }
 
 export async function syncProManifest(options?: {
   apiBaseUrl?: string;
   qucekuHome?: string;
-}): Promise<ProApiResult> {
+}): Promise<ProApiResult<ProManifestResponse>> {
   const auth = readAuth(options?.qucekuHome);
   if (!auth) {
     return {
@@ -211,21 +274,42 @@ export async function syncProManifest(options?: {
   if (!res.ok) {
     return { ok: false, status: res.status, message: `同步清单失败（HTTP ${res.status}）。` };
   }
+  if (!Array.isArray(body.packages)) {
+    return { ok: false, status: 502, message: 'Pro 清单响应格式异常（缺少 packages 数组）。' };
+  }
+  const packages: ProManifestPackage[] = [];
+  for (const item of body.packages) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    if (
+      typeof rec.weaponId === 'string' &&
+      typeof rec.version === 'string' &&
+      typeof rec.sha256 === 'string' &&
+      /^[a-f0-9]{64}$/i.test(rec.sha256)
+    ) {
+      packages.push({
+        weaponId: rec.weaponId,
+        version: rec.version,
+        sha256: rec.sha256.toLowerCase(),
+        cliSkill: typeof rec.cliSkill === 'number' ? rec.cliSkill : null,
+      });
+    }
+  }
   return {
     ok: true,
     status: res.status,
     message: 'Pro 清单同步成功。',
-    data: body,
+    data: { packages },
   };
 }
 
 export async function pullProWeapon(
   weaponId: string,
   options?: { apiBaseUrl?: string; qucekuHome?: string },
-): Promise<ProApiResult<{ savedPath: string; weaponId: string }>> {
+): Promise<ProApiResult<{ savedPath: string; weaponId: string; version: string; sha256: string; bytes: number }>> {
   const cleanId = weaponId.trim();
-  if (!cleanId || /[\\/]|(\.\.)/.test(cleanId)) {
-    return { ok: false, status: 400, message: `无效的武器编号：${weaponId}` };
+  if (!cleanId || !/^\d{3}$/.test(cleanId)) {
+    return { ok: false, status: 400, message: `无效的工具编号：${weaponId}（仅支持三位暗号编号，如 108）` };
   }
   const auth = readAuth(options?.qucekuHome);
   if (!auth) {
@@ -233,13 +317,33 @@ export async function pullProWeapon(
       ok: false,
       status: 401,
       unauthorized: true,
-      message: '当前未登录 Pro，无法下载 Pro 武器包。本机 ~/.quceku/ 档案未做任何改动。',
+      message: '当前未登录 Pro，无法下载 Pro 工具包。本机 ~/.quceku/ 档案未做任何改动。',
     };
   }
+
+  // Fail-closed: fetch authoritative manifest first to obtain expected SHA-256
+  const manifestRes = await syncProManifest(options);
+  if (!manifestRes.ok || !manifestRes.data) {
+    return {
+      ok: false,
+      status: manifestRes.status,
+      unauthorized: manifestRes.unauthorized,
+      message: manifestRes.message,
+    };
+  }
+  const pkgMeta = manifestRes.data.packages.find((p) => p.weaponId === cleanId);
+  if (!pkgMeta || !/^[a-f0-9]{64}$/i.test(pkgMeta.sha256)) {
+    return {
+      ok: false,
+      status: 404,
+      message: `Pro 清单中未找到工具包 ${cleanId} 或缺少有效 SHA-256 校验值，已拒绝下载。`,
+    };
+  }
+
   const apiBaseUrl = normalizeBaseUrl(options?.apiBaseUrl || auth.api_base_url);
   const res = await fetch(`${apiBaseUrl}/v1/pro/download/${encodeURIComponent(cleanId)}`, {
     headers: { authorization: `Bearer ${auth.token}` },
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(15000),
   });
   if (res.status === 401 || res.status === 403) {
     const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
@@ -251,21 +355,41 @@ export async function pullProWeapon(
     };
   }
   if (!res.ok) {
-    return { ok: false, status: res.status, message: `下载武器包 ${cleanId} 失败（HTTP ${res.status}）。` };
+    return { ok: false, status: res.status, message: `下载工具包 ${cleanId} 失败（HTTP ${res.status}）。` };
   }
 
-  const content = await res.text();
+  const bytesBuf = Buffer.from(await res.arrayBuffer());
+  if (bytesBuf.byteLength === 0) {
+    return { ok: false, status: 502, message: `工具包 ${cleanId} 响应为空，已拒绝落盘。` };
+  }
+
+  const actualSha256 = createHash('sha256').update(bytesBuf).digest('hex').toLowerCase();
+  const expectedBuf = Buffer.from(pkgMeta.sha256.toLowerCase(), 'utf8');
+  const actualBuf = Buffer.from(actualSha256, 'utf8');
+  if (expectedBuf.length !== actualBuf.length || !timingSafeEqual(expectedBuf, actualBuf)) {
+    return {
+      ok: false,
+      status: 502,
+      message: `下载校验失败：工具包 ${cleanId} 的 SHA-256（${actualSha256.slice(0, 12)}…）与清单不一致，已拒绝落盘。`,
+    };
+  }
+
   const paths = ensureArchive(options?.qucekuHome);
   const pkgDir = join(paths.proPackagesDir, cleanId);
   mkdirSync(pkgDir, { recursive: true });
-  const ext = (res.headers.get('content-type') || '').includes('json') ? 'json' : 'md';
-  const savedPath = join(pkgDir, `${cleanId}.${ext}`);
-  writeFileSync(savedPath, content, 'utf8');
+  const savedPath = join(pkgDir, `quceku-${cleanId}.zip`);
+  writeFileSync(savedPath, bytesBuf);
 
   return {
     ok: true,
     status: res.status,
-    message: `已拉取 Pro 武器包「${cleanId}」至 ${savedPath}`,
-    data: { savedPath, weaponId: cleanId },
+    message: `已校验 SHA-256 并拉取 Pro 工具包「${cleanId}」（v${pkgMeta.version}）至 ${savedPath}`,
+    data: {
+      savedPath,
+      weaponId: cleanId,
+      version: pkgMeta.version,
+      sha256: actualSha256,
+      bytes: bytesBuf.byteLength,
+    },
   };
 }

@@ -5,7 +5,7 @@
 import { SITE_CONFIG } from '../data/site-config';
 import { STORE_API_BASE } from '../data/store-env';
 
-const DEFAULT_CONTACT_WECHAT = SITE_CONFIG.wechatId || 'zhangfacai_ecom';
+const DEFAULT_CONTACT_WECHAT = SITE_CONFIG.wechatId || '';
 
 export const DEFAULT_MEMBER_MONTHLY_ORDER_LIMIT = 3;
 export const DEFAULT_MEMBER_ANNUAL_ORDER_LIMIT = 18;

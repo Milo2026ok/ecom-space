@@ -4,6 +4,7 @@ import { readColumnMaps, saveColumnMap, saveSnapshot } from '../archive.js';
 import { getSampleOpsBoardTables } from '../fixtures.js';
 import { escapeHtml, renderOfflineHtml } from '../html-template.js';
 import { matchColumn, parseNumber, readTabularFile } from '../tabular.js';
+import { buildTriTimestamps, formatBeijingIso } from '../time.js';
 import type { ParsedTable, TriTimestamps } from '../types.js';
 
 export interface OpsBoardOptions {
@@ -54,10 +55,6 @@ function fmtCurrency(val: number): string {
 
 function fmtPct(val: number): string {
   return `${(val * 100).toFixed(1)}%`;
-}
-
-function nowCompact(): string {
-  return new Date().toISOString().replace('T', ' ').slice(0, 19);
 }
 
 export function runOpsBoard(options: OpsBoardOptions): OpsBoardResult {
@@ -257,12 +254,10 @@ export function runOpsBoard(options: OpsBoardOptions): OpsBoardResult {
     morningSummary.push('本次未接入退货明细，净成交与毛利波动留空标灰「未接入源，暂不估算」。');
   }
 
-  const cutoff = dates.length > 0 ? `${dates[dates.length - 1]} 23:59:59` : nowCompact();
-  const timestamps: TriTimestamps = {
-    source_updated_at: options.sourceUpdatedAt || (dates.length > 0 ? `${dates[dates.length - 1]}（导表数据）` : nowCompact()),
-    executed_at: nowCompact(),
-    data_cutoff_at: cutoff,
-  };
+  const timestamps: TriTimestamps = buildTriTimestamps({
+    latestDate: dates[dates.length - 1],
+    sourceUpdatedAt: options.sourceUpdatedAt,
+  });
 
   const missingLabel = '未接入源，暂不估算';
   const netKpiHtml = hasReturnsSource && totalNetGmv !== null
@@ -377,7 +372,7 @@ export function runOpsBoard(options: OpsBoardOptions): OpsBoardResult {
     {
       engine: 'ops-board',
       title: '日销 + 推广异常诊断离线看板',
-      created_at: new Date().toISOString(),
+      created_at: formatBeijingIso(),
       source_updated_at: timestamps.source_updated_at,
       executed_at: timestamps.executed_at,
       data_cutoff_at: timestamps.data_cutoff_at,

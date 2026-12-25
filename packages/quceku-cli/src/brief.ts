@@ -55,7 +55,7 @@ export async function loadBriefs(options: BriefOptions): Promise<BriefResult> {
   }
 
   let feed: BriefFeed = OFFLINE_BRIEFS_FALLBACK;
-  let sourceUsed = 'builtin-offline-fallback';
+  let sourceUsed = '本机离线内参（无网兜底）';
   let offlineFallback = true;
 
   if (options.source) {

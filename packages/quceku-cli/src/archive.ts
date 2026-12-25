@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { formatBeijingCompact, formatBeijingIso } from './time.js';
 import type {
   ColumnMapsStore,
   PreferencesStore,
@@ -11,7 +12,7 @@ import type {
 } from './types.js';
 
 export const ARCHIVE_SCHEMA_VERSION = '1.0.0';
-export const DEFAULT_API_BASE_URL = 'https://cli-api.quceku.app';
+export const DEFAULT_API_BASE_URL = 'https://cli.quceku.app';
 export const DEFAULT_BRIEF_SOURCE_URL = 'https://quceku.app/data/briefs.json';
 
 export interface ArchivePaths {
@@ -50,7 +51,7 @@ export function getArchivePaths(overrideRoot?: string): ArchivePaths {
 }
 
 function nowIso(): string {
-  return new Date().toISOString();
+  return formatBeijingIso();
 }
 
 function readJsonFile<T>(filePath: string): T | null {
@@ -163,11 +164,31 @@ export function readAuth(overrideRoot?: string): QucekuAuth | null {
   return readJsonFile<QucekuAuth>(paths.authFile);
 }
 
-export function saveAuth(auth: Omit<QucekuAuth, 'schema_version' | 'saved_at'>, overrideRoot?: string): QucekuAuth {
+export function saveAuth(
+  auth: {
+    token: string;
+    token_type: 'Bearer';
+    api_base_url: string;
+    tier: string;
+    tail?: string;
+    key_tail?: string;
+    token_expires_at?: string;
+    expires_at: string | null;
+  },
+  overrideRoot?: string,
+): QucekuAuth {
   const paths = ensureArchive(overrideRoot);
+  const resolvedTail = auth.tail || auth.key_tail || '****';
   const payload: QucekuAuth = {
     schema_version: ARCHIVE_SCHEMA_VERSION,
-    ...auth,
+    token: auth.token,
+    token_type: auth.token_type,
+    api_base_url: auth.api_base_url,
+    tier: auth.tier,
+    tail: resolvedTail,
+    key_tail: resolvedTail,
+    token_expires_at: auth.token_expires_at || auth.expires_at || '',
+    expires_at: auth.expires_at,
     saved_at: nowIso(),
   };
   writeJsonFile(paths.authFile, payload, 0o600);
@@ -287,7 +308,7 @@ function redactForPortable(text: string): string {
     .replace(/[\u4e00-\u9fa5A-Za-z0-9]{2,16}(?:旗舰店|专营店|专卖店)/g, '[已脱敏店铺]')
     .replace(/\b(?:SKU|sku)[-_]?[A-Za-z0-9-]+\b/g, '[已脱敏SKU]')
     .replace(/[¥￥]\s*\d[\d,]*(?:\.\d{1,2})?/g, '[已脱敏金额]')
-    .replace(/1[3-9]\d{9}/g, '[已脱敏手机号]');
+    .replace(/(?:\+?86[\s\u3000\-–—.]*)?1[3-9](?:[\s\u3000\-–—.]*\d){9}(?!\d)/g, '[已脱敏手机号]');
 }
 
 export interface ArchiveSummaryResult {
@@ -330,14 +351,15 @@ export function generateArchiveSummary(overrideRoot?: string): ArchiveSummaryRes
     Object.keys(maps.maps).length + Object.keys(thresholds.sku_min_price).length + 3;
   const recentHighlights = snapshots.flatMap((s) => s.highlights.slice(0, 2)).slice(0, 12);
 
+  const generatedCompact = formatBeijingCompact();
   const bossLines = [
     '# 经营复盘摘要（老板汇报版）',
     '',
-    `- 生成时间：${nowIso()}`,
+    `- 生成时间：${generatedCompact}（北京时间）`,
     `- 档案目录：\`${paths.root}\``,
     `- 累计离线快照：${snapshots.length} 份（异常看板 ${byEngine['ops-board']} / 毛利体检 ${byEngine['sku-margin']} / 退货归因 ${byEngine['return-pxi']}）`,
     `- 已校准本地规则：${calibratedRulesCount} 项（毛利底线 ${(thresholds.min_margin_rate * 100).toFixed(1)}%｜退货红线 ${(thresholds.max_return_rate * 100).toFixed(1)}%｜体验分提醒线 ${thresholds.min_pxi_score}）`,
-    `- 已收武器件数：${prefs.saved_weapons.length}｜已过滤噪音类目：${prefs.ignored_topics.length}`,
+    `- 已收藏工具件数：${prefs.saved_weapons.length}｜已过滤噪音类目：${prefs.ignored_topics.length}`,
     '',
     '## 近期关键事实',
     ...(recentHighlights.length > 0 ? recentHighlights.map((h) => `- ${h}`) : ['- 暂无历史快照记录。']),
@@ -347,11 +369,11 @@ export function generateArchiveSummary(overrideRoot?: string): ArchiveSummaryRes
   const portableLines = [
     '# 个人可带走复盘摘要（脱敏版）',
     '',
-    `- 生成时间：${nowIso()}`,
+    `- 生成时间：${generatedCompact}（北京时间）`,
     '- 隐私说明：已自动剔除店铺名、真实 SKU 编码、原始金额与手机号，仅保留方法沉淀与执行次数。',
     `- 累计完成离线分析：${snapshots.length} 次（异常看板 ${byEngine['ops-board']} / 毛利体检 ${byEngine['sku-margin']} / 退货归因 ${byEngine['return-pxi']}）`,
     `- 沉淀个人校准规则：${calibratedRulesCount} 项`,
-    `- 收藏防身武器：${prefs.saved_weapons.length} 件｜留存备选方向：${prefs.alt_directions.length} 条`,
+    `- 收藏实战工具：${prefs.saved_weapons.length} 件｜留存备选方向：${prefs.alt_directions.length} 条`,
     '',
     '## 可复用经验切片',
     ...(portableHighlights.length > 0 ? portableHighlights.map((h) => `- ${h}`) : ['- 暂无可汇总切片。']),

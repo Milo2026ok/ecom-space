@@ -10,7 +10,7 @@ platforms:
   - "抖店/千川"
 takeaway: "电商公司真正赚到的钱不是利润表上的数字，而是旺季结束、清完尾货后趴在银行卡里的自由现金流。"
 readingTime: "7 分钟"
-sourceName: "电商策库编委会 · 供应链实战"
+sourceName: "趣策库编委会 · 供应链实战"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
 tier: "free"
 tierLabel: "免费阅读"

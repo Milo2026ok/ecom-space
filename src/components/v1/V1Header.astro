@@ -22,13 +22,13 @@ const SHOP_URL = 'https://shop.quceku.app/';
         今日内参
       </a>
       <a href={withBase('/arsenal/')} class:list={['v1-nav-link', { 'is-active': activeNav === 'arsenal' || activeNav === 'try' }]}>
-        武器库
+        工具库
       </a>
       <a href={withBase('/cli/')} class:list={['v1-nav-link', { 'is-active': activeNav === 'cli' }]}>
         CLI 与安装
       </a>
-      <button type="button" class="v1-nav-vault" data-open-vault aria-label="打开我的防身库">
-        <span>我的防身库</span>
+      <button type="button" class="v1-nav-vault" data-open-vault aria-label="打开我的工具夹">
+        <span>我的工具夹</span>
         <span class="v1-nav-count v1-num" data-v1-vault-count>0</span>
       </button>
       <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" class="v1-nav-link v1-nav-shop">
@@ -41,9 +41,9 @@ const SHOP_URL = 'https://shop.quceku.app/';
         type="button"
         class="v1-vault-compact"
         data-open-vault
-        aria-label="打开我的防身库"
+        aria-label="打开我的工具夹"
       >
-        <span>防身库</span>
+        <span>工具夹</span>
         <span class="v1-nav-count v1-num" data-v1-vault-count>0</span>
       </button>
 
@@ -84,13 +84,13 @@ const SHOP_URL = 'https://shop.quceku.app/';
         今日内参
       </a>
       <a href={withBase('/arsenal/')} class:list={['v1-mobile-link', { 'is-active': activeNav === 'arsenal' || activeNav === 'try' }]}>
-        武器库
+        工具库
       </a>
       <a href={withBase('/cli/')} class:list={['v1-mobile-link', { 'is-active': activeNav === 'cli' }]}>
         CLI 与安装
       </a>
       <button type="button" class="v1-mobile-link v1-mobile-btn" data-open-vault>
-        <span>我的防身库</span>
+        <span>我的工具夹</span>
         <span class="v1-nav-count v1-num" data-v1-vault-count>0</span>
       </button>
       <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" class="v1-mobile-link v1-mobile-shop">

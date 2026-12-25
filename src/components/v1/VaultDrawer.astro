@@ -1,5 +1,6 @@
 ---
 import { briefs, cases, weapons } from '../../data/v1';
+import { safeJsonForScript } from '../../lib/safe-json';
 import { withBase } from '../../lib/site';
 
 const vaultCatalog = {
@@ -34,10 +35,10 @@ const vaultCatalog = {
   <aside class="v1-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="v1-vault-title">
     <div class="v1-drawer-head">
       <div>
-        <span class="v1-kicker">PRIVATE VAULT · 私人资产</span>
-        <h2 id="v1-vault-title" class="v1-drawer-title">我的防身库</h2>
+        <span class="v1-kicker">MY TOOLKIT · 本机资产</span>
+        <h2 id="v1-vault-title" class="v1-drawer-title">我的工具夹</h2>
       </div>
-      <button type="button" class="v1-drawer-close" data-close-vault aria-label="关闭我的防身库">
+      <button type="button" class="v1-drawer-close" data-close-vault aria-label="关闭我的工具夹">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
           <path d="M18 6 6 18M6 6l12 12"></path>
         </svg>
@@ -45,7 +46,7 @@ const vaultCatalog = {
     </div>
 
     <div class="v1-drawer-summary v1-num">
-      <span>已收武器 <strong id="v1-vault-weapons-n">0</strong> 件</span>
+      <span>已藏工具 <strong id="v1-vault-weapons-n">0</strong> 件</span>
       <span class="v1-status-dot">·</span>
       <span>备选方向 <strong id="v1-vault-cases-n">0</strong> 条</span>
       <span class="v1-status-dot">·</span>
@@ -55,7 +56,7 @@ const vaultCatalog = {
     <div class="v1-drawer-body">
       <section class="v1-drawer-sec" aria-labelledby="vault-sec-weapons">
         <div class="v1-drawer-sec-head">
-          <h3 id="vault-sec-weapons">已收武器</h3>
+          <h3 id="vault-sec-weapons">已藏工具</h3>
           <a href={withBase('/arsenal/')} class="v1-drawer-link">浏览全部 7 件 →</a>
         </div>
         <div id="v1-vault-weapons-list" class="v1-drawer-list"></div>
@@ -90,7 +91,7 @@ const vaultCatalog = {
   </aside>
 </div>
 
-<script id="v1-vault-catalog" type="application/json" set:html={JSON.stringify(vaultCatalog)}></script>
+<script id="v1-vault-catalog" type="application/json" set:html={safeJsonForScript(vaultCatalog)}></script>
 
 <style>
   .v1-drawer-root {
@@ -317,7 +318,7 @@ const vaultCatalog = {
 </style>
 
 <script>
-  import { readV1State, updateV1State, getVaultCount } from './state';
+  import { readV1State, updateV1State } from './state';
 
   interface VaultCatalog {
     weapons: { id: string; cipher: string; name: string; route: string; format: string; painTags: string[] }[];
@@ -338,21 +339,15 @@ const vaultCatalog = {
     ? JSON.parse(catalogEl.textContent)
     : { weapons: [], cases: [], briefs: [] };
 
-  function esc(str: string): string {
-    return str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+  function makeEmpty(text: string): HTMLParagraphElement {
+    const p = document.createElement('p');
+    p.className = 'v1-vault-empty';
+    p.textContent = text;
+    return p;
   }
 
   function renderVault() {
     const state = readV1State();
-    const totalCount = getVaultCount(state);
-
-    document.querySelectorAll('[data-v1-vault-count]').forEach((el) => {
-      el.textContent = String(totalCount);
-    });
 
     const savedWeapons = state.savedWeaponIds
       .map((id) => catalog.weapons.find((w) => w.id === id))
@@ -366,75 +361,168 @@ const vaultCatalog = {
       .map((id) => catalog.briefs.find((b) => b.id === id))
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
+    const totalCount = savedWeapons.length + savedCases.length + usefulBriefs.length;
+
+    document.querySelectorAll('[data-v1-vault-count]').forEach((el) => {
+      el.textContent = String(totalCount);
+    });
+
     if (weaponsN) weaponsN.textContent = String(savedWeapons.length);
     if (casesN) casesN.textContent = String(savedCases.length);
     if (briefsN) briefsN.textContent = String(usefulBriefs.length);
 
     if (weaponsList) {
-      weaponsList.innerHTML = savedWeapons.length
-        ? savedWeapons
-            .map(
-              (w) => `
-          <article class="v1-vault-item">
-            <div class="v1-vault-item-top">
-              <h4 class="v1-vault-item-title">${esc(w.name)}</h4>
-              <span class="v1-tag v1-mono">暗号 ${esc(w.cipher)}</span>
-            </div>
-            <p class="v1-vault-item-sub">${esc(w.format)}</p>
-            <div class="v1-vault-item-actions">
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <a class="v1-btn v1-btn-sm v1-btn-primary" href="${esc(w.route)}">30 秒试玩 →</a>
-                <button type="button" class="v1-btn v1-btn-sm" data-open-pro="${esc(w.id)}">Pro 完整包</button>
-              </div>
-              <button type="button" class="v1-vault-remove" data-vault-rm-weapon="${esc(w.id)}">移除</button>
-            </div>
-          </article>`
-            )
-            .join('')
-        : '<p class="v1-vault-empty">还没有收入武器。去首页或武器库挑一件顺手的，点「收进我的防身库」就能留在这里。</p>';
+      if (!savedWeapons.length) {
+        weaponsList.replaceChildren(
+          makeEmpty('还没有收藏工具。去首页或工具库挑一件顺手的，点「收藏工具」就能留在这里。')
+        );
+      } else {
+        weaponsList.replaceChildren(
+          ...savedWeapons.map((w) => {
+            const art = document.createElement('article');
+            art.className = 'v1-vault-item';
+
+            const top = document.createElement('div');
+            top.className = 'v1-vault-item-top';
+            const h4 = document.createElement('h4');
+            h4.className = 'v1-vault-item-title';
+            h4.textContent = w.name;
+            const tag = document.createElement('span');
+            tag.className = 'v1-tag v1-mono';
+            tag.textContent = `暗号 ${w.cipher}`;
+            top.append(h4, tag);
+
+            const sub = document.createElement('p');
+            sub.className = 'v1-vault-item-sub';
+            sub.textContent = w.format;
+
+            const actions = document.createElement('div');
+            actions.className = 'v1-vault-item-actions';
+
+            const leftBtns = document.createElement('div');
+            leftBtns.style.display = 'flex';
+            leftBtns.style.gap = '8px';
+            leftBtns.style.flexWrap = 'wrap';
+
+            const tryLink = document.createElement('a');
+            tryLink.className = 'v1-btn v1-btn-sm v1-btn-primary';
+            tryLink.setAttribute('href', w.route);
+            tryLink.textContent = '30 秒试玩 →';
+
+            const proBtn = document.createElement('button');
+            proBtn.type = 'button';
+            proBtn.className = 'v1-btn v1-btn-sm';
+            proBtn.dataset.openPro = w.id;
+            proBtn.textContent = 'Pro 完整工具包';
+
+            leftBtns.append(tryLink, proBtn);
+
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'v1-vault-remove';
+            rmBtn.dataset.vaultRmWeapon = w.id;
+            rmBtn.textContent = '移除';
+
+            actions.append(leftBtns, rmBtn);
+            art.append(top, sub, actions);
+            return art;
+          })
+        );
+      }
     }
 
     if (casesList) {
-      casesList.innerHTML = savedCases.length
-        ? savedCases
-            .map(
-              (c) => `
-          <article class="v1-vault-item">
-            <div class="v1-vault-item-top">
-              <h4 class="v1-vault-item-title">${esc(c.background)}</h4>
-              <span class="v1-tag">${esc(c.tools)}</span>
-            </div>
-            <p class="v1-vault-item-sub">${esc(c.path)}</p>
-            <p class="v1-vault-avoid"><strong>哪类人别碰：</strong>${esc(c.avoidIf)}</p>
-            <div class="v1-vault-item-actions">
-              <span class="v1-kicker">备选方向</span>
-              <button type="button" class="v1-vault-remove" data-vault-rm-case="${esc(c.id)}">移除</button>
-            </div>
-          </article>`
-            )
-            .join('')
-        : '<p class="v1-vault-empty">还没有留存备选方向。看到同路人的合适路径，可以点「留作备选方向」慢慢攒着。</p>';
+      if (!savedCases.length) {
+        casesList.replaceChildren(
+          makeEmpty('还没有留存备选方向。看到同路人的合适路径，可以点「留作备选方向」慢慢攒着。')
+        );
+      } else {
+        casesList.replaceChildren(
+          ...savedCases.map((c) => {
+            const art = document.createElement('article');
+            art.className = 'v1-vault-item';
+
+            const top = document.createElement('div');
+            top.className = 'v1-vault-item-top';
+            const h4 = document.createElement('h4');
+            h4.className = 'v1-vault-item-title';
+            h4.textContent = c.background;
+            const tag = document.createElement('span');
+            tag.className = 'v1-tag';
+            tag.textContent = c.tools;
+            top.append(h4, tag);
+
+            const sub = document.createElement('p');
+            sub.className = 'v1-vault-item-sub';
+            sub.textContent = c.path;
+
+            const avoid = document.createElement('p');
+            avoid.className = 'v1-vault-avoid';
+            const avoidStrong = document.createElement('strong');
+            avoidStrong.textContent = '哪类人别碰：';
+            avoid.append(avoidStrong, document.createTextNode(c.avoidIf));
+
+            const actions = document.createElement('div');
+            actions.className = 'v1-vault-item-actions';
+            const kicker = document.createElement('span');
+            kicker.className = 'v1-kicker';
+            kicker.textContent = '备选方向';
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'v1-vault-remove';
+            rmBtn.dataset.vaultRmCase = c.id;
+            rmBtn.textContent = '移除';
+            actions.append(kicker, rmBtn);
+
+            art.append(top, sub, avoid, actions);
+            return art;
+          })
+        );
+      }
     }
 
     if (briefsList) {
-      briefsList.innerHTML = usefulBriefs.length
-        ? usefulBriefs
-            .map(
-              (b) => `
-          <article class="v1-vault-item">
-            <div class="v1-vault-item-top">
-              <h4 class="v1-vault-item-title">${esc(b.title)}</h4>
-              <span class="v1-tag">${esc(b.label)}</span>
-            </div>
-            <p class="v1-vault-item-sub">${esc(b.verdict)}</p>
-            <div class="v1-vault-item-actions">
-              <span class="v1-kicker">已标记跟我有关</span>
-              <button type="button" class="v1-vault-remove" data-vault-rm-brief="${esc(b.id)}">移除</button>
-            </div>
-          </article>`
-            )
-            .join('')
-        : '<p class="v1-vault-empty">在今日内参点击「跟我有关」的判定条目会集中留在这里，方便开会或复盘前翻看。</p>';
+      if (!usefulBriefs.length) {
+        briefsList.replaceChildren(
+          makeEmpty('在今日内参点击「跟我有关」的判定条目会集中留在这里，方便开会或复盘前翻看。')
+        );
+      } else {
+        briefsList.replaceChildren(
+          ...usefulBriefs.map((b) => {
+            const art = document.createElement('article');
+            art.className = 'v1-vault-item';
+
+            const top = document.createElement('div');
+            top.className = 'v1-vault-item-top';
+            const h4 = document.createElement('h4');
+            h4.className = 'v1-vault-item-title';
+            h4.textContent = b.title;
+            const tag = document.createElement('span');
+            tag.className = 'v1-tag';
+            tag.textContent = b.label;
+            top.append(h4, tag);
+
+            const sub = document.createElement('p');
+            sub.className = 'v1-vault-item-sub';
+            sub.textContent = b.verdict;
+
+            const actions = document.createElement('div');
+            actions.className = 'v1-vault-item-actions';
+            const kicker = document.createElement('span');
+            kicker.className = 'v1-kicker';
+            kicker.textContent = '已标记跟我有关';
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'v1-vault-remove';
+            rmBtn.dataset.vaultRmBrief = b.id;
+            rmBtn.textContent = '移除';
+            actions.append(kicker, rmBtn);
+
+            art.append(top, sub, actions);
+            return art;
+          })
+        );
+      }
     }
   }
 

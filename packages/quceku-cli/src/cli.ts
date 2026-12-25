@@ -62,7 +62,7 @@ function printHelp(): void {
       '  quceku run return-pxi --input <表> [--out <html>] [--cards-out <md>] [--sample]',
       '  quceku archive summary [--mode boss|portable|all] [--json] 汇总老板版与个人可带走脱敏版复盘',
       '  quceku login [--api <url>]                                 隐藏输入登录 Pro（短期 Token 存入 auth.json）',
-      '  quceku status | sync | pull <weaponId>                     查询 Pro 状态、同步清单、拉取武器包',
+      '  quceku status | sync | pull <weaponId>                     查询 Pro 状态、同步清单、拉取工具包',
     ].join('\n'),
   );
 }
@@ -203,6 +203,7 @@ export async function main(argv: string[]): Promise<number> {
         }
         console.log(`已生成 SKU 毛利体检板：${res.htmlPath}`);
         console.log(`共 ${res.totalCount} 个 SKU，红灯预警 ${res.alertCount} 个（破价 ${res.priceBreakCount} 个 / 倒贴 ${res.lossCount} 个）`);
+        console.log(`三时间状态：源数据更新 ${res.timestamps.source_updated_at}｜任务执行时间 ${res.timestamps.executed_at}｜内容截止时间 ${res.timestamps.data_cutoff_at}`);
         return 0;
       }
       if (engine === 'return-pxi') {
@@ -218,7 +219,8 @@ export async function main(argv: string[]): Promise<number> {
         }
         console.log(`已生成退货归因看板：${res.htmlPath}`);
         console.log(`已生成三端一页改错单：${res.cardsPath}`);
-        console.log(`聚类统计：仓库物流 ${res.counts['仓库物流']} / 图文色差与美工 ${res.counts['图文色差/美工']} / 尺码规格 ${res.counts['尺码规格']} / 异常凑单白嫖 ${res.counts['异常凑单白嫖']}`);
+        console.log(`聚类统计：仓库物流 ${res.counts['仓库物流']} / 图文色差与美工 ${res.counts['图文色差/美工']} / 尺码规格 ${res.counts['尺码规格']} / 异常凑单/无理由退 ${res.counts['异常凑单/无理由退']}`);
+        console.log(`三时间状态：源数据更新 ${res.timestamps.source_updated_at}｜任务执行时间 ${res.timestamps.executed_at}｜内容截止时间 ${res.timestamps.data_cutoff_at}`);
         return 0;
       }
       console.error(`未知本地引擎：${engine || '（未指定）'}（可选：ops-board | sku-margin | return-pxi）`);

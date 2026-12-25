@@ -19,6 +19,9 @@ pnpm-debug.log*
 .wrangler/
 workers/redeem-api/generated/
 
+# staged CLI packaging copy
+packages/quceku-cli/skills-public/
+
 # OS / IDE
 .DS_Store
 Thumbs.db

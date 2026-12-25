@@ -4,6 +4,7 @@ import { readThresholds, saveSnapshot } from '../archive.js';
 import { getSampleSkuMarginTable } from '../fixtures.js';
 import { escapeHtml, renderOfflineHtml } from '../html-template.js';
 import { matchColumn, parseNumber, readTabularFile } from '../tabular.js';
+import { buildTriTimestamps, formatBeijingIso } from '../time.js';
 import type { ParsedTable, TriTimestamps } from '../types.js';
 
 export interface SkuMarginOptions {
@@ -36,16 +37,13 @@ export interface SkuMarginRow {
 export interface SkuMarginResult {
   htmlPath: string;
   snapshotId: string;
+  timestamps: TriTimestamps;
   totalCount: number;
   alertCount: number;
   priceBreakCount: number;
   lossCount: number;
   minMarginLine: number;
   rows: SkuMarginRow[];
-}
-
-function nowCompact(): string {
-  return new Date().toISOString().replace('T', ' ').slice(0, 19);
 }
 
 function parseRate(raw: string | undefined): number {
@@ -155,11 +153,7 @@ export function runSkuMargin(options: SkuMarginOptions): SkuMarginResult {
   const priceBreakCount = rows.filter((r) => r.price_break).length;
   const lossCount = rows.filter((r) => r.loss_making).length;
 
-  const timestamps: TriTimestamps = {
-    source_updated_at: nowCompact(),
-    executed_at: nowCompact(),
-    data_cutoff_at: nowCompact(),
-  };
+  const timestamps: TriTimestamps = buildTriTimestamps();
 
   const highlights = [
     `共体检 ${rows.length} 个 SKU，触发红灯预警 ${alertRows.length} 个（破价 ${priceBreakCount} 个 / 倒贴 ${lossCount} 个）。`,
@@ -240,7 +234,7 @@ export function runSkuMargin(options: SkuMarginOptions): SkuMarginResult {
     {
       engine: 'sku-margin',
       title: 'SKU 真实毛利与破价体检板',
-      created_at: new Date().toISOString(),
+      created_at: formatBeijingIso(),
       source_updated_at: timestamps.source_updated_at,
       executed_at: timestamps.executed_at,
       data_cutoff_at: timestamps.data_cutoff_at,
@@ -267,6 +261,7 @@ export function runSkuMargin(options: SkuMarginOptions): SkuMarginResult {
   return {
     htmlPath,
     snapshotId: archived.summary.id,
+    timestamps,
     totalCount: rows.length,
     alertCount: alertRows.length,
     priceBreakCount,

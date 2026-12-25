@@ -1,6 +1,7 @@
 ---
 import V1Layout from '../layouts/V1Layout.astro';
 import { briefs, cases, ciphers, fixtures, weapons } from '../data/v1';
+import { safeJsonForScript } from '../lib/safe-json';
 import { withBase } from '../lib/site';
 
 const flagship = weapons.find((w) => w.id === '108')!;
@@ -10,11 +11,22 @@ const extraCases = cases.slice(2);
 
 const SHOP_URL = 'https://shop.quceku.app/';
 
+const SHORT_CIPHER_LABELS: Record<string, string> = {
+  '108': '日销诊断',
+  '109': '毛利破价',
+  '110': '退货归因',
+  '111': '拼周报',
+  '112': '清仓止损',
+  '113': '卖点重排',
+  '114': '直播手卡',
+};
+
 const weaponCatalog = weapons.map((w) => {
   const cipher = ciphers.find((c) => c.weaponId === w.id);
   return {
     id: w.id,
     cipher: w.cipher,
+    shortLabel: SHORT_CIPHER_LABELS[w.id] || w.name.slice(0, 6),
     command: cipher?.command || `/quceku ${w.id}`,
     name: w.name,
     route: withBase(w.route),
@@ -29,6 +41,7 @@ const weaponCatalog = weapons.map((w) => {
 
 const max108Sales = Math.max(...fixture108.days.map((d) => d.sales));
 const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
+const dropDayShort = fixture108.diagnosis.date.slice(5);
 ---
 
 <V1Layout activeNav="today">
@@ -47,11 +60,11 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
         </label>
         <span class="v1-status-dot" aria-hidden="true">·</span>
         <span class="v1-status-metric">
-          已替你滤掉 <strong id="v1-noise-count" class="v1-mono">14</strong> 条噪音
+          本期初筛剔除 <strong id="v1-noise-count" class="v1-mono">14</strong> 条热点（再点“对我没用”继续累加）
         </span>
         <span class="v1-status-dot" aria-hidden="true">·</span>
         <button type="button" class="v1-status-vault-btn" data-open-vault>
-          <span>私人库：</span>
+          <span>我的工具夹：</span>
           <strong class="v1-mono" data-v1-vault-count>0</strong>
           <span>件</span>
         </button>
@@ -74,7 +87,7 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
           这周哪些 AI 噪音可以直接跳过，<br class="v1-br" />哪些事今天下班前顺手做了就够
         </h1>
         <p class="v1-hero-sub">
-          每条控制在三分钟内看完：直接给拍板结论与原因。点「对我没用」立刻折叠并帮视角收窄，点「跟我有关」高亮置前并存进防身库。
+          每条控制在三分钟内看完：直接给拍板结论与原因。点「对我没用」立刻折叠并帮视角收窄，点「跟我有关」高亮置前并存进我的工具夹。
         </p>
       </header>
 
@@ -146,18 +159,18 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
     </div>
   </section>
 
-  <!-- 第 2 屏｜顺手收一件现成武器（首单转化核心） -->
+  <!-- 第 2 屏｜顺手收一件现成工具（首单转化核心） -->
   <section class="v1-screen v1-screen-weapons" id="weapons" aria-labelledby="weapons-heading">
     <div class="v1-container">
       <div class="v1-sec-head">
         <div>
-          <span class="v1-kicker">SCREEN 02 · 顺手收一件现成武器</span>
-          <h2 id="weapons-heading" class="v1-sec-title">30 秒脱敏试玩，合手再收进私人库</h2>
+          <span class="v1-kicker">SCREEN 02 · 顺手收一件现成工具</span>
+          <h2 id="weapons-heading" class="v1-sec-title">30 秒脱敏试玩，合手再收进我的工具夹</h2>
           <p class="v1-sec-desc">
             专挑一线电商最贵、最烦的脏活：网页端直接用虚构脱敏数据试手感，正式版全部在本机运行，店铺原始导表绝不上传云端。
           </p>
         </div>
-        <a href={withBase('/arsenal/')} class="v1-btn v1-btn-sm">查看全部武器库 →</a>
+        <a href={withBase('/arsenal/')} class="v1-btn v1-btn-sm">查看全部工具库 →</a>
       </div>
 
       <!-- 旗舰主卡：108 日销 + 推广异常诊断轻量离线看板 -->
@@ -196,14 +209,14 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
               data-save-weapon={flagship.id}
               data-weapon-label={flagship.name}
             >
-              收进我的防身库
+              收藏工具
             </button>
             <button
               type="button"
               class="v1-btn v1-btn-clay"
               data-open-pro={flagship.id}
             >
-              带走 Pro 完整包
+              带走 Pro 完整工具包
             </button>
           </div>
         </div>
@@ -212,10 +225,10 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
         <div class="v1-flagship-preview" aria-label="108 看板 7 日成交与异动预览">
           <div class="v1-mini-head">
             <span class="v1-kicker">{fixture108.shop} · 7 日脱敏样本</span>
-            <span class="v1-tag v1-tag-warn v1-mono v1-num">12-25 {fixture108.diagnosis.salesChangePct}%</span>
+            <span class="v1-tag v1-tag-warn v1-mono v1-num">{dropDayShort} {fixture108.diagnosis.salesChangePct}%</span>
           </div>
 
-          <div class="v1-mini-bars v1-num" role="img" aria-label="12月19日至25日成交走势，25日环比下滑18.7%">
+          <div class="v1-mini-bars v1-num" role="img" aria-label="12月18日至24日成交走势，24日环比下滑18.7%">
             {fixture108.days.map((d) => {
               const pct = Math.round((d.sales / max108Sales) * 100);
               const isDrop = d.date === fixture108.diagnosis.date;
@@ -248,14 +261,14 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
         </div>
       </article>
 
-      <!-- 全量 7 件首单硬货快速切换条（暗号 108–114） -->
-      <div class="v1-switcher-wrap" aria-label="全部 7 件首单武器快速切换">
+      <!-- 全量 7 件实战工具快速切换条（暗号 108–114） -->
+      <div class="v1-switcher-wrap" aria-label="全部 7 件实战工具快速切换">
         <div class="v1-switcher-head">
-          <span class="v1-kicker">ALL 7 WEAPONS · 全量 7 件硬货暗号切换（108–114）</span>
+          <span class="v1-kicker">ALL 7 TOOLS · 全量 7 件实战工具暗号切换（108–114）</span>
           <span class="v1-switcher-hint">点击编号即时预览触发场景并直达 30 秒脱敏试玩</span>
         </div>
 
-        <div class="v1-cipher-tabs" role="tablist" aria-label="选择武器暗号">
+        <div class="v1-cipher-tabs" role="tablist" aria-label="选择工具暗号">
           {weaponCatalog.map((w, idx) => (
             <button
               type="button"
@@ -264,9 +277,8 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
               aria-selected={idx === 0 ? 'true' : 'false'}
               data-weapon-tab={w.id}
             >
-              <span class="v1-cipher-num v1-mono">{w.cipher}</span>
-              <span class="v1-cipher-short">{w.name.length > 12 ? `${w.name.slice(0, 12)}…` : w.name}</span>
-              <span class="v1-cipher-pain">{w.painTags.join('/')}</span>
+              <span class="v1-cipher-num v1-mono">{w.cipher} {w.shortLabel}</span>
+              <span class="v1-cipher-pain">{w.painTags.join(' / ')}</span>
             </button>
           ))}
         </div>
@@ -293,7 +305,7 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
               data-save-weapon={flagship.id}
               data-weapon-label={flagship.name}
             >
-              收进我的防身库
+              收藏工具
             </button>
             <button
               type="button"
@@ -301,7 +313,7 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
               class="v1-btn v1-btn-subtle"
               data-open-pro={flagship.id}
             >
-              Pro 完整包
+              Pro 完整工具包
             </button>
           </div>
         </div>
@@ -357,7 +369,7 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
               >
                 留作备选方向
               </button>
-              <span class="v1-case-hint">仅留在本机防身库，不催行动</span>
+              <span class="v1-case-hint">仅留在本机工具夹，不催行动</span>
             </div>
           </article>
         ))}
@@ -397,7 +409,7 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
                   >
                     留作备选方向
                   </button>
-                  <span class="v1-case-hint">仅留在本机防身库，不催行动</span>
+                  <span class="v1-case-hint">仅留在本机工具夹，不催行动</span>
                 </div>
               </article>
             ))}
@@ -415,7 +427,7 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
           <span class="v1-kicker">FREE VS PRO · 免费层与 Pro 年费边界</span>
           <h2 id="pricing-heading" class="v1-sec-title">先免费试透，真正省下时间与真金白银再带走 Pro</h2>
           <p class="v1-sec-desc">
-            不设焦虑倒计时，不卖厚重系统课。到期后本机 <span class="v1-mono">~/.quceku/</span> 档案永久保留不删除，仅停止同步新武器与每周 Pro 内参。
+            不设焦虑倒计时，不卖厚重系统课。到期后本机 <span class="v1-mono">~/.quceku/</span> 档案永久保留不删除，仅停止同步新工具与每周 Pro 内参。
           </p>
         </div>
       </div>
@@ -431,8 +443,8 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
           </div>
           <ul class="v1-tier-list">
             <li>每周降噪判定（放心忽略 / 先留个眼 / 立刻可用）</li>
-            <li>全量 7 件武器 30 秒脱敏在线交互试玩</li>
-            <li>开源基础技能与浏览器本机「我的防身库」</li>
+            <li>全量 7 件实战工具 30 秒脱敏在线交互试玩</li>
+            <li>开源基础技能与浏览器本机「我的工具夹」</li>
             <li>支持一键导出 108 看板早会只读离线快照</li>
           </ul>
           <div class="v1-tier-actions">
@@ -447,7 +459,7 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
 
         <article class="v1-tier-card is-pro">
           <div class="v1-tier-head">
-            <span class="v1-kicker v1-pro-kicker">PRO ANNUAL · 完整武器包与全年更新</span>
+            <span class="v1-kicker v1-pro-kicker">PRO ANNUAL · 完整工具包与全年更新</span>
             <div class="v1-tier-price-stack v1-num">
               <div class="v1-tier-price">
                 <span class="v1-tier-role">个人早鸟</span>
@@ -463,8 +475,8 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
             </div>
           </div>
           <ul class="v1-tier-list">
-            <li>完整本地清洗 / 核价 / 归因武器包（支持真实导表，数据留本机）</li>
-            <li>全年活武器更新、大促新口径适配与列名记忆红线</li>
+            <li>完整本地清洗 / 核价 / 归因工具包（支持真实导表，数据留本机）</li>
+            <li>全年实战工具更新、大促新口径适配与列名记忆红线</li>
             <li>CLI 凭会员码动态同步，到期绝不删本机 <span class="v1-mono">~/.quceku/</span> 档案</li>
             <li>小店铺版支持多运营共享规则口径与节点复盘看板</li>
           </ul>
@@ -476,7 +488,7 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
               已有会员码 · 下载 Pro 包
             </button>
             <a href={withBase('/unlock/')} class="v1-btn v1-btn-subtle">
-              卡密验证中心 →
+              卡密验证页 →
             </a>
           </div>
         </article>
@@ -488,7 +500,7 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
     id="v1-home-weapons"
     type="application/json"
     data-arsenal-href={withBase('/arsenal/')}
-    set:html={JSON.stringify(weaponCatalog)}
+    set:html={safeJsonForScript(weaponCatalog)}
   ></script>
 </V1Layout>
 
@@ -960,9 +972,10 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
   }
 
   .v1-cipher-num {
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     color: var(--ink);
+    white-space: nowrap;
   }
 
   .v1-cipher-tab.is-active .v1-cipher-num {
@@ -1437,13 +1450,13 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
       for (const card of cards) briefsGrid.appendChild(card);
     }
 
-    // 3. 武器收藏按钮同步
+    // 3. 工具收藏按钮同步
     document.querySelectorAll<HTMLButtonElement>('[data-save-weapon]').forEach((btn) => {
       const wid = btn.getAttribute('data-save-weapon') || '';
       const saved = state.savedWeaponIds.includes(wid);
       btn.classList.toggle('is-saved', saved);
       btn.setAttribute('aria-pressed', String(saved));
-      btn.textContent = saved ? '✓ 已收进防身库' : '收进我的防身库';
+      btn.textContent = saved ? '✓ 已收藏' : '收藏工具';
     });
 
     // 4. 破局切片留存按钮同步
@@ -1521,9 +1534,9 @@ const cutoffDateLabel = fixture108.contentCutoffAt.slice(0, 10);
     const saveWeaponBtn = target.closest('[data-save-weapon]');
     if (saveWeaponBtn) {
       const wid = saveWeaponBtn.getAttribute('data-save-weapon') || '';
-      const label = saveWeaponBtn.getAttribute('data-weapon-label') || `武器 ${wid}`;
+      const label = saveWeaponBtn.getAttribute('data-weapon-label') || `工具 ${wid}`;
       const { saved } = toggleWeaponSaved(wid);
-      toast(saved ? `已收进我的防身库：${label}` : `已从防身库移除：${label}`);
+      toast(saved ? `已收藏到我的工具夹：${label}` : `已从我的工具夹移除：${label}`);
       return;
     }
 

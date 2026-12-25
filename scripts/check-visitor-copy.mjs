@@ -114,7 +114,7 @@ export const FORBIDDEN_RULES = [
     id: 'internal-jargon-or-code',
     desc: 'Internal architecture jargon, deprecated section names, or source identifiers',
     pattern:
-      /(?:六公理|平权分仓|沉默公理|救命包|真货已上线|口径示范|配套服务专区|Astro Content Collections|site-config\.ts|roles\.ts|catalog\.ts|\bunlockApiUrl\b|\bPAYMENT_API_BASE\b|\breadinessSchema\b)/,
+      /(?:六公理|平权分仓|沉默公理|武器库|救命包|真货已上线|口径示范|配套服务专区|Astro Content Collections|site-config\.ts|roles\.ts|catalog\.ts|\bunlockApiUrl\b|\bPAYMENT_API_BASE\b|\breadinessSchema\b)/,
     checkJsString: true,
   },
   {

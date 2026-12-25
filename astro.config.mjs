@@ -1,6 +1,6 @@
 import { defineConfig } from 'astro/config';
 
-const site = process.env.SITE_URL || 'https://milo2026ok.github.io';
+const site = process.env.SITE_URL || 'https://quceku.app';
 const base = process.env.ASTRO_BASE || '/';
 
 export default defineConfig({

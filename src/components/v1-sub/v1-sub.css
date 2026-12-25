@@ -736,13 +736,13 @@ button, input, textarea {
   color: var(--ink-2);
 }
 
-/* Toast */
+/* Toast：顶部居中，不遮挡抽屉底部与内容正文 */
 .v1s-toast {
   position: fixed;
-  bottom: 24px;
+  top: 16px;
   left: 50%;
   z-index: 80;
-  transform: translate(-50%, 16px);
+  transform: translate(-50%, -12px);
   padding: 9px 18px;
   border-radius: var(--r-pill);
   background: var(--ink);
@@ -752,6 +752,9 @@ button, input, textarea {
   pointer-events: none;
   transition: opacity var(--t-fast), transform var(--t-fast);
   white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .v1s-toast.is-show {

@@ -5,45 +5,55 @@ import { weapons } from '../../data/v1';
 import { ROLES } from '../../data/roles';
 import { withBase } from '../../lib/site';
 
+const NON_ECOM_SLUGS = new Set(['job-hunter-ops', 'personal-memory', 'career-job-hunt-loop']);
+
 const liveSkills = (await getCollection('skills'))
-  .filter((s) => s.data.readiness === 'live')
+  .filter((s) => s.data.readiness === 'live' && s.data.scene !== '求职提效' && !NON_ECOM_SLUGS.has(s.id))
+  .sort((a, b) => (a.data.featuredRank ?? 99) - (b.data.featuredRank ?? 99))
+  .map((sk) => ({
+    ...sk,
+    displayTitle: sk.id === 'ec-ops-diagnosis' ? '电商运营全链路诊断 Skill v1.8.0' : sk.data.title,
+    displaySummary:
+      sk.id === 'ec-ops-diagnosis'
+        ? '一条工作流走完主图 → 详情页 → 人群 → 数据 → 运营策略五段全链路诊断；无真实数据不硬给结论、不编百分比、不预测业绩，输出六槽位决策卡。'
+        : sk.data.summary,
+  }));
+
+const playbooks = (await getCollection('playbooks'))
+  .filter((pb) => pb.data.scene !== '求职提效' && !NON_ECOM_SLUGS.has(pb.id))
+  .sort((a, b) => (a.data.order ?? 99) - (b.data.order ?? 99));
+
+const articles = (await getCollection('articles'))
+  .filter((art) => art.data.scene !== '求职提效')
   .sort((a, b) => (a.data.featuredRank ?? 99) - (b.data.featuredRank ?? 99));
-
-const playbooks = (await getCollection('playbooks')).sort(
-  (a, b) => (a.data.order ?? 99) - (b.data.order ?? 99)
-);
-
-const articles = (await getCollection('articles')).sort(
-  (a, b) => (a.data.featuredRank ?? 99) - (b.data.featuredRank ?? 99)
-);
 ---
 
 <SubLayout
-  title="武器库"
-  description="趣策库首批 7 件首单硬通货武器（暗号 108–114）、5 大岗位工作台、3 篇独立打法、免费保本 ROI 计算器、3 个实战开源 Skill 与 6 篇实操文章。"
+  title="实战工具库"
+  description="趣策库首批 7 件实战工具（暗号 108–114）、5 大岗位工作台、电商运营独立打法、免费保本 ROI 计算器、电商实战开源 Skill 与 6 篇实操文章。"
   activeNav="arsenal"
 >
   <div class="v1s-container">
     <nav class="v1s-crumbs" aria-label="面包屑">
       <a href={withBase('/')}>今日内参</a>
       <span>/</span>
-      <span>武器库</span>
+      <span>工具库</span>
     </nav>
 
     <header class="v1s-hero">
-      <span class="v1s-kicker">ARSENAL · 现成防身武器库</span>
-      <h1 class="v1s-title">专抓「最贵」与「最烦」的现成武器，先试玩再带走</h1>
+      <span class="v1s-kicker">TOOLKIT · 实战工具库</span>
+      <h1 class="v1s-title">专抓「最贵」与「最烦」的现成工具，先试玩再带走</h1>
       <p class="v1s-lead">
-        所有武器均先提供 30 秒脱敏在线试玩，数据 100% 留在本机；觉得顺手再收进我的防身库。下方同步收纳五大岗位工作台、独立打法、ROI 计算器与现成公开资产。
+        所有工具均先提供 30 秒脱敏在线试玩，数据 100% 留在本机；觉得顺手再收进我的工具夹。下方同步收纳五大岗位工作台、电商独立打法、ROI 计算器与现成公开资产。
       </p>
     </header>
 
-    <!-- 1. 首批 7 件首单硬通货武器（暗号 108–114） -->
-    <section class="v1s-section" id="core-weapons" aria-label="首批 7 件首单硬通货武器">
+    <!-- 1. 首批 7 件实战工具（暗号 108–114） -->
+    <section class="v1s-section" id="core-weapons" aria-label="首批 7 件实战工具">
       <div class="v1s-section-head">
         <div>
           <span class="v1s-kicker">FLAGSHIP 07 · 暗号 108–114</span>
-          <h2 class="v1s-section-title">首批 7 件首单硬通货武器</h2>
+          <h2 class="v1s-section-title">首批 7 件实战工具</h2>
           <p class="v1s-section-desc">
             按真实卡住的痛点瞬间轻筛选；前 3 件（108 / 109 / 110）自带 CLI 本地离线实战引擎。
           </p>
@@ -53,7 +63,7 @@ const articles = (await getCollection('articles')).sort(
         </a>
       </div>
 
-      <div class="v1s-chips" role="tablist" aria-label="按痛点筛选武器">
+      <div class="v1s-chips" role="tablist" aria-label="按痛点筛选工具">
         <button type="button" class="v1s-chip is-active" data-arsenal-filter="all" role="tab" aria-selected="true">
           全部（7）
         </button>
@@ -106,10 +116,10 @@ const articles = (await getCollection('articles')).sort(
                 type="button"
                 class="v1s-btn v1s-btn-sm"
                 data-v1s-save-weapon={w.id}
-                data-label-default="收进我的防身库"
-                data-label-saved="已收进防身库"
+                data-label-default="收藏工具"
+                data-label-saved="已收藏"
               >
-                收进我的防身库
+                收藏工具
               </button>
             </div>
           </article>
@@ -151,7 +161,7 @@ const articles = (await getCollection('articles')).sort(
       <div class="v1s-section-head">
         <div>
           <span class="v1s-kicker">PLAYBOOKS &amp; TOOL</span>
-          <h2 class="v1s-section-title">3 篇独立打法与单品保本 ROI 计算器</h2>
+          <h2 class="v1s-section-title">电商运营独立打法与单品保本 ROI 计算器</h2>
           <p class="v1s-section-desc">
             把高频经营问题打包成照着走的闭环清单，打开就能核账。
           </p>
@@ -192,19 +202,19 @@ const articles = (await getCollection('articles')).sort(
       </div>
     </section>
 
-    <!-- 4. 3 个实战开源 Skill -->
-    <section class="v1s-section" id="live-skills" aria-label="实战开源 Skill">
+    <!-- 4. 电商实战开源 Skill -->
+    <section class="v1s-section" id="live-skills" aria-label="电商实战开源 Skill">
       <div class="v1s-section-head">
         <div>
-          <span class="v1s-kicker">LIVE SKILLS · 03</span>
-          <h2 class="v1s-section-title">3 个现成实战 Skill</h2>
+          <span class="v1s-kicker">LIVE SKILLS · 电商实战</span>
+          <h2 class="v1s-section-title">开源电商实战 Skill</h2>
           <p class="v1s-section-desc">
-            仅展示已通过验收、可直接投入使用的工程级 Skill。
+            聚焦店铺经营诊断，可直接投入日常复盘与排查使用。
           </p>
         </div>
       </div>
 
-      <div class="v1s-grid-3">
+      <div class="v1s-grid-2">
         {liveSkills.map((sk) => (
           <a href={withBase(`/skills/${sk.id}/`)} class="v1s-card v1s-card-surface">
             <div class="v1s-card-meta">
@@ -213,8 +223,8 @@ const articles = (await getCollection('articles')).sort(
                 {sk.data.tier === 'pro' ? 'Pro' : '开源免费'}
               </span>
             </div>
-            <h3 class="v1s-card-title">{sk.data.title}</h3>
-            <p class="v1s-card-text">{sk.data.summary}</p>
+            <h3 class="v1s-card-title">{sk.displayTitle}</h3>
+            <p class="v1s-card-text">{sk.displaySummary}</p>
             <div class="v1s-card-actions">
               <span class="v1s-btn v1s-btn-sm">查看详情 →</span>
             </div>

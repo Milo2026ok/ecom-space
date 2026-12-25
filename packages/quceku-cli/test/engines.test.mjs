@@ -201,7 +201,7 @@ test('sku-margin computes stacked margin deterministically and respects threshol
   }
 });
 
-test('return-pxi clusters 4 buckets, masks privacy phone/address, and outputs 3 fix-it cards + portable summary', () => {
+test('return-pxi clusters 4 buckets, masks separated phones & free-text addresses, whitelists output, and outputs 3 fix-it cards + portable summary', () => {
   const work = mkdtempSync(join(tmpdir(), 'quceku-pxi-'));
   const qucekuHome = join(work, '.quceku');
   try {
@@ -209,11 +209,11 @@ test('return-pxi clusters 4 buckets, masks privacy phone/address, and outputs 3 
     writeFileSync(
       inputPath,
       [
-        '日期,商品ID,退货备注,退款金额,买家电话,收货地址',
-        '2026-12-25,HM-1,外箱破损漏发配件联系13812345678,199,13812345678,浙江省杭州市西湖区真实小区8栋',
-        '2026-12-25,HM-2,实物色差明显和主图不符,89,13911112222,上海市静安区演示路10号',
-        '2026-12-25,HM-3,尺码偏小套不进去,69,13733334444,广州市天河区测试街2号',
-        '2026-12-25,HM-4,凑单满减退回不想要了,59,13655556666,北京市朝阳区某路3号',
+        '日期,商品ID,退货备注,退款金额,买家电话,收货地址,额外隐私列',
+        '2026-12-24,HM-1,外箱破损漏发配件联系138-1234-5678寄到文一路88号3栋2单元501室,199,138-1234-5678,浙江省杭州市西湖区真实小区8栋,机密买家身份证330106199001011234',
+        '2026-12-24,HM-2,实物色差明显联系139 1111 2222住上海市静安区演示路10号,89,139 1111 2222,上海市静安区演示路10号,秘密备注XYZ',
+        '2026-12-24,HM-3,尺码偏小联系137　3333　4444在阳光花园5幢1单元302室,69,137　3333　4444,广州市天河区测试街2号,内部字段ABC',
+        '2026-12-24,HM-4,凑单满减退回不想要了,59,13655556666,北京市朝阳区某路3号,不应透出列',
       ].join('\n'),
       'utf8',
     );
@@ -226,10 +226,27 @@ test('return-pxi clusters 4 buckets, masks privacy phone/address, and outputs 3 
     assert.equal(res.counts['仓库物流'], 1);
     assert.equal(res.counts['图文色差/美工'], 1);
     assert.equal(res.counts['尺码规格'], 1);
-    assert.equal(res.counts['异常凑单白嫖'], 1);
+    assert.equal(res.counts['异常凑单/无理由退'], 1);
+    assert.ok(res.timestamps.source_updated_at);
+    assert.ok(res.timestamps.executed_at);
+    assert.ok(res.timestamps.data_cutoff_at);
     const html = readFileSync(res.htmlPath, 'utf8');
-    assert.equal(html.includes('13812345678'), false);
-    assert.equal(html.includes('真实小区8栋'), false);
+    for (const leaked of [
+      '138-1234-5678',
+      '139 1111 2222',
+      '137　3333　4444',
+      '13655556666',
+      '文一路88号',
+      '3栋2单元501室',
+      '真实小区8栋',
+      '演示路10号',
+      '阳光花园5幢1单元302室',
+      '330106199001011234',
+      '秘密备注XYZ',
+      '不应透出列',
+    ]) {
+      assert.equal(html.includes(leaked), false, `HTML leaked sensitive string: ${leaked}`);
+    }
     assertZeroExternalAssets(html);
     assert.equal(existsSync(res.cardsPath), true);
     const cards = readFileSync(res.cardsPath, 'utf8');
@@ -239,7 +256,7 @@ test('return-pxi clusters 4 buckets, masks privacy phone/address, and outputs 3 
 
     const summary = generateArchiveSummary(qucekuHome);
     assert.equal(summary.total_snapshots, 1);
-    assert.equal(summary.portable_markdown.includes('13812345678'), false);
+    assert.equal(summary.portable_markdown.includes('138-1234-5678'), false);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

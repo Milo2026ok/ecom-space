@@ -2,6 +2,7 @@
 import V1Layout from '../../layouts/V1Layout.astro';
 import TimingBar from '../../components/v1/TimingBar.astro';
 import { fixtures, weapons } from '../../data/v1';
+import { safeJsonForScript } from '../../lib/safe-json';
 import { withBase } from '../../lib/site';
 
 const weapon = weapons.find((w) => w.id === '108')!;
@@ -17,7 +18,7 @@ const data = fixtures['108'];
     <nav class="v1-breadcrumbs v1-no-print" aria-label="面包屑导航">
       <a href={withBase('/')}>今日内参</a>
       <span>/</span>
-      <a href={withBase('/arsenal/')}>武器库</a>
+      <a href={withBase('/arsenal/')}>工具库</a>
       <span>/</span>
       <span>108 · 日销异常诊断看板</span>
     </nav>
@@ -41,7 +42,7 @@ const data = fixtures['108'];
       sourceUpdatedAt={data.sourceUpdatedAt}
       executedAt={data.executedAt}
       contentCutoffAt={data.contentCutoffAt}
-      note="规则口径：L0 确定性拆解，缺表绝不估算"
+      note="规则口径：按固定公式拆解，缺表绝不估算"
     />
 
     <!-- 操作控制条 -->
@@ -103,7 +104,7 @@ const data = fixtures['108'];
               <span class="v1-kicker">7-DAY TREND · 点击任意一天切换诊断</span>
               <h2 class="b108-panel-title">{data.shop} · 近 7 日成交走势</h2>
             </div>
-            <span id="b108-selected-badge" class="v1-tag v1-tag-warn v1-mono v1-num">当前选中：2026-12-25</span>
+            <span id="b108-selected-badge" class="v1-tag v1-tag-warn v1-mono v1-num">当前选中：2026-12-24</span>
           </div>
 
           <div id="b108-bars" class="b108-bars v1-num" role="listbox" aria-label="选择 7 天中的任意一天"></div>
@@ -142,8 +143,8 @@ const data = fixtures['108'];
         <div class="b108-panel b108-diag-panel">
           <div class="b108-panel-head">
             <div>
-              <span class="v1-kicker">L0 ATTRIBUTION · 右侧实时拆解</span>
-              <h2 id="b108-diag-title" class="b108-panel-title">2026-12-25 异动主因</h2>
+              <span class="v1-kicker">右侧实时拆解</span>
+              <h2 id="b108-diag-title" class="b108-panel-title">2026-12-24 异动主因</h2>
             </div>
           </div>
 
@@ -178,7 +179,7 @@ const data = fixtures['108'];
       </aside>
     </section>
 
-    <!-- 底部武器收进与 Pro 入口 -->
+    <!-- 底部收藏与 Pro 入口 -->
     <section class="v1-try-footer-bar v1-no-print">
       <div class="v1-try-footer-copy">
         <span class="v1-kicker">TAKE IT LOCAL · 用你自己的表在本机跑</span>
@@ -187,10 +188,10 @@ const data = fixtures['108'];
       </div>
       <div class="v1-try-footer-actions">
         <button type="button" class="v1-btn" id="b108-save-btn" data-try-save="108">
-          收进我的防身库
+          收藏工具
         </button>
         <button type="button" class="v1-btn v1-btn-clay" data-open-pro="108">
-          带走 Pro 完整包
+          带走 Pro 完整工具包
         </button>
         <button
           type="button"
@@ -206,7 +207,7 @@ const data = fixtures['108'];
     </section>
   </div>
 
-  <script id="b108-fixture" type="application/json" set:html={JSON.stringify(data)}></script>
+  <script id="b108-fixture" type="application/json" set:html={safeJsonForScript(data)}></script>
 </V1Layout>
 
 <style>
@@ -897,7 +898,12 @@ const data = fixtures['108'];
   function buildOfflineSnapshotHtml(): string {
     const snap = computeSnapshotData(selectedIdx);
     const esc = (s: string) =>
-      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     const netBlock = missingReturns
       ? `<div class="kpi missing"><div class="k">净成交额与毛利波动</div><div class="v">未接入源，暂不估算</div><div class="s">未导入退货明细，绝不估算</div></div>`
       : `<div class="kpi"><div class="k">净成交额（扣当日退款）</div><div class="v">${fmtYen(snap.netSales)}</div><div class="s">退款 ${fmtYen(snap.ret.refundSum)}（${snap.refundRate.toFixed(1)}%）</div></div>`;
@@ -921,7 +927,7 @@ const data = fixtures['108'];
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-<title>${esc(fixture.shop)} · ${snap.day.date} 早会只读快照</title>
+<title>${esc(fixture.shop)} · ${esc(snap.day.date)} 早会只读快照</title>
 <style>
   body{margin:0;padding:28px 20px;background:#FAF9F5;color:#141413;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6}
   .wrap{max-width:920px;margin:0 auto}
@@ -942,8 +948,8 @@ const data = fixtures['108'];
 <body>
 <div class="wrap">
   <div style="font-size:11px;letter-spacing:.08em;color:#78756C">趣策库 108 · 零依赖单文件早会只读快照</div>
-  <h1>${esc(fixture.shop)} · ${snap.day.date} 日销异常诊断</h1>
-  <div class="meta">源数据更新：${fixture.sourceUpdatedAt.slice(0, 16).replace('T', ' ')} ｜ 任务执行时间：${fixture.executedAt.slice(0, 16).replace('T', ' ')} ｜ 内容截止时间：${fixture.contentCutoffAt.slice(0, 16).replace('T', ' ')}</div>
+  <h1>${esc(fixture.shop)} · ${esc(snap.day.date)} 日销异常诊断</h1>
+  <div class="meta">源数据更新：${esc(fixture.sourceUpdatedAt.slice(0, 16).replace('T', ' '))} ｜ 任务执行时间：${esc(fixture.executedAt.slice(0, 16).replace('T', ' '))} ｜ 内容截止时间：${esc(fixture.contentCutoffAt.slice(0, 16).replace('T', ' '))}</div>
   <div class="kpis">
     <div class="kpi"><div class="k">当日支付成交额</div><div class="v">${fmtYen(snap.day.sales)}</div><div class="s">${snap.salesDelta ? '较前日 ' + snap.salesDelta.text : '基准首日'}</div></div>
     <div class="kpi"><div class="k">进店访客 / 转化率</div><div class="v">${snap.day.visitors.toLocaleString('zh-CN')} · ${snap.day.conversionPct.toFixed(2)}%</div><div class="s">${snap.visDelta ? '访客 ' + snap.visDelta.text : '基准首日'}</div></div>
@@ -968,7 +974,7 @@ const data = fixtures['108'];
     if (!saveBtn) return;
     const saved = readV1State().savedWeaponIds.includes('108');
     saveBtn.classList.toggle('is-saved', saved);
-    saveBtn.textContent = saved ? '✓ 已收进防身库' : '收进我的防身库';
+    saveBtn.textContent = saved ? '✓ 已收藏' : '收藏工具';
   }
 
   barsRoot?.addEventListener('click', (e) => {
@@ -1009,7 +1015,7 @@ const data = fixtures['108'];
     const { saved } = toggleWeaponSaved('108');
     const w = window as unknown as { __qucekuToast?: (m: string) => void };
     if (typeof w.__qucekuToast === 'function') {
-      w.__qucekuToast(saved ? '已收进我的防身库：108 日销异常诊断看板' : '已从防身库移除');
+      w.__qucekuToast(saved ? '已收藏到我的工具夹：108 日销异常诊断看板' : '已从我的工具夹移除');
     }
   });
 

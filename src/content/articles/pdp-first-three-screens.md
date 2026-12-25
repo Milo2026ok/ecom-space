@@ -9,7 +9,7 @@ platforms:
   - "小红书/聚光"
 takeaway: "详情页不是品牌画册，而是线上 24 小时不休息的金牌导购；前三屏的任务不是讲完所有参数，而是让对的人产生“这说的就是我”的代入感。"
 readingTime: "6 分钟"
-sourceName: "电商策库编委会 · 视觉转化"
+sourceName: "趣策库编委会 · 视觉转化"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
 tier: "free"
 tierLabel: "免费阅读"

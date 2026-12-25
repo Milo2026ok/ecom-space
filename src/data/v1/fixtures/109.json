@@ -1,9 +1,9 @@
 {
   "weaponId": "109",
   "fictional": true,
-  "sourceUpdatedAt": "2026-12-26T08:30:00+08:00",
-  "executedAt": "2026-12-26T08:52:00+08:00",
-  "contentCutoffAt": "2026-12-25T23:59:00+08:00",
+  "sourceUpdatedAt": "2026-12-24T23:55:00+08:00",
+  "executedAt": "2026-12-25T08:52:00+08:00",
+  "contentCutoffAt": "2026-12-24T23:59:00+08:00",
   "defaults": {
     "fullReduction": 10,
     "categoryCoupon": 5

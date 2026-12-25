@@ -58,23 +58,23 @@ export const PAYMENT_SKUS: Record<PaymentSkuId, PaymentSkuMeta> = {
   'pro-annual': {
     skuId: 'pro-annual',
     bizType: 'membership',
-    title: '电商策库 · 工具与资料年度会员',
+    title: '趣策库 · Pro 个人年度会员',
     displayPrice: 199,
     referencePrice: 199,
   },
   'pro-lifetime': {
     skuId: 'pro-lifetime',
     bizType: 'membership',
-    title: '电商策库 · 早鸟永久买断',
+    title: '趣策库 · Pro 个人早鸟年费',
     displayPrice: 99,
-    referencePrice: 299,
+    referencePrice: 199,
   },
   'pro-lifetime-regular': {
     skuId: 'pro-lifetime-regular',
     bizType: 'membership',
-    title: '电商策库 · 永久买断（原价档）',
-    displayPrice: 299,
-    referencePrice: 299,
+    title: '趣策库 · 小店铺年度会员',
+    displayPrice: 999,
+    referencePrice: 999,
   },
   'store-pro': {
     skuId: 'store-pro',
@@ -182,55 +182,44 @@ export interface ComplianceRule {
   detail: string;
 }
 
-const wechatId = 'zhangfacai_ecom';
+const wechatId = '';
 const unlockApiUrl = (import.meta.env.PUBLIC_UNLOCK_API_BASE || '').trim().replace(/\/+$/, '');
-const claimStep = unlockApiUrl
-  ? { title: '验证卡密，领取资料', desc: '在资料中心输入卡密，验证通过后查看可下载的文件。' }
-  : { title: '联系核对领取', desc: `当前未开放在线兑换，仅可预览资料清单。已付款请凭订单号联系微信 ${wechatId} 核对领取方式。` };
+const claimStep = {
+  title: '前往卡密验证页下载工具包',
+  desc: '在卡密验证页输入主站 Pro 会员码，实时核验后下载全量 7 件本地离线工具包。',
+};
 
 export const SITE_CONFIG = {
   wechatId,
-  claimLabel: unlockApiUrl ? '卡密下载中心' : '预览资料清单',
+  claimLabel: '卡密验证',
   claimGuide: claimStep.desc,
-  ordersLabel: PAYMENT_API_BASE ? '在线查单' : '查看本机订单',
-  /**
-   * 替换为真实微信/收款二维码路径（如 '/images/wechat-qr.png' 或完整 https URL）。
-   * 留空时，前端展示微信号复制与人工核验引导。
-   */
+  ordersLabel: PAYMENT_API_BASE ? '在线查单' : '订单记录',
   qrImageUrl: '',
-  /**
-   * 可选发卡平台购买直达链接（如爱发电 / 独立发卡页）。留空时不渲染外链。
-   */
   cardShopUrl: '',
-  cardShopLabel: '发卡平台自助购卡',
-  /**
-   * 线上权益验证服务地址（不含末尾斜杠）。
-   */
+  cardShopLabel: '前往独立商店下单',
   unlockApiUrl,
-  demoRedeemCode: 'DEMO-ECOM-2026',
+  demoRedeemCode: '',
   freePrice: 0,
   earlyBirdPrice: 99,
   yearlyPrice: 199,
-  lifetimeOriginalPrice: 299,
-  /** 商店会员权益（独立商店年度会员商品，不含电商工具与知识资料卡密） */
+  lifetimeOriginalPrice: 199,
   storeProPrice: 99,
-  /** 周期为按年（365 天有效） */
   storeProPeriod: '年',
-  storeProNoteCode: '电商策库商店会员99',
-  earlyBirdNoteCode: '电商策库早鸟99',
-  yearlyNoteCode: '电商策库年度199',
+  storeProNoteCode: '趣策库商店会员99',
+  earlyBirdNoteCode: '趣策库个人早鸟99',
+  yearlyNoteCode: '趣策库个人年费199',
   paymentApiBase: PAYMENT_API_BASE,
-  notice: '工具与资料会员不含独立商店的代充、礼品卡或商店会员权益。',
+  notice: '主站 Pro 年费会员不含独立商店的代充、礼品卡或商店会员权益。',
   deliverySteps: [
     {
       index: '01',
-      title: '选择会员档位并通过支付宝官方收银台付款',
-      desc: '请核对所选方案与应付金额。',
+      title: '在独立商店选择年费方案并下单',
+      desc: '请核对所选年费方案与应付金额。',
     },
     {
       index: '02',
-      title: '查看订单核验结果',
-      desc: '核验到账后，在订单中心查看卡密或补发进度。',
+      title: '获取主站 Pro 会员码',
+      desc: '支付完成后可在独立商店查单区提取专属 Pro 会员码。',
     },
     {
       index: '03',
@@ -240,13 +229,13 @@ export const SITE_CONFIG = {
   manualDeliverySteps: [
     {
       index: '01',
-      title: '选择会员档位并复制对应备注口令',
-      desc: '核对方案和金额后，复制对应口令。',
+      title: '在独立商店选择年费方案并下单',
+      desc: '支持个人早鸟 ¥99/年（常规 ¥199/年）与小店铺 ¥999/年。',
     },
     {
       index: '02',
-      title: '添加客服微信 zhangfacai_ecom 核验开通',
-      desc: '确认金额与开通方式后再付款，到账后请客服核对订单。',
+      title: '在独立商店查单区提取主站 Pro 会员码',
+      desc: '凭下单邮箱或 QQ 号与查单密码随时查单。',
     },
     {
       index: '03',
@@ -254,46 +243,30 @@ export const SITE_CONFIG = {
     },
   ],
   announcementText:
-    '电商策库 · 工具与资料会员同步五大岗位更新 · 海外代充与礼品卡请前往独立商店',
+    '趣策库 quceku.app · 个人防掉队内参与本地实战工具库 · 独立商店单独下单',
 } as const;
 
-/**
- * 早鸟 24 小时触发式限时促销（不限额、只限时）
- * ------------------------------------------------------------
- * 未触发时不显示任何倒计时，只展示静态提示；访客首次滚动进入 #pricing，
- * 或首次点击「开通会员 / 早鸟买断」时，前端写入触发时间戳并开启 24 小时倒计时。
- * 刷新页面后按剩余时间继续倒数，不重置。配置不设任何虚拟席位或阶梯名额。
- */
 export const PROMO_CONFIG = {
-  /** 首次进入定价区或点击购买后开启的限时小时数（24 小时，页面显示 23:59:59） */
-  earlyBirdTriggerHours: 24,
-  /** 触发时间戳在 localStorage 中的键名 */
-  storageKey: 'ecom_space_eb24_start',
-  /** 倒计时结束后的回退文案，不出现负数或 00:00:00 假倒计时 */
-  countdownFallback: '早鸟优惠已结束',
-  /** 未触发时定价区横幅文案 */
-  pendingBanner: '限时 24 小时早鸟通道 · 浏览即开启专属倒计时',
-  /** 已触发时定价区横幅主文案 */
-  activeBanner: `限时 24 小时早鸟大促 · 距恢复原价 ¥${SITE_CONFIG.lifetimeOriginalPrice} 仅剩`,
-  /** 已触发时定价区横幅尾注 */
-  activeBannerTail: '不限名额过时不候',
+  earlyBirdTriggerHours: 0,
+  storageKey: 'quceku_promo_disabled',
+  countdownFallback: '年费方案见独立商店',
+  pendingBanner: '趣策库 Pro 年费方案：个人早鸟 ¥99/年（常规 ¥199/年）',
+  activeBanner: '趣策库 Pro 年费方案',
+  activeBannerTail: '到期不删本机 ~/.quceku/ 档案',
 } as const;
 
-/** 由价格自动推导的算账数字，避免多处手改导致口径不一致 */
 export const PROMO_MATH = {
-  earlyBirdSavings: SITE_CONFIG.lifetimeOriginalPrice - SITE_CONFIG.earlyBirdPrice,
+  earlyBirdSavings: SITE_CONFIG.yearlyPrice - SITE_CONFIG.earlyBirdPrice,
   yearlySavings: SITE_CONFIG.yearlyPrice - SITE_CONFIG.earlyBirdPrice,
-  /** 99 / 299 → 3.3 折 */
-  discountLabel: ((SITE_CONFIG.earlyBirdPrice / SITE_CONFIG.lifetimeOriginalPrice) * 10).toFixed(1),
+  discountLabel: ((SITE_CONFIG.earlyBirdPrice / SITE_CONFIG.yearlyPrice) * 10).toFixed(1),
 } as const;
 
-/** 早鸟主推卡与顶栏文案（价格与折扣全部来自上面的配置） */
 export const EARLY_BIRD_PROMO = {
-  anchor: `直降 ¥${PROMO_MATH.earlyBirdSavings} · ${PROMO_MATH.discountLabel} 折 · 比年卡还省 ¥${PROMO_MATH.yearlySavings}`,
-  ctaLabel: `立即锁定 ¥${SITE_CONFIG.earlyBirdPrice} 早鸟买断（立省 ¥${PROMO_MATH.earlyBirdSavings}）`,
-  ctaNote: `一次买断永久有效 · 24 小时限时结束后恢复原价 ¥${SITE_CONFIG.lifetimeOriginalPrice} · 后续五大岗位新增工具自动同步不加价`,
-  annualAnchor: `常规按年订阅 · 当前早鸟买断更划算（立省 ¥${PROMO_MATH.yearlySavings}）`,
-  stripPending: `早鸟永久买断 ¥${SITE_CONFIG.earlyBirdPrice}（直降 ¥${PROMO_MATH.earlyBirdSavings}）· 限时 24 小时`,
+  anchor: `个人早鸟 ¥${SITE_CONFIG.earlyBirdPrice}/年（常规 ¥${SITE_CONFIG.yearlyPrice}/年）`,
+  ctaLabel: `查看 Pro 年费方案`,
+  ctaNote: `到期不删本机 ~/.quceku/ 档案`,
+  annualAnchor: `常规年费 ¥${SITE_CONFIG.yearlyPrice}/年`,
+  stripPending: `趣策库 Pro 个人早鸟 ¥${SITE_CONFIG.earlyBirdPrice}/年`,
 } as const;
 
 /**
@@ -304,8 +277,8 @@ export const DEMO_UNLOCK_MANIFEST: {
   expiresLabel: string;
   downloads: DemoDownloadItem[];
 } = {
-  planLabel: '永久买断 · 五大岗位权益（演示预览）',
-  expiresLabel: '永久有效（演示）',
+  planLabel: '趣策库 Pro 年度会员',
+  expiresLabel: '按年有效',
   downloads: [
     {
       id: 'job-hunter-ops-pkg',
@@ -416,11 +389,11 @@ export const STORE_PRO_MEMBERSHIP = {
     },
     {
       ok: false,
-      text: '独立会员：不含电商策库主站知识与工具卡密',
+      text: '独立会员：不含趣策库主站知识与工具卡密',
     },
   ],
   boundary:
-    '仅限海外账号代充与礼品卡商店权益，不包含电商策库主站知识与工具卡密；具体保障范围与不适用情形详见《商店会员权益与售后保障说明》。',
+    '仅限海外账号代充与礼品卡商店权益，不包含趣策库主站知识与工具卡密；具体保障范围与不适用情形详见《商店会员权益与售后保障说明》。',
   inquiryCode: SITE_CONFIG.storeProNoteCode,
   ctaLabel: `立即开通 ¥${SITE_CONFIG.storeProPrice}/年 商店会员权益`,
 } as const;
@@ -735,26 +708,25 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     question: '当前免费工具与付费会员资料分别包含哪些内容？',
     answer:
-      '站内的单品保本 ROI 在线计算器、ec-ops-diagnosis（电商运营诊断 Skill）、Personal Memory（本机 AI 记忆库）以及 6 篇深度实操文章均可免费使用或阅读；年度与永久买断会员解锁 job-hunter-ops（三平台求职巡检 11 脚本 + 8 份 SOP 工程包）及五大岗位后续新增的实战工具与表格更新。',
+      '站内的单品保本 ROI 在线计算器、7 件核心工具 30 秒脱敏试玩、开源诊断 Skill 以及 6 篇深度实操文章均可免费使用或阅读；趣策库 Pro 年度会员解锁全量 7 件本地完整工具包与全年每周更新。',
   },
   {
     question: '会员资料怎么领取？',
     answer: SITE_CONFIG.claimGuide,
   },
   {
-    question: '不会写代码，能用 ec-ops-diagnosis 和 job-hunter-ops 这些 AI Skill 吗？',
+    question: '不会写代码，能用趣策库本地工具吗？',
     answer:
-      '可以。ec-ops-diagnosis 提供复制即用的 npx 一行安装命令，也支持直接把 SKILL.md 上传到 Kimi、Claude 网页版或豆包运行；job-hunter-ops 内置 onboarding.mjs --demo 交互向导与自检脚本 self-test.mjs，默认 dry-run 安全模式，不需要手写代码。',
+      '可以。在 CLI 与安装页复制一句话发给 WorkBuddy、豆包办公或千问办公即可自动安装；也支持直接在线体验 30 秒脱敏试玩。',
   },
   {
-    question: '永久买断和年度会员有什么区别？海外 AI 账号订阅问题怎么解决？',
-    showLifetimePrice: true,
+    question: '个人年费和小店铺年费有什么区别？海外 AI 账号订阅问题怎么解决？',
     answer:
-      '年度会员为 ¥199/年。两种方案在有效期内享相同的工具与资料权益，包括五大岗位后续新增工具与表格更新。如运行 AI Skill 时遇到海外官方账号订阅或支付障碍，可前往独立海外商店单独开通。',
+      '个人早鸟年费 ¥99/年（常规 ¥199/年），小店铺年费 ¥999/年支持多运营共享规则口径与大促节点看板适配。到期绝不删本机 ~/.quceku/ 档案。如需要海外官方账号订阅协助，可前往独立商店单独下单。',
   },
   {
-    question: '买断或年度会员包含独立商店会员权益吗？',
+    question: '主站 Pro 年费包含独立商店会员权益吗？',
     answer:
-      '不包含，两者为独立产品线。年度与永久买断会员只解锁电商知识与工具资料包；独立商店会员权益仅在独立商店生效，代充与礼品卡需单独购买，不包含主站电商工具与知识资料卡密。',
+      '不包含，两者为独立产品线。主站 Pro 年费仅解锁趣策库工具包与每周同步；独立商店会员权益仅在独立商店生效。',
   },
 ];

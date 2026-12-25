@@ -12,7 +12,7 @@ interface Props {
 
 const {
   title,
-  description = '趣策库（quceku.app）— 面向电商运营与普通职场人的个人防掉队内参、现成武器与本机防身库。',
+  description = '趣策库（quceku.app）— 面向电商运营与普通职场人的个人防掉队内参、现成工具与本机工具夹。',
   activeNav = 'arsenal',
 } = Astro.props;
 
@@ -21,6 +21,10 @@ const weaponManifest = weapons.map((w) => ({
   name: w.name,
   route: withBase(w.route),
 }));
+
+const canonicalUrl = Astro.site
+  ? new URL(withBase(Astro.url.pathname), Astro.site).toString()
+  : Astro.url.href;
 ---
 
 <!doctype html>
@@ -31,6 +35,8 @@ const weaponManifest = weapons.map((w) => ({
     <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
     <title>{title} · 趣策库 quceku.app</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <meta property="og:url" content={canonicalUrl} />
   </head>
   <body>
     <header class="v1s-header">
@@ -51,7 +57,7 @@ const weaponManifest = weapons.map((w) => ({
             href={withBase('/arsenal/')}
             class:list={['v1s-nav-link', { 'is-active': activeNav === 'arsenal' }]}
           >
-            武器库
+            工具库
           </a>
           <a
             href={withBase('/cli/')}
@@ -65,7 +71,7 @@ const weaponManifest = weapons.map((w) => ({
             data-v1s-open-vault
             aria-controls="v1s-vault-drawer"
           >
-            <span>我的防身库</span>
+            <span>我的工具夹</span>
             <span class="v1s-vault-count" data-v1s-vault-count>0</span>
           </button>
           <a
@@ -86,35 +92,35 @@ const weaponManifest = weapons.map((w) => ({
 
     <footer class="v1s-footer">
       <div class="v1s-container v1s-footer-inner">
-        <span>趣策库 quceku.app · 暖纸编辑部 · 试玩数据全部为虚构脱敏样本</span>
+        <span>趣策库 quceku.app · 试玩数据全部为虚构脱敏样本</span>
         <div class="v1s-footer-links">
           <a href={withBase('/')}>今日内参</a>
-          <a href={withBase('/arsenal/')}>武器库</a>
+          <a href={withBase('/arsenal/')}>工具库</a>
           <a href={withBase('/cli/')}>CLI 与安装</a>
-          <a href={withBase('/unlock/')}>卡密解锁</a>
+          <a href={withBase('/unlock/')}>卡密验证</a>
           <a href="https://shop.quceku.app/" target="_blank" rel="noopener noreferrer">独立商店 ↗</a>
         </div>
       </div>
     </footer>
 
-    <!-- 我的防身库轻抽屉 -->
+    <!-- 我的工具夹轻抽屉 -->
     <div class="v1s-backdrop" data-v1s-backdrop aria-hidden="true"></div>
     <aside
       id="v1s-vault-drawer"
       class="v1s-drawer"
-      aria-label="我的防身库"
+      aria-label="我的工具夹"
       aria-hidden="true"
     >
       <div class="v1s-drawer-head">
         <div>
-          <span class="v1s-kicker">MY VAULT · 本地保存</span>
-          <h2 class="v1s-drawer-title">我的防身库</h2>
+          <span class="v1s-kicker">MY TOOLKIT · 本地保存</span>
+          <h2 class="v1s-drawer-title">我的工具夹</h2>
         </div>
         <button
           type="button"
           class="v1s-drawer-close"
           data-v1s-close-vault
-          aria-label="关闭我的防身库"
+          aria-label="关闭我的工具夹"
         >
           ×
         </button>
@@ -124,7 +130,7 @@ const weaponManifest = weapons.map((w) => ({
         <div class="v1s-drawer-stat">
           <div class="v1s-stat-cell">
             <div class="v1s-stat-num" data-v1s-stat-weapons>0</div>
-            <div class="v1s-stat-lbl">已收武器</div>
+            <div class="v1s-stat-lbl">已藏工具</div>
           </div>
           <div class="v1s-stat-cell">
             <div class="v1s-stat-num" data-v1s-stat-filtered>0</div>
@@ -142,8 +148,8 @@ const weaponManifest = weapons.map((w) => ({
       <div class="v1s-drawer-foot">
         状态保存在当前浏览器本机（<span class="v1s-mono">quceku_v1_state</span>），无需登录、到期不删档。
         <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-          <a href={withBase('/arsenal/')} class="v1s-btn v1s-btn-sm">去武器库挑件 →</a>
-          <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-sm v1s-btn-primary">卡密解锁 Pro</a>
+          <a href={withBase('/arsenal/')} class="v1s-btn v1s-btn-sm">去工具库挑件 →</a>
+          <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-sm v1s-btn-primary">卡密验证 Pro</a>
         </div>
       </div>
     </aside>
@@ -161,9 +167,20 @@ const weaponManifest = weapons.map((w) => ({
           savedCaseIds: [],
         };
 
-        const weaponById = {};
+        const weaponById = Object.create(null);
         for (const w of weaponManifest) {
           weaponById[w.id] = w;
+        }
+
+        function filterAllowedIds(list, allowedMap) {
+          if (!Array.isArray(list)) return [];
+          const out = [];
+          for (const item of list) {
+            if (typeof item === 'string' && Object.prototype.hasOwnProperty.call(allowedMap, item) && !out.includes(item)) {
+              out.push(item);
+            }
+          }
+          return out;
         }
 
         function readState() {
@@ -173,10 +190,10 @@ const weaponManifest = weapons.map((w) => ({
             const parsed = JSON.parse(raw);
             return {
               perspective: typeof parsed.perspective === 'string' ? parsed.perspective : 'taotian',
-              ignoredBriefIds: Array.isArray(parsed.ignoredBriefIds) ? parsed.ignoredBriefIds : [],
-              usefulBriefIds: Array.isArray(parsed.usefulBriefIds) ? parsed.usefulBriefIds : [],
-              savedWeaponIds: Array.isArray(parsed.savedWeaponIds) ? parsed.savedWeaponIds : [],
-              savedCaseIds: Array.isArray(parsed.savedCaseIds) ? parsed.savedCaseIds : [],
+              ignoredBriefIds: Array.isArray(parsed.ignoredBriefIds) ? parsed.ignoredBriefIds.filter((x) => typeof x === 'string') : [],
+              usefulBriefIds: Array.isArray(parsed.usefulBriefIds) ? parsed.usefulBriefIds.filter((x) => typeof x === 'string') : [],
+              savedWeaponIds: filterAllowedIds(parsed.savedWeaponIds, weaponById),
+              savedCaseIds: Array.isArray(parsed.savedCaseIds) ? parsed.savedCaseIds.filter((x) => typeof x === 'string') : [],
             };
           } catch {
             return { ...DEFAULT_STATE };
@@ -203,22 +220,24 @@ const weaponManifest = weapons.map((w) => ({
         }
 
         function toggleWeapon(id) {
+          if (!Object.prototype.hasOwnProperty.call(weaponById, id)) return;
           const state = readState();
           const idx = state.savedWeaponIds.indexOf(id);
           if (idx >= 0) {
             state.savedWeaponIds.splice(idx, 1);
             writeState(state);
-            showToast('已从我的防身库移出');
+            showToast('已从我的工具夹移出');
           } else {
             state.savedWeaponIds.push(id);
             writeState(state);
-            showToast('已收进我的防身库');
+            showToast('已收藏到我的工具夹');
           }
         }
 
         function syncUI() {
           const state = readState();
-          const count = state.savedWeaponIds.length;
+          const validSaved = filterAllowedIds(state.savedWeaponIds, weaponById);
+          const count = validSaved.length;
           document.querySelectorAll('[data-v1s-vault-count]').forEach((el) => {
             el.textContent = String(count);
           });
@@ -234,36 +253,56 @@ const weaponManifest = weapons.map((w) => ({
 
           document.querySelectorAll('[data-v1s-save-weapon]').forEach((btn) => {
             const id = btn.getAttribute('data-v1s-save-weapon');
-            const saved = Boolean(id && state.savedWeaponIds.includes(id));
+            const saved = Boolean(id && validSaved.includes(id));
             btn.classList.toggle('is-saved', saved);
             btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
             const label = btn.getAttribute(saved ? 'data-label-saved' : 'data-label-default');
-            btn.textContent = label || (saved ? '已收进防身库' : '收进我的防身库');
+            btn.textContent = label || (saved ? '已收藏' : '收藏工具');
           });
 
           const listEl = document.querySelector('[data-v1s-vault-list]');
           if (!listEl) return;
           if (!count) {
-            listEl.innerHTML =
-              '<div class="v1s-card v1s-card-surface"><p class="v1s-card-text">还没有收进防身库的武器。点任意武器卡片或试玩页里的「收进我的防身库」，下次直接从这里打开。</p></div>';
+            const emptyCard = document.createElement('div');
+            emptyCard.className = 'v1s-card v1s-card-surface';
+            const emptyP = document.createElement('p');
+            emptyP.className = 'v1s-card-text';
+            emptyP.textContent =
+              '还没有收藏的工具。点任意工具卡片或试玩页里的「收藏工具」，下次直接从这里打开。';
+            emptyCard.appendChild(emptyP);
+            listEl.replaceChildren(emptyCard);
             return;
           }
-          listEl.innerHTML = state.savedWeaponIds
-            .map((id) => {
-              const w = weaponById[id];
-              const name = w ? w.name : `武器 #${id}`;
-              const href = w ? w.route : '/arsenal/';
-              return (
-                '<div class="v1s-drawer-item">' +
-                '<div>' +
-                `<span class="v1s-kicker">暗号 ${id}</span>` +
-                `<a class="v1s-drawer-item-title" href="${href}">${name}</a>` +
-                '</div>' +
-                `<button type="button" class="v1s-btn v1s-btn-sm" data-v1s-remove-weapon="${id}">移除</button>` +
-                '</div>'
-              );
-            })
-            .join('');
+
+          const nodes = validSaved.map((id) => {
+            const w = weaponById[id];
+            const item = document.createElement('div');
+            item.className = 'v1s-drawer-item';
+
+            const info = document.createElement('div');
+            const kicker = document.createElement('span');
+            kicker.className = 'v1s-kicker';
+            kicker.textContent = `暗号 ${w.id}`;
+
+            const link = document.createElement('a');
+            link.className = 'v1s-drawer-item-title';
+            link.setAttribute('href', w.route);
+            link.textContent = w.name;
+
+            info.appendChild(kicker);
+            info.appendChild(link);
+
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'v1s-btn v1s-btn-sm';
+            rmBtn.dataset.v1sRemoveWeapon = w.id;
+            rmBtn.textContent = '移除';
+
+            item.appendChild(info);
+            item.appendChild(rmBtn);
+            return item;
+          });
+          listEl.replaceChildren(...nodes);
         }
 
         function setDrawer(open) {

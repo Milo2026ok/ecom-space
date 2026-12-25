@@ -39,6 +39,10 @@ quceku install --target all
 
 ### 通用 `skills` CLI 与 Claude Code 插件市场
 ```bash
+npx -y skills add Milo2026ok/quceku-skills -g --all
+```
+如从本地源码安装，请在克隆仓库根目录执行：
+```bash
 npx -y skills add ./skills-public
 ```
 或在 Claude Code 中加载本目录下的 `.claude-plugin/marketplace.json`。

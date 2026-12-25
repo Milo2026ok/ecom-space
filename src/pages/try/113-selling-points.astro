@@ -29,7 +29,7 @@ const designerBrief = [
     <nav class="v1s-crumbs" aria-label="面包屑">
       <a href={withBase('/')}>今日内参</a>
       <span>/</span>
-      <a href={withBase('/arsenal/')}>武器库</a>
+      <a href={withBase('/arsenal/')}>工具库</a>
       <span>/</span>
       <span>暗号 113 脱敏试玩</span>
     </nav>
@@ -47,10 +47,10 @@ const designerBrief = [
           type="button"
           class="v1s-btn v1s-btn-primary"
           data-v1s-save-weapon="113"
-          data-label-default="收进我的防身库"
-          data-label-saved="已收进防身库"
+          data-label-default="收藏工具"
+          data-label-saved="已收藏"
         >
-          收进我的防身库
+          收藏工具
         </button>
         <button
           type="button"
@@ -60,8 +60,24 @@ const designerBrief = [
         >
           复制美工一页改动单
         </button>
+        <button
+          type="button"
+          class="v1s-btn v1s-mono"
+          data-v1s-copy="/quceku 113"
+          data-v1s-copy-msg="已复制 CLI 暗号 /quceku 113"
+        >
+          CLI：/quceku 113 复制
+        </button>
       </div>
     </header>
+
+    <div style="margin-bottom: 24px;">
+      <TimingStamp
+        contentCutoffAt={data.contentCutoffAt}
+        sourceUpdatedAt={data.sourceUpdatedAt}
+        executedAt={data.executedAt}
+      />
+    </div>
 
     <!-- 1. 200 条评价问答痛点聚类 -->
     <section class="v1s-section" aria-label="痛点聚类统计">
@@ -164,11 +180,6 @@ const designerBrief = [
         ))}
       </div>
 
-      <TimingStamp
-        contentCutoffAt={data.contentCutoffAt}
-        sourceUpdatedAt={data.sourceUpdatedAt}
-        executedAt={data.executedAt}
-      />
     </section>
 
     <div class="v1s-cta-strip">
@@ -188,7 +199,15 @@ const designerBrief = [
         >
           复制改动单
         </button>
-        <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">卡密解锁 Pro →</a>
+        <button
+          type="button"
+          class="v1s-btn v1s-mono"
+          data-v1s-copy="/quceku 113"
+          data-v1s-copy-msg="已复制 CLI 暗号 /quceku 113"
+        >
+          CLI：/quceku 113 复制
+        </button>
+        <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">卡密验证 Pro →</a>
       </div>
     </div>
   </div>

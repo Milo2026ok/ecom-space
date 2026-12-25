@@ -24,7 +24,7 @@ const bossScript = data.summary.map((line, i) => `${i + 1}. ${line}`).join('\n')
     <nav class="v1s-crumbs" aria-label="面包屑">
       <a href={withBase('/')}>今日内参</a>
       <span>/</span>
-      <a href={withBase('/arsenal/')}>武器库</a>
+      <a href={withBase('/arsenal/')}>工具库</a>
       <span>/</span>
       <span>暗号 111 脱敏试玩</span>
     </nav>
@@ -42,14 +42,30 @@ const bossScript = data.summary.map((line, i) => `${i + 1}. ${line}`).join('\n')
           type="button"
           class="v1s-btn v1s-btn-primary"
           data-v1s-save-weapon="111"
-          data-label-default="收进我的防身库"
-          data-label-saved="已收进防身库"
+          data-label-default="收藏工具"
+          data-label-saved="已收藏"
         >
-          收进我的防身库
+          收藏工具
+        </button>
+        <button
+          type="button"
+          class="v1s-btn v1s-mono"
+          data-v1s-copy="/quceku 111"
+          data-v1s-copy-msg="已复制 CLI 暗号 /quceku 111"
+        >
+          CLI：/quceku 111 复制
         </button>
         <a href={withBase('/cli/')} class="v1s-btn">看看 CLI 与安装 →</a>
       </div>
     </header>
+
+    <div style="margin-bottom: 24px;">
+      <TimingStamp
+        contentCutoffAt={data.contentCutoffAt}
+        sourceUpdatedAt={data.sourceUpdatedAt}
+        executedAt={data.executedAt}
+      />
+    </div>
 
     <!-- 视图切换：杂乱原表 vs 对齐周会一页纸 -->
     <section class="v1s-section" aria-label="前后对比交互试玩">
@@ -203,11 +219,6 @@ const bossScript = data.summary.map((line, i) => `${i + 1}. ${line}`).join('\n')
         </div>
       </div>
 
-      <TimingStamp
-        contentCutoffAt={data.contentCutoffAt}
-        sourceUpdatedAt={data.sourceUpdatedAt}
-        executedAt={data.executedAt}
-      />
     </section>
 
     <div class="v1s-cta-strip">
@@ -219,7 +230,15 @@ const bossScript = data.summary.map((line, i) => `${i + 1}. ${line}`).join('\n')
         </p>
       </div>
       <div class="v1s-cta-actions">
-        <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">卡密解锁 Pro →</a>
+        <button
+          type="button"
+          class="v1s-btn v1s-mono"
+          data-v1s-copy="/quceku 111"
+          data-v1s-copy-msg="已复制 CLI 暗号 /quceku 111"
+        >
+          CLI：/quceku 111 复制
+        </button>
+        <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">卡密验证 Pro →</a>
         <a href="https://shop.quceku.app/" class="v1s-btn" target="_blank" rel="noopener noreferrer">独立商店 ↗</a>
       </div>
     </div>

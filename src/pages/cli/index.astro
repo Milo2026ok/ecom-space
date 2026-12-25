@@ -4,7 +4,7 @@ import { ciphers, weapons } from '../../data/v1';
 import { withBase } from '../../lib/site';
 
 const autoInstallPrompt =
-  '请帮我安装趣策库 CLI 与电商防身武器库：读取并按官方说明安装 Milo2026ok/quceku-skills，把本地私人档案放到 ~/.quceku/ 且升级绝不覆盖，然后运行 /quceku 给我看暗号 108–114 速查菜单。';
+  '请帮我安装趣策库 CLI 与电商实战工具库：读取并按官方说明安装 Milo2026ok/quceku-skills，把本地私人档案放到 ~/.quceku/ 且升级绝不覆盖，然后运行 /quceku 给我看暗号 108–114 速查菜单。';
 
 const installTargets = [
   {
@@ -27,7 +27,7 @@ const installTargets = [
   },
   {
     id: 'dev',
-    label: '通用开发者',
+    label: '通用 CLI / Claude Code',
     cmd: 'npx -y skills add Milo2026ok/quceku-skills -g --all\n# Claude Code 插件市场：\n/plugin marketplace add Milo2026ok/quceku-skills\n/plugin install quceku@Milo2026ok',
     desc: '面向 Claude Code、Codex 与终端用户，一行命令全局安装全部公开基础能力。',
   },
@@ -83,7 +83,7 @@ const cliSkills = weapons.filter((w) => w.cliSkill !== null);
             复制这句话发给助手
           </button>
           <a href={withBase('/arsenal/')} class="v1s-btn">
-            先去网页试玩武器 →
+            先去网页试玩工具 →
           </a>
         </div>
       </div>
@@ -159,7 +159,7 @@ const cliSkills = weapons.filter((w) => w.cliSkill !== null);
         <article class="v1s-card v1s-card-surface">
           <span class="v1s-kicker">01 · 总调度</span>
           <h3 class="v1s-card-title"><span class="v1s-mono">/quceku</span></h3>
-          <p class="v1s-card-text">不用记具体命令名，直接描述你卡住的场景，自动路由到对应的离线武器与试玩样板。</p>
+          <p class="v1s-card-text">不用记具体命令名，直接描述你卡住的场景，自动路由到对应的离线工具与试玩样板。</p>
         </article>
         <article class="v1s-card v1s-card-surface">
           <span class="v1s-kicker">02 · 本机私人档案</span>
@@ -169,7 +169,7 @@ const cliSkills = weapons.filter((w) => w.cliSkill !== null);
         <article class="v1s-card v1s-card-surface">
           <span class="v1s-kicker">03 · 降噪与暗号</span>
           <h3 class="v1s-card-title"><span class="v1s-mono">quceku brief</span></h3>
-          <p class="v1s-card-text">直接拉取公开降噪判定（<span class="v1s-mono">/data/briefs.json</span>），并支持短视频三位暗号一键直达对应武器。</p>
+          <p class="v1s-card-text">自动拉取每周公开降噪内参（无网可用本机离线版），并支持短视频三位暗号一键直达对应工具。</p>
         </article>
       </div>
 
@@ -192,13 +192,13 @@ const cliSkills = weapons.filter((w) => w.cliSkill !== null);
       <h3 class="v1s-section-title" style="font-size: 19px; margin-bottom: 12px;">
         短视频三位暗号速查表（108–114）
       </h3>
-      <div class="v1s-table-wrap">
-        <table class="v1s-table">
+      <div class="v1s-table-wrap cli-cipher-table-wrap">
+        <table class="v1s-table cli-cipher-table">
           <thead>
             <tr>
               <th>暗号</th>
               <th>指令</th>
-              <th>武器名称</th>
+              <th>工具名称</th>
               <th>30 秒试玩亮点</th>
               <th>操作</th>
             </tr>
@@ -206,8 +206,8 @@ const cliSkills = weapons.filter((w) => w.cliSkill !== null);
           <tbody>
             {ciphers.map((c) => (
               <tr>
-                <td class="v1s-mono v1s-num" style="font-weight: 600;">{c.cipher}</td>
-                <td>
+                <td class="v1s-mono v1s-num" data-label="暗号" style="font-weight: 600;">{c.cipher}</td>
+                <td data-label="指令">
                   <button
                     type="button"
                     class="v1s-badge v1s-badge-solid v1s-mono"
@@ -218,9 +218,9 @@ const cliSkills = weapons.filter((w) => w.cliSkill !== null);
                     {c.command}
                   </button>
                 </td>
-                <td>{c.name}</td>
-                <td style="color: var(--ink-2);">{c.summary}</td>
-                <td>
+                <td data-label="工具名称">{c.name}</td>
+                <td data-label="30 秒试玩亮点" style="color: var(--ink-2);">{c.summary}</td>
+                <td data-label="操作">
                   <a href={withBase(c.route)} class="v1s-btn v1s-btn-sm">试玩 →</a>
                 </td>
               </tr>
@@ -235,9 +235,9 @@ const cliSkills = weapons.filter((w) => w.cliSkill !== null);
       <div class="v1s-cta-strip" style="margin-top: 0;">
         <div class="v1s-cta-copy">
           <span class="v1s-kicker">PRO UNLOCK · 本机安全鉴权</span>
-          <h2 class="v1s-cta-title">用 <span class="v1s-mono">quceku login</span> 解锁 Pro 武器包与全年更新</h2>
+          <h2 class="v1s-cta-title">用 <span class="v1s-mono">quceku login</span> 解锁 Pro 完整工具包与全年更新</h2>
           <p class="v1s-cta-desc">
-            在终端输入 <span class="v1s-mono">quceku login</span> 后按提示粘贴会员卡密；卡密默认隐藏输入防止终端历史留痕。年费到期后，你已保存在 <span class="v1s-mono">~/.quceku/</span> 的全部私人档案与历史快照永久保留在你的电脑里，绝不删档，仅停止拉取后续新武器与 Pro 更新。
+            在终端输入 <span class="v1s-mono">quceku login</span> 后按提示粘贴会员卡密；卡密默认隐藏输入防止终端历史留痕。年费到期后，你已保存在 <span class="v1s-mono">~/.quceku/</span> 的全部私人档案与历史快照永久保留在你的电脑里，绝不删档，仅停止拉取后续新工具与 Pro 更新。
           </p>
         </div>
         <div class="v1s-cta-actions">
@@ -249,7 +249,7 @@ const cliSkills = weapons.filter((w) => w.cliSkill !== null);
           >
             复制 quceku login
           </button>
-          <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">前往 /unlock/ 解锁 →</a>
+          <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">前往卡密验证页 →</a>
           <a href="https://shop.quceku.app/" class="v1s-btn" target="_blank" rel="noopener noreferrer">
             独立商店 ↗
           </a>
@@ -257,6 +257,60 @@ const cliSkills = weapons.filter((w) => w.cliSkill !== null);
       </div>
     </section>
   </div>
+
+  <style>
+    @media (max-width: 640px) {
+      .cli-cipher-table-wrap {
+        border: none;
+        background: transparent;
+        overflow: visible;
+      }
+
+      .cli-cipher-table {
+        min-width: 0;
+        display: block;
+      }
+
+      .cli-cipher-table thead {
+        display: none;
+      }
+
+      .cli-cipher-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .cli-cipher-table tr {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 8px;
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-md);
+        background: var(--bg);
+      }
+
+      .cli-cipher-table td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 0;
+        border: none;
+        text-align: right;
+      }
+
+      .cli-cipher-table td::before {
+        content: attr(data-label);
+        font-size: 11.5px;
+        color: var(--ink-3);
+        font-weight: 500;
+        flex-shrink: 0;
+        text-align: left;
+      }
+    }
+  </style>
 
   <script is:inline>
     (function () {

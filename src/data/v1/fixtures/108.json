@@ -1,13 +1,13 @@
 {
   "weaponId": "108",
   "fictional": true,
-  "sourceUpdatedAt": "2026-12-26T08:30:00+08:00",
-  "executedAt": "2026-12-26T08:52:00+08:00",
-  "contentCutoffAt": "2026-12-25T23:59:00+08:00",
+  "sourceUpdatedAt": "2026-12-24T23:55:00+08:00",
+  "executedAt": "2026-12-25T08:52:00+08:00",
+  "contentCutoffAt": "2026-12-24T23:59:00+08:00",
   "shop": "禾木居家旗舰店",
   "days": [
     {
-      "date": "2026-12-19",
+      "date": "2026-12-18",
       "sales": 88000,
       "orders": 880,
       "visitors": 17600,
@@ -53,7 +53,7 @@
       ]
     },
     {
-      "date": "2026-12-20",
+      "date": "2026-12-19",
       "sales": 94000,
       "orders": 940,
       "visitors": 18800,
@@ -99,7 +99,7 @@
       ]
     },
     {
-      "date": "2026-12-21",
+      "date": "2026-12-20",
       "sales": 96400,
       "orders": 964,
       "visitors": 19280,
@@ -145,7 +145,7 @@
       ]
     },
     {
-      "date": "2026-12-22",
+      "date": "2026-12-21",
       "sales": 99400,
       "orders": 994,
       "visitors": 19880,
@@ -191,7 +191,7 @@
       ]
     },
     {
-      "date": "2026-12-23",
+      "date": "2026-12-22",
       "sales": 100200,
       "orders": 1002,
       "visitors": 20040,
@@ -237,7 +237,7 @@
       ]
     },
     {
-      "date": "2026-12-24",
+      "date": "2026-12-23",
       "sales": 100000,
       "orders": 1000,
       "visitors": 20000,
@@ -283,7 +283,7 @@
       ]
     },
     {
-      "date": "2026-12-25",
+      "date": "2026-12-24",
       "sales": 81300,
       "orders": 812,
       "visitors": 17740,
@@ -331,134 +331,134 @@
   ],
   "returns": [
     {
-      "date": "2026-12-19",
+      "date": "2026-12-18",
       "linkId": "A",
       "refund": 1000,
       "count": 10
     },
     {
-      "date": "2026-12-19",
+      "date": "2026-12-18",
       "linkId": "B",
       "refund": 1100,
       "count": 11
     },
     {
-      "date": "2026-12-19",
+      "date": "2026-12-18",
       "linkId": "C",
       "refund": 1200,
       "count": 12
     },
     {
-      "date": "2026-12-20",
+      "date": "2026-12-19",
       "linkId": "A",
       "refund": 1100,
       "count": 11
     },
     {
-      "date": "2026-12-20",
+      "date": "2026-12-19",
       "linkId": "B",
       "refund": 1200,
       "count": 12
     },
     {
-      "date": "2026-12-20",
+      "date": "2026-12-19",
       "linkId": "C",
       "refund": 1300,
       "count": 13
     },
     {
-      "date": "2026-12-21",
+      "date": "2026-12-20",
       "linkId": "A",
       "refund": 1200,
       "count": 12
     },
     {
-      "date": "2026-12-21",
+      "date": "2026-12-20",
       "linkId": "B",
       "refund": 1300,
       "count": 13
     },
     {
-      "date": "2026-12-21",
+      "date": "2026-12-20",
       "linkId": "C",
       "refund": 1400,
       "count": 14
     },
     {
-      "date": "2026-12-22",
+      "date": "2026-12-21",
       "linkId": "A",
       "refund": 1300,
       "count": 13
     },
     {
-      "date": "2026-12-22",
+      "date": "2026-12-21",
       "linkId": "B",
       "refund": 1400,
       "count": 14
     },
     {
-      "date": "2026-12-22",
+      "date": "2026-12-21",
       "linkId": "C",
       "refund": 1500,
       "count": 15
     },
     {
-      "date": "2026-12-23",
+      "date": "2026-12-22",
       "linkId": "A",
       "refund": 1400,
       "count": 14
     },
     {
-      "date": "2026-12-23",
+      "date": "2026-12-22",
       "linkId": "B",
       "refund": 1500,
       "count": 15
     },
     {
-      "date": "2026-12-23",
+      "date": "2026-12-22",
       "linkId": "C",
       "refund": 1600,
       "count": 16
     },
     {
-      "date": "2026-12-24",
+      "date": "2026-12-23",
       "linkId": "A",
       "refund": 1500,
       "count": 15
     },
     {
-      "date": "2026-12-24",
+      "date": "2026-12-23",
       "linkId": "B",
       "refund": 1600,
       "count": 16
     },
     {
-      "date": "2026-12-24",
+      "date": "2026-12-23",
       "linkId": "C",
       "refund": 1700,
       "count": 17
     },
     {
-      "date": "2026-12-25",
+      "date": "2026-12-24",
       "linkId": "A",
       "refund": 1600,
       "count": 16
     },
     {
-      "date": "2026-12-25",
+      "date": "2026-12-24",
       "linkId": "B",
       "refund": 1700,
       "count": 17
     },
     {
-      "date": "2026-12-25",
+      "date": "2026-12-24",
       "linkId": "C",
       "refund": 1800,
       "count": 18
     }
   ],
   "diagnosis": {
-    "date": "2026-12-25",
+    "date": "2026-12-24",
     "salesChangePct": -18.7,
     "topLossSharePct": 80,
     "linkIds": [

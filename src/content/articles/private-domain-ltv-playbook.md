@@ -9,7 +9,7 @@ platforms:
   - "小红书/聚光"
 takeaway: "公域流量负责“打平获客”，私域复购负责“赚纯利润”；没有服务承接的群发轰炸不叫私域，只是换个地方发垃圾传单。"
 readingTime: "7 分钟"
-sourceName: "电商策库编委会 · 私域运营"
+sourceName: "趣策库编委会 · 私域运营"
 sourceUrl: "https://github.com/Milo2026ok/ecom-space"
 tier: "free"
 tierLabel: "免费阅读"

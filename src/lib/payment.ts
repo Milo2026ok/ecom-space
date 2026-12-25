@@ -420,7 +420,7 @@ export async function createPaymentOrder(
   if (isQuoteOnly(payload.skuId)) throw new Error('礼品卡请先联系客服确认面额与报价。');
   const base = sanitizeApiBase(apiBase);
   if (!base) {
-    throw new Error('在线收银通道维护中，请添加客服微信 zhangfacai_ecom 并备注口令人工核验开通');
+    throw new Error('在线收银通道维护中，请前往独立商店下单或稍后重试');
   }
   const body: Record<string, unknown> = {
     skuId: payload.skuId,
@@ -488,7 +488,7 @@ export async function queryPaymentOrderStatus(
     return {
       ok: false,
       code: 'API_NOT_CONFIGURED',
-      error: '在线查单通道维护中，请保留订单编号联系客服微信 zhangfacai_ecom 人工核对',
+      error: '在线查单通道维护中，请前往独立商店查单区核对订单',
       httpStatus: 0,
     };
   }

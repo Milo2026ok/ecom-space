@@ -14,8 +14,10 @@ export interface QucekuAuth {
   token_type: 'Bearer';
   api_base_url: string;
   tier: string;
+  tail: string;
   key_tail: string;
-  expires_at: string;
+  token_expires_at: string;
+  expires_at: string | null;
   saved_at: string;
 }
 

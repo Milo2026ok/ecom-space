@@ -98,10 +98,10 @@ export const ROLES: RoleWorkbench[] = [
     enLabel: 'E-COMMERCE OPS',
     status: 'live',
     statusLabel: '核心工作台',
-    progressSummary: '全链路诊断 · 求职巡检 · 本机记忆库',
-    headline: '从全链路诊断到求职巡检，把一线操盘手的复盘纪律装进本机',
+    progressSummary: '全链路诊断 · 异常看板 · 毛利核账',
+    headline: '从全链路诊断到日常毛利与退货复盘，把一线操盘手的复盘纪律装进本机',
     summary:
-      '覆盖主力款五段全链路诊断（ec-ops-diagnosis）、三平台求职巡检（job-hunter-ops）与本机记忆库（Personal Memory）。日常围绕生意参谋、抖店罗盘、巨量千川、万相台无界与小红书聚光的真实后台数据，核对坑产、UV 价值、自然搜索占比、千川空耗计划、转化成本（CPA）、扣退货实收净投产（净 ROI）、动销率与滞销库龄、推广费比，输出可执行的复盘动作。',
+      '覆盖主力款五段全链路诊断（ec-ops-diagnosis）、日销推广异常诊断与大促毛利核账。日常围绕生意参谋、抖店罗盘、巨量千川、万相台无界与小红书聚光的真实后台数据，核对坑产、UV 价值、自然搜索占比、千川空耗计划、转化成本（CPA）、扣退货实收净投产（净 ROI）、动销率与滞销库龄、推广费比，输出可执行的复盘动作。',
     kpiFocus: [
       '坑产与 UV 价值',
       '自然搜索占比',

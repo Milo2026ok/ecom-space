@@ -1,8 +1,8 @@
-export const SITE_NAME = '电商策库';
-export const SITE_EN = 'ecom-space';
-export const SITE_TAGLINE = '面向电商 5 大一线岗位的实战工具与模板库';
+export const SITE_NAME = '趣策库';
+export const SITE_EN = 'QUCEKU';
+export const SITE_TAGLINE = '面向一线电商运营的个人防掉队内参与实战工具库';
 export const SITE_DESCRIPTION =
-  '电商策库（ecom-space）按电商运营、主播场控、美工视觉、电商财务、客服售后五大岗位分设工作台，整合可直接运行的 AI Skill、免费保本 ROI 计算器、深度复盘文章与会员资料；海外账号代充与外区礼品卡在独立商店单独开通。';
+  '趣策库（quceku.app）面向一线电商运营提供每周降噪内参、30 秒脱敏试玩工具、五大岗位工作台、免费保本 ROI 计算器与本机离线 CLI 套件；独立商店支持年费会员与海外工具配套下单。';
 export const GITHUB_REPO_URL = 'https://github.com/Milo2026ok/ecom-space';
 export const GITHUB_NEW_ISSUE_URL = 'https://github.com/Milo2026ok/ecom-space/issues/new';
 

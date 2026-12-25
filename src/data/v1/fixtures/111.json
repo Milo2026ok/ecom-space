@@ -1,10 +1,10 @@
 {
   "weaponId": "111",
   "fictional": true,
-  "sourceUpdatedAt": "2026-12-26T08:30:00+08:00",
-  "executedAt": "2026-12-26T08:52:00+08:00",
-  "contentCutoffAt": "2026-12-25T23:59:00+08:00",
-  "period": "12.19–12.25",
+  "sourceUpdatedAt": "2026-12-24T23:55:00+08:00",
+  "executedAt": "2026-12-25T08:52:00+08:00",
+  "contentCutoffAt": "2026-12-24T23:59:00+08:00",
+  "period": "12.18–12.24",
   "raw": {
     "淘天": {
       "支付金额": "￥12,800",

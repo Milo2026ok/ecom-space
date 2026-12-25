@@ -2,6 +2,7 @@
 import V1Layout from '../../layouts/V1Layout.astro';
 import TimingBar from '../../components/v1/TimingBar.astro';
 import { fixtures, weapons } from '../../data/v1';
+import { safeJsonForScript } from '../../lib/safe-json';
 import { withBase } from '../../lib/site';
 
 const weapon = weapons.find((w) => w.id === '112')!;
@@ -17,7 +18,7 @@ const data = fixtures['112'];
     <nav class="v1-breadcrumbs" aria-label="面包屑导航">
       <a href={withBase('/')}>今日内参</a>
       <span>/</span>
-      <a href={withBase('/arsenal/')}>武器库</a>
+      <a href={withBase('/arsenal/')}>工具库</a>
       <span>/</span>
       <span>112 · 滞销/临期清仓止损计算卡</span>
     </nav>
@@ -188,8 +189,8 @@ const data = fixtures['112'];
         <p>Pro 含：{weapon.proIncludes.join(' · ')}；数据留在本机不上传。</p>
       </div>
       <div class="v1-try-footer-actions">
-        <button type="button" class="v1-btn" id="c112-save-btn">收进我的防身库</button>
-        <button type="button" class="v1-btn v1-btn-clay" data-open-pro="112">带走 Pro 完整包</button>
+        <button type="button" class="v1-btn" id="c112-save-btn">收藏工具</button>
+        <button type="button" class="v1-btn v1-btn-clay" data-open-pro="112">带走 Pro 完整工具包</button>
         <button
           type="button"
           class="v1-cipher-chip v1-mono"
@@ -203,7 +204,7 @@ const data = fixtures['112'];
     </section>
   </div>
 
-  <script id="c112-fixture" type="application/json" set:html={JSON.stringify(data)}></script>
+  <script id="c112-fixture" type="application/json" set:html={safeJsonForScript(data)}></script>
 </V1Layout>
 
 <style>
@@ -595,14 +596,14 @@ const data = fixtures['112'];
     if (!saveBtn) return;
     const saved = readV1State().savedWeaponIds.includes('112');
     saveBtn.classList.toggle('is-saved', saved);
-    saveBtn.textContent = saved ? '✓ 已收进防身库' : '收进我的防身库';
+    saveBtn.textContent = saved ? '✓ 已收藏' : '收藏工具';
   }
 
   saveBtn?.addEventListener('click', () => {
     const { saved } = toggleWeaponSaved('112');
     const w = window as unknown as { __qucekuToast?: (m: string) => void };
     if (typeof w.__qucekuToast === 'function') {
-      w.__qucekuToast(saved ? '已收进我的防身库：112 滞销/临期清仓止损计算卡' : '已从防身库移除');
+      w.__qucekuToast(saved ? '已收藏到我的工具夹：112 滞销/临期清仓止损计算卡' : '已从我的工具夹移除');
     }
   });
 

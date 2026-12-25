@@ -2,7 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { ROLES, type RoleWorkbench } from '../../data/roles';
 import { getAllCatalogItems, getRoleResourceCount, roleHasOnlineRoiTool } from '../../lib/catalog';
-import { SITE_CONFIG, STORE_URL } from '../../data/site-config';
+import { STORE_URL } from '../../data/site-config';
 import { withBase } from '../../lib/site';
 
 export function getStaticPaths() {
@@ -232,19 +232,19 @@ const roleCountMap = new Map(
           先用开源工具跑通工作流，会员可解锁完整工程包与后续更新
         </h2>
         <p class="cta-strip-desc">
-          {SITE_CONFIG.claimGuide}如在运行 AI Skill 时遇到海外官方账号订阅与充值问题，可前往独立海外商店。
+          所有实战工具均先提供 30 秒脱敏试玩，满意后可前往独立商店开通趣策库 Pro 年费会员，或在卡密验证页直接下载。
         </p>
       </div>
       <div class="cta-strip-actions">
         <button
           type="button"
           class="btn btn-primary"
-          data-open-pro-modal="early-bird"
+          data-open-pro="108"
         >
-          查看当前会员价格
+          查看 Pro 年费权益
         </button>
-        <a href={withBase('/unlock')} class="btn">{SITE_CONFIG.claimLabel} →</a>
-        <a href={STORE_URL} class="btn btn-subtle">海外商店 ↗</a>
+        <a href={withBase('/unlock/')} class="btn">卡密验证 →</a>
+        <a href={STORE_URL} target="_blank" rel="noopener noreferrer" class="btn btn-subtle">独立商店 ↗</a>
       </div>
     </section>
   </div>

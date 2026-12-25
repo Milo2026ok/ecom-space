@@ -1,290 +1,210 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
-import { DEMO_UNLOCK_MANIFEST, SITE_CONFIG, STORE_URL } from '../data/site-config';
+import V1Layout from '../layouts/V1Layout.astro';
+import { weapons } from '../data/v1';
+import { safeJsonForScript } from '../lib/safe-json';
 import { withBase } from '../lib/site';
 
-const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
+const CLI_API_BASE = (
+  (import.meta.env.PUBLIC_CLI_API_BASE as string | undefined) || 'https://cli.quceku.app'
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+const SHOP_URL = 'https://shop.quceku.app/';
+
+const publicWeapons = weapons.map((w) => ({
+  id: w.id,
+  cipher: w.cipher,
+  name: w.name,
+  format: w.format,
+  proIncludes: w.proIncludes,
+}));
 ---
 
-<BaseLayout
-  title={SITE_CONFIG.claimLabel}
-  description={SITE_CONFIG.claimGuide}
-  activeNav="unlock"
+<V1Layout
+  title="卡密验证与 Pro 工具包下载"
+  description="输入趣策库（quceku.app）主站 Pro 年费会员码，实时核验权益并下载全量 7 件本地离线工具包；到期不删本机 ~/.quceku/ 档案。"
+  activeNav="arsenal"
 >
-  <div class="container-narrow unlock-page">
-    <nav class="breadcrumbs" aria-label="面包屑导航">
-      <a href={withBase('/')}>首页</a>
+  <div
+    id="v1-unlock-root"
+    class="v1-narrow ulk-page"
+    data-cli-api-base={CLI_API_BASE}
+    data-shop-url={SHOP_URL}
+  >
+    <nav class="v1-breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/')}>今日内参</a>
       <span>/</span>
-      <span>{SITE_CONFIG.claimLabel}</span>
+      <span>卡密验证</span>
     </nav>
 
-    <header class="detail-header">
-      <div class="detail-meta-row">
-        <span class="kicker">MEMBER RESOURCES · 会员资料</span>
-        <span class="detail-meta-sep">/</span>
-        <span class:list={['meta-tag', hasUnlockApi ? 'tag-live' : 'tag-demo']}>
-          {hasUnlockApi ? '实时权益验证' : '清单预览'}
-        </span>
+    <header class="v1-try-head">
+      <div class="v1-try-meta">
+        <span class="v1-tag v1-tag-clay">PRO VERIFICATION · 主站 Pro 权益核验</span>
+        <span class="v1-tag v1-tag-good">数据留本机 · 到期不删档</span>
       </div>
-
-      <h1 class="detail-title">{SITE_CONFIG.claimLabel}</h1>
-      <p class="detail-summary">
-        {SITE_CONFIG.claimGuide}资料包包含 job-hunter-ops 工程包以及有效期内同步更新的工具与表格资料。
+      <h1 class="v1-try-title">卡密验证与 Pro 完整工具包下载</h1>
+      <p class="v1-try-sub">
+        输入你在独立商店下单获取的趣策库主站 Pro 会员码，实时核验后即可下载全量 7 件本地离线工具包（.zip）。也可以直接在终端运行 <code class="v1-mono">quceku login</code> 隐藏输入登录。
       </p>
-
-      {!hasUnlockApi && (
-        <div class="mode-notice panel" role="note">
-          <div class="mode-notice-top">
-            <span class="kicker mode-kicker">演示预览</span>
-            <span class="mono mode-code-pill">演示码：{SITE_CONFIG.demoRedeemCode}</span>
-          </div>
-          <p class="mode-notice-text">
-            购买前可先输入演示码 <code class="mono">{SITE_CONFIG.demoRedeemCode}</code> 预览解锁后的清单结构。
-          </p>
-          <p class="mode-notice-text">
-            当前未开放在线兑换，无法直接在线解锁；已付款主站会员请凭订单号联系微信 <strong class="mono">{SITE_CONFIG.wechatId}</strong> 核对领取方式，返回的卡密可先保存为凭证。
-          </p>
-        </div>
-      )}
     </header>
 
-    <!-- Unlock Form Card -->
-    <section class="unlock-box" aria-label={SITE_CONFIG.claimLabel}>
-      <form id="unlock-form" class="unlock-form" novalidate>
-        <div class="unlock-form-head">
-          <label for="unlock-code-input" class="kicker">{hasUnlockApi ? '输入专属卡密' : '输入演示码'}</label>
-          {!hasUnlockApi && (
-            <button type="button" id="unlock-fill-demo" class="inline-action-btn">
-              一键填入演示码 {SITE_CONFIG.demoRedeemCode}
-            </button>
-          )}
+    <!-- 实时核验表单 -->
+    <section class="ulk-box v1-panel" aria-label="Pro 会员码实时核验">
+      <form id="ulk-form" class="ulk-form" novalidate>
+        <div class="ulk-form-head">
+          <label for="ulk-code-input" class="v1-kicker">PRO CODE · 输入主站 Pro 会员码</label>
+          <span class="ulk-cli-hint">终端同步：<code class="v1-mono">quceku login</code>（隐藏输入）</span>
         </div>
 
-        <div class="unlock-input-row">
+        <div class="ulk-input-row">
           <input
-            id="unlock-code-input"
-            type="text"
-            class="unlock-input mono"
-            placeholder={hasUnlockApi ? '请输入卡密，例如 ECOM-XXXX-XXXX-XXXX' : '填入 DEMO-ECOM-2026 预览'}
+            id="ulk-code-input"
+            type="password"
+            class="ulk-input v1-mono"
+            placeholder="请输入主站 Pro 会员码"
             autocomplete="off"
             spellcheck="false"
           />
-          <button type="submit" id="unlock-submit-btn" class="btn btn-primary unlock-submit">
-            {hasUnlockApi ? '校验并解锁' : '预览清单'}
+          <button type="submit" id="ulk-submit-btn" class="v1-btn v1-btn-primary ulk-submit">
+            验证并拉取工具包清单
           </button>
         </div>
 
-        <p id="unlock-error" class="unlock-error" role="alert" hidden></p>
+        <p id="ulk-feedback" class="ulk-feedback" hidden role="status" aria-live="polite"></p>
       </form>
     </section>
 
-    <!-- Unlocked State Panel -->
-    <section id="unlocked-panel" class="unlocked-panel" hidden aria-live="polite">
-      <div class="license-card">
-        <div class="license-top">
-          <div class="license-meta">
-            <span class="kicker license-kicker" id="license-mode-kicker">UNLOCKED · 已解锁权益</span>
-            <h2 class="license-plan" id="license-plan-label">工具与资料会员</h2>
+    <!-- 验证通过后的下载面板 -->
+    <section id="ulk-session" class="ulk-session" hidden aria-live="polite">
+      <div class="ulk-license-card">
+        <div class="ulk-license-top">
+          <div>
+            <span class="v1-kicker ulk-kicker-ok">VERIFIED · 会员权益有效</span>
+            <h2 id="ulk-plan-title" class="ulk-plan-title">趣策库 Pro 年度会员</h2>
           </div>
-          <button type="button" id="unlock-clear-btn" class="btn btn-sm">
-            退出 / 清除本地卡密
+          <button type="button" id="ulk-logout-btn" class="v1-btn v1-btn-sm">
+            清除当前会话
           </button>
         </div>
 
-        <div class="license-facts tabular-nums">
-          <div class="fact-item">
-            <span class="fact-k">当前卡密</span>
-            <span class="fact-v mono" id="license-code-display">—</span>
+        <div class="ulk-facts v1-num">
+          <div class="ulk-fact">
+            <span class="ulk-fact-k">会员码尾号</span>
+            <strong id="ulk-fact-tail" class="v1-mono">—</strong>
           </div>
-          <div class="fact-item">
-            <span class="fact-k">有效期限</span>
-            <span class="fact-v" id="license-expires-display">—</span>
+          <div class="ulk-fact">
+            <span class="ulk-fact-k">当前档位</span>
+            <strong id="ulk-fact-tier">—</strong>
           </div>
-          <div class="fact-item">
-            <span class="fact-k">校验时间</span>
-            <span class="fact-v mono" id="license-time-display">—</span>
+          <div class="ulk-fact">
+            <span class="ulk-fact-k">会员有效期</span>
+            <strong id="ulk-fact-expires" class="v1-mono">—</strong>
           </div>
-          <div class="fact-item">
-            <span class="fact-k">通道状态</span>
-            <span class="fact-v" id="license-channel-display">—</span>
+          <div class="ulk-fact">
+            <span class="ulk-fact-k">会话有效期</span>
+            <strong id="ulk-fact-session-exp" class="v1-mono">—</strong>
           </div>
         </div>
       </div>
 
-      <div class="downloads-section">
-        <div class="downloads-head">
-          <span class="kicker">DELIVERABLES · 资料包清单</span>
-          <span class="downloads-sub" id="downloads-sub-note"></span>
+      <div class="ulk-pkg-sec">
+        <div class="ulk-pkg-head">
+          <span class="v1-kicker">PRO PACKAGES · 全量 7 件本地离线工具包</span>
+          <span class="ulk-pkg-note">每次点击签发单次下载票据并校验完整响应体</span>
         </div>
-
-        <div id="downloads-list" class="downloads-list"></div>
+        <div id="ulk-pkg-list" class="ulk-pkg-list"></div>
       </div>
     </section>
 
-    <!-- Locked Empty Guidance -->
-    <section id="locked-guide" class="locked-guide">
-      <div class="guide-grid">
-        <article class="guide-card">
-          <span class="kicker">01 · GET A KEY</span>
-          <h3 class="guide-title">想了解会员方案？</h3>
-          <p class="guide-desc">
-            先免费试用开源旗舰 <span class="mono">ec-ops-diagnosis</span> 与免费 ROI 计算器，再查看当前会员价格与开通方式。
+    <!-- 年费方案与自助入口 -->
+    <section class="ulk-plans-sec" aria-label="趣策库 Pro 年费方案">
+      <div class="ulk-plans-grid">
+        <article class="ulk-plan-card">
+          <span class="v1-kicker">PERSONAL ANNUAL · 个人年费</span>
+          <div class="ulk-price v1-num">
+            <strong class="v1-mono">¥99</strong>
+            <span>/ 年（早鸟价）</span>
+            <del class="v1-mono">常规 ¥199/年</del>
+          </div>
+          <p class="ulk-plan-desc">
+            解锁全量 7 件本地实战工具包、列名记忆红线与全年每周更新。到期后本机 <span class="v1-mono">~/.quceku/</span> 档案与历史快照永久保留，绝不删档。
           </p>
-          <button
-            type="button"
-            class="btn btn-sm btn-primary"
-            data-open-pro-modal="early-bird"
-          >
-            查看当前会员价格
-          </button>
+          <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" class="v1-btn v1-btn-clay v1-btn-sm">
+            前往独立商店下单 ↗
+          </a>
         </article>
 
-        <article class="guide-card">
-          <span class="kicker">02 · HOW IT WORKS</span>
-          <h3 class="guide-title">领取资料与售后核对</h3>
-          <p class="guide-desc">
-            已购买请联系微信 <strong class="mono">{SITE_CONFIG.wechatId}</strong> 核对领取或补发方式。工具与资料会员不包含独立商店会员权益。
+        <article class="ulk-plan-card">
+          <span class="v1-kicker">SHOP ANNUAL · 小店铺年费</span>
+          <div class="ulk-price v1-num">
+            <strong class="v1-mono">¥999</strong>
+            <span>/ 年</span>
+          </div>
+          <p class="ulk-plan-desc">
+            面向多运营协作的小型电商团队，共享毛利/退货红线口径、大促节点看板适配与本机可复用复盘体系。
           </p>
-          <button
-            type="button"
-            class="btn btn-sm"
-            data-copy-text={SITE_CONFIG.wechatId}
-            data-copy-msg={`已复制客服微信号：${SITE_CONFIG.wechatId}`}
-          >
-            复制客服微信：{SITE_CONFIG.wechatId}
-          </button>
+          <div class="ulk-card-actions">
+            <a href={SHOP_URL} target="_blank" rel="noopener noreferrer" class="v1-btn v1-btn-sm">
+              独立商店查看详情 ↗
+            </a>
+            <a href={withBase('/cli/')} class="v1-btn v1-btn-sm v1-btn-subtle">
+              查看 CLI 安装说明 →
+            </a>
+          </div>
         </article>
       </div>
-    </section>
-
-    <!-- Companion Services Subtle Strip -->
-    <section class="unlock-services-strip">
-      <div>
-        <span class="kicker">OVERSEAS STORE · 海外工具运行配套</span>
-        <p class="strip-text">
-          下载 AI Skill 后如遇到 Claude / ChatGPT 官方账号订阅或外区 Apple 礼品卡支付问题，可前往独立商店查看合规协助。
-        </p>
-      </div>
-      <a href={STORE_URL} class="btn btn-sm">前往独立商店 →</a>
     </section>
   </div>
-</BaseLayout>
+
+  <script id="ulk-weapons-json" type="application/json" set:html={safeJsonForScript(publicWeapons)}></script>
+</V1Layout>
 
 <style>
-  .unlock-page {
-    padding-top: 36px;
-    padding-bottom: 80px;
+  .ulk-page {
+    padding: 32px 0 76px;
   }
 
-  .tag-live {
-    color: var(--positive);
-    border-color: var(--positive);
-    font-weight: 500;
-  }
-
-  .tag-demo {
-    color: var(--clay-accent);
-    border-color: var(--clay-accent);
-    font-weight: 500;
-  }
-
-  .mode-notice {
-    margin-top: 22px;
-    padding: 16px 18px;
-  }
-
-  .mode-notice-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 8px;
-  }
-
-  .mode-kicker {
-    color: var(--clay-accent);
-  }
-
-  .mode-code-pill {
-    font-size: 12px;
-    padding: 2px 8px;
-    border-radius: var(--r-xs);
-    border: 1px solid var(--line-strong);
-    background: var(--bg);
-    color: var(--ink);
-  }
-
-  .mode-notice-text {
-    margin: 0;
-    font-size: 13.5px;
-    color: var(--ink-2);
-    line-height: 1.68;
-  }
-
-  .mode-notice-text strong {
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  .mode-notice-text code {
-    font-size: 0.9em;
-    padding: 1px 5px;
-    border-radius: var(--r-xs);
-    background: var(--bg);
-    border: 1px solid var(--line);
-    color: var(--ink);
-  }
-
-  .mode-notice-text + .mode-notice-text {
-    margin-top: 6px;
-  }
-
-  /* Unlock Input Box */
-  .unlock-box {
-    margin-bottom: 28px;
-  }
-
-  .unlock-form {
+  .ulk-box {
     padding: 22px 24px;
-    border-radius: var(--r-md);
-    border: 1px solid var(--line-strong);
-    background: var(--surface);
+    margin-bottom: 26px;
+  }
+
+  .ulk-form {
     display: flex;
     flex-direction: column;
     gap: 12px;
   }
 
-  .unlock-form-head {
+  .ulk-form-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
   }
 
-  .inline-action-btn {
-    border: none;
-    background: transparent;
-    padding: 0;
-    font-size: 12.5px;
-    color: var(--clay-accent);
-    font-weight: 500;
+  .ulk-cli-hint {
+    font-size: 12px;
+    color: var(--ink-3);
   }
 
-  .inline-action-btn:hover {
-    text-decoration: underline;
-    text-underline-offset: 2px;
+  .ulk-cli-hint code {
+    padding: 1px 6px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
   }
 
-  .unlock-input-row {
+  .ulk-input-row {
     display: flex;
     gap: 10px;
     flex-wrap: wrap;
   }
 
-  .unlock-input {
-    flex: 1 1 320px;
+  .ulk-input {
+    flex: 1 1 300px;
     height: 44px;
     padding: 0 14px;
     border-radius: var(--r-md);
@@ -292,167 +212,151 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     background: var(--bg);
     color: var(--ink);
     font-size: 14.5px;
-    letter-spacing: 0.05em;
   }
 
-  .unlock-input:focus {
+  .ulk-input:focus {
     outline: none;
     border-color: var(--ink);
   }
 
-  .unlock-submit {
+  .ulk-submit {
     height: 44px;
-    padding: 0 22px;
+    padding: 0 20px;
   }
 
-  .unlock-error {
+  .ulk-feedback {
     margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
     font-size: 13px;
-    color: var(--warn);
-    line-height: 1.55;
+    line-height: 1.6;
+    color: var(--ink-2);
   }
 
-  /* Unlocked Panel */
-  .unlocked-panel {
+  .ulk-feedback.is-warn {
+    border-left: 3px solid var(--clay-accent);
+    color: var(--ink);
+  }
+
+  .ulk-feedback.is-good {
+    border-left: 3px solid var(--positive);
+    color: var(--ink);
+  }
+
+  .ulk-session {
     display: flex;
     flex-direction: column;
-    gap: 24px;
-    margin-bottom: 36px;
+    gap: 20px;
+    margin-bottom: 30px;
   }
 
-  .license-card {
-    padding: 22px 24px;
+  .ulk-license-card {
+    padding: 20px 22px;
     border-radius: var(--r-md);
     border: 1px solid var(--positive);
     background: var(--bg);
   }
 
-  .license-top {
+  .ulk-license-top {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 14px;
+    gap: 12px;
     flex-wrap: wrap;
-    padding-bottom: 16px;
+    padding-bottom: 14px;
+    margin-bottom: 14px;
     border-bottom: 1px solid var(--line);
-    margin-bottom: 16px;
   }
 
-  .license-kicker {
+  .ulk-kicker-ok {
     color: var(--positive);
     display: block;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
   }
 
-  .license-plan {
+  .ulk-plan-title {
     margin: 0;
-    font-family: var(--font-serif);
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 500;
-    color: var(--ink);
   }
 
-  .license-facts {
+  .ulk-facts {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
+    gap: 12px;
   }
 
-  .fact-item {
+  .ulk-fact {
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
 
-  .fact-k {
+  .ulk-fact-k {
     font-size: 11.5px;
     color: var(--ink-3);
   }
 
-  .fact-v {
+  .ulk-fact strong {
     font-size: 13.5px;
-    color: var(--ink);
     font-weight: 500;
-    word-break: break-word;
+    color: var(--ink);
   }
 
-  /* Downloads List */
-  .downloads-head {
+  .ulk-pkg-head {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
   }
 
-  .downloads-sub {
-    font-size: 12.5px;
+  .ulk-pkg-note {
+    font-size: 12px;
     color: var(--ink-3);
   }
 
-  .downloads-list {
-    border-top: 1px solid var(--line);
+  .ulk-pkg-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
 
-  :global(.dl-row) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 18px;
-    align-items: center;
-    padding: 18px 8px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  :global(.dl-meta) {
+  :global(.ulk-pkg-row) {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 14px;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 6px;
-    font-size: 11.5px;
-    color: var(--ink-3);
+    padding: 14px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
   }
 
-  :global(.dl-title) {
-    margin: 0 0 5px;
+  :global(.ulk-pkg-title) {
     font-family: var(--font-serif);
-    font-size: 17.5px;
+    font-size: 16px;
     font-weight: 500;
     color: var(--ink);
   }
 
-  :global(.dl-note) {
-    margin: 0;
-    font-size: 13px;
-    color: var(--ink-2);
-    line-height: 1.58;
-  }
-
-  :global(.dl-demo-pill) {
-    display: inline-flex;
-    align-items: center;
-    padding: 6px 11px;
-    border-radius: var(--r-sm);
-    border: 1px dashed var(--line-strong);
-    background: var(--surface);
-    color: var(--ink-2);
+  :global(.ulk-pkg-meta) {
+    margin-top: 3px;
     font-size: 12px;
-    white-space: nowrap;
+    color: var(--ink-3);
   }
 
-  /* Locked Guide */
-  .locked-guide {
-    margin-bottom: 36px;
-  }
-
-  .guide-grid {
+  .ulk-plans-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
   }
 
-  .guide-card {
+  .ulk-plan-card {
     padding: 20px 22px;
     border-radius: var(--r-md);
     border: 1px solid var(--line);
@@ -463,15 +367,26 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     gap: 10px;
   }
 
-  .guide-title {
-    margin: 0;
-    font-family: var(--font-serif);
-    font-size: 18px;
-    font-weight: 500;
+  .ulk-price {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ulk-price strong {
+    font-size: 24px;
+    font-weight: 600;
     color: var(--ink);
   }
 
-  .guide-desc {
+  .ulk-price span,
+  .ulk-price del {
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .ulk-plan-desc {
     margin: 0;
     font-size: 13.5px;
     color: var(--ink-2);
@@ -479,284 +394,246 @@ const hasUnlockApi = Boolean(SITE_CONFIG.unlockApiUrl);
     flex: 1 1 auto;
   }
 
-  /* Services referral strip */
-  .unlock-services-strip {
-    padding: 18px 20px;
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
+  .ulk-card-actions {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
     flex-wrap: wrap;
-  }
-
-  .strip-text {
-    margin: 5px 0 0;
-    font-size: 13.5px;
-    color: var(--ink-2);
+    gap: 8px;
   }
 
   @media (max-width: 720px) {
-    .unlock-form {
+    .ulk-box {
       padding: 16px;
     }
 
-    .license-facts,
-    .guide-grid {
+    .ulk-facts,
+    .ulk-plans-grid {
       grid-template-columns: 1fr;
-    }
-
-    :global(.dl-row) {
-      grid-template-columns: 1fr;
-      gap: 12px;
     }
   }
 </style>
 
-<script
-  is:inline
-  define:vars={{
-    unlockApiUrl: SITE_CONFIG.unlockApiUrl,
-    demoCode: SITE_CONFIG.demoRedeemCode,
-    demoManifest: DEMO_UNLOCK_MANIFEST,
-    wechatId: SITE_CONFIG.wechatId,
-  }}
->
-  (function () {
-    var STORAGE_KEY = 'ecom-space-unlock-v1';
-    var form = document.getElementById('unlock-form');
-    var input = document.getElementById('unlock-code-input');
-    var submitBtn = document.getElementById('unlock-submit-btn');
-    var errorEl = document.getElementById('unlock-error');
-    var fillDemoBtn = document.getElementById('unlock-fill-demo');
+<script>
+  interface PublicWeapon {
+    id: string;
+    cipher: string;
+    name: string;
+    format: string;
+    proIncludes: string[];
+  }
 
-    var unlockedPanel = document.getElementById('unlocked-panel');
-    var clearBtn = document.getElementById('unlock-clear-btn');
-    var modeKickerEl = document.getElementById('license-mode-kicker');
-    var planLabelEl = document.getElementById('license-plan-label');
-    var codeDisplayEl = document.getElementById('license-code-display');
-    var expiresDisplayEl = document.getElementById('license-expires-display');
-    var timeDisplayEl = document.getElementById('license-time-display');
-    var channelDisplayEl = document.getElementById('license-channel-display');
-    var downloadsSubEl = document.getElementById('downloads-sub-note');
-    var downloadsListEl = document.getElementById('downloads-list');
+  interface ManifestPkg {
+    weaponId: string;
+    version: string;
+    sha256: string;
+    cliSkill: number | null;
+  }
 
-    function esc(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+  const root = document.getElementById('v1-unlock-root');
+  const apiBase = (root?.getAttribute('data-cli-api-base') || 'https://cli.quceku.app').replace(/\/+$/, '');
+  const shopUrl = root?.getAttribute('data-shop-url') || 'https://shop.quceku.app/';
+
+  const dataEl = document.getElementById('ulk-weapons-json');
+  const weaponsList: PublicWeapon[] = dataEl?.textContent ? JSON.parse(dataEl.textContent) : [];
+
+  const form = document.getElementById('ulk-form') as HTMLFormElement | null;
+  const codeInput = document.getElementById('ulk-code-input') as HTMLInputElement | null;
+  const submitBtn = document.getElementById('ulk-submit-btn') as HTMLButtonElement | null;
+  const feedbackEl = document.getElementById('ulk-feedback');
+  const sessionEl = document.getElementById('ulk-session');
+  const logoutBtn = document.getElementById('ulk-logout-btn');
+  const pkgListEl = document.getElementById('ulk-pkg-list');
+
+  const tailEl = document.getElementById('ulk-fact-tail');
+  const tierEl = document.getElementById('ulk-fact-tier');
+  const expEl = document.getElementById('ulk-fact-expires');
+  const sessExpEl = document.getElementById('ulk-fact-session-exp');
+
+  let bearerToken = '';
+
+  function setFeedback(text: string, tone: 'good' | 'warn' | '' = '') {
+    if (!feedbackEl) return;
+    feedbackEl.textContent = text;
+    feedbackEl.className = 'ulk-feedback' + (tone ? ' is-' + tone : '');
+    feedbackEl.hidden = !text;
+  }
+
+  function renderPackages(pkgs: ManifestPkg[]) {
+    if (!pkgListEl) return;
+    pkgListEl.replaceChildren(
+      ...pkgs.map((pkg) => {
+        const meta = weaponsList.find((w) => w.id === pkg.weaponId);
+        const row = document.createElement('article');
+        row.className = 'ulk-pkg-row';
+
+        const left = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'ulk-pkg-title';
+        title.textContent = `暗号 ${pkg.weaponId} · ${meta ? meta.name : `工具包 ${pkg.weaponId}`}`;
+
+        const sub = document.createElement('div');
+        sub.className = 'ulk-pkg-meta v1-mono';
+        sub.textContent = `v${pkg.version} · SHA-256 ${pkg.sha256.slice(0, 16)}…`;
+        left.append(title, sub);
+
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'v1-btn v1-btn-sm v1-btn-primary';
+        dlBtn.dataset.ulkDl = pkg.weaponId;
+        dlBtn.textContent = '下载压缩包 (.zip) ↓';
+
+        row.append(left, dlBtn);
+        return row;
+      })
+    );
+  }
+
+  async function downloadPackage(weaponId: string, btn: HTMLButtonElement) {
+    if (!bearerToken) {
+      setFeedback('当前会话已失效，请重新输入主站 Pro 会员码核验。', 'warn');
+      return;
     }
-
-    function formatTime(iso) {
-      if (!iso) return '—';
-      try {
-        var d = new Date(iso);
-        return d.toLocaleString('zh-CN', { hour12: false });
-      } catch (_) {
-        return iso;
+    const prevText = btn.textContent || '下载压缩包 (.zip) ↓';
+    btn.disabled = true;
+    btn.textContent = '签发下载票据...';
+    try {
+      const ticketRes = await fetch(`${apiBase}/v1/pro/ticket/${encodeURIComponent(weaponId)}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${bearerToken}` },
+      });
+      if (!ticketRes.ok) {
+        if (ticketRes.status === 401) {
+          setFeedback('当前会话已过期，请重新输入会员码核验。', 'warn');
+        } else if (ticketRes.status === 429) {
+          setFeedback('请求过于频繁，请 1 分钟后再试。', 'warn');
+        } else {
+          setFeedback('未能签发单次下载票据，请稍后重试。', 'warn');
+        }
+        return;
       }
-    }
-
-    function showError(msg) {
-      if (!errorEl) return;
-      errorEl.textContent = msg;
-      errorEl.hidden = !msg;
-    }
-
-    function renderUnlocked(state) {
-      if (!unlockedPanel || !downloadsListEl) return;
-      if (!state) {
-        unlockedPanel.hidden = true;
+      const ticketData = (await ticketRes.json()) as { ticket?: string };
+      if (!ticketData.ticket) {
+        setFeedback('未能获取有效下载票据，请稍后再试。', 'warn');
         return;
       }
 
-      var isDemo = state.mode !== 'live';
-      var savedOnly = !isDemo && !unlockApiUrl;
-      if (modeKickerEl) {
-        modeKickerEl.textContent = isDemo
-          ? 'DEMO PREVIEW · 演示清单预览'
-          : savedOnly ? '本机历史核验记录' : 'UNLOCKED · 权益验证通过';
-      }
-      if (planLabelEl) planLabelEl.textContent = state.planLabel || '工具与资料会员';
-      if (codeDisplayEl) codeDisplayEl.textContent = state.maskedCode || '—';
-      if (expiresDisplayEl) expiresDisplayEl.textContent = state.expiresAt || '永久有效';
-      if (timeDisplayEl) timeDisplayEl.textContent = formatTime(state.unlockedAt);
-      if (channelDisplayEl) {
-        channelDisplayEl.textContent = isDemo
-          ? '演示预览'
-          : savedOnly ? '当前无法在线验证' : (state.remainingRedeems !== undefined
-              ? '权益有效 · 剩余次数 ' + state.remainingRedeems
-              : '权益有效');
-      }
-      if (downloadsSubEl) {
-        downloadsSubEl.textContent = isDemo
-          ? '仅供预览，领取资料请提供订单号联系微信核对'
-          : savedOnly ? '请提供订单号，联系微信 ' + wechatId + ' 核对领取方式。' : '下载链接有时效，过期后重新输入卡密即可续签';
-      }
-
-      var list = Array.isArray(state.downloads) ? state.downloads : [];
-      downloadsListEl.innerHTML = list
-        .map(function (file) {
-          var actionHtml =
-            !isDemo && !savedOnly && file.downloadUrl
-              ? '<a class="btn btn-sm btn-primary" href="' + esc(file.downloadUrl) + '" rel="noopener noreferrer">下载 ↓</a>'
-              : isDemo ? '<span class="dl-demo-pill mono">演示预览 · 清单示例</span>'
-                : '<span class="dl-demo-pill mono">联系核对领取</span>';
-
-          return (
-            '<article class="dl-row">' +
-            '  <div>' +
-            '    <div class="dl-meta tabular-nums">' +
-            '      <span class="meta-tag">' + esc(file.roleLabel || file.role || '资料') + '</span>' +
-            '      <span class="mono">' + esc(file.version || '') + '</span>' +
-            (file.filename ? '      <span class="mono">' + esc(file.filename) + '</span>' : '') +
-            '      <span>' + esc(file.sizeLabel || '') + '</span>' +
-            '    </div>' +
-            '    <h3 class="dl-title">' + esc(file.title) + '</h3>' +
-            '    <p class="dl-note">' + esc(file.note || '') + '</p>' +
-            '  </div>' +
-            '  <div>' + actionHtml + '</div>' +
-            '</article>'
-          );
-        })
-        .join('');
-
-      unlockedPanel.hidden = false;
-    }
-
-    function loadSaved() {
-      try {
-        var raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return null;
-        return JSON.parse(raw);
-      } catch (_) {
-        return null;
-      }
-    }
-
-    function saveState(state) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      } catch (_) {}
-    }
-
-    function clearState() {
-      try {
-        localStorage.removeItem(STORAGE_KEY);
-      } catch (_) {}
-      renderUnlocked(null);
-      if (input) input.value = '';
-      showError('');
-      if (typeof window.__ecomToast === 'function') {
-        window.__ecomToast('已清除本地卡密与解锁状态');
-      }
-    }
-
-    if (fillDemoBtn && input) {
-      fillDemoBtn.addEventListener('click', function () {
-        input.value = demoCode;
-        showError('');
-        input.focus();
+      const dlRes = await fetch(`${apiBase}/v1/pro/download/${encodeURIComponent(weaponId)}`, {
+        method: 'GET',
+        headers: { Authorization: `Ticket ${ticketData.ticket}` },
       });
+      const contentType = (dlRes.headers.get('content-type') || '').toLowerCase();
+      if (!dlRes.ok || contentType.includes('application/json') || contentType.includes('text/html')) {
+        setFeedback('压缩包校验未通过或暂时无法拉取，请稍后重试。', 'warn');
+        return;
+      }
+      const blob = await dlRes.blob();
+      if (!blob || blob.size === 0) {
+        setFeedback('下载响应为空，已取消保存，请稍后重试。', 'warn');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `quceku-${weaponId}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setFeedback(`已开始下载 quceku-${weaponId}.zip。`, 'good');
+    } catch {
+      setFeedback('当前未能连接到分发节点，请检查网络后重试。', 'warn');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+  }
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = (codeInput?.value || '').trim();
+    if (!code) {
+      setFeedback('请先输入主站 Pro 会员码；如需开通，可前往独立商店下单。', 'warn');
+      return;
     }
 
-    if (clearBtn) {
-      clearBtn.addEventListener('click', clearState);
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = '核验中...';
     }
+    setFeedback('');
 
-    if (form && input) {
-      form.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        showError('');
-        var code = (input.value || '').trim().toUpperCase();
-        if (!code) {
-          showError(unlockApiUrl ? '请输入卡密后再提交校验。' : '请先填入演示码预览清单。');
-          return;
-        }
-
-        if (submitBtn) {
-          submitBtn.disabled = true;
-          submitBtn.textContent = '验证中...';
-        }
-
-        try {
-          if (unlockApiUrl) {
-            var base = unlockApiUrl.replace(/\/+$/, '');
-            var res = await fetch(base + '/api/redeem', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ code: code }),
-            });
-            var data = await res.json();
-            if (!res.ok || !data.ok) {
-              showError(data.error || '卡密无效、已过期或已超出兑换次数。');
-              return;
-            }
-            var liveState = {
-              mode: 'live',
-              unlockedAt: new Date().toISOString(),
-              maskedCode: data.maskedCode || code,
-              planLabel: data.planLabel || '工具与资料会员',
-              expiresAt: data.expiresAt || '永久有效',
-              remainingRedeems: data.remainingRedeems,
-              downloads: data.downloads || [],
-            };
-            saveState(liveState);
-            renderUnlocked(liveState);
-            if (typeof window.__ecomToast === 'function') {
-              window.__ecomToast('卡密验证成功，已生成资料包下载清单');
-            }
-          } else {
-            if (code !== demoCode.toUpperCase()) {
-              showError(
-                '当前无法在线核验卡密：当前未开放在线兑换，无法直接在线解锁。请凭订单号联系微信 ' + wechatId + ' 核对领取方式，返回的卡密可先保存为凭证。'
-              );
-              return;
-            }
-            var demoState = {
-              mode: 'demo',
-              unlockedAt: new Date().toISOString(),
-              maskedCode: code,
-              planLabel: demoManifest.planLabel,
-              expiresAt: demoManifest.expiresLabel,
-              downloads: demoManifest.downloads,
-            };
-            saveState(demoState);
-            renderUnlocked(demoState);
-            if (typeof window.__ecomToast === 'function') {
-              window.__ecomToast('已载入资料包清单预览');
-            }
-          }
-        } catch (_) {
-          showError('暂时无法完成验证，请稍后重试；若持续异常，请联系客服微信 ' + wechatId + ' 核对补发。');
-        } finally {
-          if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = unlockApiUrl ? '校验并解锁' : '预览清单';
-          }
-        }
-      });
-    }
-
-    var existing = loadSaved();
-    if (existing) {
-      renderUnlocked(existing);
-    }
-
-    // 支持从 /pay/result/ 携带 ?code=<activationCode> 自动填入卡密输入框
     try {
-      var searchParams = new URLSearchParams(window.location.search);
-      var incomingCode = (searchParams.get('code') || '').trim();
-      if (unlockApiUrl && incomingCode && input) {
-        input.value = incomingCode.slice(0, 128);
-        showError('');
-        if (typeof window.__ecomToast === 'function') {
-          window.__ecomToast('已自动填入激活卡密，请点击「校验并解锁」');
+      const loginRes = await fetch(`${apiBase}/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+
+      if (!loginRes.ok) {
+        if (loginRes.status === 401 || loginRes.status === 400) {
+          setFeedback('会员码未通过核验，请确认拼写或有效期限；如需开通请前往独立商店。', 'warn');
+        } else if (loginRes.status === 429) {
+          setFeedback('核验次数较多，请等待 1 分钟后再试。', 'warn');
+        } else {
+          setFeedback('当前分发服务暂不可用，请稍后重试。', 'warn');
         }
+        return;
       }
-    } catch (_) {}
-  })();
+
+      const authData = (await loginRes.json()) as {
+        token: string;
+        tail?: string;
+        tier?: string;
+        expiresAt?: string | null;
+        tokenExpiresAt?: string;
+      };
+      bearerToken = authData.token;
+      if (codeInput) codeInput.value = '';
+
+      const manifestRes = await fetch(`${apiBase}/v1/pro/manifest`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${bearerToken}` },
+      });
+
+      if (!manifestRes.ok) {
+        setFeedback('会员码有效，但当前分发清单暂未就绪，请稍后重试。', 'warn');
+        return;
+      }
+
+      const manifestData = (await manifestRes.json()) as { packages?: ManifestPkg[] };
+      const pkgs = Array.isArray(manifestData.packages) ? manifestData.packages : [];
+
+      if (tailEl) tailEl.textContent = authData.tail || '****';
+      if (tierEl) tierEl.textContent = authData.tier || 'Pro 年费会员';
+      if (expEl) expEl.textContent = authData.expiresAt ? authData.expiresAt.slice(0, 10) : '长期有效';
+      if (sessExpEl) sessExpEl.textContent = authData.tokenExpiresAt ? authData.tokenExpiresAt.slice(0, 16).replace('T', ' ') : '24 小时有效';
+
+      renderPackages(pkgs);
+      if (sessionEl) sessionEl.hidden = false;
+      setFeedback('核验通过，已清空卡密输入框，可选择下方工具包直接下载。', 'good');
+    } catch {
+      setFeedback(`当前未能连接到在线分发节点，请检查网络或前往独立商店（${shopUrl}）查看订单状态。`, 'warn');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '验证并拉取工具包清单';
+      }
+    }
+  });
+
+  logoutBtn?.addEventListener('click', () => {
+    bearerToken = '';
+    if (codeInput) codeInput.value = '';
+    if (sessionEl) sessionEl.hidden = true;
+    setFeedback('已清除当前浏览器内存中的会话凭据。', '');
+  });
+
+  document.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    const dlBtn = target.closest('[data-ulk-dl]') as HTMLButtonElement | null;
+    if (dlBtn) {
+      const wid = dlBtn.getAttribute('data-ulk-dl') || '';
+      if (wid) downloadPackage(wid, dlBtn);
+    }
+  });
 </script>

@@ -21,18 +21,18 @@ export const TARGET_SPECS: Record<Exclude<InstallTarget, 'all'>, TargetSpec> = {
 };
 
 export function resolveSkillsPublicDir(): string {
-  // Check relative to compiled dist/ -> packages/quceku-cli/dist/ -> repo root/skills-public
+  // Resolve only trusted package-relative paths (packaged tarball mode first, then monorepo dev mode).
+  // Never trust arbitrary process.cwd() directories.
   const candidates = [
+    resolve(__dirname, '..', 'skills-public'),
     resolve(__dirname, '..', '..', '..', 'skills-public'),
-    resolve(process.cwd(), 'skills-public'),
-    resolve(process.cwd(), '..', '..', 'skills-public'),
   ];
   for (const dir of candidates) {
     if (existsSync(join(dir, 'skills')) && existsSync(join(dir, 'VERSION'))) {
       return dir;
     }
   }
-  throw new Error('未找到 skills-public 目录，请确认在完整仓库内运行。');
+  throw new Error('未找到可信的 skills-public 目录，请确认已完整安装 quceku-cli 或在仓库内运行。');
 }
 
 export function getTargetSkillsDir(target: Exclude<InstallTarget, 'all'>, homeDir: string): string {
@@ -120,7 +120,9 @@ export interface DoctorReport {
   pro_auth: {
     logged_in: boolean;
     tier: string | null;
+    tail: string | null;
     key_tail: string | null;
+    token_expires_at: string | null;
     expires_at: string | null;
     expired: boolean;
   };
@@ -162,7 +164,9 @@ export function runDoctor(options?: { homeDir?: string; qucekuHome?: string }): 
     existsSync(archivePaths.preferencesFile) &&
     existsSync(archivePaths.snapshotsDir);
 
-  const expired = auth ? new Date(auth.expires_at).getTime() <= Date.now() : false;
+  const effectiveExpiry = auth?.token_expires_at || auth?.expires_at || null;
+  const expired = effectiveExpiry ? new Date(effectiveExpiry).getTime() <= Date.now() : false;
+  const authTail = auth ? (auth.tail || auth.key_tail) : null;
 
   return {
     node_version: process.version,
@@ -176,14 +180,18 @@ export function runDoctor(options?: { homeDir?: string; qucekuHome?: string }): 
       ? {
           logged_in: true,
           tier: auth.tier,
-          key_tail: auth.key_tail,
+          tail: authTail,
+          key_tail: authTail,
+          token_expires_at: auth.token_expires_at || null,
           expires_at: auth.expires_at,
           expired,
         }
       : {
           logged_in: false,
           tier: null,
+          tail: null,
           key_tail: null,
+          token_expires_at: null,
           expires_at: null,
           expired: false,
         },
