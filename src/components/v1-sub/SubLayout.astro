@@ -1,0 +1,351 @@
+---
+import '../../styles/tokens.css';
+import './v1-sub.css';
+import { weapons } from '../../data/v1';
+import { withBase } from '../../lib/site';
+
+interface Props {
+  title: string;
+  description?: string;
+  activeNav?: 'home' | 'arsenal' | 'cli' | 'try';
+}
+
+const {
+  title,
+  description = '趣策库（quceku.app）— 面向电商运营与普通职场人的个人防掉队内参、现成武器与本机防身库。',
+  activeNav = 'arsenal',
+} = Astro.props;
+
+const weaponManifest = weapons.map((w) => ({
+  id: w.id,
+  name: w.name,
+  route: withBase(w.route),
+}));
+---
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
+    <title>{title} · 趣策库 quceku.app</title>
+    <meta name="description" content={description} />
+  </head>
+  <body>
+    <header class="v1s-header">
+      <div class="v1s-container v1s-header-inner">
+        <a href={withBase('/')} class="v1s-brand" aria-label="趣策库首页">
+          <span class="v1s-brand-zh">趣策库</span>
+          <span class="v1s-brand-en">QUCEKU.APP</span>
+        </a>
+
+        <nav class="v1s-nav" aria-label="主导航">
+          <a
+            href={withBase('/')}
+            class:list={['v1s-nav-link', { 'is-active': activeNav === 'home' }]}
+          >
+            今日内参
+          </a>
+          <a
+            href={withBase('/arsenal/')}
+            class:list={['v1s-nav-link', { 'is-active': activeNav === 'arsenal' }]}
+          >
+            武器库
+          </a>
+          <a
+            href={withBase('/cli/')}
+            class:list={['v1s-nav-link', { 'is-active': activeNav === 'cli' }]}
+          >
+            CLI 与安装
+          </a>
+          <button
+            type="button"
+            class="v1s-vault-btn"
+            data-v1s-open-vault
+            aria-controls="v1s-vault-drawer"
+          >
+            <span>我的防身库</span>
+            <span class="v1s-vault-count" data-v1s-vault-count>0</span>
+          </button>
+          <a
+            href="https://shop.quceku.app/"
+            class="v1s-nav-link"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            独立商店 ↗
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="v1s-main">
+      <slot />
+    </main>
+
+    <footer class="v1s-footer">
+      <div class="v1s-container v1s-footer-inner">
+        <span>趣策库 quceku.app · 暖纸编辑部 · 试玩数据全部为虚构脱敏样本</span>
+        <div class="v1s-footer-links">
+          <a href={withBase('/')}>今日内参</a>
+          <a href={withBase('/arsenal/')}>武器库</a>
+          <a href={withBase('/cli/')}>CLI 与安装</a>
+          <a href={withBase('/unlock/')}>卡密解锁</a>
+          <a href="https://shop.quceku.app/" target="_blank" rel="noopener noreferrer">独立商店 ↗</a>
+        </div>
+      </div>
+    </footer>
+
+    <!-- 我的防身库轻抽屉 -->
+    <div class="v1s-backdrop" data-v1s-backdrop aria-hidden="true"></div>
+    <aside
+      id="v1s-vault-drawer"
+      class="v1s-drawer"
+      aria-label="我的防身库"
+      aria-hidden="true"
+    >
+      <div class="v1s-drawer-head">
+        <div>
+          <span class="v1s-kicker">MY VAULT · 本地保存</span>
+          <h2 class="v1s-drawer-title">我的防身库</h2>
+        </div>
+        <button
+          type="button"
+          class="v1s-drawer-close"
+          data-v1s-close-vault
+          aria-label="关闭我的防身库"
+        >
+          ×
+        </button>
+      </div>
+
+      <div class="v1s-drawer-body">
+        <div class="v1s-drawer-stat">
+          <div class="v1s-stat-cell">
+            <div class="v1s-stat-num" data-v1s-stat-weapons>0</div>
+            <div class="v1s-stat-lbl">已收武器</div>
+          </div>
+          <div class="v1s-stat-cell">
+            <div class="v1s-stat-num" data-v1s-stat-filtered>0</div>
+            <div class="v1s-stat-lbl">已滤噪音</div>
+          </div>
+          <div class="v1s-stat-cell">
+            <div class="v1s-stat-num" data-v1s-stat-cases>0</div>
+            <div class="v1s-stat-lbl">备选方向</div>
+          </div>
+        </div>
+
+        <div data-v1s-vault-list></div>
+      </div>
+
+      <div class="v1s-drawer-foot">
+        状态保存在当前浏览器本机（<span class="v1s-mono">quceku_v1_state</span>），无需登录、到期不删档。
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+          <a href={withBase('/arsenal/')} class="v1s-btn v1s-btn-sm">去武器库挑件 →</a>
+          <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-sm v1s-btn-primary">卡密解锁 Pro</a>
+        </div>
+      </div>
+    </aside>
+
+    <div class="v1s-toast" data-v1s-toast role="status" aria-live="polite"></div>
+
+    <script is:inline define:vars={{ weaponManifest }}>
+      (function () {
+        const STORAGE_KEY = 'quceku_v1_state';
+        const DEFAULT_STATE = {
+          perspective: 'taotian',
+          ignoredBriefIds: [],
+          usefulBriefIds: [],
+          savedWeaponIds: [],
+          savedCaseIds: [],
+        };
+
+        const weaponById = {};
+        for (const w of weaponManifest) {
+          weaponById[w.id] = w;
+        }
+
+        function readState() {
+          try {
+            const raw = window.localStorage.getItem(STORAGE_KEY);
+            if (!raw) return { ...DEFAULT_STATE };
+            const parsed = JSON.parse(raw);
+            return {
+              perspective: typeof parsed.perspective === 'string' ? parsed.perspective : 'taotian',
+              ignoredBriefIds: Array.isArray(parsed.ignoredBriefIds) ? parsed.ignoredBriefIds : [],
+              usefulBriefIds: Array.isArray(parsed.usefulBriefIds) ? parsed.usefulBriefIds : [],
+              savedWeaponIds: Array.isArray(parsed.savedWeaponIds) ? parsed.savedWeaponIds : [],
+              savedCaseIds: Array.isArray(parsed.savedCaseIds) ? parsed.savedCaseIds : [],
+            };
+          } catch {
+            return { ...DEFAULT_STATE };
+          }
+        }
+
+        function writeState(state) {
+          try {
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          } catch {
+            // ignore quota errors
+          }
+          syncUI();
+        }
+
+        let toastTimer;
+        function showToast(msg) {
+          const el = document.querySelector('[data-v1s-toast]');
+          if (!el) return;
+          el.textContent = msg;
+          el.classList.add('is-show');
+          window.clearTimeout(toastTimer);
+          toastTimer = window.setTimeout(() => el.classList.remove('is-show'), 2000);
+        }
+
+        function toggleWeapon(id) {
+          const state = readState();
+          const idx = state.savedWeaponIds.indexOf(id);
+          if (idx >= 0) {
+            state.savedWeaponIds.splice(idx, 1);
+            writeState(state);
+            showToast('已从我的防身库移出');
+          } else {
+            state.savedWeaponIds.push(id);
+            writeState(state);
+            showToast('已收进我的防身库');
+          }
+        }
+
+        function syncUI() {
+          const state = readState();
+          const count = state.savedWeaponIds.length;
+          document.querySelectorAll('[data-v1s-vault-count]').forEach((el) => {
+            el.textContent = String(count);
+          });
+          document.querySelectorAll('[data-v1s-stat-weapons]').forEach((el) => {
+            el.textContent = String(count);
+          });
+          document.querySelectorAll('[data-v1s-stat-filtered]').forEach((el) => {
+            el.textContent = String(state.ignoredBriefIds.length);
+          });
+          document.querySelectorAll('[data-v1s-stat-cases]').forEach((el) => {
+            el.textContent = String(state.savedCaseIds.length);
+          });
+
+          document.querySelectorAll('[data-v1s-save-weapon]').forEach((btn) => {
+            const id = btn.getAttribute('data-v1s-save-weapon');
+            const saved = Boolean(id && state.savedWeaponIds.includes(id));
+            btn.classList.toggle('is-saved', saved);
+            btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
+            const label = btn.getAttribute(saved ? 'data-label-saved' : 'data-label-default');
+            btn.textContent = label || (saved ? '已收进防身库' : '收进我的防身库');
+          });
+
+          const listEl = document.querySelector('[data-v1s-vault-list]');
+          if (!listEl) return;
+          if (!count) {
+            listEl.innerHTML =
+              '<div class="v1s-card v1s-card-surface"><p class="v1s-card-text">还没有收进防身库的武器。点任意武器卡片或试玩页里的「收进我的防身库」，下次直接从这里打开。</p></div>';
+            return;
+          }
+          listEl.innerHTML = state.savedWeaponIds
+            .map((id) => {
+              const w = weaponById[id];
+              const name = w ? w.name : `武器 #${id}`;
+              const href = w ? w.route : '/arsenal/';
+              return (
+                '<div class="v1s-drawer-item">' +
+                '<div>' +
+                `<span class="v1s-kicker">暗号 ${id}</span>` +
+                `<a class="v1s-drawer-item-title" href="${href}">${name}</a>` +
+                '</div>' +
+                `<button type="button" class="v1s-btn v1s-btn-sm" data-v1s-remove-weapon="${id}">移除</button>` +
+                '</div>'
+              );
+            })
+            .join('');
+        }
+
+        function setDrawer(open) {
+          const drawer = document.getElementById('v1s-vault-drawer');
+          const backdrop = document.querySelector('[data-v1s-backdrop]');
+          if (!drawer || !backdrop) return;
+          drawer.classList.toggle('is-open', open);
+          backdrop.classList.toggle('is-open', open);
+          drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+          backdrop.setAttribute('aria-hidden', open ? 'false' : 'true');
+        }
+
+        function copyText(text, okMsg) {
+          const fallback = () => {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+              document.execCommand('copy');
+              showToast(okMsg || '已复制');
+            } catch {
+              showToast('请手动选中复制');
+            }
+            document.body.removeChild(ta);
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(
+              () => showToast(okMsg || '已复制'),
+              fallback
+            );
+          } else {
+            fallback();
+          }
+        }
+
+        window.qucekuV1Sub = { showToast, copyText, readState, toggleWeapon, syncUI };
+
+        document.addEventListener('click', (e) => {
+          const target = e.target;
+          if (!(target instanceof Element)) return;
+
+          if (target.closest('[data-v1s-open-vault]')) {
+            setDrawer(true);
+            return;
+          }
+          if (target.closest('[data-v1s-close-vault]') || target.closest('[data-v1s-backdrop]')) {
+            setDrawer(false);
+            return;
+          }
+          const saveBtn = target.closest('[data-v1s-save-weapon]');
+          if (saveBtn) {
+            const id = saveBtn.getAttribute('data-v1s-save-weapon');
+            if (id) toggleWeapon(id);
+            return;
+          }
+          const removeBtn = target.closest('[data-v1s-remove-weapon]');
+          if (removeBtn) {
+            const id = removeBtn.getAttribute('data-v1s-remove-weapon');
+            if (id) toggleWeapon(id);
+            return;
+          }
+          const copyBtn = target.closest('[data-v1s-copy]');
+          if (copyBtn) {
+            const text = copyBtn.getAttribute('data-v1s-copy') || '';
+            const msg = copyBtn.getAttribute('data-v1s-copy-msg') || '已复制';
+            copyText(text, msg);
+          }
+        });
+
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') setDrawer(false);
+        });
+
+        window.addEventListener('storage', (e) => {
+          if (e.key === STORAGE_KEY) syncUI();
+        });
+
+        syncUI();
+      })();
+    </script>
+  </body>
+</html>

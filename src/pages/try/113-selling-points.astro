@@ -1,0 +1,220 @@
+---
+import SubLayout from '../../components/v1-sub/SubLayout.astro';
+import TimingStamp from '../../components/v1-sub/TimingStamp.astro';
+import { fixtures, weapons } from '../../data/v1';
+import { withBase } from '../../lib/site';
+
+const weapon = weapons.find((w) => w.id === '113')!;
+const data = fixtures['113'];
+const totalMentions = data.clusters.reduce((sum, c) => sum + c.count, 0);
+
+const designerBrief = [
+  `【美工一页改动单 · ${data.product}（虚构脱敏示例）】`,
+  `样本量：竞品评价与问答痛点聚类共 ${totalMentions} 条`,
+  '',
+  '一、前三屏卖点重排（按痛点频次从高到低）：',
+  ...data.after.map((item, idx) => `第 ${idx + 1} 屏：${item}（原：${data.before[idx] || '通用图'}）`),
+  '',
+  '二、违禁词与风险表述避雷：',
+  ...data.warnings.map((w) => `- 严禁使用「${w.term}」：${w.reason}`),
+].join('\n');
+---
+
+<SubLayout
+  title={`暗号 113 · ${weapon.name}`}
+  description="30 秒脱敏在线试玩：从虚构日用品 200 条评价问答痛点聚类，一键生成前三屏卖点重排对照与美工一页改动单。"
+  activeNav="try"
+>
+  <div class="v1s-container">
+    <nav class="v1s-crumbs" aria-label="面包屑">
+      <a href={withBase('/')}>今日内参</a>
+      <span>/</span>
+      <a href={withBase('/arsenal/')}>武器库</a>
+      <span>/</span>
+      <span>暗号 113 脱敏试玩</span>
+    </nav>
+
+    <header class="v1s-hero">
+      <div class="v1s-card-meta" style="margin-bottom: 10px;">
+        <span class="v1s-badge v1s-badge-clay v1s-mono">暗号 113</span>
+        <span class="v1s-badge v1s-badge-pos">30 秒免费脱敏试玩</span>
+        <span class="v1s-badge">虚构日用品样本：{data.product}（{totalMentions} 条痛点）</span>
+      </div>
+      <h1 class="v1s-title">{weapon.name}</h1>
+      <p class="v1s-lead">{weapon.trigger}。把买家反复追问的硬伤直接排到前三屏，美工不用再猜怎么改图。</p>
+      <div class="v1s-card-actions" style="margin-top: 16px;">
+        <button
+          type="button"
+          class="v1s-btn v1s-btn-primary"
+          data-v1s-save-weapon="113"
+          data-label-default="收进我的防身库"
+          data-label-saved="已收进防身库"
+        >
+          收进我的防身库
+        </button>
+        <button
+          type="button"
+          class="v1s-btn"
+          data-v1s-copy={designerBrief}
+          data-v1s-copy-msg="已复制美工一页改动单"
+        >
+          复制美工一页改动单
+        </button>
+      </div>
+    </header>
+
+    <!-- 1. 200 条评价问答痛点聚类 -->
+    <section class="v1s-section" aria-label="痛点聚类统计">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">PAIN CLUSTERS · {totalMentions} 条评价问答样本</span>
+          <h2 class="v1s-section-title">买家到底卡在哪个问题上？</h2>
+        </div>
+      </div>
+
+      <div class="v1s-grid-3">
+        {data.clusters.map((c, idx) => {
+          const pct = Math.round((c.count / totalMentions) * 100);
+          return (
+            <article class="v1s-card v1s-card-surface">
+              <div class="v1s-card-meta">
+                <span class="v1s-badge v1s-badge-clay v1s-mono">TOP 0{idx + 1}</span>
+                <span class="v1s-badge v1s-num">{c.count} 条（{pct}%）</span>
+              </div>
+              <h3 class="v1s-card-title">{c.pain}</h3>
+              <div style="height: 8px; border-radius: 999px; background: var(--surface-muted); overflow: hidden; margin-top: 4px;">
+                <div style={`height: 100%; width: ${pct}%; background: var(--clay-card); border-radius: 999px;`}></div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+
+    <!-- 2. 改前 vs 改后 前三屏交互对照 -->
+    <section class="v1s-section" aria-label="前三屏卖点重排对照">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">BEFORE / AFTER · 前三屏重排对照卡</span>
+          <h2 class="v1s-section-title">改前通用卖点 vs 改后直击痛点卖点</h2>
+        </div>
+      </div>
+
+      <div class="v1s-chips" role="tablist" aria-label="切换改前改后视图">
+        <button type="button" class="v1s-chip is-active" data-113-mode="compare" role="tab" aria-selected="true">
+          左右并排对照
+        </button>
+        <button type="button" class="v1s-chip" data-113-mode="before" role="tab" aria-selected="false">
+          仅看改前
+        </button>
+        <button type="button" class="v1s-chip" data-113-mode="after" role="tab" aria-selected="false">
+          仅看改后
+        </button>
+      </div>
+
+      <div class="v1s-grid-2" id="grid-113-compare">
+        <article class="v1s-card" data-113-col="before">
+          <div class="v1s-card-meta">
+            <span class="v1s-badge">改前 · 通用画册逻辑</span>
+          </div>
+          <ol style="margin: 6px 0 0; padding-left: 20px; line-height: 2; font-size: 14.5px; color: var(--ink-2);">
+            {data.before.map((item) => (
+              <li>第 {data.before.indexOf(item) + 1} 屏：{item}</li>
+            ))}
+          </ol>
+          <p class="v1s-card-text" style="margin-top: 8px; color: var(--warn);">
+            买家滑完前三屏仍不知道能不能放进自家柜子、叠起来会不会滑倒。
+          </p>
+        </article>
+
+        <article class="v1s-card v1s-card-sage" data-113-col="after">
+          <div class="v1s-card-meta">
+            <span class="v1s-badge v1s-badge-pos">改后 · 按痛点频次重排</span>
+          </div>
+          <ol style="margin: 6px 0 0; padding-left: 20px; line-height: 2; font-size: 14.5px; font-weight: 500;">
+            {data.after.map((item) => (
+              <li>第 {data.after.indexOf(item) + 1} 屏：{item}</li>
+            ))}
+          </ol>
+          <p class="v1s-card-text" style="margin-top: 8px; color: var(--sage-ink-muted);">
+            直接回应占样本 100% 的三大核心顾虑，降低客服重复追问。
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3. 违禁词避雷标注 -->
+    <section class="v1s-section" aria-label="违禁词避雷标注">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">COMPLIANCE CHECK · 极限词与违禁词避雷</span>
+          <h2 class="v1s-section-title">出图前先划掉风险词</h2>
+        </div>
+      </div>
+
+      <div class="v1s-grid-2">
+        {data.warnings.map((w) => (
+          <article class="v1s-card" style="border-color: var(--warn); background: rgba(158, 52, 34, 0.04);">
+            <div class="v1s-card-meta">
+              <span class="v1s-badge v1s-badge-warn">避雷词</span>
+              <strong style="color: var(--warn); font-size: 15px;">「{w.term}」</strong>
+            </div>
+            <p class="v1s-card-text">原因：{w.reason}。建议改为具体实测数据或使用场景描述。</p>
+          </article>
+        ))}
+      </div>
+
+      <TimingStamp
+        contentCutoffAt={data.contentCutoffAt}
+        sourceUpdatedAt={data.sourceUpdatedAt}
+        executedAt={data.executedAt}
+      />
+    </section>
+
+    <div class="v1s-cta-strip">
+      <div class="v1s-cta-copy">
+        <span class="v1s-kicker">PRO PACKAGE · 完整版包含</span>
+        <h2 class="v1s-cta-title">把竞品拆解直接变成美工可执行改动单</h2>
+        <p class="v1s-cta-desc">
+          Pro 版包含：{weapon.proIncludes.join('、')}。试玩数据为虚构示例。
+        </p>
+      </div>
+      <div class="v1s-cta-actions">
+        <button
+          type="button"
+          class="v1s-btn"
+          data-v1s-copy={designerBrief}
+          data-v1s-copy-msg="已复制美工一页改动单"
+        >
+          复制改动单
+        </button>
+        <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-primary">卡密解锁 Pro →</a>
+      </div>
+    </div>
+  </div>
+
+  <script is:inline>
+    (function () {
+      const btns = Array.from(document.querySelectorAll('[data-113-mode]'));
+      const beforeCol = document.querySelector('[data-113-col="before"]');
+      const afterCol = document.querySelector('[data-113-col="after"]');
+      const grid = document.getElementById('grid-113-compare');
+
+      btns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.getAttribute('data-113-mode');
+          btns.forEach((b) => {
+            const active = b.getAttribute('data-113-mode') === mode;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          if (beforeCol) beforeCol.style.display = mode === 'after' ? 'none' : '';
+          if (afterCol) afterCol.style.display = mode === 'before' ? 'none' : '';
+          if (grid) {
+            grid.style.gridTemplateColumns = mode === 'compare' ? '' : '1fr';
+          }
+        });
+      });
+    })();
+  </script>
+</SubLayout>
