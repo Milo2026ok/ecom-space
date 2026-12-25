@@ -20,7 +20,9 @@ const {
 } = Astro.props;
 
 const fullTitle = title
-  ? `${title} · 趣策库 (quceku.app)`
+  ? title.includes('趣策库')
+    ? title
+    : `${title} · 趣策库 (quceku.app)`
   : '趣策库 · 个人防掉队内参、30 秒脱敏试玩工具与本机工具夹';
 
 const canonicalUrl = Astro.site

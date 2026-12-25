@@ -214,7 +214,23 @@ export async function main(argv: string[]): Promise<number> {
           sample: boolFlag(flags, 'sample'),
         });
         if (boolFlag(flags, 'json')) {
-          console.log(JSON.stringify(res, null, 2));
+          console.log(
+            JSON.stringify(
+              {
+                htmlPath: res.htmlPath,
+                cardsPath: res.cardsPath,
+                snapshotId: res.snapshotId,
+                timestamps: res.timestamps,
+                totalCount: res.totalCount,
+                totalRefund: res.totalRefund,
+                counts: res.counts,
+                bucketSummaries: res.bucketSummaries,
+                actionCards: res.actionCards,
+              },
+              null,
+              2,
+            ),
+          );
           return 0;
         }
         console.log(`已生成退货归因看板：${res.htmlPath}`);

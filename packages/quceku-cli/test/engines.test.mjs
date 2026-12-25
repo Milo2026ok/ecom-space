@@ -201,7 +201,7 @@ test('sku-margin computes stacked margin deterministically and respects threshol
   }
 });
 
-test('return-pxi clusters 4 buckets, masks separated phones & free-text addresses, whitelists output, and outputs 3 fix-it cards + portable summary', () => {
+test('return-pxi emits whitelist-only summary in HTML and JSON with zero raw remarks, phones, or addresses', () => {
   const work = mkdtempSync(join(tmpdir(), 'quceku-pxi-'));
   const qucekuHome = join(work, '.quceku');
   try {
@@ -210,7 +210,7 @@ test('return-pxi clusters 4 buckets, masks separated phones & free-text addresse
       inputPath,
       [
         '日期,商品ID,退货备注,退款金额,买家电话,收货地址,额外隐私列',
-        '2026-12-24,HM-1,外箱破损漏发配件联系138-1234-5678寄到文一路88号3栋2单元501室,199,138-1234-5678,浙江省杭州市西湖区真实小区8栋,机密买家身份证330106199001011234',
+        '2026-12-24,HM-1,外箱破损漏发配件联系138－1234－5678 改寄 测试村28号,199,138－1234－5678,浙江省杭州市西湖区真实小区8栋,机密买家身份证330106199001011234',
         '2026-12-24,HM-2,实物色差明显联系139 1111 2222住上海市静安区演示路10号,89,139 1111 2222,上海市静安区演示路10号,秘密备注XYZ',
         '2026-12-24,HM-3,尺码偏小联系137　3333　4444在阳光花园5幢1单元302室,69,137　3333　4444,广州市天河区测试街2号,内部字段ABC',
         '2026-12-24,HM-4,凑单满减退回不想要了,59,13655556666,北京市朝阳区某路3号,不应透出列',
@@ -227,25 +227,36 @@ test('return-pxi clusters 4 buckets, masks separated phones & free-text addresse
     assert.equal(res.counts['图文色差/美工'], 1);
     assert.equal(res.counts['尺码规格'], 1);
     assert.equal(res.counts['异常凑单/无理由退'], 1);
+    assert.equal('items' in res, false, 'return-pxi result must not expose raw items array');
     assert.ok(res.timestamps.source_updated_at);
     assert.ok(res.timestamps.executed_at);
     assert.ok(res.timestamps.data_cutoff_at);
+    assert.equal(res.bucketSummaries.length, 4);
+    assert.equal(res.actionCards.length, 3);
+
     const html = readFileSync(res.htmlPath, 'utf8');
-    for (const leaked of [
-      '138-1234-5678',
+    const jsonText = JSON.stringify(res);
+    const forbidden = [
+      '138－1234－5678',
+      '138****5678',
       '139 1111 2222',
       '137　3333　4444',
       '13655556666',
-      '文一路88号',
-      '3栋2单元501室',
+      '改寄',
+      '测试村28号',
+      '测试村',
+      '外箱破损漏发配件',
+      '实物色差明显',
       '真实小区8栋',
       '演示路10号',
       '阳光花园5幢1单元302室',
       '330106199001011234',
       '秘密备注XYZ',
       '不应透出列',
-    ]) {
+    ];
+    for (const leaked of forbidden) {
       assert.equal(html.includes(leaked), false, `HTML leaked sensitive string: ${leaked}`);
+      assert.equal(jsonText.includes(leaked), false, `JSON leaked sensitive string: ${leaked}`);
     }
     assertZeroExternalAssets(html);
     assert.equal(existsSync(res.cardsPath), true);
@@ -256,7 +267,48 @@ test('return-pxi clusters 4 buckets, masks separated phones & free-text addresse
 
     const summary = generateArchiveSummary(qucekuHome);
     assert.equal(summary.total_snapshots, 1);
-    assert.equal(summary.portable_markdown.includes('138-1234-5678'), false);
+    assert.equal(summary.portable_markdown.includes('138'), false);
+    assert.equal(/[¥￥]/.test(summary.portable_markdown), false);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('archive portable summary redacts negative currency amounts and deduplicates repeated snapshot highlights', () => {
+  const work = mkdtempSync(join(tmpdir(), 'quceku-portable-'));
+  const qucekuHome = join(work, '.quceku');
+  try {
+    const sycmPath = join(work, 'sycm.csv');
+    const wxtPath = join(work, 'wxt.csv');
+    writeFileSync(
+      sycmPath,
+      '日期,商品ID,商品名称,访客数,成交金额,成交人数,点击率\n2026-12-23,L1,主推款 A,2400,12000,120,3.4%\n2026-12-24,L1,主推款 A,1900,8000,80,2.8%\n',
+      'utf8',
+    );
+    writeFileSync(
+      wxtPath,
+      '日期,商品ID,花费,总成交金额\n2026-12-23,L1,1800,6200\n2026-12-24,L1,1900,4100\n',
+      'utf8',
+    );
+    // Run twice to create duplicate snapshot highlights containing negative amount (¥-4,000.00)
+    runOpsBoard({ sycmPath, wxtPath, outPath: join(work, 'ops1.html'), qucekuHome });
+    runOpsBoard({ sycmPath, wxtPath, outPath: join(work, 'ops2.html'), qucekuHome });
+
+    const summary = generateArchiveSummary(qucekuHome);
+    assert.equal(summary.total_snapshots, 2);
+    assert.equal(/[¥￥]/.test(summary.portable_markdown), false, 'portable markdown must not leak currency symbols');
+    assert.equal(
+      summary.portable_markdown.includes('4,000'),
+      false,
+      'portable markdown must not leak negative amount digits',
+    );
+    const jsonHighlights = summary.portable_json.highlights;
+    assert.equal(
+      jsonHighlights.length,
+      new Set(jsonHighlights).size,
+      'portable highlights must be deduplicated',
+    );
+    assert.equal(jsonHighlights.some((h) => /[¥￥]/.test(h)), false);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

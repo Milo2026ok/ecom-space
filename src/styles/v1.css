@@ -543,10 +543,10 @@ kbd,
   cursor: pointer;
 }
 
-/* Toast：顶部居中，绝不遮挡抽屉底部按钮与 108 右侧早会正文 */
+/* Toast：粘性顶栏下方居中，绝不遮挡顶栏导航、抽屉底部按钮与 108 右侧早会正文 */
 .v1-toast-root {
   position: fixed;
-  top: 16px;
+  top: 76px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 1300;
@@ -597,7 +597,7 @@ kbd,
   }
 
   .v1-toast-root {
-    top: 12px;
+    top: 76px;
     max-width: calc(100vw - 24px);
   }
 }

@@ -21,8 +21,8 @@ goodFit:
 notFor:
   - "纯一锤子买卖、客单极低且无差异化品质的引流低价品"
 relatedIds:
+  - "skills/ec-ops-diagnosis"
   - "skills/personal-memory"
-  - "skills/job-hunter-ops"
 tags:
   - "视频号"
   - "企微私域"

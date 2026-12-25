@@ -25,6 +25,7 @@ const weaponManifest = weapons.map((w) => ({
 const canonicalUrl = Astro.site
   ? new URL(withBase(Astro.url.pathname), Astro.site).toString()
   : Astro.url.href;
+const fullTitle = title.includes('趣策库') ? title : `${title} · 趣策库 quceku.app`;
 ---
 
 <!doctype html>
@@ -33,7 +34,7 @@ const canonicalUrl = Astro.site
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
-    <title>{title} · 趣策库 quceku.app</title>
+    <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl} />
     <meta property="og:url" content={canonicalUrl} />

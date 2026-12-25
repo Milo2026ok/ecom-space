@@ -10,7 +10,7 @@ const data = fixtures['108'];
 ---
 
 <V1Layout
-  title="108 · 日销 + 推广异常诊断轻量离线看板（30 秒脱敏试玩）"
+  title={`暗号 108 · ${weapon.name} — 趣策库 30 秒脱敏试玩`}
   description="虚构家居店 7 天脱敏交互试玩：点击任意日期拆解进店/转化/推广/链接主因，切换未导入退货明细标灰保护，一键导出早会只读离线快照。"
   activeNav="try"
 >
@@ -544,6 +544,61 @@ const data = fixtures['108'];
     }
   }
 
+  @media (max-width: 640px) {
+    .b108-table {
+      min-width: 0;
+    }
+
+    .b108-table thead {
+      display: none;
+    }
+
+    .b108-table :global(tbody) {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .b108-table :global(tr) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 12px;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--surface);
+    }
+
+    .b108-table :global(td) {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 0;
+      border-bottom: none;
+      white-space: normal;
+      font-size: 13px;
+    }
+
+    .b108-table :global(td:first-child) {
+      grid-column: 1 / -1;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--line);
+      font-size: 14px;
+    }
+
+    .b108-table :global(td::before) {
+      content: attr(data-label);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-3);
+      font-family: var(--font-sans);
+    }
+
+    .b108-table :global(td:first-child::before) {
+      display: none;
+    }
+  }
+
   @media (max-width: 560px) {
     .b108-kpi-grid {
       grid-template-columns: 1fr;
@@ -830,16 +885,16 @@ const data = fixtures['108'];
           const searchCls =
             l.searchPct !== null && l.searchPct.num < -10 ? 'b108-cell-warn' : '';
           const returnCell = missingReturns
-            ? '<td class="b108-cell-muted">未接入源，暂不估算</td>'
-            : `<td class="v1-mono">${fmtYen(l.refund)} (${l.refundCount}单)</td>`;
+            ? '<td data-label="当日退款" class="b108-cell-muted">未接入源，暂不估算</td>'
+            : `<td data-label="当日退款" class="v1-mono">${fmtYen(l.refund)} (${l.refundCount}单)</td>`;
           return `
             <tr>
-              <td><strong>${l.name}</strong></td>
-              <td class="v1-mono">${fmtYen(l.sales)}</td>
-              <td class="v1-mono ${pctCls}">${l.salesPct ? l.salesPct.text : '基准'}</td>
-              <td class="v1-mono ${searchCls}">${l.searchVisitors.toLocaleString('zh-CN')}${l.searchPct ? ' (' + l.searchPct.text + ')' : ''}</td>
-              <td class="v1-mono">${l.ctrPct.toFixed(1)}%</td>
-              <td class="v1-mono">${fmtYen(l.adSpend)}</td>
+              <td data-label="链接"><strong>${l.name}</strong></td>
+              <td data-label="当日成交" class="v1-mono">${fmtYen(l.sales)}</td>
+              <td data-label="环比" class="v1-mono ${pctCls}">${l.salesPct ? l.salesPct.text : '基准'}</td>
+              <td data-label="手淘搜索进店" class="v1-mono ${searchCls}">${l.searchVisitors.toLocaleString('zh-CN')}${l.searchPct ? ' (' + l.searchPct.text + ')' : ''}</td>
+              <td data-label="点击率 CTR" class="v1-mono">${l.ctrPct.toFixed(1)}%</td>
+              <td data-label="推广花费" class="v1-mono">${fmtYen(l.adSpend)}</td>
               ${returnCell}
             </tr>`;
         })

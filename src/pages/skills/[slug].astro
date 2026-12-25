@@ -10,9 +10,10 @@ import { ROLE_MAP } from '../../data/roles';
 import { withBase } from '../../lib/site';
 
 export async function getStaticPaths() {
+  const excludedSkillSlugs = new Set(['job-hunter-ops']);
   const entries = await getCollection('skills');
   return entries
-    .filter((entry) => entry.data.readiness === 'live')
+    .filter((entry) => entry.data.readiness === 'live' && !excludedSkillSlugs.has(entry.id))
     .map((entry) => ({
       params: { slug: entry.id },
       props: { entry },

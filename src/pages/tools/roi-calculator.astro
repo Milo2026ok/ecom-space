@@ -1,5 +1,4 @@
 ---
-import { SITE_CONFIG } from '../../data/site-config';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { withBase } from '../../lib/site';
 ---
@@ -448,13 +447,13 @@ import { withBase } from '../../lib/site';
       <aside class="roi-convert">
         <div class="roi-convert-copy">
           <span class="kicker roi-convert-kicker">FROM ONE SKU TO FULL WORKFLOW</span>
-          <h2 class="roi-convert-title">单个 SKU 算清了？进一步把店铺诊断、复盘口径与求职沉淀串联成工作流</h2>
+          <h2 class="roi-convert-title">单个 SKU 算清了？进一步把日销诊断、毛利体检与退货归因串联成工作流</h2>
           <p class="roi-convert-desc">
-            工具与资料会员可解锁 job-hunter-ops 完整工程包，并同步获取会员有效期内新增的工具与表格更新。{SITE_CONFIG.claimGuide}
+            开通趣策库 Pro 年费会员即可解锁全部 7 套电商实战工具包与本机离线 CLI 完整版，会员有效期内同步获取持续更新。
           </p>
         </div>
-        <a class="btn btn-primary roi-convert-cta" href={withBase('/#pricing')}>
-          查看当前会员价格→
+        <a class="btn btn-primary roi-convert-cta" href={withBase('/unlock/')}>
+          前往卡密验证 / 查看 Pro 权益 →
         </a>
       </aside>
     </div>

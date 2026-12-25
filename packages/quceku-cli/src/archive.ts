@@ -307,8 +307,8 @@ function redactForPortable(text: string): string {
     .replace(/「[^」]{2,20}(?:旗舰店|专营店|专卖店|小店|店铺)」/g, '「[已脱敏店铺]」')
     .replace(/[\u4e00-\u9fa5A-Za-z0-9]{2,16}(?:旗舰店|专营店|专卖店)/g, '[已脱敏店铺]')
     .replace(/\b(?:SKU|sku)[-_]?[A-Za-z0-9-]+\b/g, '[已脱敏SKU]')
-    .replace(/[¥￥]\s*\d[\d,]*(?:\.\d{1,2})?/g, '[已脱敏金额]')
-    .replace(/(?:\+?86[\s\u3000\-–—.]*)?1[3-9](?:[\s\u3000\-–—.]*\d){9}(?!\d)/g, '[已脱敏手机号]');
+    .replace(/[-+－]?\s*[¥￥]\s*[-+－]?\s*\d[\d,]*(?:\.\d{1,2})?/g, '[已脱敏金额]')
+    .replace(/(?:\+?86[\s\u3000\-－—–·.]*)?1[3-9](?:[\s\u3000\-－—–·.]*\d){9}(?!\d)/g, '[已脱敏手机号]');
 }
 
 export interface ArchiveSummaryResult {
@@ -349,7 +349,9 @@ export function generateArchiveSummary(overrideRoot?: string): ArchiveSummaryRes
 
   const calibratedRulesCount =
     Object.keys(maps.maps).length + Object.keys(thresholds.sku_min_price).length + 3;
-  const recentHighlights = snapshots.flatMap((s) => s.highlights.slice(0, 2)).slice(0, 12);
+  const recentHighlights = Array.from(
+    new Set(snapshots.flatMap((s) => s.highlights.slice(0, 2))),
+  ).slice(0, 12);
 
   const generatedCompact = formatBeijingCompact();
   const bossLines = [
@@ -365,7 +367,7 @@ export function generateArchiveSummary(overrideRoot?: string): ArchiveSummaryRes
     ...(recentHighlights.length > 0 ? recentHighlights.map((h) => `- ${h}`) : ['- 暂无历史快照记录。']),
   ];
 
-  const portableHighlights = recentHighlights.map((h) => redactForPortable(h));
+  const portableHighlights = Array.from(new Set(recentHighlights.map((h) => redactForPortable(h))));
   const portableLines = [
     '# 个人可带走复盘摘要（脱敏版）',
     '',

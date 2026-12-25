@@ -29,7 +29,6 @@ notFor:
   - "未看清功能边界就误以为“本地零成本自带云端大模型提炼”（AI 提炼需自备 DeepSeek API Key）"
 relatedIds:
   - "skills/ec-ops-diagnosis"
-  - "skills/job-hunter-ops"
   - "articles/qianchuan-juguang-review-sop"
 tags:
   - "本机MCP"
@@ -65,7 +64,7 @@ updatedAt: "2026-12-13"
 ## 三、电商运营的 3 个高频复用场景
 
 1. **沉淀店铺经营口径**：把核心 SKU 的保本 ROI、高退货预警线、平台禁用词与历次大促踩坑记入本机库，下次跑 `ec-ops-diagnosis` 诊断时直接调用历史对照。
-2. **跨会话积累个人作品集**：把每次成功止血、推爆款、降退货的真实数据与决策过程留存为正式记忆，跳槽季写述职报告或配合 `job-hunter-ops` 审定简历亮点时一键调取。
+2. **跨会话积累运营案例库**：把每次成功止血、推爆款、降退货的真实数据与决策过程留存为正式记忆，做季度复盘或周会汇报时一键调取历史对照。
 3. **本机命令行快速管理**：随包附带 `PM.cmd` 与 `pm_admin.py`，支持 `search`、`projects`、`create`、`approve`、`archive` 等管理命令，且写入默认先进候选池审核，只有显式确认才会生效。
 
 ## 四、获取与安装方式

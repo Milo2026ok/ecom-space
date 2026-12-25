@@ -736,10 +736,10 @@ button, input, textarea {
   color: var(--ink-2);
 }
 
-/* Toast：顶部居中，不遮挡抽屉底部与内容正文 */
+/* Toast：粘性顶栏下方居中，绝不遮挡顶栏导航、抽屉底部与内容正文 */
 .v1s-toast {
   position: fixed;
-  top: 16px;
+  top: 76px;
   left: 50%;
   z-index: 80;
   transform: translate(-50%, -12px);

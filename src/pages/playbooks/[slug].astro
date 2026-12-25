@@ -6,11 +6,14 @@ import { getCatalogMap } from '../../lib/catalog';
 import { withBase } from '../../lib/site';
 
 export async function getStaticPaths() {
+  const excludedPlaybookSlugs = new Set(['career-job-hunt-loop']);
   const entries = await getCollection('playbooks');
-  return entries.map((entry) => ({
-    params: { slug: entry.id },
-    props: { entry },
-  }));
+  return entries
+    .filter((entry) => !excludedPlaybookSlugs.has(entry.id))
+    .map((entry) => ({
+      params: { slug: entry.id },
+      props: { entry },
+    }));
 }
 
 const { entry } = Astro.props;

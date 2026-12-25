@@ -175,6 +175,8 @@ function mapRoleNames(roles: RoleId[]): string[] {
   return roles.map((r) => ROLE_MAP[r]?.shortName ?? r);
 }
 
+const EXCLUDED_SKILL_SLUGS = new Set(['job-hunter-ops']);
+
 export async function getAllCatalogItems(): Promise<CatalogItem[]> {
   const [skills, sheets, articles] = await Promise.all([
     getCollection('skills'),
@@ -183,7 +185,7 @@ export async function getAllCatalogItems(): Promise<CatalogItem[]> {
   ]);
 
   const skillItems: CatalogItem[] = skills
-    .filter((entry) => entry.data.readiness === 'live')
+    .filter((entry) => entry.data.readiness === 'live' && !EXCLUDED_SKILL_SLUGS.has(entry.id))
     .map((entry) => {
       const tier = entry.data.tier;
       const tierLabel = resolveTierLabel('skill', tier, entry.data.tierLabel);

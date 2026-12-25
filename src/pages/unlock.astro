@@ -449,6 +449,17 @@ const publicWeapons = weapons.map((w) => ({
   const sessExpEl = document.getElementById('ulk-fact-session-exp');
 
   let bearerToken = '';
+  let cachedPackages: ManifestPkg[] = [];
+
+  async function sha256Hex(buf: ArrayBuffer): Promise<string> {
+    if (!window.crypto || !window.crypto.subtle) {
+      throw new Error('SUBTLE_CRYPTO_UNAVAILABLE');
+    }
+    const digest = await window.crypto.subtle.digest('SHA-256', buf);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
 
   function setFeedback(text: string, tone: 'good' | 'warn' | '' = '') {
     if (!feedbackEl) return;
@@ -492,6 +503,12 @@ const publicWeapons = weapons.map((w) => ({
       setFeedback('当前会话已失效，请重新输入主站 Pro 会员码核验。', 'warn');
       return;
     }
+    const pkg = cachedPackages.find((p) => p.weaponId === weaponId);
+    const expectedSha = pkg?.sha256?.trim().toLowerCase() || '';
+    if (!pkg || !/^[a-f0-9]{64}$/.test(expectedSha)) {
+      setFeedback('未找到该工具包的 SHA-256 校验信息，已拦截下载，请重新拉取清单。', 'warn');
+      return;
+    }
     const prevText = btn.textContent || '下载压缩包 (.zip) ↓';
     btn.disabled = true;
     btn.textContent = '签发下载票据...';
@@ -525,11 +542,18 @@ const publicWeapons = weapons.map((w) => ({
         setFeedback('压缩包校验未通过或暂时无法拉取，请稍后重试。', 'warn');
         return;
       }
-      const blob = await dlRes.blob();
-      if (!blob || blob.size === 0) {
+      const buf = await dlRes.arrayBuffer();
+      if (!buf || buf.byteLength === 0) {
         setFeedback('下载响应为空，已取消保存，请稍后重试。', 'warn');
         return;
       }
+      btn.textContent = '校验 SHA-256...';
+      const actualSha = await sha256Hex(buf);
+      if (actualSha !== expectedSha) {
+        setFeedback('压缩包 SHA-256 校验不一致，已拦截保存，请勿使用异常文件并稍后重试。', 'warn');
+        return;
+      }
+      const blob = new Blob([buf], { type: 'application/zip' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -538,9 +562,13 @@ const publicWeapons = weapons.map((w) => ({
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      setFeedback(`已开始下载 quceku-${weaponId}.zip。`, 'good');
-    } catch {
-      setFeedback('当前未能连接到分发节点，请检查网络后重试。', 'warn');
+      setFeedback(`SHA-256 校验通过，已开始下载 quceku-${weaponId}.zip。`, 'good');
+    } catch (err) {
+      if (err instanceof Error && err.message === 'SUBTLE_CRYPTO_UNAVAILABLE') {
+        setFeedback('当前浏览器环境不支持 SHA-256 校验，已拦截保存，请在 HTTPS 环境下重试。', 'warn');
+      } else {
+        setFeedback('当前未能连接到分发节点，请检查网络后重试。', 'warn');
+      }
     } finally {
       btn.disabled = false;
       btn.textContent = prevText;
@@ -601,6 +629,7 @@ const publicWeapons = weapons.map((w) => ({
 
       const manifestData = (await manifestRes.json()) as { packages?: ManifestPkg[] };
       const pkgs = Array.isArray(manifestData.packages) ? manifestData.packages : [];
+      cachedPackages = pkgs;
 
       if (tailEl) tailEl.textContent = authData.tail || '****';
       if (tierEl) tierEl.textContent = authData.tier || 'Pro 年费会员';
@@ -613,6 +642,7 @@ const publicWeapons = weapons.map((w) => ({
     } catch {
       setFeedback(`当前未能连接到在线分发节点，请检查网络或前往独立商店（${shopUrl}）查看订单状态。`, 'warn');
     } finally {
+      if (codeInput) codeInput.value = '';
       if (submitBtn) {
         submitBtn.disabled = false;
         submitBtn.textContent = '验证并拉取工具包清单';
@@ -622,6 +652,7 @@ const publicWeapons = weapons.map((w) => ({
 
   logoutBtn?.addEventListener('click', () => {
     bearerToken = '';
+    cachedPackages = [];
     if (codeInput) codeInput.value = '';
     if (sessionEl) sessionEl.hidden = true;
     setFeedback('已清除当前浏览器内存中的会话凭据。', '');
