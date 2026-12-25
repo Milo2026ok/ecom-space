@@ -1,0 +1,15 @@
+{
+  "name": "quceku-skills",
+  "version": "1.0.0",
+  "updated_at": "2026-12-26T00:00:00+08:00",
+  "homepage": "https://quceku.app",
+  "targets": ["workbuddy", "doubao", "qwen", "claude"],
+  "skills": [
+    "quceku",
+    "quceku-brief",
+    "quceku-ops-board",
+    "quceku-sku-margin",
+    "quceku-return-pxi"
+  ],
+  "notes": "趣策库 V1 首发 5 个公开电商实战 Skill：总调度、降噪内参与暗号 108–114、日销推广异常离线看板、SKU 毛利与破价体检、退货差评与体验分归因。"
+}

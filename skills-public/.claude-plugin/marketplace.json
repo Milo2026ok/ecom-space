@@ -1,0 +1,27 @@
+{
+  "name": "quceku-skills",
+  "owner": {
+    "name": "趣策库 (quceku.app)",
+    "url": "https://quceku.app"
+  },
+  "metadata": {
+    "description": "面向电商运营与普通职场人的本机离线工具与降噪内参 Skill 套件。原始店铺表格留在本机，更新绝不覆盖个人档案。",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "quceku",
+      "source": "./",
+      "description": "包含总调度 /quceku、降噪内参 /quceku-brief，以及日销异常看板(108)、SKU 毛利体检(109)、退货与体验分归因(110)。",
+      "version": "1.0.0",
+      "category": "ecommerce-operations",
+      "skills": [
+        "./skills/quceku",
+        "./skills/quceku-brief",
+        "./skills/quceku-ops-board",
+        "./skills/quceku-sku-margin",
+        "./skills/quceku-return-pxi"
+      ]
+    }
+  ]
+}
