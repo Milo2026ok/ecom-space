@@ -1,0 +1,379 @@
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type {
+  ColumnMapsStore,
+  PreferencesStore,
+  QucekuAuth,
+  QucekuConfig,
+  SnapshotSummary,
+  ThresholdsStore,
+} from './types.js';
+
+export const ARCHIVE_SCHEMA_VERSION = '1.0.0';
+export const DEFAULT_API_BASE_URL = 'https://cli-api.quceku.app';
+export const DEFAULT_BRIEF_SOURCE_URL = 'https://quceku.app/data/briefs.json';
+
+export interface ArchivePaths {
+  homeDir: string;
+  root: string;
+  configFile: string;
+  authFile: string;
+  profileDir: string;
+  columnMapsFile: string;
+  thresholdsFile: string;
+  preferencesFile: string;
+  snapshotsDir: string;
+  proPackagesDir: string;
+}
+
+export function resolveHomeDir(): string {
+  return resolve(process.env.HOME || process.env.USERPROFILE || homedir());
+}
+
+export function getArchivePaths(overrideRoot?: string): ArchivePaths {
+  const homeDir = resolveHomeDir();
+  const root = resolve(overrideRoot || process.env.QUCEKU_HOME || join(homeDir, '.quceku'));
+  const profileDir = join(root, 'profile');
+  return {
+    homeDir,
+    root,
+    configFile: join(root, 'config.json'),
+    authFile: join(root, 'auth.json'),
+    profileDir,
+    columnMapsFile: join(profileDir, 'column-maps.json'),
+    thresholdsFile: join(profileDir, 'thresholds.json'),
+    preferencesFile: join(profileDir, 'preferences.json'),
+    snapshotsDir: join(root, 'snapshots'),
+    proPackagesDir: join(root, 'pro-packages'),
+  };
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+function readJsonFile<T>(filePath: string): T | null {
+  if (!existsSync(filePath)) return null;
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
+function writeJsonFile(filePath: string, data: unknown, mode?: number): void {
+  writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+  if (mode !== undefined) {
+    try {
+      chmodSync(filePath, mode);
+    } catch {
+      // Windows NTFS may ignore POSIX mode bits; best effort only.
+    }
+  }
+}
+
+export function defaultConfig(): QucekuConfig {
+  return {
+    schema_version: ARCHIVE_SCHEMA_VERSION,
+    default_view: '淘天日常经营',
+    brief_source_url: DEFAULT_BRIEF_SOURCE_URL,
+    api_base_url: DEFAULT_API_BASE_URL,
+    updated_at: nowIso(),
+  };
+}
+
+export function defaultColumnMaps(): ColumnMapsStore {
+  return {
+    schema_version: ARCHIVE_SCHEMA_VERSION,
+    maps: {},
+    updated_at: nowIso(),
+  };
+}
+
+export function defaultThresholds(): ThresholdsStore {
+  return {
+    schema_version: ARCHIVE_SCHEMA_VERSION,
+    min_margin_rate: 0.2,
+    max_return_rate: 0.14,
+    min_pxi_score: 4.78,
+    sku_min_price: {},
+    updated_at: nowIso(),
+  };
+}
+
+export function defaultPreferences(): PreferencesStore {
+  return {
+    schema_version: ARCHIVE_SCHEMA_VERSION,
+    useful_topics: [],
+    ignored_topics: [],
+    useful_brief_ids: [],
+    ignored_brief_ids: [],
+    saved_weapons: [],
+    alt_directions: [],
+    updated_at: nowIso(),
+  };
+}
+
+/**
+ * Ensures ~/.quceku/ structure exists WITHOUT overwriting any existing user profile or snapshot.
+ */
+export function ensureArchive(overrideRoot?: string): ArchivePaths {
+  const paths = getArchivePaths(overrideRoot);
+  mkdirSync(paths.root, { recursive: true });
+  mkdirSync(paths.profileDir, { recursive: true });
+  mkdirSync(paths.snapshotsDir, { recursive: true });
+  mkdirSync(paths.proPackagesDir, { recursive: true });
+
+  if (!existsSync(paths.configFile)) {
+    writeJsonFile(paths.configFile, defaultConfig());
+  }
+  if (!existsSync(paths.columnMapsFile)) {
+    writeJsonFile(paths.columnMapsFile, defaultColumnMaps());
+  }
+  if (!existsSync(paths.thresholdsFile)) {
+    writeJsonFile(paths.thresholdsFile, defaultThresholds());
+  }
+  if (!existsSync(paths.preferencesFile)) {
+    writeJsonFile(paths.preferencesFile, defaultPreferences());
+  }
+  return paths;
+}
+
+export function readConfig(overrideRoot?: string): QucekuConfig {
+  const paths = ensureArchive(overrideRoot);
+  return { ...defaultConfig(), ...(readJsonFile<Partial<QucekuConfig>>(paths.configFile) || {}) };
+}
+
+export function saveConfig(next: Partial<QucekuConfig>, overrideRoot?: string): QucekuConfig {
+  const paths = ensureArchive(overrideRoot);
+  const current = readConfig(overrideRoot);
+  const merged: QucekuConfig = {
+    ...current,
+    ...next,
+    schema_version: ARCHIVE_SCHEMA_VERSION,
+    updated_at: nowIso(),
+  };
+  writeJsonFile(paths.configFile, merged);
+  return merged;
+}
+
+export function readAuth(overrideRoot?: string): QucekuAuth | null {
+  const paths = getArchivePaths(overrideRoot);
+  return readJsonFile<QucekuAuth>(paths.authFile);
+}
+
+export function saveAuth(auth: Omit<QucekuAuth, 'schema_version' | 'saved_at'>, overrideRoot?: string): QucekuAuth {
+  const paths = ensureArchive(overrideRoot);
+  const payload: QucekuAuth = {
+    schema_version: ARCHIVE_SCHEMA_VERSION,
+    ...auth,
+    saved_at: nowIso(),
+  };
+  writeJsonFile(paths.authFile, payload, 0o600);
+  return payload;
+}
+
+export function readColumnMaps(overrideRoot?: string): ColumnMapsStore {
+  const paths = ensureArchive(overrideRoot);
+  return readJsonFile<ColumnMapsStore>(paths.columnMapsFile) || defaultColumnMaps();
+}
+
+export function saveColumnMap(engine: string, map: Record<string, string>, overrideRoot?: string): ColumnMapsStore {
+  const paths = ensureArchive(overrideRoot);
+  const store = readColumnMaps(overrideRoot);
+  store.maps[engine] = { ...(store.maps[engine] || {}), ...map };
+  store.updated_at = nowIso();
+  writeJsonFile(paths.columnMapsFile, store);
+  return store;
+}
+
+export function readThresholds(overrideRoot?: string): ThresholdsStore {
+  const paths = ensureArchive(overrideRoot);
+  const raw = readJsonFile<Partial<ThresholdsStore>>(paths.thresholdsFile) || {};
+  const defaults = defaultThresholds();
+  return {
+    schema_version: ARCHIVE_SCHEMA_VERSION,
+    min_margin_rate: typeof raw.min_margin_rate === 'number' ? raw.min_margin_rate : defaults.min_margin_rate,
+    max_return_rate: typeof raw.max_return_rate === 'number' ? raw.max_return_rate : defaults.max_return_rate,
+    min_pxi_score: typeof raw.min_pxi_score === 'number' ? raw.min_pxi_score : defaults.min_pxi_score,
+    sku_min_price: raw.sku_min_price && typeof raw.sku_min_price === 'object' ? raw.sku_min_price : {},
+    updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : defaults.updated_at,
+  };
+}
+
+export function saveThresholds(next: Partial<ThresholdsStore>, overrideRoot?: string): ThresholdsStore {
+  const paths = ensureArchive(overrideRoot);
+  const current = readThresholds(overrideRoot);
+  const merged: ThresholdsStore = {
+    ...current,
+    ...next,
+    sku_min_price: { ...current.sku_min_price, ...(next.sku_min_price || {}) },
+    schema_version: ARCHIVE_SCHEMA_VERSION,
+    updated_at: nowIso(),
+  };
+  writeJsonFile(paths.thresholdsFile, merged);
+  return merged;
+}
+
+export function readPreferences(overrideRoot?: string): PreferencesStore {
+  const paths = ensureArchive(overrideRoot);
+  const raw = readJsonFile<Partial<PreferencesStore>>(paths.preferencesFile) || {};
+  return {
+    schema_version: ARCHIVE_SCHEMA_VERSION,
+    useful_topics: Array.isArray(raw.useful_topics) ? raw.useful_topics : [],
+    ignored_topics: Array.isArray(raw.ignored_topics) ? raw.ignored_topics : [],
+    useful_brief_ids: Array.isArray(raw.useful_brief_ids) ? raw.useful_brief_ids : [],
+    ignored_brief_ids: Array.isArray(raw.ignored_brief_ids) ? raw.ignored_brief_ids : [],
+    saved_weapons: Array.isArray(raw.saved_weapons) ? raw.saved_weapons : [],
+    alt_directions: Array.isArray(raw.alt_directions) ? raw.alt_directions : [],
+    updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : nowIso(),
+  };
+}
+
+export function savePreferences(store: PreferencesStore, overrideRoot?: string): PreferencesStore {
+  const paths = ensureArchive(overrideRoot);
+  const next: PreferencesStore = { ...store, schema_version: ARCHIVE_SCHEMA_VERSION, updated_at: nowIso() };
+  writeJsonFile(paths.preferencesFile, next);
+  return next;
+}
+
+export function saveSnapshot(
+  summary: Omit<SnapshotSummary, 'id' | 'html_file'>,
+  htmlContent: string,
+  overrideRoot?: string,
+): { summary: SnapshotSummary; htmlPath: string; summaryPath: string } {
+  const paths = ensureArchive(overrideRoot);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const id = `${stamp}_${summary.engine}`;
+  const htmlFile = `${id}.html`;
+  const htmlPath = join(paths.snapshotsDir, htmlFile);
+  const summaryPath = join(paths.snapshotsDir, `${id}.summary.json`);
+  const record: SnapshotSummary = {
+    ...summary,
+    id,
+    html_file: htmlFile,
+  };
+  writeFileSync(htmlPath, htmlContent, 'utf8');
+  writeJsonFile(summaryPath, record);
+  return { summary: record, htmlPath, summaryPath };
+}
+
+export function listSnapshots(overrideRoot?: string): SnapshotSummary[] {
+  const paths = ensureArchive(overrideRoot);
+  if (!existsSync(paths.snapshotsDir)) return [];
+  const files = readdirSync(paths.snapshotsDir)
+    .filter((name) => name.endsWith('.summary.json'))
+    .sort()
+    .reverse();
+  const items: SnapshotSummary[] = [];
+  for (const name of files) {
+    const parsed = readJsonFile<SnapshotSummary>(join(paths.snapshotsDir, name));
+    if (parsed) items.push(parsed);
+  }
+  return items;
+}
+
+export function maskSecretTail(secret: string): string {
+  const trimmed = secret.trim();
+  if (!trimmed) return '****';
+  if (trimmed.length <= 4) return '****';
+  return `****${trimmed.slice(-4)}`;
+}
+
+function redactForPortable(text: string): string {
+  return text
+    .replace(/「[^」]{2,20}(?:旗舰店|专营店|专卖店|小店|店铺)」/g, '「[已脱敏店铺]」')
+    .replace(/[\u4e00-\u9fa5A-Za-z0-9]{2,16}(?:旗舰店|专营店|专卖店)/g, '[已脱敏店铺]')
+    .replace(/\b(?:SKU|sku)[-_]?[A-Za-z0-9-]+\b/g, '[已脱敏SKU]')
+    .replace(/[¥￥]\s*\d[\d,]*(?:\.\d{1,2})?/g, '[已脱敏金额]')
+    .replace(/1[3-9]\d{9}/g, '[已脱敏手机号]');
+}
+
+export interface ArchiveSummaryResult {
+  generated_at: string;
+  total_snapshots: number;
+  by_engine: Record<string, number>;
+  saved_weapons_count: number;
+  ignored_topics_count: number;
+  boss_markdown: string;
+  portable_markdown: string;
+  portable_json: {
+    schema_version: string;
+    generated_at: string;
+    total_snapshots: number;
+    by_engine: Record<string, number>;
+    saved_weapons: string[];
+    alt_directions: string[];
+    calibrated_rules_count: number;
+    highlights: string[];
+  };
+}
+
+export function generateArchiveSummary(overrideRoot?: string): ArchiveSummaryResult {
+  const paths = ensureArchive(overrideRoot);
+  const snapshots = listSnapshots(overrideRoot);
+  const prefs = readPreferences(overrideRoot);
+  const thresholds = readThresholds(overrideRoot);
+  const maps = readColumnMaps(overrideRoot);
+
+  const byEngine: Record<string, number> = {
+    'ops-board': 0,
+    'sku-margin': 0,
+    'return-pxi': 0,
+  };
+  for (const snap of snapshots) {
+    byEngine[snap.engine] = (byEngine[snap.engine] || 0) + 1;
+  }
+
+  const calibratedRulesCount =
+    Object.keys(maps.maps).length + Object.keys(thresholds.sku_min_price).length + 3;
+  const recentHighlights = snapshots.flatMap((s) => s.highlights.slice(0, 2)).slice(0, 12);
+
+  const bossLines = [
+    '# 经营复盘摘要（老板汇报版）',
+    '',
+    `- 生成时间：${nowIso()}`,
+    `- 档案目录：\`${paths.root}\``,
+    `- 累计离线快照：${snapshots.length} 份（异常看板 ${byEngine['ops-board']} / 毛利体检 ${byEngine['sku-margin']} / 退货归因 ${byEngine['return-pxi']}）`,
+    `- 已校准本地规则：${calibratedRulesCount} 项（毛利底线 ${(thresholds.min_margin_rate * 100).toFixed(1)}%｜退货红线 ${(thresholds.max_return_rate * 100).toFixed(1)}%｜体验分提醒线 ${thresholds.min_pxi_score}）`,
+    `- 已收武器件数：${prefs.saved_weapons.length}｜已过滤噪音类目：${prefs.ignored_topics.length}`,
+    '',
+    '## 近期关键事实',
+    ...(recentHighlights.length > 0 ? recentHighlights.map((h) => `- ${h}`) : ['- 暂无历史快照记录。']),
+  ];
+
+  const portableHighlights = recentHighlights.map((h) => redactForPortable(h));
+  const portableLines = [
+    '# 个人可带走复盘摘要（脱敏版）',
+    '',
+    `- 生成时间：${nowIso()}`,
+    '- 隐私说明：已自动剔除店铺名、真实 SKU 编码、原始金额与手机号，仅保留方法沉淀与执行次数。',
+    `- 累计完成离线分析：${snapshots.length} 次（异常看板 ${byEngine['ops-board']} / 毛利体检 ${byEngine['sku-margin']} / 退货归因 ${byEngine['return-pxi']}）`,
+    `- 沉淀个人校准规则：${calibratedRulesCount} 项`,
+    `- 收藏防身武器：${prefs.saved_weapons.length} 件｜留存备选方向：${prefs.alt_directions.length} 条`,
+    '',
+    '## 可复用经验切片',
+    ...(portableHighlights.length > 0 ? portableHighlights.map((h) => `- ${h}`) : ['- 暂无可汇总切片。']),
+  ];
+
+  return {
+    generated_at: nowIso(),
+    total_snapshots: snapshots.length,
+    by_engine: byEngine,
+    saved_weapons_count: prefs.saved_weapons.length,
+    ignored_topics_count: prefs.ignored_topics.length,
+    boss_markdown: bossLines.join('\n'),
+    portable_markdown: portableLines.join('\n'),
+    portable_json: {
+      schema_version: ARCHIVE_SCHEMA_VERSION,
+      generated_at: nowIso(),
+      total_snapshots: snapshots.length,
+      by_engine: byEngine,
+      saved_weapons: prefs.saved_weapons.map((w) => redactForPortable(w)),
+      alt_directions: prefs.alt_directions.map((d) => redactForPortable(d)),
+      calibrated_rules_count: calibratedRulesCount,
+      highlights: portableHighlights,
+    },
+  };
+}

@@ -1,0 +1,27 @@
+{
+  "name": "quceku-cli",
+  "version": "1.0.0",
+  "description": "趣策库（quceku.app）本地离线电商运营工具与多 Agent Skills 安装器",
+  "type": "module",
+  "bin": {
+    "quceku": "./bin/quceku.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "cli": "node ./bin/quceku.mjs",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
+  }
+}

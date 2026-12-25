@@ -1,0 +1,13 @@
+{
+  "name": "quceku",
+  "version": "1.0.0",
+  "description": "趣策库（quceku.app）本机离线电商运营 Skill 套件",
+  "homepage": "https://quceku.app",
+  "skills": [
+    "skills/quceku",
+    "skills/quceku-brief",
+    "skills/quceku-ops-board",
+    "skills/quceku-sku-margin",
+    "skills/quceku-return-pxi"
+  ]
+}
