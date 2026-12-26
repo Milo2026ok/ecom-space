@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureArchive, savePreferences, withFileLock } from '../dist/archive.js';
+import { ensureArchive, saveConfig, savePreferences, withFileLock } from '../dist/archive.js';
 import { generateOfflineGraph } from '../dist/graph.js';
 import { saveLocalContent } from '../dist/library.js';
 import {
@@ -14,6 +14,7 @@ import {
   readPmMemories,
   rebuildGraphAnalysis,
   recordPmMemoryItem,
+  savePmMemories,
   validateOptInPmBridge,
 } from '../dist/pm.js';
 import { allowLocalTool, runDeclaredTool } from '../dist/tools.js';
@@ -404,17 +405,40 @@ test('Security P0-4/P0-5/P1-1: corrupt PM fail-closed, invalid schema version, b
     writeFileSync(pmPaths.memoriesFile, JSON.stringify({ schema_version: '1', format_version: 1, projects: [], sources: [], memories: [] }), 'utf8');
     assert.throws(() => readPmMemories(qucekuHome), /版本号/);
 
-    // P0-2 (round 2): JSON null root & non-array memories MUST fail closed and NEVER be overwritten
+    // P0-2 (round 2 & 3): JSON null root & non-array memories MUST fail closed across read, record, AND savePmMemories
+    const validEmptyStore = {
+      schema_version: 1,
+      format_version: 1,
+      subset: 'quceku-pm-v1',
+      updated_at: '2026-12-26T00:00:00+08:00',
+      projects: [],
+      sources: [],
+      memories: [],
+    };
     writeFileSync(pmPaths.memoriesFile, 'null', 'utf8');
     assert.throws(() => readPmMemories(qucekuHome), /格式已损坏|结构异常/);
     assert.throws(() => recordPmMemoryItem({ kind: 'observation', title: 'x', content: 'y', topics: ['z'] }, qucekuHome), /格式已损坏|结构异常/);
+    assert.throws(() => savePmMemories(validEmptyStore, qucekuHome), /格式已损坏|结构异常/);
     assert.equal(readFileSync(pmPaths.memoriesFile, 'utf8'), 'null');
 
     const badMemStruct = JSON.stringify({ schema_version: 1, format_version: 1, projects: [], sources: [], memories: 'not-an-array' });
     writeFileSync(pmPaths.memoriesFile, badMemStruct, 'utf8');
     assert.throws(() => readPmMemories(qucekuHome), /结构异常/);
     assert.throws(() => recordPmMemoryItem({ kind: 'observation', title: 'x', content: 'y', topics: ['z'] }, qucekuHome), /结构异常/);
+    assert.throws(() => savePmMemories(validEmptyStore, qucekuHome), /结构异常/);
     assert.equal(readFileSync(pmPaths.memoriesFile, 'utf8'), badMemStruct);
+
+    // P0-2 (round 3): saveConfig MUST fail closed on null root and non-array local_folders without overwriting
+    const origConfigText = readFileSync(archive.configFile, 'utf8');
+    writeFileSync(archive.configFile, 'null', 'utf8');
+    assert.throws(() => saveConfig({ default_view: '测试视图' }, qucekuHome), /结构异常/);
+    assert.equal(readFileSync(archive.configFile, 'utf8'), 'null', 'null config.json must not be overwritten');
+
+    const badConfigStruct = JSON.stringify({ schema_version: '1.0.0', local_folders: 'not-an-array' });
+    writeFileSync(archive.configFile, badConfigStruct, 'utf8');
+    assert.throws(() => saveConfig({ default_view: '测试视图' }, qucekuHome), /local_folders 必须为数组/);
+    assert.equal(readFileSync(archive.configFile, 'utf8'), badConfigStruct, 'invalid local_folders config.json must not be overwritten');
+    writeFileSync(archive.configFile, origConfigText, 'utf8');
 
     // P0-4: Corrupted memories.json MUST fail closed and NEVER be overwritten
     writeFileSync(pmPaths.memoriesFile, '{broken-json', 'utf8');

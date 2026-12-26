@@ -170,7 +170,17 @@ export function readPmMemories(qucekuHome?: string): PmMemoriesStore {
 export function savePmMemories(store: PmMemoriesStore, qucekuHome?: string): PmMemoriesStore {
   const paths = getPmStorePaths(qucekuHome);
   return withStoreLock(paths, () => {
-    assertCompatibleSchemaVersion(paths.memoriesFile);
+    // Strictly validate existing on-disk store (ENOENT allowed; null / non-object / non-array fields fail-closed)
+    readPmMemories(qucekuHome);
+    if (
+      !store ||
+      typeof store !== 'object' ||
+      !Array.isArray(store.projects) ||
+      !Array.isArray(store.sources) ||
+      !Array.isArray(store.memories)
+    ) {
+      throw new Error(`待写入的本机记忆存储结构异常（projects/sources/memories 必须为数组），已拒绝写入：${paths.memoriesFile}`);
+    }
     const next: PmMemoriesStore = {
       ...store,
       schema_version: CURRENT_PM_SCHEMA_VERSION,

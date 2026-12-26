@@ -376,12 +376,27 @@ export function readConfig(overrideRoot?: string): QucekuConfig {
 export function saveConfig(next: Partial<QucekuConfig>, overrideRoot?: string): QucekuConfig {
   const paths = ensureArchive(overrideRoot);
   return withFileLock(join(paths.root, '.config.lock'), () => {
-    const raw = readJsonFileStrict<Partial<QucekuConfig>>(paths.configFile) || {};
-    const current: QucekuConfig = {
-      ...defaultConfig(),
-      ...raw,
-      local_folders: Array.isArray(raw.local_folders) ? raw.local_folders : [],
-    };
+    const res = readJsonFileStrictChecked<unknown>(paths.configFile);
+    let current: QucekuConfig;
+    if (!res.exists) {
+      current = defaultConfig();
+    } else {
+      const raw = res.data as Partial<QucekuConfig> | null;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error(`本机配置文件结构异常（顶层非 JSON 对象），已拒绝覆盖：${paths.configFile}`);
+      }
+      if (raw.local_folders !== undefined && !Array.isArray(raw.local_folders)) {
+        throw new Error(`本机配置文件结构异常（local_folders 必须为数组），已拒绝覆盖：${paths.configFile}`);
+      }
+      current = {
+        ...defaultConfig(),
+        ...raw,
+        local_folders: raw.local_folders ?? [],
+      };
+    }
+    if (next.local_folders !== undefined && !Array.isArray(next.local_folders)) {
+      throw new Error(`待写入的配置结构异常（local_folders 必须为数组），已拒绝写入：${paths.configFile}`);
+    }
     const merged: QucekuConfig = {
       ...current,
       ...next,
