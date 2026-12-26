@@ -329,10 +329,7 @@ export function defaultPreferences(): PreferencesStore {
   };
 }
 
-/**
- * Ensures ~/.quceku/ structure exists WITHOUT overwriting any existing user profile, snapshot, library, or pm store.
- */
-export function ensureArchive(overrideRoot?: string): ArchivePaths {
+function ensureArchiveDirs(overrideRoot?: string): ArchivePaths {
   const paths = getArchivePaths(overrideRoot);
   mkdirSync(paths.root, { recursive: true });
   mkdirSync(paths.profileDir, { recursive: true });
@@ -341,18 +338,42 @@ export function ensureArchive(overrideRoot?: string): ArchivePaths {
   mkdirSync(paths.libraryDir, { recursive: true });
   mkdirSync(paths.pmStoreDir, { recursive: true });
   mkdirSync(paths.graphsDir, { recursive: true });
+  return paths;
+}
 
-  if (!existsSync(paths.configFile)) {
-    writeJsonFile(paths.configFile, defaultConfig());
-  }
+function ensureConfigInitializedLocked(paths: ArchivePaths): void {
+  withFileLock(join(paths.root, '.config.lock'), () => {
+    const res = readJsonFileStrictChecked<unknown>(paths.configFile);
+    if (!res.exists) {
+      writeJsonFile(paths.configFile, defaultConfig());
+    }
+  });
+}
+
+/**
+ * Ensures ~/.quceku/ structure exists WITHOUT overwriting any existing user profile, snapshot, library, or pm store.
+ */
+export function ensureArchive(overrideRoot?: string): ArchivePaths {
+  const paths = ensureArchiveDirs(overrideRoot);
+
+  ensureConfigInitializedLocked(paths);
   if (!existsSync(paths.columnMapsFile)) {
-    writeJsonFile(paths.columnMapsFile, defaultColumnMaps());
+    withFileLock(join(paths.profileDir, '.column-maps.lock'), () => {
+      const res = readJsonFileStrictChecked<unknown>(paths.columnMapsFile);
+      if (!res.exists) writeJsonFile(paths.columnMapsFile, defaultColumnMaps());
+    });
   }
   if (!existsSync(paths.thresholdsFile)) {
-    writeJsonFile(paths.thresholdsFile, defaultThresholds());
+    withFileLock(join(paths.profileDir, '.thresholds.lock'), () => {
+      const res = readJsonFileStrictChecked<unknown>(paths.thresholdsFile);
+      if (!res.exists) writeJsonFile(paths.thresholdsFile, defaultThresholds());
+    });
   }
   if (!existsSync(paths.preferencesFile)) {
-    writeJsonFile(paths.preferencesFile, defaultPreferences());
+    withFileLock(join(paths.profileDir, '.preferences.lock'), () => {
+      const res = readJsonFileStrictChecked<unknown>(paths.preferencesFile);
+      if (!res.exists) writeJsonFile(paths.preferencesFile, defaultPreferences());
+    });
   }
   return paths;
 }
@@ -374,7 +395,7 @@ export function readConfig(overrideRoot?: string): QucekuConfig {
 }
 
 export function saveConfig(next: Partial<QucekuConfig>, overrideRoot?: string): QucekuConfig {
-  const paths = ensureArchive(overrideRoot);
+  const paths = ensureArchiveDirs(overrideRoot);
   return withFileLock(join(paths.root, '.config.lock'), () => {
     const res = readJsonFileStrictChecked<unknown>(paths.configFile);
     let current: QucekuConfig;

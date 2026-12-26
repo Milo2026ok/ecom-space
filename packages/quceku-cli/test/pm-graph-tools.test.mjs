@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -439,6 +439,21 @@ test('Security P0-4/P0-5/P1-1: corrupt PM fail-closed, invalid schema version, b
     assert.throws(() => saveConfig({ default_view: '测试视图' }, qucekuHome), /local_folders 必须为数组/);
     assert.equal(readFileSync(archive.configFile, 'utf8'), badConfigStruct, 'invalid local_folders config.json must not be overwritten');
     writeFileSync(archive.configFile, origConfigText, 'utf8');
+
+    // Round 4: saveConfig & ensureArchive MUST NOT write default config.json before acquiring .config.lock
+    const freshHome = join(work, '.quceku-fresh-lock-test');
+    const freshConfigFile = join(freshHome, 'config.json');
+    const freshConfigLock = join(freshHome, '.config.lock');
+    mkdirSync(freshHome, { recursive: true });
+    writeFileSync(freshConfigLock, `${process.pid}:${Date.now()}:held-lock`, 'utf8');
+    assert.throws(() => saveConfig({ default_view: '锁定中不应写入' }, freshHome), /无法获取本机文件写锁/);
+    assert.equal(existsSync(freshConfigFile), false, 'saveConfig must not create config.json while .config.lock is held');
+    assert.throws(() => ensureArchive(freshHome), /无法获取本机文件写锁/);
+    assert.equal(existsSync(freshConfigFile), false, 'ensureArchive must not create config.json while .config.lock is held');
+    rmSync(freshConfigLock, { force: true });
+    const initializedCfg = saveConfig({ default_view: '首次锁内初始化视图' }, freshHome);
+    assert.equal(initializedCfg.default_view, '首次锁内初始化视图');
+    assert.equal(JSON.parse(readFileSync(freshConfigFile, 'utf8')).default_view, '首次锁内初始化视图');
 
     // P0-4: Corrupted memories.json MUST fail closed and NEVER be overwritten
     writeFileSync(pmPaths.memoriesFile, '{broken-json', 'utf8');
