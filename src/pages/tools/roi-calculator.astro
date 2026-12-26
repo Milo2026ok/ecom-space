@@ -1,23 +1,39 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import { V2_PRIVACY_STATEMENT } from '../../data/v2';
 import { withBase } from '../../lib/site';
 ---
 
 <BaseLayout
-  title="单品保本 ROI 与扣退货真实净利测算器"
+  title="保本 ROI 速算器 · 单品保本线与扣退货真实净利"
   description="免费网页版电商 ROI 财务测算器：纯数字精准录入，内置单笔资金流向堆叠图与退款率敏感度双轴图，支持草稿自动记忆与历史测算回填。"
-  activeNav="roi"
+  activeNav="tools"
 >
   <section class="roi-page">
     <div class="container">
+      <nav class="breadcrumbs" aria-label="面包屑导航">
+        <a href={withBase('/tools/')}>小工具</a>
+        <span>/</span>
+        <span>保本 ROI 速算器</span>
+      </nav>
       <header class="roi-head">
         <div class="roi-head-top">
-          <span class="kicker">FREE FINANCIAL WORKBENCH · 单品保本 ROI 与真实净利</span>
+          <span class="kicker">ROI CALCULATOR · 单品保本线与真实净利</span>
           <span class="roi-draft-pill" id="roi-draft-status">本机自动记忆草稿</span>
+          <button
+            type="button"
+            class="v1-btn v1-btn-sm"
+            data-save-tool="roi-calculator"
+            data-label-default="收藏到工具夹"
+            data-label-saved="已收藏到工具夹"
+            aria-pressed="false"
+          >
+            收藏到工具夹
+          </button>
         </div>
         <h1 class="roi-title">推广有成交，但不赚钱？先把这笔账算到底。</h1>
         <p class="roi-subtitle">
-          账面 ROI 只看得见支付成交，看不见退款、佣金、扣点与退货折损。输入 8 个真实经营变量，右侧实时绘制资金流向与退款敏感度图表，全程本地运行、自动记忆并支持保存历史对比。
+          账面 ROI 只看得见支付成交，看不见退款、佣金、扣点与退货折损。输入 8 个真实经营变量，右侧实时绘制资金流向与退款敏感度图表。{V2_PRIVACY_STATEMENT}。
         </p>
         <div class="roi-presets" role="group" aria-label="场景预设">
           <span class="roi-presets-label">一键套用真实类目</span>
@@ -1579,818 +1595,761 @@ import { withBase } from '../../lib/site';
   }
 </style>
 
-<script is:inline>
-  (function () {
-    var DRAFT_KEY = 'ecom_space_roi_draft_v2';
-    var HISTORY_KEY = 'ecom_space_roi_history_v2';
-    var MAX_HISTORY = 30;
+<script>
+  import {
+    ROI_DEFAULTS,
+    ROI_PRESETS,
+    calculatePriorityMoves,
+    calculateRefundSensitivity,
+    calculateRoi,
+    sanitizeRoiInput,
+    type RoiInput,
+    type RoiPreset,
+    type RoiResult,
+  } from '../../lib/tools/roi';
 
-    var DEFAULTS = {
-      price: 199,
-      cost: 65,
-      refund: 30,
-      logistics: 5,
-      fee: 5,
-      commission: 0,
-      returnLoss: 6,
-      roi: 2.8,
+  const DRAFT_KEY = 'ecom_space_roi_draft_v2';
+  const HISTORY_KEY = 'ecom_space_roi_history_v2';
+  const MAX_HISTORY = 30;
+
+  interface RoiHistoryEntry {
+    id: string;
+    name: string;
+    savedAt: number;
+    inputs: RoiInput;
+    outputs: {
+      profit: number;
+      margin: number;
+      realBe: number | null;
+      budgetProfit: number;
     };
+  }
 
-    var PRESETS = {
-      womenswear: {
-        name: '女装高退货样例',
-        values: { price: 199, cost: 62, refund: 45, logistics: 5, fee: 5, commission: 0, returnLoss: 7, roi: 3.2 },
-      },
-      standard: {
-        name: '标品百货样例',
-        values: { price: 99, cost: 38, refund: 18, logistics: 4.5, fee: 5, commission: 0, returnLoss: 4, roi: 2.4 },
-      },
-      beauty: {
-        name: '美妆达播样例',
-        values: { price: 168, cost: 36, refund: 22, logistics: 5, fee: 5, commission: 20, returnLoss: 5, roi: 2.6 },
-      },
-    };
+  let state: RoiInput = { ...ROI_DEFAULTS };
+  const skuNameInput = document.getElementById('roi-sku-name') as HTMLInputElement | null;
+  const draftStatusEl = document.getElementById('roi-draft-status');
+  const numberInputs = Array.from(document.querySelectorAll<HTMLInputElement>('.roi-number'));
+  const presetBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.roi-preset[data-preset]'));
+  const resetBtn = document.getElementById('roi-reset-btn');
+  const saveBtn = document.getElementById('roi-save-btn');
+  const clearHistoryBtn = document.getElementById('roi-clear-history');
 
-    var state = Object.assign({}, DEFAULTS);
-    var skuNameInput = document.getElementById('roi-sku-name');
-    var draftStatusEl = document.getElementById('roi-draft-status');
-    var numberInputs = Array.prototype.slice.call(document.querySelectorAll('.roi-number'));
-    var presetBtns = Array.prototype.slice.call(document.querySelectorAll('.roi-preset[data-preset]'));
-    var resetBtn = document.getElementById('roi-reset-btn');
-    var saveBtn = document.getElementById('roi-save-btn');
-    var clearHistoryBtn = document.getElementById('roi-clear-history');
+  function notify(msg: string) {
+    const win = window as unknown as { __ecomToast?: (m: string) => void; __qucekuToast?: (m: string) => void };
+    if (typeof win.__ecomToast === 'function') win.__ecomToast(msg);
+    else if (typeof win.__qucekuToast === 'function') win.__qucekuToast(msg);
+  }
 
-    function esc(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
+  function esc(str: unknown): string {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
-    function fmtMoney(value) {
-      var abs = Math.abs(value);
-      var digits = abs >= 1000 ? 0 : 2;
-      return (value < 0 ? '-¥' : '¥') + abs.toLocaleString('zh-CN', {
+  function fmtMoney(value: number): string {
+    const abs = Math.abs(value);
+    const digits = abs >= 1000 ? 0 : 2;
+    return (
+      (value < 0 ? '-¥' : '¥') +
+      abs.toLocaleString('zh-CN', {
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
-      });
-    }
+      })
+    );
+  }
 
-    function fmtSigned(value) {
-      if (Math.abs(value) < 0.005) return '¥0.00';
-      return (value > 0 ? '+' : '-') + '¥' + Math.abs(value).toLocaleString('zh-CN', {
-        minimumFractionDigits: Math.abs(value) >= 1000 ? 0 : 2,
-        maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : 2,
-      });
-    }
+  function fmtSigned(value: number): string {
+    if (Math.abs(value) < 0.005) return '¥0.00';
+    const digits = Math.abs(value) >= 1000 ? 0 : 2;
+    return (
+      (value > 0 ? '+' : '-') +
+      '¥' +
+      Math.abs(value).toLocaleString('zh-CN', {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      })
+    );
+  }
 
-    function fmtPct(value) {
-      return value.toFixed(1) + '%';
-    }
+  function fmtPct(value: number): string {
+    return `${value.toFixed(1)}%`;
+  }
 
-    function fmtRoi(value) {
-      if (!isFinite(value) || value <= 0) return '无法保本';
-      return value.toFixed(2);
-    }
+  function fmtRoi(value: number): string {
+    if (!Number.isFinite(value) || value <= 0) return '无法保本';
+    return value.toFixed(2);
+  }
 
-    function calc(s) {
-      var R = s.refund / 100;
-      var P = Math.max(0.01, s.price);
-      var C = Math.max(0, s.cost);
-      var F = s.fee / 100;
-      var K = s.commission / 100;
-      var roiSafe = Math.max(0.1, s.roi);
-      var kept = P * (1 - R);
-      var cogsKept = C * (1 - R);
-      var refundTotal = P * R + s.returnLoss * R;
-      var opsFees = kept * (F + K) + s.logistics;
-      var contribution = kept * (1 - F - K) - cogsKept - s.logistics - s.returnLoss * R;
-      var ad = P / roiSafe;
-      var profit = contribution - ad;
-      var bookContribution = P * (1 - F - K) - C - s.logistics;
-      var ordersPer10k = ad > 0 ? 10000 / ad : 0;
-      return {
-        price: P,
-        kept: kept,
-        cogsKept: cogsKept,
-        refundTotal: refundTotal,
-        opsFees: opsFees,
-        contribution: contribution,
-        ad: ad,
-        profit: profit,
-        margin: kept > 0 ? (profit / kept) * 100 : 0,
-        realBe: contribution > 0 ? P / contribution : Infinity,
-        bookBe: bookContribution > 0 ? P / bookContribution : Infinity,
-        ordersPer10k: ordersPer10k,
-        budgetGmv: ordersPer10k * kept,
-        budgetProfit: ordersPer10k * profit,
-      };
-    }
+  function setText(id: string, value: string) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  }
 
-    function withRefund(s, deltaPp) {
-      var next = Object.assign({}, s);
-      next.refund = Math.min(95, Math.max(0, Number((s.refund + deltaPp).toFixed(1))));
-      return next;
-    }
-
-    function setText(id, value) {
-      var el = document.getElementById(id);
-      if (el) el.textContent = value;
-    }
-
-    function syncAllInputs() {
-      numberInputs.forEach(function (input) {
-        var key = input.getAttribute('data-key');
-        if (key && state[key] !== undefined) {
-          input.value = String(state[key]);
-        }
-      });
-    }
-
-    /* ---------- Chart 1: Unit Cashflow Stacked SVG ---------- */
-    function renderFlowChart(base) {
-      var svg = document.getElementById('roi-flow-svg');
-      var legendEl = document.getElementById('roi-flow-legend');
-      var titleEl = document.getElementById('roi-flow-title');
-      var pillEl = document.getElementById('roi-flow-summary');
-      if (!svg || !legendEl) return;
-
-      if (titleEl) {
-        titleEl.textContent = '每卖出 ' + fmtMoney(base.price) + '，钱究竟去了哪里？';
+  function syncAllInputs() {
+    numberInputs.forEach((input) => {
+      const key = input.getAttribute('data-key') as keyof RoiInput | null;
+      if (key && state[key] !== undefined) {
+        input.value = String(state[key]);
       }
+    });
+  }
 
-      var isLoss = base.profit < 0;
-      var lossAbs = isLoss ? Math.abs(base.profit) : 0;
-      var totalCost = base.cogsKept + base.refundTotal + base.ad + base.opsFees;
-      var scaleMax = isLoss ? totalCost : base.price;
+  function renderFlowChart(base: RoiResult) {
+    const svg = document.getElementById('roi-flow-svg');
+    const legendEl = document.getElementById('roi-flow-legend');
+    const titleEl = document.getElementById('roi-flow-title');
+    const pillEl = document.getElementById('roi-flow-summary');
+    if (!svg || !legendEl) return;
 
-      if (pillEl) {
-        if (isLoss) {
-          var overPct = (lossAbs / base.price) * 100;
-          pillEl.textContent = '总支出超售价 +' + overPct.toFixed(1) + '%';
-          pillEl.classList.add('is-loss');
-        } else {
-          pillEl.textContent = '每单落袋 ' + ((base.profit / base.price) * 100).toFixed(1) + '%';
-          pillEl.classList.remove('is-loss');
-        }
+    if (titleEl) {
+      titleEl.textContent = `每卖出 ${fmtMoney(base.price)}，钱究竟去了哪里？`;
+    }
+
+    const isLoss = base.profit < 0;
+    const lossAbs = isLoss ? Math.abs(base.profit) : 0;
+    const totalCost = base.cogsKept + base.refundTotal + base.ad + base.opsFees;
+    const scaleMax = isLoss ? totalCost : base.price;
+
+    if (pillEl) {
+      if (isLoss) {
+        const overPct = (lossAbs / base.price) * 100;
+        pillEl.textContent = `总支出超售价 +${overPct.toFixed(1)}%`;
+        pillEl.classList.add('is-loss');
+      } else {
+        pillEl.textContent = `每单落袋 ${((base.profit / base.price) * 100).toFixed(1)}%`;
+        pillEl.classList.remove('is-loss');
       }
+    }
 
-      var segments = [
-        { label: '有效单货本', value: base.cogsKept, color: '#2F2D29', textColor: '#FAF9F5' },
-        { label: '退款与折损', value: base.refundTotal, color: '#B5ACA0', textColor: '#141413' },
-        { label: '付费推广费', value: base.ad, color: '#D97757', textColor: '#141413' },
-        { label: '物流/扣点/佣金', value: base.opsFees, color: '#CFA376', textColor: '#141413' },
-      ];
+    const segments = [
+      { label: '有效单货本', value: base.cogsKept, color: '#2F2D29', textColor: '#FAF9F5' },
+      { label: '退款与折损', value: base.refundTotal, color: '#B5ACA0', textColor: '#141413' },
+      { label: '付费推广费', value: base.ad, color: '#D97757', textColor: '#141413' },
+      { label: '物流/扣点/佣金', value: base.opsFees, color: '#CFA376', textColor: '#141413' },
+    ];
 
-      if (!isLoss) {
-        segments.push({ label: '落袋净利', value: base.profit, color: '#2F6F5B', textColor: '#FAF9F5' });
-      }
+    if (!isLoss) {
+      segments.push({ label: '落袋净利', value: base.profit, color: '#2F6F5B', textColor: '#FAF9F5' });
+    }
 
-      var padX = 12;
-      var barY = 26;
-      var barH = 34;
-      var barW = 640 - padX * 2;
-      var x = padX;
-      var parts = [];
+    const padX = 12;
+    const barY = 26;
+    const barH = 34;
+    const barW = 640 - padX * 2;
+    let x = padX;
+    const parts: string[] = [];
 
-      parts.push(
-        '<defs>' +
-        '  <clipPath id="flow-bar-clip"><rect x="' + padX + '" y="' + barY + '" width="' + barW + '" height="' + barH + '" rx="6" ry="6" /></clipPath>' +
-        '  <pattern id="loss-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
-        '    <rect width="8" height="8" fill="#B84B2A" />' +
-        '    <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(250,249,245,0.28)" stroke-width="2.5" />' +
-        '  </pattern>' +
+    parts.push(
+      '<defs>' +
+        `<clipPath id="flow-bar-clip"><rect x="${padX}" y="${barY}" width="${barW}" height="${barH}" rx="6" ry="6" /></clipPath>` +
+        '<pattern id="loss-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+        '<rect width="8" height="8" fill="#B84B2A" />' +
+        '<line x1="0" y1="0" x2="0" y2="8" stroke="rgba(250,249,245,0.28)" stroke-width="2.5" />' +
+        '</pattern>' +
         '</defs>'
-      );
+    );
 
-      parts.push('<g clip-path="url(#flow-bar-clip)">');
+    parts.push('<g clip-path="url(#flow-bar-clip)">');
 
-      if (!isLoss) {
-        segments.forEach(function (seg) {
-          var w = scaleMax > 0 ? Math.max(0, (seg.value / scaleMax) * barW) : 0;
-          var pct = (seg.value / base.price) * 100;
-          parts.push(
-            '<g>' +
-            '<rect x="' + x.toFixed(2) + '" y="' + barY + '" width="' + w.toFixed(2) + '" height="' + barH + '" fill="' + seg.color + '">' +
-            '<title>' + esc(seg.label) + '：' + fmtMoney(seg.value) + '（占售价 ' + pct.toFixed(1) + '%）</title>' +
+    if (!isLoss) {
+      segments.forEach((seg) => {
+        const w = scaleMax > 0 ? Math.max(0, (seg.value / scaleMax) * barW) : 0;
+        const pct = (seg.value / base.price) * 100;
+        parts.push(
+          '<g>' +
+            `<rect x="${x.toFixed(2)}" y="${barY}" width="${w.toFixed(2)}" height="${barH}" fill="${seg.color}">` +
+            `<title>${esc(seg.label)}：${fmtMoney(seg.value)}（占售价 ${pct.toFixed(1)}%）</title>` +
             '</rect>' +
             (w >= 46
-              ? '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (barY + barH / 2 + 4).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="' + seg.textColor + '">' + pct.toFixed(0) + '%</text>'
+              ? `<text x="${(x + w / 2).toFixed(1)}" y="${(barY + barH / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="${seg.textColor}">${pct.toFixed(0)}%</text>`
               : '') +
             '</g>'
-          );
-          x += w;
-        });
-      } else {
-        // Draw cost segments proportionally up to totalCost, then highlight overspent region past price line
-        var priceX = padX + (base.price / scaleMax) * barW;
-        segments.forEach(function (seg) {
-          var w = scaleMax > 0 ? Math.max(0, (seg.value / scaleMax) * barW) : 0;
-          var pct = (seg.value / base.price) * 100;
-          parts.push(
-            '<g>' +
-            '<rect x="' + x.toFixed(2) + '" y="' + barY + '" width="' + w.toFixed(2) + '" height="' + barH + '" fill="' + seg.color + '" opacity="0.92">' +
-            '<title>' + esc(seg.label) + '：' + fmtMoney(seg.value) + '（占售价 ' + pct.toFixed(1) + '%）</title>' +
+        );
+        x += w;
+      });
+    } else {
+      const priceX = padX + (base.price / scaleMax) * barW;
+      segments.forEach((seg) => {
+        const w = scaleMax > 0 ? Math.max(0, (seg.value / scaleMax) * barW) : 0;
+        const pct = (seg.value / base.price) * 100;
+        parts.push(
+          '<g>' +
+            `<rect x="${x.toFixed(2)}" y="${barY}" width="${w.toFixed(2)}" height="${barH}" fill="${seg.color}" opacity="0.92">` +
+            `<title>${esc(seg.label)}：${fmtMoney(seg.value)}（占售价 ${pct.toFixed(1)}%）</title>` +
             '</rect>' +
             (w >= 48
-              ? '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (barY + barH / 2 + 4).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="' + seg.textColor + '">' + pct.toFixed(0) + '%</text>'
+              ? `<text x="${(x + w / 2).toFixed(1)}" y="${(barY + barH / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="${seg.textColor}">${pct.toFixed(0)}%</text>`
               : '') +
             '</g>'
-          );
-          x += w;
-        });
-        // Overshoot crimson hatched overlay on the excess beyond selling price
-        var excessW = Math.max(4, padX + barW - priceX);
-        parts.push(
-          '<rect x="' + priceX.toFixed(2) + '" y="' + barY + '" width="' + excessW.toFixed(2) + '" height="' + barH + '" fill="url(#loss-hatch)" opacity="0.88">' +
-          '<title>超支亏损：' + fmtMoney(base.profit) + '</title>' +
+        );
+        x += w;
+      });
+      const excessW = Math.max(4, padX + barW - priceX);
+      parts.push(
+        `<rect x="${priceX.toFixed(2)}" y="${barY}" width="${excessW.toFixed(2)}" height="${barH}" fill="url(#loss-hatch)" opacity="0.88">` +
+          `<title>超支亏损：${fmtMoney(base.profit)}</title>` +
           '</rect>'
-        );
-      }
-
-      parts.push('</g>');
-
-      // Border frame & cap markers
-      parts.push('<rect x="' + padX + '" y="' + barY + '" width="' + barW + '" height="' + barH + '" rx="6" ry="6" fill="none" stroke="rgba(20,20,19,0.12)" stroke-width="1" />');
-
-      if (isLoss) {
-        var capX = padX + (base.price / scaleMax) * barW;
-        var labelAnchor = capX > 520 ? 'end' : capX < 110 ? 'start' : 'middle';
-        parts.push(
-          '<line x1="' + capX.toFixed(1) + '" y1="' + (barY - 8) + '" x2="' + capX.toFixed(1) + '" y2="' + (barY + barH + 10) + '" stroke="#B84B2A" stroke-width="1.5" stroke-dasharray="3 2.5" />' +
-          '<text x="' + capX.toFixed(1) + '" y="14" text-anchor="' + labelAnchor + '" font-size="10.5" font-weight="600" fill="#B84B2A">支付售价封顶线 ' + fmtMoney(base.price) + '</text>' +
-          '<text x="' + (padX + barW).toFixed(1) + '" y="78" text-anchor="end" font-size="10.5" font-weight="600" fill="#B84B2A">超支亏损 ' + fmtMoney(base.profit) + '</text>'
-        );
-      } else {
-        parts.push(
-          '<text x="' + padX + '" y="15" text-anchor="start" font-size="10.5" fill="#78756C">¥0</text>' +
-          '<text x="' + (padX + barW) + '" y="15" text-anchor="end" font-size="10.5" font-weight="600" fill="#2F6F5B">售价 ' + fmtMoney(base.price) + ' · 净利 ' + fmtMoney(base.profit) + '</text>'
-        );
-      }
-
-      svg.innerHTML = parts.join('');
-
-      var legendCards = [
-        { label: '采购成本', value: base.cogsKept, color: '#2F2D29', tone: '' },
-        { label: '退款折损', value: base.refundTotal, color: '#B5ACA0', tone: '' },
-        { label: '付费推广', value: base.ad, color: '#D97757', tone: '' },
-        { label: '物流扣佣', value: base.opsFees, color: '#CFA376', tone: '' },
-        {
-          label: isLoss ? '单笔亏损' : '落袋净利',
-          value: base.profit,
-          color: isLoss ? '#B84B2A' : '#2F6F5B',
-          tone: isLoss ? 'is-neg' : 'is-pos',
-        },
-      ];
-
-      legendEl.innerHTML = legendCards
-        .map(function (item) {
-          var pct = (item.value / base.price) * 100;
-          return (
-            '<div class="roi-leg-card">' +
-            '  <div class="roi-leg-top"><span class="roi-leg-dot" style="background:' + item.color + '"></span><span>' + esc(item.label) + '</span></div>' +
-            '  <div class="roi-leg-val ' + item.tone + '">' + fmtMoney(item.value) + '</div>' +
-            '  <div class="roi-leg-pct">' + (pct >= 0 ? '' : '') + pct.toFixed(1) + '%</div>' +
-            '</div>'
-          );
-        })
-        .join('');
+      );
     }
 
-    /* ---------- Chart 2: Refund Sensitivity Diverging Bar + Breakeven ROI Line ---------- */
-    function renderSensitivity() {
-      var body = document.getElementById('roi-sensitivity-body');
-      var svg = document.getElementById('roi-sens-svg');
-      var deltas = [-10, -5, 0, 5, 10];
-      var points = deltas.map(function (delta) {
-        var next = withRefund(state, delta);
-        var res = calc(next);
-        return {
-          delta: delta,
-          refund: next.refund,
-          realBe: res.realBe,
-          profit: res.profit,
-          isCurrent: delta === 0,
-        };
-      });
+    parts.push('</g>');
+    parts.push(
+      `<rect x="${padX}" y="${barY}" width="${barW}" height="${barH}" rx="6" ry="6" fill="none" stroke="rgba(20,20,19,0.12)" stroke-width="1" />`
+    );
 
-      if (body) {
-        body.innerHTML = points
-          .map(function (pt) {
-            var status = pt.profit >= 0 ? '盈利' : '亏损';
-            var cls = pt.profit >= 0 ? 'is-good' : 'is-bad';
-            var tag = pt.isCurrent ? '（当前）' : (pt.delta > 0 ? ' (+' + pt.delta + 'pp)' : ' (' + pt.delta + 'pp)');
-            return (
-              '<tr' + (pt.isCurrent ? ' class="is-current"' : '') + '>' +
-              '<td>' + pt.refund + '%' + tag + '</td>' +
-              '<td class="mono">' + fmtRoi(pt.realBe) + (isFinite(pt.realBe) ? '×' : '') + '</td>' +
-              '<td class="mono" style="color:' + (pt.profit >= 0 ? 'var(--positive)' : 'var(--clay-accent)') + '">' + fmtMoney(pt.profit) + '</td>' +
-              '<td><span class="roi-status ' + cls + '">' + status + '</span></td>' +
-              '</tr>'
-            );
-          })
-          .join('');
-      }
-
-      if (!svg) return;
-
-      var W = 640;
-      var H = 286;
-      var padL = 52;
-      var padR = 52;
-      var plotW = W - padL - padR;
-
-      // Upper lane: Breakeven ROI trendline (y: 34..84) — zero overlap with profit bars
-      var roiTop = 34;
-      var roiBottom = 84;
-      var laneDividerY = 102;
-
-      // Lower lane: Diverging Net Profit bar chart (y: 122..244)
-      var barTop = 122;
-      var barBottom = 244;
-      var barPlotH = barBottom - barTop;
-
-      var profits = points.map(function (p) { return p.profit; });
-      var maxP = Math.max(8, Math.max.apply(null, profits), 0);
-      var minP = Math.min(-8, Math.min.apply(null, profits), 0);
-      var spanP = maxP - minP || 20;
-      var yMax = maxP + spanP * 0.24;
-      var yMin = minP - spanP * 0.24;
-
-      var yForProfit = function (val) {
-        return barTop + ((yMax - val) / (yMax - yMin)) * barPlotH;
-      };
-      var zeroY = yForProfit(0);
-
-      var finiteRois = points.filter(function (p) { return isFinite(p.realBe); }).map(function (p) { return p.realBe; });
-      var roiMax = finiteRois.length ? Math.max.apply(null, finiteRois) : 6;
-      var roiMin = finiteRois.length ? Math.min.apply(null, finiteRois) : 1;
-      if (roiMax - roiMin < 0.3) {
-        roiMax += 0.3;
-        roiMin = Math.max(0, roiMin - 0.3);
-      }
-      var yForRoi = function (val) {
-        var norm = (val - roiMin) / (roiMax - roiMin);
-        return roiBottom - Math.max(0, Math.min(1, norm)) * (roiBottom - roiTop);
-      };
-
-      var colW = plotW / points.length;
-      var barW = Math.min(54, colW * 0.48);
-      var out = [];
-
-      // Lane labels on left margin
-      out.push(
-        '<text x="' + (padL - 8) + '" y="' + (roiTop + 6) + '" text-anchor="end" font-size="9.5" font-weight="600" fill="#B84B2A">保本ROI</text>' +
-        '<line x1="' + padL + '" y1="' + laneDividerY + '" x2="' + (W - padR) + '" y2="' + laneDividerY + '" stroke="rgba(120,117,108,0.18)" stroke-width="1" />' +
-        '<line x1="' + padL + '" y1="' + (barBottom + 10) + '" x2="' + (W - padR) + '" y2="' + (barBottom + 10) + '" stroke="rgba(120,117,108,0.22)" stroke-width="1" />'
+    if (isLoss) {
+      const capX = padX + (base.price / scaleMax) * barW;
+      const labelAnchor = capX > 520 ? 'end' : capX < 110 ? 'start' : 'middle';
+      parts.push(
+        `<line x1="${capX.toFixed(1)}" y1="${barY - 8}" x2="${capX.toFixed(1)}" y2="${barY + barH + 10}" stroke="#B84B2A" stroke-width="1.5" stroke-dasharray="3 2.5" />` +
+          `<text x="${capX.toFixed(1)}" y="14" text-anchor="${labelAnchor}" font-size="10.5" font-weight="600" fill="#B84B2A">支付售价封顶线 ${fmtMoney(base.price)}</text>` +
+          `<text x="${(padX + barW).toFixed(1)}" y="78" text-anchor="end" font-size="10.5" font-weight="600" fill="#B84B2A">超支亏损 ${fmtMoney(base.profit)}</text>`
       );
-
-      // Highlight current column spanning both lanes
-      var curIdx = 2;
-      var curColX = padL + curIdx * colW;
-      out.push(
-        '<rect x="' + (curColX + 6).toFixed(1) + '" y="10" width="' + (colW - 12).toFixed(1) + '" height="' + (barBottom + 4) + '" rx="8" fill="rgba(217, 119, 87, 0.08)" stroke="rgba(217, 119, 87, 0.34)" stroke-width="1" />'
+    } else {
+      parts.push(
+        `<text x="${padX}" y="15" text-anchor="start" font-size="10.5" fill="#78756C">¥0</text>` +
+          `<text x="${padX + barW}" y="15" text-anchor="end" font-size="10.5" font-weight="600" fill="#2F6F5B">售价 ${fmtMoney(base.price)} · 净利 ${fmtMoney(base.profit)}</text>`
       );
+    }
 
-      // Zero breakeven horizontal line
-      out.push(
-        '<line x1="' + padL + '" y1="' + zeroY.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + zeroY.toFixed(1) + '" stroke="#57554E" stroke-width="1.35" stroke-dasharray="4 3" />' +
-        '<text x="' + (padL - 8) + '" y="' + (zeroY + 4).toFixed(1) + '" text-anchor="end" font-size="10.5" font-weight="600" font-family="ui-monospace, monospace" fill="#57554E">¥0</text>' +
-        '<text x="' + (W - padR + 7) + '" y="' + (zeroY + 3.5).toFixed(1) + '" text-anchor="start" font-size="9.5" fill="#78756C">盈亏线</text>'
+    svg.innerHTML = parts.join('');
+
+    const legendCards = [
+      { label: '采购成本', value: base.cogsKept, color: '#2F2D29', tone: '' },
+      { label: '退款折损', value: base.refundTotal, color: '#B5ACA0', tone: '' },
+      { label: '付费推广', value: base.ad, color: '#D97757', tone: '' },
+      { label: '物流扣佣', value: base.opsFees, color: '#CFA376', tone: '' },
+      {
+        label: isLoss ? '单笔亏损' : '落袋净利',
+        value: base.profit,
+        color: isLoss ? '#B84B2A' : '#2F6F5B',
+        tone: isLoss ? 'is-neg' : 'is-pos',
+      },
+    ];
+
+    legendEl.replaceChildren(
+      ...legendCards.map((item) => {
+        const card = document.createElement('div');
+        card.className = 'roi-leg-card';
+        const top = document.createElement('div');
+        top.className = 'roi-leg-top';
+        const dot = document.createElement('span');
+        dot.className = 'roi-leg-dot';
+        dot.style.background = item.color;
+        const lbl = document.createElement('span');
+        lbl.textContent = item.label;
+        top.append(dot, lbl);
+
+        const val = document.createElement('div');
+        val.className = `roi-leg-val ${item.tone}`;
+        val.textContent = fmtMoney(item.value);
+
+        const pctEl = document.createElement('div');
+        pctEl.className = 'roi-leg-pct';
+        pctEl.textContent = `${((item.value / base.price) * 100).toFixed(1)}%`;
+
+        card.append(top, val, pctEl);
+        return card;
+      })
+    );
+  }
+
+  function renderSensitivity() {
+    const body = document.getElementById('roi-sensitivity-body');
+    const svg = document.getElementById('roi-sens-svg');
+    const points = calculateRefundSensitivity(state, [-10, -5, 0, 5, 10]);
+
+    if (body) {
+      body.replaceChildren(
+        ...points.map((pt) => {
+          const tr = document.createElement('tr');
+          if (pt.isCurrent) tr.className = 'is-current';
+          const tag = pt.isCurrent
+            ? '（当前）'
+            : pt.delta > 0
+              ? ` (+${pt.delta}pp)`
+              : ` (${pt.delta}pp)`;
+
+          const td1 = document.createElement('td');
+          td1.textContent = `${pt.refund}%${tag}`;
+
+          const td2 = document.createElement('td');
+          td2.className = 'mono';
+          td2.textContent = fmtRoi(pt.realBe) + (Number.isFinite(pt.realBe) ? '×' : '');
+
+          const td3 = document.createElement('td');
+          td3.className = 'mono';
+          td3.style.color = pt.profit >= 0 ? 'var(--positive)' : 'var(--clay-accent)';
+          td3.textContent = fmtMoney(pt.profit);
+
+          const td4 = document.createElement('td');
+          const st = document.createElement('span');
+          st.className = `roi-status ${pt.profit >= 0 ? 'is-good' : 'is-bad'}`;
+          st.textContent = pt.profit >= 0 ? '盈利' : '亏损';
+          td4.appendChild(st);
+
+          tr.append(td1, td2, td3, td4);
+          return tr;
+        })
       );
+    }
 
-      // Bars + profit value labels + x-axis labels
-      var lineCoords = [];
-      points.forEach(function (pt, idx) {
-        var cx = padL + idx * colW + colW / 2;
-        var yVal = yForProfit(pt.profit);
-        var topY = Math.min(zeroY, yVal);
-        var h = Math.max(2, Math.abs(yVal - zeroY));
-        var isPos = pt.profit >= 0;
-        var fill = isPos ? '#2F6F5B' : '#B84B2A';
+    if (!svg) return;
 
-        out.push(
-          '<g>' +
-          '<rect x="' + (cx - barW / 2).toFixed(1) + '" y="' + topY.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="4" fill="' + fill + '" opacity="' + (pt.isCurrent ? '1' : '0.86') + '">' +
-          '<title>退款率 ' + pt.refund + '%：单笔净利 ' + fmtMoney(pt.profit) + '，真实保本 ROI ' + fmtRoi(pt.realBe) + '</title>' +
+    const W = 640;
+    const H = 286;
+    const padL = 52;
+    const padR = 52;
+    const plotW = W - padL - padR;
+
+    const roiTop = 34;
+    const roiBottom = 84;
+    const laneDividerY = 102;
+    const barTop = 122;
+    const barBottom = 244;
+    const barPlotH = barBottom - barTop;
+
+    const profits = points.map((p) => p.profit);
+    const maxP = Math.max(8, ...profits, 0);
+    const minP = Math.min(-8, ...profits, 0);
+    const spanP = maxP - minP || 20;
+    const yMax = maxP + spanP * 0.24;
+    const yMin = minP - spanP * 0.24;
+
+    const yForProfit = (val: number) => barTop + ((yMax - val) / (yMax - yMin)) * barPlotH;
+    const zeroY = yForProfit(0);
+
+    const finiteRois = points.filter((p) => Number.isFinite(p.realBe)).map((p) => p.realBe);
+    let roiMax = finiteRois.length ? Math.max(...finiteRois) : 6;
+    let roiMin = finiteRois.length ? Math.min(...finiteRois) : 1;
+    if (roiMax - roiMin < 0.3) {
+      roiMax += 0.3;
+      roiMin = Math.max(0, roiMin - 0.3);
+    }
+    const yForRoi = (val: number) => {
+      const norm = (val - roiMin) / (roiMax - roiMin);
+      return roiBottom - Math.max(0, Math.min(1, norm)) * (roiBottom - roiTop);
+    };
+
+    const colW = plotW / points.length;
+    const barW = Math.min(54, colW * 0.48);
+    const out: string[] = [];
+
+    out.push(
+      `<text x="${padL - 8}" y="${roiTop + 6}" text-anchor="end" font-size="9.5" font-weight="600" fill="#B84B2A">保本ROI</text>` +
+        `<line x1="${padL}" y1="${laneDividerY}" x2="${W - padR}" y2="${laneDividerY}" stroke="rgba(120,117,108,0.18)" stroke-width="1" />` +
+        `<line x1="${padL}" y1="${barBottom + 10}" x2="${W - padR}" y2="${barBottom + 10}" stroke="rgba(120,117,108,0.22)" stroke-width="1" />`
+    );
+
+    const curColX = padL + 2 * colW;
+    out.push(
+      `<rect x="${(curColX + 6).toFixed(1)}" y="10" width="${(colW - 12).toFixed(1)}" height="${barBottom + 4}" rx="8" fill="rgba(217, 119, 87, 0.08)" stroke="rgba(217, 119, 87, 0.34)" stroke-width="1" />`
+    );
+
+    out.push(
+      `<line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${W - padR}" y2="${zeroY.toFixed(1)}" stroke="#57554E" stroke-width="1.35" stroke-dasharray="4 3" />` +
+        `<text x="${padL - 8}" y="${(zeroY + 4).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="600" font-family="ui-monospace, monospace" fill="#57554E">¥0</text>` +
+        `<text x="${W - padR + 7}" y="${(zeroY + 3.5).toFixed(1)}" text-anchor="start" font-size="9.5" fill="#78756C">盈亏线</text>`
+    );
+
+    const lineCoords: Array<{ x: number; y: number; label: string; isCurrent: boolean }> = [];
+    points.forEach((pt, idx) => {
+      const cx = padL + idx * colW + colW / 2;
+      const yVal = yForProfit(pt.profit);
+      const topY = Math.min(zeroY, yVal);
+      const h = Math.max(2, Math.abs(yVal - zeroY));
+      const isPos = pt.profit >= 0;
+      const fill = isPos ? '#2F6F5B' : '#B84B2A';
+
+      out.push(
+        '<g>' +
+          `<rect x="${(cx - barW / 2).toFixed(1)}" y="${topY.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="4" fill="${fill}" opacity="${pt.isCurrent ? '1' : '0.86'}">` +
+          `<title>退款率 ${pt.refund}%：单笔净利 ${fmtMoney(pt.profit)}，真实保本 ROI ${fmtRoi(pt.realBe)}</title>` +
           '</rect>' +
-          '<text x="' + cx.toFixed(1) + '" y="' + (isPos ? topY - 6 : topY + h + 13).toFixed(1) + '" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="' + fill + '">' +
-          (pt.profit > 0 ? '+' : '') + fmtMoney(pt.profit) +
-          '</text>' +
-          '<text x="' + cx.toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="11.5" font-weight="' + (pt.isCurrent ? '700' : '500') + '" fill="' + (pt.isCurrent ? '#141413' : '#57554E') + '">' +
-          pt.refund + '%' + (pt.isCurrent ? ' · 当前' : '') +
-          '</text>' +
+          `<text x="${cx.toFixed(1)}" y="${(isPos ? topY - 6 : topY + h + 13).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" font-family="ui-monospace, monospace" fill="${fill}">${pt.profit > 0 ? '+' : ''}${fmtMoney(pt.profit)}</text>` +
+          `<text x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="11.5" font-weight="${pt.isCurrent ? '700' : '500'}" fill="${pt.isCurrent ? '#141413' : '#57554E'}">${pt.refund}%${pt.isCurrent ? ' · 当前' : ''}</text>` +
           '</g>'
-        );
+      );
 
-        if (isFinite(pt.realBe)) {
-          lineCoords.push({ x: cx, y: yForRoi(pt.realBe), label: pt.realBe.toFixed(2) + '×', isCurrent: pt.isCurrent });
-        }
-      });
-
-      // Breakeven ROI Polyline + markers in dedicated upper lane
-      if (lineCoords.length >= 2) {
-        var polyPoints = lineCoords.map(function (c) { return c.x.toFixed(1) + ',' + c.y.toFixed(1); }).join(' ');
-        out.push(
-          '<polyline points="' + polyPoints + '" fill="none" stroke="#D97757" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />'
-        );
+      if (Number.isFinite(pt.realBe)) {
+        lineCoords.push({
+          x: cx,
+          y: yForRoi(pt.realBe),
+          label: `${pt.realBe.toFixed(2)}×`,
+          isCurrent: pt.isCurrent,
+        });
       }
+    });
 
-      lineCoords.forEach(function (c) {
-        out.push(
-          '<g>' +
-          '<circle cx="' + c.x.toFixed(1) + '" cy="' + c.y.toFixed(1) + '" r="' + (c.isCurrent ? '4.5' : '3.5') + '" fill="#FAF9F5" stroke="#D97757" stroke-width="2" />' +
-          '<rect x="' + (c.x - 21).toFixed(1) + '" y="' + (c.y - 22).toFixed(1) + '" width="42" height="15" rx="3" fill="#141413" opacity="0.9" />' +
-          '<text x="' + c.x.toFixed(1) + '" y="' + (c.y - 11.5).toFixed(1) + '" text-anchor="middle" font-size="9.5" font-weight="600" font-family="ui-monospace, monospace" fill="#FAF9F5">' + c.label + '</text>' +
-          '</g>'
-        );
-      });
-
-      svg.innerHTML = out.join('');
-    }
-
-    function renderAdvice(base) {
-      var variants = {
-        refund: calc(withRefund(state, -5)),
-        price: calc(Object.assign({}, state, { price: state.price * 1.1 })),
-        cost: calc(Object.assign({}, state, { cost: state.cost * 0.9 })),
-      };
-
-      var deltas = {
-        refund: variants.refund.profit - base.profit,
-        price: variants.price.profit - base.profit,
-        cost: variants.cost.profit - base.profit,
-      };
-
-      var labels = {
-        refund: '把退款率降 5 个百分点',
-        price: '把售价提高 10%',
-        cost: '把采购成本降低 10%',
-      };
-
-      var winner = 'refund';
-      if (deltas.price > deltas[winner]) winner = 'price';
-      if (deltas.cost > deltas[winner]) winner = 'cost';
-
-      ['refund', 'price', 'cost'].forEach(function (key) {
-        var valueEl = document.getElementById('roi-advice-' + key);
-        if (valueEl) {
-          valueEl.textContent = fmtSigned(deltas[key]);
-          valueEl.classList.toggle('is-negative', deltas[key] < 0);
-        }
-        var item = document.querySelector('[data-advice="' + key + '"]');
-        if (item) item.classList.toggle('is-winner', key === winner);
-      });
-
-      var tag = document.getElementById('roi-advice-tag');
-      if (tag) tag.textContent = '优先优化：' + labels[winner];
-
-      var text = document.getElementById('roi-advice-text');
-      if (text) {
-        text.textContent =
-          labels[winner] +
-          '，单笔净利约 ' +
-          fmtSigned(deltas[winner]) +
-          '，是当前边际拉动最大的动作；先把这一项做实，再考虑加预算。';
-      }
-    }
-
-    function render() {
-      var base = calc(state);
-      var profitable = base.profit >= 0;
-
-      var verdict = document.getElementById('roi-verdict');
-      var badge = document.getElementById('roi-verdict-badge');
-      var profitEl = document.getElementById('roi-profit');
-      var profitNote = document.getElementById('roi-profit-note');
-
-      if (verdict) verdict.setAttribute('data-tone', profitable ? 'positive' : 'negative');
-      if (badge) badge.textContent = profitable ? '当前盈利' : '当前亏损';
-      if (profitEl) profitEl.textContent = fmtMoney(base.profit);
-      if (profitNote) {
-        profitNote.textContent = profitable
-          ? '每支付 1 单，扣完退款与真实推广成本后的实收净利'
-          : '每支付 1 单，扣完退款与真实推广成本后仍在亏钱';
-      }
-
-      setText('roi-margin', fmtPct(base.margin));
-      setText('roi-ad-cost', fmtMoney(base.ad));
-      setText('roi-kept-gmv', fmtMoney(base.kept));
-      setText('roi-book-be', fmtRoi(base.bookBe));
-      setText('roi-real-be', fmtRoi(base.realBe));
-      setText('roi-current-roi', state.roi.toFixed(2));
-
-      var gapEl = document.getElementById('roi-roi-gap');
-      if (gapEl) {
-        if (!isFinite(base.realBe)) {
-          gapEl.textContent = '当前模型无法覆盖真实成本';
-        } else {
-          var gap = state.roi - base.realBe;
-          gapEl.textContent =
-            gap >= 0
-              ? '高于真实保本线 ' + gap.toFixed(2)
-              : '低于真实保本线 ' + Math.abs(gap).toFixed(2);
-        }
-      }
-
-      var explainEl = document.getElementById('roi-be-explain');
-      if (explainEl) {
-        var extra = isFinite(base.realBe) && isFinite(base.bookBe) ? base.realBe - base.bookBe : 0;
-        explainEl.textContent =
-          '退款把实收 GMV 从 ' +
-          fmtMoney(state.price) +
-          ' 压到 ' +
-          fmtMoney(base.kept) +
-          '，但推广费仍按支付订单全额支出，所以真实保本 ROI 比账面高出 ' +
-          (isFinite(base.realBe) ? extra.toFixed(2) : '—') +
-          '；当前 ROI ' +
-          state.roi.toFixed(2) +
-          ' 下，每单净利为 ' +
-          fmtMoney(base.profit) +
-          '。';
-      }
-
-      setText('roi-budget-orders', base.ordersPer10k.toFixed(1) + ' 单');
-      setText('roi-budget-gmv', fmtMoney(base.budgetGmv));
-
-      var budgetProfitEl = document.getElementById('roi-budget-profit');
-      if (budgetProfitEl) {
-        budgetProfitEl.textContent = fmtSigned(base.budgetProfit);
-        budgetProfitEl.style.color = base.budgetProfit >= 0 ? 'var(--positive)' : 'var(--clay-accent)';
-      }
-
-      var budgetNote = document.getElementById('roi-budget-note');
-      if (budgetNote) {
-        budgetNote.textContent =
-          base.budgetProfit >= 0
-            ? '按当前 ROI 线性外推，加投 ¥10,000 会放大利润；放量后 ROI 通常衰减，建议按保守值复算。'
-            : '按当前 ROI 线性外推，加投 ¥10,000 会放大亏损；请先优化退款率、售价或成本再放量。';
-      }
-
-      renderFlowChart(base);
-      renderSensitivity();
-      renderAdvice(base);
-    }
-
-    /* ---------- Local Draft Auto-Memory ---------- */
-    function saveDraft() {
-      try {
-        var payload = {
-          inputs: Object.assign({}, state),
-          skuName: skuNameInput ? skuNameInput.value : '',
-          updatedAt: Date.now(),
-        };
-        window.localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
-      } catch (_) {}
-    }
-
-    function loadDraft() {
-      try {
-        var raw = window.localStorage.getItem(DRAFT_KEY);
-        if (!raw) return false;
-        var parsed = JSON.parse(raw);
-        if (parsed && parsed.inputs) {
-          Object.keys(DEFAULTS).forEach(function (k) {
-            var val = Number(parsed.inputs[k]);
-            if (isFinite(val)) state[k] = val;
-          });
-          if (skuNameInput && typeof parsed.skuName === 'string') {
-            skuNameInput.value = parsed.skuName;
-          }
-          return true;
-        }
-      } catch (_) {}
-      return false;
-    }
-
-    /* ---------- Local History (Up to 30 Entries) ---------- */
-    function readHistory() {
-      try {
-        var raw = window.localStorage.getItem(HISTORY_KEY);
-        if (!raw) return [];
-        var list = JSON.parse(raw);
-        return Array.isArray(list) ? list : [];
-      } catch (_) {
-        return [];
-      }
-    }
-
-    function writeHistory(list) {
-      try {
-        window.localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, MAX_HISTORY)));
-      } catch (_) {}
-    }
-
-    function formatTimestamp(ts) {
-      var d = new Date(ts);
-      var pad = function (n) { return String(n).padStart(2, '0'); };
-      return (
-        d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
-        ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
+    if (lineCoords.length >= 2) {
+      const polyPoints = lineCoords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+      out.push(
+        `<polyline points="${polyPoints}" fill="none" stroke="#D97757" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />`
       );
     }
 
-    function renderHistory() {
-      var list = readHistory();
-      var countEl = document.getElementById('roi-history-count');
-      var emptyEl = document.getElementById('roi-history-empty');
-      var wrapEl = document.getElementById('roi-history-table-wrap');
-      var bodyEl = document.getElementById('roi-history-body');
+    lineCoords.forEach((c) => {
+      out.push(
+        '<g>' +
+          `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="${c.isCurrent ? '4.5' : '3.5'}" fill="#FAF9F5" stroke="#D97757" stroke-width="2" />` +
+          `<rect x="${(c.x - 21).toFixed(1)}" y="${(c.y - 22).toFixed(1)}" width="42" height="15" rx="3" fill="#141413" opacity="0.9" />` +
+          `<text x="${c.x.toFixed(1)}" y="${(c.y - 11.5).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="600" font-family="ui-monospace, monospace" fill="#FAF9F5">${c.label}</text>` +
+          '</g>'
+      );
+    });
 
-      if (countEl) countEl.textContent = list.length + ' / ' + MAX_HISTORY;
-      if (clearHistoryBtn) clearHistoryBtn.hidden = list.length === 0;
-      if (emptyEl) emptyEl.hidden = list.length > 0;
-      if (wrapEl) wrapEl.hidden = list.length === 0;
-      if (!bodyEl) return;
+    svg.innerHTML = out.join('');
+  }
 
-      bodyEl.innerHTML = list
-        .map(function (entry) {
-          var o = entry.outputs || {};
-          var inp = entry.inputs || {};
-          var pCls = o.profit >= 0 ? 'hist-val-pos' : 'hist-val-neg';
-          var bCls = o.budgetProfit >= 0 ? 'hist-val-pos' : 'hist-val-neg';
-          var beLabel = o.realBe === null || !isFinite(o.realBe) ? '无法保本' : Number(o.realBe).toFixed(2) + '×';
-          return (
-            '<tr>' +
-            '  <td><span class="hist-sku">' + esc(entry.name || '未命名测算') + '</span><span class="hist-time">' + esc(formatTimestamp(entry.savedAt)) + '</span></td>' +
-            '  <td data-label="核心参数"><span class="hist-params">售 ¥' + esc(inp.price) + ' · 本 ¥' + esc(inp.cost) + ' · 退 ' + esc(inp.refund) + '% · ROI ' + esc(inp.roi) + '×</span></td>' +
-            '  <td data-label="单笔净利" class="' + pCls + '">' + fmtMoney(Number(o.profit) || 0) + '</td>' +
-            '  <td data-label="有效净利率" class="mono">' + fmtPct(Number(o.margin) || 0) + '</td>' +
-            '  <td data-label="真实保本 ROI" class="mono">' + beLabel + '</td>' +
-            '  <td data-label="加投 ¥10,000 净利" class="' + bCls + '">' + fmtSigned(Number(o.budgetProfit) || 0) + '</td>' +
-            '  <td data-label="操作">' +
-            '    <div class="hist-actions">' +
-            '      <button type="button" class="hist-btn is-apply" data-history-apply="' + esc(entry.id) + '">回填参数</button>' +
-            '      <button type="button" class="hist-btn is-del" data-history-del="' + esc(entry.id) + '">删除</button>' +
-            '    </div>' +
-            '  </td>' +
-            '</tr>'
-          );
-        })
-        .join('');
+  function renderAdvice() {
+    const { winner, deltas, labels } = calculatePriorityMoves(state);
+    (['refund', 'price', 'cost'] as const).forEach((key) => {
+      const valueEl = document.getElementById(`roi-advice-${key}`);
+      if (valueEl) {
+        valueEl.textContent = fmtSigned(deltas[key]);
+        valueEl.classList.toggle('is-negative', deltas[key] < 0);
+      }
+      const item = document.querySelector(`[data-advice="${key}"]`);
+      if (item) item.classList.toggle('is-winner', key === winner);
+    });
+
+    setText('roi-advice-tag', `优先优化：${labels[winner]}`);
+    setText(
+      'roi-advice-text',
+      `${labels[winner]}，单笔净利约 ${fmtSigned(deltas[winner])}，是当前边际拉动最大的动作；先把这一项做实，再考虑加预算。`
+    );
+  }
+
+  function render() {
+    const base = calculateRoi(state);
+    const profitable = base.profit >= 0;
+
+    const verdict = document.getElementById('roi-verdict');
+    if (verdict) verdict.setAttribute('data-tone', profitable ? 'positive' : 'negative');
+    setText('roi-verdict-badge', profitable ? '当前盈利' : '当前亏损');
+    setText('roi-profit', fmtMoney(base.profit));
+    setText(
+      'roi-profit-note',
+      profitable
+        ? '每支付 1 单，扣完退款与真实推广成本后的实收净利'
+        : '每支付 1 单，扣完退款与真实推广成本后仍在亏钱'
+    );
+
+    setText('roi-margin', fmtPct(base.margin));
+    setText('roi-ad-cost', fmtMoney(base.ad));
+    setText('roi-kept-gmv', fmtMoney(base.kept));
+    setText('roi-book-be', fmtRoi(base.bookBe));
+    setText('roi-real-be', fmtRoi(base.realBe));
+    setText('roi-current-roi', state.roi.toFixed(2));
+
+    if (!Number.isFinite(base.realBe)) {
+      setText('roi-roi-gap', '当前模型无法覆盖真实成本');
+    } else {
+      const gap = state.roi - base.realBe;
+      setText(
+        'roi-roi-gap',
+        gap >= 0
+          ? `高于真实保本线 ${gap.toFixed(2)}`
+          : `低于真实保本线 ${Math.abs(gap).toFixed(2)}`
+      );
     }
 
-    function clearPresetState() {
-      presetBtns.forEach(function (btn) {
-        btn.classList.remove('is-active');
-      });
+    const extra = Number.isFinite(base.realBe) && Number.isFinite(base.bookBe) ? base.realBe - base.bookBe : 0;
+    setText(
+      'roi-be-explain',
+      `退款把实收 GMV 从 ${fmtMoney(state.price)} 压到 ${fmtMoney(base.kept)}，但推广费仍按支付订单全额支出，所以真实保本 ROI 比账面高出 ${Number.isFinite(base.realBe) ? extra.toFixed(2) : '—'}；当前 ROI ${state.roi.toFixed(2)} 下，每单净利为 ${fmtMoney(base.profit)}。`
+    );
+
+    setText('roi-budget-orders', `${base.ordersPer10k.toFixed(1)} 单`);
+    setText('roi-budget-gmv', fmtMoney(base.budgetGmv));
+
+    const budgetProfitEl = document.getElementById('roi-budget-profit');
+    if (budgetProfitEl) {
+      budgetProfitEl.textContent = fmtSigned(base.budgetProfit);
+      budgetProfitEl.style.color = base.budgetProfit >= 0 ? 'var(--positive)' : 'var(--clay-accent)';
     }
 
-    function clampInput(input, writeBack) {
-      var key = input.getAttribute('data-key');
-      if (!key) return;
-      var raw = parseFloat(input.value);
-      if (!isFinite(raw)) {
-        if (writeBack) {
-          input.value = String(state[key]);
+    setText(
+      'roi-budget-note',
+      base.budgetProfit >= 0
+        ? '按当前 ROI 线性外推，加投 ¥10,000 会放大利润；放量后 ROI 通常衰减，建议按保守值复算。'
+        : '按当前 ROI 线性外推，加投 ¥10,000 会放大亏损；请先优化退款率、售价或成本再放量。'
+    );
+
+    renderFlowChart(base);
+    renderSensitivity();
+    renderAdvice();
+  }
+
+  function saveDraft() {
+    try {
+      const payload = {
+        inputs: { ...state },
+        skuName: skuNameInput ? skuNameInput.value : '',
+        updatedAt: Date.now(),
+      };
+      window.localStorage.setItem(DRAFT_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore
+    }
+  }
+
+  function loadDraft(): boolean {
+    try {
+      const raw = window.localStorage.getItem(DRAFT_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw) as { inputs?: Partial<RoiInput>; skuName?: string };
+      if (parsed && parsed.inputs) {
+        state = sanitizeRoiInput(parsed.inputs);
+        if (skuNameInput && typeof parsed.skuName === 'string') {
+          skuNameInput.value = parsed.skuName;
         }
-        return;
+        return true;
       }
-      var min = parseFloat(input.getAttribute('min'));
-      var max = parseFloat(input.getAttribute('max'));
-      var clamped = raw;
-      if (isFinite(min)) clamped = Math.max(min, clamped);
-      if (isFinite(max)) clamped = Math.min(max, clamped);
+    } catch {
+      // ignore
+    }
+    return false;
+  }
 
-      state[key] = clamped;
-      if (writeBack && clamped !== raw) {
-        input.value = String(clamped);
-      }
-      clearPresetState();
+  function readHistory(): RoiHistoryEntry[] {
+    try {
+      const raw = window.localStorage.getItem(HISTORY_KEY);
+      if (!raw) return [];
+      const list = JSON.parse(raw);
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeHistory(list: RoiHistoryEntry[]) {
+    try {
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, MAX_HISTORY)));
+    } catch {
+      // ignore
+    }
+  }
+
+  function formatTimestamp(ts: number): string {
+    const d = new Date(ts);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function renderHistory() {
+    const list = readHistory();
+    const countEl = document.getElementById('roi-history-count');
+    const emptyEl = document.getElementById('roi-history-empty');
+    const wrapEl = document.getElementById('roi-history-table-wrap');
+    const bodyEl = document.getElementById('roi-history-body');
+
+    if (countEl) countEl.textContent = `${list.length} / ${MAX_HISTORY}`;
+    if (clearHistoryBtn) clearHistoryBtn.hidden = list.length === 0;
+    if (emptyEl) emptyEl.hidden = list.length > 0;
+    if (wrapEl) wrapEl.hidden = list.length === 0;
+    if (!bodyEl) return;
+
+    bodyEl.replaceChildren(
+      ...list.map((entry) => {
+        const o = entry.outputs || { profit: 0, margin: 0, realBe: null, budgetProfit: 0 };
+        const inp = entry.inputs || ROI_DEFAULTS;
+        const tr = document.createElement('tr');
+
+        const tdName = document.createElement('td');
+        const skuSpan = document.createElement('span');
+        skuSpan.className = 'hist-sku';
+        skuSpan.textContent = entry.name || '未命名测算';
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'hist-time';
+        timeSpan.textContent = formatTimestamp(entry.savedAt);
+        tdName.append(skuSpan, timeSpan);
+
+        const tdParams = document.createElement('td');
+        tdParams.setAttribute('data-label', '核心参数');
+        const paramsSpan = document.createElement('span');
+        paramsSpan.className = 'hist-params';
+        paramsSpan.textContent = `售 ¥${inp.price} · 本 ¥${inp.cost} · 退 ${inp.refund}% · ROI ${inp.roi}×`;
+        tdParams.appendChild(paramsSpan);
+
+        const tdProfit = document.createElement('td');
+        tdProfit.setAttribute('data-label', '单笔净利');
+        tdProfit.className = o.profit >= 0 ? 'hist-val-pos' : 'hist-val-neg';
+        tdProfit.textContent = fmtMoney(Number(o.profit) || 0);
+
+        const tdMargin = document.createElement('td');
+        tdMargin.setAttribute('data-label', '有效净利率');
+        tdMargin.className = 'mono';
+        tdMargin.textContent = fmtPct(Number(o.margin) || 0);
+
+        const tdBe = document.createElement('td');
+        tdBe.setAttribute('data-label', '真实保本 ROI');
+        tdBe.className = 'mono';
+        tdBe.textContent =
+          o.realBe === null || !Number.isFinite(o.realBe)
+            ? '无法保本'
+            : `${Number(o.realBe).toFixed(2)}×`;
+
+        const tdBudget = document.createElement('td');
+        tdBudget.setAttribute('data-label', '加投 ¥10,000 净利');
+        tdBudget.className = o.budgetProfit >= 0 ? 'hist-val-pos' : 'hist-val-neg';
+        tdBudget.textContent = fmtSigned(Number(o.budgetProfit) || 0);
+
+        const tdAct = document.createElement('td');
+        tdAct.setAttribute('data-label', '操作');
+        const acts = document.createElement('div');
+        acts.className = 'hist-actions';
+
+        const applyBtn = document.createElement('button');
+        applyBtn.type = 'button';
+        applyBtn.className = 'hist-btn is-apply';
+        applyBtn.dataset.historyApply = entry.id;
+        applyBtn.textContent = '回填参数';
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'hist-btn is-del';
+        delBtn.dataset.historyDel = entry.id;
+        delBtn.textContent = '删除';
+
+        acts.append(applyBtn, delBtn);
+        tdAct.appendChild(acts);
+
+        tr.append(tdName, tdParams, tdProfit, tdMargin, tdBe, tdBudget, tdAct);
+        return tr;
+      })
+    );
+  }
+
+  function clearPresetState() {
+    presetBtns.forEach((btn) => btn.classList.remove('is-active'));
+  }
+
+  function clampInput(input: HTMLInputElement, writeBack: boolean) {
+    const key = input.getAttribute('data-key') as keyof RoiInput | null;
+    if (!key) return;
+    const raw = Number.parseFloat(input.value);
+    if (!Number.isFinite(raw)) {
+      if (writeBack) input.value = String(state[key]);
+      return;
+    }
+    const min = Number.parseFloat(input.getAttribute('min') || '');
+    const max = Number.parseFloat(input.getAttribute('max') || '');
+    let clamped = raw;
+    if (Number.isFinite(min)) clamped = Math.max(min, clamped);
+    if (Number.isFinite(max)) clamped = Math.min(max, clamped);
+
+    state[key] = clamped;
+    if (writeBack && clamped !== raw) input.value = String(clamped);
+    clearPresetState();
+    saveDraft();
+    render();
+  }
+
+  numberInputs.forEach((input) => {
+    input.addEventListener('input', () => clampInput(input, false));
+    input.addEventListener('change', () => clampInput(input, true));
+    input.addEventListener('blur', () => clampInput(input, true));
+  });
+
+  skuNameInput?.addEventListener('input', saveDraft);
+
+  presetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-preset') as RoiPreset['id'] | null;
+      const preset = id ? ROI_PRESETS[id] : null;
+      if (!preset) return;
+      state = { ...preset.values };
+      if (skuNameInput) skuNameInput.value = preset.name;
+      syncAllInputs();
+      presetBtns.forEach((other) => other.classList.toggle('is-active', other === btn));
       saveDraft();
       render();
-    }
-
-    numberInputs.forEach(function (input) {
-      input.addEventListener('input', function () {
-        clampInput(input, false);
-      });
-      input.addEventListener('change', function () {
-        clampInput(input, true);
-      });
-      input.addEventListener('blur', function () {
-        clampInput(input, true);
-      });
     });
+  });
 
-    if (skuNameInput) {
-      skuNameInput.addEventListener('input', saveDraft);
-    }
+  resetBtn?.addEventListener('click', () => {
+    state = { ...ROI_DEFAULTS };
+    if (skuNameInput) skuNameInput.value = '';
+    syncAllInputs();
+    clearPresetState();
+    saveDraft();
+    render();
+    notify('已恢复默认测算参数');
+  });
 
-    presetBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-preset');
-        var preset = id ? PRESETS[id] : null;
-        if (!preset) return;
-        state = Object.assign({}, preset.values);
-        if (skuNameInput) skuNameInput.value = preset.name;
-        syncAllInputs();
-        presetBtns.forEach(function (other) {
-          other.classList.toggle('is-active', other === btn);
-        });
-        saveDraft();
-        render();
-      });
-    });
+  saveBtn?.addEventListener('click', () => {
+    const base = calculateRoi(state);
+    const list = readHistory();
+    const name =
+      skuNameInput && skuNameInput.value.trim()
+        ? skuNameInput.value.trim()
+        : `SKU 测算 #${list.length + 1}（¥${state.price} / 退${state.refund}%）`;
 
-    if (resetBtn) {
-      resetBtn.addEventListener('click', function () {
-        state = Object.assign({}, DEFAULTS);
-        if (skuNameInput) skuNameInput.value = '';
+    const entry: RoiHistoryEntry = {
+      id: `roi_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      savedAt: Date.now(),
+      inputs: { ...state },
+      outputs: {
+        profit: Number(base.profit.toFixed(2)),
+        margin: Number(base.margin.toFixed(1)),
+        realBe: Number.isFinite(base.realBe) ? Number(base.realBe.toFixed(2)) : null,
+        budgetProfit: Number(base.budgetProfit.toFixed(2)),
+      },
+    };
+
+    list.unshift(entry);
+    writeHistory(list);
+    renderHistory();
+    notify(`已保存测算「${name}」到本机历史记录`);
+  });
+
+  clearHistoryBtn?.addEventListener('click', () => {
+    writeHistory([]);
+    renderHistory();
+    notify('已清空本机历史测算记录');
+  });
+
+  document.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+
+    const applyBtn = target.closest('[data-history-apply]');
+    if (applyBtn) {
+      const applyId = applyBtn.getAttribute('data-history-apply');
+      const found = readHistory().find((item) => item.id === applyId);
+      if (found && found.inputs) {
+        state = sanitizeRoiInput(found.inputs);
+        if (skuNameInput) skuNameInput.value = found.name || '';
         syncAllInputs();
         clearPresetState();
         saveDraft();
         render();
-        if (typeof window.__ecomToast === 'function') {
-          window.__ecomToast('已恢复默认测算参数');
-        }
-      });
-    }
-
-    if (saveBtn) {
-      saveBtn.addEventListener('click', function () {
-        var base = calc(state);
-        var list = readHistory();
-        var name = skuNameInput && skuNameInput.value.trim()
-          ? skuNameInput.value.trim()
-          : 'SKU 测算 #' + (list.length + 1) + '（¥' + state.price + ' / 退' + state.refund + '%）';
-
-        var entry = {
-          id: 'roi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          name: name,
-          savedAt: Date.now(),
-          inputs: Object.assign({}, state),
-          outputs: {
-            profit: Number(base.profit.toFixed(2)),
-            margin: Number(base.margin.toFixed(1)),
-            realBe: isFinite(base.realBe) ? Number(base.realBe.toFixed(2)) : null,
-            budgetProfit: Number(base.budgetProfit.toFixed(2)),
-          },
-        };
-
-        list.unshift(entry);
-        writeHistory(list);
-        renderHistory();
-        if (typeof window.__ecomToast === 'function') {
-          window.__ecomToast('已保存测算「' + name + '」到本机历史记录');
-        }
-      });
-    }
-
-    if (clearHistoryBtn) {
-      clearHistoryBtn.addEventListener('click', function () {
-        writeHistory([]);
-        renderHistory();
-        if (typeof window.__ecomToast === 'function') {
-          window.__ecomToast('已清空本机历史测算记录');
-        }
-      });
-    }
-
-    document.addEventListener('click', function (e) {
-      var target = e.target;
-      if (!(target instanceof Element)) return;
-
-      var applyBtn = target.closest('[data-history-apply]');
-      if (applyBtn) {
-        var applyId = applyBtn.getAttribute('data-history-apply');
-        var list = readHistory();
-        var found = list.find(function (item) { return item.id === applyId; });
-        if (found && found.inputs) {
-          state = Object.assign({}, DEFAULTS, found.inputs);
-          if (skuNameInput) skuNameInput.value = found.name || '';
-          syncAllInputs();
-          clearPresetState();
-          saveDraft();
-          render();
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-          if (typeof window.__ecomToast === 'function') {
-            window.__ecomToast('已回填「' + (found.name || '历史记录') + '」的参数');
-          }
-        }
-        return;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        notify(`已回填「${found.name || '历史记录'}」的参数`);
       }
-
-      var delBtn = target.closest('[data-history-del]');
-      if (delBtn) {
-        var delId = delBtn.getAttribute('data-history-del');
-        var filtered = readHistory().filter(function (item) { return item.id !== delId; });
-        writeHistory(filtered);
-        renderHistory();
-        if (typeof window.__ecomToast === 'function') {
-          window.__ecomToast('已删除该条历史测算');
-        }
-      }
-    });
-
-    var restored = loadDraft();
-    syncAllInputs();
-    if (restored && draftStatusEl) {
-      draftStatusEl.textContent = '已自动恢复上次输入草稿';
-      draftStatusEl.classList.add('is-restored');
+      return;
     }
-    render();
-    renderHistory();
-  })();
+
+    const delBtn = target.closest('[data-history-del]');
+    if (delBtn) {
+      const delId = delBtn.getAttribute('data-history-del');
+      const filtered = readHistory().filter((item) => item.id !== delId);
+      writeHistory(filtered);
+      renderHistory();
+      notify('已删除该条历史测算');
+    }
+  });
+
+  const restored = loadDraft();
+  syncAllInputs();
+  if (restored && draftStatusEl) {
+    draftStatusEl.textContent = '已自动恢复上次输入草稿';
+    draftStatusEl.classList.add('is-restored');
+  }
+  render();
+  renderHistory();
 </script>

@@ -10,12 +10,12 @@ import { withBase } from '../lib/site';
 interface Props {
   title?: string;
   description?: string;
-  activeNav?: 'today' | 'arsenal' | 'cli' | 'try';
+  activeNav?: 'today' | 'articles' | 'tools' | 'arsenal' | 'cli' | 'try';
 }
 
 const {
   title,
-  description = '趣策库（quceku.app）— 面向一线电商人的降噪内参、30 秒脱敏试玩工具、同类破局切片与本机工具夹。',
+  description = '趣策库（quceku.app）— 省时发现完整长文、实用小工具与本机 AI 工作流。',
   activeNav = 'today',
 } = Astro.props;
 
@@ -23,7 +23,7 @@ const fullTitle = title
   ? title.includes('趣策库')
     ? title
     : `${title} · 趣策库 (quceku.app)`
-  : '趣策库 · 个人防掉队内参、30 秒脱敏试玩工具与本机工具夹';
+  : '趣策库 · 完整长文、实用小工具与本机 AI 工作流';
 
 const canonicalUrl = Astro.site
   ? new URL(withBase(Astro.url.pathname), Astro.site).toString()

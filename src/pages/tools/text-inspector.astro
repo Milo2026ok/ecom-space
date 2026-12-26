@@ -1,0 +1,610 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { V2_PRIVACY_STATEMENT } from '../../data/v2';
+import { DEFAULT_BANNED_TERMS, DEFAULT_CLICHE_TERMS } from '../../lib/tools/text-inspector';
+import { withBase } from '../../lib/site';
+
+const defaultBannedStr = DEFAULT_BANNED_TERMS.join('，');
+const defaultClicheStr = DEFAULT_CLICHE_TERMS.join('，');
+---
+
+<BaseLayout
+  title="文案去套话与字数核验 · 违禁词高亮与长文行级对比"
+  description="实时统计中英字数、段落与预计阅读时长，自定义违禁词、套话与替换词高亮检查，支持两版长文行级 Diff 差异对比。"
+  activeNav="tools"
+>
+  <div class="container ti-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/tools/')}>小工具</a>
+      <span>/</span>
+      <span>文案去套话与字数核验</span>
+    </nav>
+
+    <header class="ti-head">
+      <div class="ti-head-row">
+        <div>
+          <span class="kicker">TEXT INSPECTOR &amp; DIFF · 浏览器本机运算</span>
+          <h1 class="ti-title">文案去套话与字数核验</h1>
+          <p class="ti-lead">
+            实时统计中英字数、段落与阅读时长，排查极限违禁词与空话套话并高亮定位，支持一键批量替换及两版长文行级差异对比。{V2_PRIVACY_STATEMENT}。
+          </p>
+        </div>
+        <div class="ti-head-actions">
+          <button
+            type="button"
+            class="v1-btn v1-btn-sm"
+            data-save-tool="text-inspector"
+            data-label-default="收藏到工具夹"
+            data-label-saved="已收藏到工具夹"
+            aria-pressed="false"
+          >
+            收藏到工具夹
+          </button>
+          <a href={withBase('/tools/')} class="v1-btn v1-btn-sm v1-btn-subtle">全部小工具</a>
+        </div>
+      </div>
+
+      <div class="ti-mode-tabs" role="tablist" aria-label="切换核验或对比模式">
+        <button type="button" class="v1-btn v1-btn-sm is-active" role="tab" aria-selected="true" data-ti-mode="inspect">
+          字数统计与词表核验
+        </button>
+        <button type="button" class="v1-btn v1-btn-sm" role="tab" aria-selected="false" data-ti-mode="diff">
+          两版长文行级对比 (Diff)
+        </button>
+      </div>
+    </header>
+
+    <!-- MODE 1: 字数与违禁词/套话检查 -->
+    <section id="ti-panel-inspect">
+      <!-- 实时统计条 -->
+      <div class="ti-stats-grid tabular-nums" aria-live="polite">
+        <div class="ti-stat"><span>汉字数</span><strong id="ti-s-cjk" class="mono">0</strong></div>
+        <div class="ti-stat"><span>英文词数</span><strong id="ti-s-en" class="mono">0</strong></div>
+        <div class="ti-stat"><span>总字符（不含空白）</span><strong id="ti-s-chars" class="mono">0</strong></div>
+        <div class="ti-stat"><span>段落 / 句子</span><strong id="ti-s-para" class="mono">0 / 0</strong></div>
+        <div class="ti-stat"><span>预计阅读时长</span><strong id="ti-s-read" class="mono">0 分钟</strong></div>
+      </div>
+
+      <div class="ti-grid-2">
+        <div class="ti-panel">
+          <div class="ti-panel-head">
+            <span class="kicker">DRAFT · 待核验正文</span>
+            <div class="ti-inline-btns">
+              <button type="button" id="ti-apply-replace" class="v1-btn v1-btn-sm v1-btn-primary">一键执行替换</button>
+              <button type="button" id="ti-copy-draft" class="v1-btn v1-btn-sm">复制正文</button>
+              <button type="button" id="ti-load-sample" class="v1-btn v1-btn-sm v1-btn-subtle">示例</button>
+            </div>
+          </div>
+          <textarea
+            id="ti-draft"
+            class="ti-textarea"
+            rows="12"
+            placeholder="粘贴你的商品详情文案、文章草稿或汇报正文..."
+          ></textarea>
+
+          <!-- 词表配置 -->
+          <div class="ti-rules">
+            <label class="ti-rule-field">
+              <span>自定义违禁 / 极限词（逗号或换行分隔）</span>
+              <textarea id="ti-banned-in" class="ti-rule-input" rows="2">{defaultBannedStr}</textarea>
+            </label>
+            <label class="ti-rule-field">
+              <span>套话 / 空话词表（逗号或换行分隔）</span>
+              <textarea id="ti-cliche-in" class="ti-rule-input" rows="2">{defaultClicheStr}</textarea>
+            </label>
+            <label class="ti-rule-field">
+              <span>批量替换规则（每行一条：旧词 =&gt; 新词）</span>
+              <textarea id="ti-replace-in" class="ti-rule-input mono" rows="2">赋能 =&gt; 帮助&#10;抓手 =&gt; 切入点</textarea>
+            </label>
+          </div>
+        </div>
+
+        <div class="ti-panel">
+          <div class="ti-panel-head">
+            <span class="kicker">HIGHLIGHT · 实时命中与高亮定位</span>
+            <div class="ti-hit-badges mono tabular-nums">
+              <span id="ti-hit-banned" class="v1-tag v1-tag-warn">违禁 0</span>
+              <span id="ti-hit-cliche" class="v1-tag v1-tag-clay">套话 0</span>
+              <span id="ti-hit-replace" class="v1-tag v1-tag-good">可替换 0</span>
+            </div>
+          </div>
+
+          <div id="ti-summary-chips" class="ti-summary-chips"></div>
+          <div id="ti-highlight-view" class="ti-highlight-view"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODE 2: 两版长文行级 Diff -->
+    <section id="ti-panel-diff" hidden>
+      <div class="ti-grid-2">
+        <div class="ti-panel">
+          <div class="ti-panel-head">
+            <span class="kicker">VERSION A · 旧版正文</span>
+            <button type="button" id="ti-diff-sample" class="v1-btn v1-btn-sm">载入对比示例</button>
+          </div>
+          <textarea id="ti-diff-a" class="ti-textarea" rows="9" placeholder="粘贴修改前的版本..."></textarea>
+        </div>
+        <div class="ti-panel">
+          <div class="ti-panel-head">
+            <span class="kicker">VERSION B · 新版正文</span>
+            <span id="ti-diff-stats" class="v1-tag mono tabular-nums">+0 / -0</span>
+          </div>
+          <textarea id="ti-diff-b" class="ti-textarea" rows="9" placeholder="粘贴修改后的版本..."></textarea>
+        </div>
+      </div>
+
+      <div class="ti-diff-view mono" id="ti-diff-view"></div>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .ti-page {
+    padding-top: 28px;
+    padding-bottom: 64px;
+  }
+
+  .ti-head {
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 22px;
+  }
+
+  .ti-head-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .ti-title {
+    margin: 8px 0 8px;
+    font-family: var(--font-serif);
+    font-size: clamp(24px, 3vw, 34px);
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .ti-lead {
+    margin: 0;
+    max-width: 72ch;
+    font-size: 14.5px;
+    color: var(--ink-2);
+    line-height: 1.66;
+  }
+
+  .ti-head-actions,
+  .ti-inline-btns,
+  .ti-hit-badges {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .ti-mode-tabs {
+    margin-top: 16px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .ti-mode-tabs .is-active {
+    background: var(--ink);
+    color: var(--ink-inverse);
+    border-color: var(--ink);
+  }
+
+  .ti-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .ti-stat {
+    padding: 12px 14px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .ti-stat span {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .ti-stat strong {
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .ti-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+
+  .ti-panel {
+    padding: 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .ti-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .ti-textarea,
+  .ti-rule-input {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13.5px;
+    line-height: 1.66;
+    resize: vertical;
+  }
+
+  .ti-rule-input {
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .ti-rules {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .ti-rule-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .ti-summary-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ti-highlight-view {
+    padding: 14px 16px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    font-size: 14px;
+    line-height: 1.78;
+    color: var(--ink);
+    white-space: pre-wrap;
+    word-break: break-word;
+    min-height: 240px;
+  }
+
+  :global(.ti-mark-banned) {
+    background: rgba(158, 52, 34, 0.18);
+    color: var(--warn);
+    padding: 1px 3px;
+    border-radius: 3px;
+    font-weight: 600;
+  }
+
+  :global(.ti-mark-cliche) {
+    background: rgba(217, 119, 87, 0.22);
+    color: var(--clay-accent);
+    padding: 1px 3px;
+    border-radius: 3px;
+    font-weight: 500;
+  }
+
+  :global(.ti-mark-replace) {
+    background: rgba(47, 111, 91, 0.16);
+    color: var(--positive);
+    padding: 1px 3px;
+    border-radius: 3px;
+    text-decoration: underline;
+  }
+
+  .ti-diff-view {
+    margin-top: 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    overflow-x: auto;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+
+  :global(.ti-diff-line) {
+    display: grid;
+    grid-template-columns: 44px 44px 22px minmax(0, 1fr);
+    gap: 6px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--line);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  :global(.ti-diff-line:last-child) {
+    border-bottom: none;
+  }
+
+  :global(.ti-diff-line.is-add) {
+    background: rgba(47, 111, 91, 0.1);
+    color: var(--positive);
+  }
+
+  :global(.ti-diff-line.is-remove) {
+    background: rgba(158, 52, 34, 0.09);
+    color: var(--warn);
+  }
+
+  :global(.ti-diff-ln) {
+    color: var(--ink-3);
+    text-align: right;
+    user-select: none;
+    font-size: 11.5px;
+  }
+
+  @media (max-width: 860px) {
+    .ti-stats-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ti-grid-2 {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  import {
+    analyzeTextStats,
+    applyTextReplacements,
+    diffTextLines,
+    inspectTextRules,
+    parseReplacementRules,
+    parseTermList,
+  } from '../../lib/tools/text-inspector';
+
+  const SAMPLE_DRAFT = [
+    '这款秋季针织开衫采用新疆长绒棉，通过精细织法赋能日常通勤穿搭，打造全网最低的性价比体验。',
+    '',
+    '我们的核心抓手是把版型与面料的底层逻辑打通，绝对显瘦、第一眼就有高级感，洗完百分百不起球。',
+  ].join('\n');
+
+  const SAMPLE_DIFF_A = [
+    '把退货损失拆到款号和尺码，先止血再放量。',
+    '多数团队每天盯总退货率，却找不到真实亏损来源。',
+    '建议每周三统一核对一次逆向成本表。',
+  ].join('\n');
+
+  const SAMPLE_DIFF_B = [
+    '把退货损失拆到款号、颜色和尺码，先止血再放量。',
+    '多数团队每天盯总退货率，却找不到真实亏损来源。',
+    '先停掉单件净利为负的引流款，再把预算挪给高留存款。',
+    '建议每周一早会前核对一次逆向成本表。',
+  ].join('\n');
+
+  const draftEl = document.getElementById('ti-draft') as HTMLTextAreaElement | null;
+  const bannedEl = document.getElementById('ti-banned-in') as HTMLTextAreaElement | null;
+  const clicheEl = document.getElementById('ti-cliche-in') as HTMLTextAreaElement | null;
+  const replaceEl = document.getElementById('ti-replace-in') as HTMLTextAreaElement | null;
+  const summaryChipsEl = document.getElementById('ti-summary-chips');
+  const highlightEl = document.getElementById('ti-highlight-view');
+
+  const diffAEl = document.getElementById('ti-diff-a') as HTMLTextAreaElement | null;
+  const diffBEl = document.getElementById('ti-diff-b') as HTMLTextAreaElement | null;
+  const diffStatsEl = document.getElementById('ti-diff-stats');
+  const diffViewEl = document.getElementById('ti-diff-view');
+
+  function setText(id: string, text: string) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
+  function toast(msg: string) {
+    const w = window as unknown as { __qucekuToast?: (m: string) => void };
+    if (typeof w.__qucekuToast === 'function') w.__qucekuToast(msg);
+  }
+
+  function renderInspect() {
+    const text = draftEl?.value || '';
+    const stats = analyzeTextStats(text);
+
+    setText('ti-s-cjk', String(stats.cjkChars));
+    setText('ti-s-en', String(stats.latinWords));
+    setText('ti-s-chars', String(stats.totalCharsNoSpaces));
+    setText('ti-s-para', `${stats.paragraphs} / ${stats.sentences}`);
+    setText('ti-s-read', `${stats.readingMinutes} 分钟`);
+
+    const bannedTerms = parseTermList(bannedEl?.value || '');
+    const clicheTerms = parseTermList(clicheEl?.value || '');
+    const replacements = parseReplacementRules(replaceEl?.value || '');
+
+    const report = inspectTextRules(text, { bannedTerms, clicheTerms, replacements });
+    setText('ti-hit-banned', `违禁 ${report.bannedHits}`);
+    setText('ti-hit-cliche', `套话 ${report.clicheHits}`);
+    setText('ti-hit-replace', `可替换 ${report.replaceHits}`);
+
+    if (summaryChipsEl) {
+      if (!report.countsByTerm.length) {
+        const clean = document.createElement('span');
+        clean.className = 'v1-tag v1-tag-good';
+        clean.textContent = text.trim() ? '未命中任何违禁词或套话' : '输入正文后自动检查';
+        summaryChipsEl.replaceChildren(clean);
+      } else {
+        summaryChipsEl.replaceChildren(
+          ...report.countsByTerm.map((item) => {
+            const chip = document.createElement('span');
+            chip.className =
+              'v1-tag ' +
+              (item.kind === 'banned'
+                ? 'v1-tag-warn'
+                : item.kind === 'cliche'
+                  ? 'v1-tag-clay'
+                  : 'v1-tag-good');
+            chip.textContent =
+              item.kind === 'replace'
+                ? `${item.term} → ${item.replacement} (×${item.count})`
+                : `${item.term} ×${item.count}`;
+            return chip;
+          })
+        );
+      }
+    }
+
+    if (highlightEl) {
+      if (!text) {
+        highlightEl.textContent = '在左侧输入或粘贴文本，此处将实时高亮显示命中的词条。';
+        return;
+      }
+
+      // Build non-overlapping highlighted ranges using pure DOM APIs
+      const frag = document.createDocumentFragment();
+      let cursor = 0;
+      for (const m of report.matches) {
+        if (m.index < cursor) continue;
+        if (m.index > cursor) {
+          frag.appendChild(document.createTextNode(text.slice(cursor, m.index)));
+        }
+        const mark = document.createElement('mark');
+        mark.className =
+          m.kind === 'banned'
+            ? 'ti-mark-banned'
+            : m.kind === 'cliche'
+              ? 'ti-mark-cliche'
+              : 'ti-mark-replace';
+        mark.textContent = text.slice(m.index, m.index + m.length);
+        if (m.kind === 'replace' && m.replacement !== undefined) {
+          mark.title = `建议替换为：${m.replacement}`;
+        }
+        frag.appendChild(mark);
+        cursor = m.index + m.length;
+      }
+      if (cursor < text.length) {
+        frag.appendChild(document.createTextNode(text.slice(cursor)));
+      }
+      highlightEl.replaceChildren(frag);
+    }
+  }
+
+  function renderDiff() {
+    if (!diffAEl || !diffBEl || !diffViewEl) return;
+    const res = diffTextLines(diffAEl.value, diffBEl.value);
+    if (diffStatsEl) {
+      diffStatsEl.textContent = `新增 +${res.addedCount} · 删除 -${res.removedCount} · 未变 ${res.unchangedCount}`;
+    }
+
+    diffViewEl.replaceChildren(
+      ...res.lines.map((line) => {
+        const row = document.createElement('div');
+        row.className = `ti-diff-line${line.type === 'add' ? ' is-add' : line.type === 'remove' ? ' is-remove' : ''}`;
+
+        const oldLn = document.createElement('span');
+        oldLn.className = 'ti-diff-ln';
+        oldLn.textContent = line.oldLine !== null ? String(line.oldLine) : '';
+
+        const newLn = document.createElement('span');
+        newLn.className = 'ti-diff-ln';
+        newLn.textContent = line.newLine !== null ? String(line.newLine) : '';
+
+        const sign = document.createElement('span');
+        sign.textContent = line.type === 'add' ? '+' : line.type === 'remove' ? '-' : ' ';
+
+        const txt = document.createElement('span');
+        txt.textContent = line.text || ' ';
+
+        row.append(oldLn, newLn, sign, txt);
+        return row;
+      })
+    );
+  }
+
+  document.querySelectorAll('[data-ti-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-ti-mode');
+      document.querySelectorAll('[data-ti-mode]').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      const pInspect = document.getElementById('ti-panel-inspect');
+      const pDiff = document.getElementById('ti-panel-diff');
+      if (pInspect) pInspect.hidden = mode !== 'inspect';
+      if (pDiff) pDiff.hidden = mode !== 'diff';
+      if (mode === 'diff') renderDiff();
+    });
+  });
+
+  [draftEl, bannedEl, clicheEl, replaceEl].forEach((el) => {
+    el?.addEventListener('input', renderInspect);
+  });
+
+  document.getElementById('ti-apply-replace')?.addEventListener('click', () => {
+    if (!draftEl) return;
+    const rules = parseReplacementRules(replaceEl?.value || '');
+    if (!rules.length) {
+      toast('请先在下方填写替换规则（如：旧词 => 新词）');
+      return;
+    }
+    const next = applyTextReplacements(draftEl.value, rules);
+    if (next === draftEl.value) {
+      toast('正文中未匹配到需要替换的词条');
+      return;
+    }
+    draftEl.value = next;
+    renderInspect();
+    toast('已按规则完成批量替换');
+  });
+
+  document.getElementById('ti-copy-draft')?.addEventListener('click', () => {
+    const val = draftEl?.value || '';
+    if (!val) return;
+    const w = window as unknown as { __qucekuCopy?: (t: string, m: string) => void };
+    if (typeof w.__qucekuCopy === 'function') w.__qucekuCopy(val, '已复制当前正文');
+  });
+
+  document.getElementById('ti-load-sample')?.addEventListener('click', () => {
+    if (draftEl) draftEl.value = SAMPLE_DRAFT;
+    renderInspect();
+  });
+
+  [diffAEl, diffBEl].forEach((el) => {
+    el?.addEventListener('input', renderDiff);
+  });
+
+  document.getElementById('ti-diff-sample')?.addEventListener('click', () => {
+    if (diffAEl) diffAEl.value = SAMPLE_DIFF_A;
+    if (diffBEl) diffBEl.value = SAMPLE_DIFF_B;
+    renderDiff();
+  });
+
+  if (draftEl) draftEl.value = SAMPLE_DRAFT;
+  if (diffAEl) diffAEl.value = SAMPLE_DIFF_A;
+  if (diffBEl) diffBEl.value = SAMPLE_DIFF_B;
+  renderInspect();
+</script>

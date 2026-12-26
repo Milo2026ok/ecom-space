@@ -16,27 +16,28 @@ interface Props {
     | 'pricing'
     | 'submit'
     | 'roi'
+    | 'tools'
+    | 'cli'
     | 'store';
 }
 
 const { activeNav } = Astro.props;
 
 const navLinks = [
-  { key: 'square', label: '今日内参', href: withBase('/') },
+  { key: 'square', label: '长文', href: withBase('/') },
+  { key: 'tools', label: '小工具', href: withBase('/tools/') },
   { key: 'directory', label: '工具库', href: withBase('/arsenal/') },
-  { key: 'cli', label: 'CLI 与安装', href: withBase('/cli/') },
-  { key: 'unlock', label: '卡密验证', href: withBase('/unlock/') },
-  { key: 'store', label: '独立商店 ↗', href: STORE_URL, external: true },
+  { key: 'cli', label: '本机 CLI', href: withBase('/cli/') },
 ] as const;
 
+const isArticlesActive = activeNav === 'square' || activeNav === 'article';
+const isToolsActive = activeNav === 'tools' || activeNav === 'roi';
 const isToolkitActive =
   activeNav === 'directory' ||
   activeNav === 'roles' ||
   activeNav === 'playbooks' ||
   activeNav === 'skill' ||
-  activeNav === 'sheet' ||
-  activeNav === 'article' ||
-  activeNav === 'roi';
+  activeNav === 'sheet';
 ---
 
 <header class="site-header">
@@ -50,23 +51,40 @@ const isToolkitActive =
     <nav class="nav-desktop" aria-label="主导航">
       {navLinks.map((link) => {
         const isActive =
-          activeNav === link.key || (link.key === 'directory' && isToolkitActive);
-        const isExternal = 'external' in link && link.external;
+          (link.key === 'square' && isArticlesActive) ||
+          (link.key === 'tools' && isToolsActive) ||
+          (link.key === 'directory' && isToolkitActive) ||
+          activeNav === link.key;
         return (
           <a
             href={link.href}
-            class:list={['nav-link', { 'is-active': isActive, 'nav-link-shop': isExternal }]}
+            class:list={['nav-link', { 'is-active': isActive }]}
             data-nav-key={link.key}
-            target={isExternal ? '_blank' : undefined}
-            rel={isExternal ? 'noopener noreferrer' : undefined}
           >
             {link.label}
           </a>
         );
       })}
+      <button type="button" class="nav-vault-btn" data-open-vault aria-label="打开我的工具夹">
+        <span>我的工具夹</span>
+        <span class="nav-vault-count tabular-nums" data-v1-vault-count>0</span>
+      </button>
+      <a
+        href={STORE_URL}
+        class="nav-link nav-link-shop"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        独立商店 ↗
+      </a>
     </nav>
 
     <div class="header-tools">
+      <button type="button" class="nav-vault-compact" data-open-vault aria-label="打开我的工具夹">
+        <span>工具夹</span>
+        <span class="nav-vault-count tabular-nums" data-v1-vault-count>0</span>
+      </button>
+
       <button
         type="button"
         class="theme-toggle"
@@ -102,20 +120,32 @@ const isToolkitActive =
     <div class="container nav-mobile-inner">
       {navLinks.map((link) => {
         const isActive =
-          activeNav === link.key || (link.key === 'directory' && isToolkitActive);
-        const isExternal = 'external' in link && link.external;
+          (link.key === 'square' && isArticlesActive) ||
+          (link.key === 'tools' && isToolsActive) ||
+          (link.key === 'directory' && isToolkitActive) ||
+          activeNav === link.key;
         return (
           <a
             href={link.href}
-            class:list={['nav-mobile-link', { 'is-active': isActive, 'nav-mobile-shop': isExternal }]}
+            class:list={['nav-mobile-link', { 'is-active': isActive }]}
             data-nav-key={link.key}
-            target={isExternal ? '_blank' : undefined}
-            rel={isExternal ? 'noopener noreferrer' : undefined}
           >
             {link.label}
           </a>
         );
       })}
+      <button type="button" class="nav-mobile-link nav-mobile-btn" data-open-vault>
+        <span>我的工具夹</span>
+        <span class="nav-vault-count tabular-nums" data-v1-vault-count>0</span>
+      </button>
+      <a
+        href={STORE_URL}
+        class="nav-mobile-link nav-mobile-shop"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        独立商店 ↗
+      </a>
     </div>
   </nav>
 </header>
@@ -172,7 +202,7 @@ const isToolkitActive =
   .nav-desktop {
     display: flex;
     align-items: center;
-    gap: 26px;
+    gap: 22px;
   }
 
   .nav-link {
@@ -210,10 +240,56 @@ const isToolkitActive =
     font-weight: 500;
   }
 
+  .nav-vault-btn,
+  .nav-vault-compact {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .nav-vault-btn:hover,
+  .nav-vault-compact:hover {
+    border-color: var(--ink);
+    background: var(--surface-muted);
+  }
+
+  .nav-vault-compact {
+    display: none;
+    padding: 0 9px;
+    font-size: 12.5px;
+  }
+
+  .nav-vault-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: var(--r-pill);
+    background: var(--ink);
+    color: var(--ink-inverse);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
   .header-tools {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-shrink: 0;
   }
 
@@ -273,11 +349,18 @@ const isToolkitActive =
   }
 
   .nav-mobile-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     padding: 11px 2px;
     border-bottom: 1px solid var(--line);
     font-size: 14px;
     color: var(--ink-2);
     text-align: left;
+    background: transparent;
+    border-left: none;
+    border-right: none;
+    border-top: none;
   }
 
   .nav-mobile-link:last-child {
@@ -294,6 +377,7 @@ const isToolkitActive =
       display: none;
     }
 
+    .nav-vault-compact,
     .mobile-menu-btn {
       display: inline-flex;
     }
@@ -303,6 +387,12 @@ const isToolkitActive =
     .brand-divider,
     .brand-en {
       display: none;
+    }
+  }
+
+  @media print {
+    .site-header {
+      display: none !important;
     }
   }
 </style>
@@ -330,7 +420,7 @@ const isToolkitActive =
         mobileNav.hidden = expanded;
       });
       mobileNav.addEventListener('click', function (e) {
-        if (e.target instanceof Element && e.target.closest('a')) {
+        if (e.target instanceof Element && (e.target.closest('a') || e.target.closest('button'))) {
           menuBtn.setAttribute('aria-expanded', 'false');
           mobileNav.hidden = true;
         }

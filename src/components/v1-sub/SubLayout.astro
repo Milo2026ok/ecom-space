@@ -1,26 +1,22 @@
 ---
 import '../../styles/tokens.css';
+import '../../styles/v1.css';
 import './v1-sub.css';
-import { weapons } from '../../data/v1';
+import VaultDrawer from '../v1/VaultDrawer.astro';
+import { V2_PRIVACY_STATEMENT } from '../../data/v2';
 import { withBase } from '../../lib/site';
 
 interface Props {
   title: string;
   description?: string;
-  activeNav?: 'home' | 'arsenal' | 'cli' | 'try';
+  activeNav?: 'home' | 'tools' | 'arsenal' | 'cli' | 'try';
 }
 
 const {
   title,
-  description = '趣策库（quceku.app）— 面向电商运营与普通职场人的个人防掉队内参、现成工具与本机工具夹。',
+  description = '趣策库（quceku.app）— 省时发现完整长文、实用小工具与本机 AI 工作流。',
   activeNav = 'arsenal',
 } = Astro.props;
-
-const weaponManifest = weapons.map((w) => ({
-  id: w.id,
-  name: w.name,
-  route: withBase(w.route),
-}));
 
 const canonicalUrl = Astro.site
   ? new URL(withBase(Astro.url.pathname), Astro.site).toString()
@@ -38,13 +34,23 @@ const fullTitle = title.includes('趣策库') ? title : `${title} · 趣策库 q
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl} />
     <meta property="og:url" content={canonicalUrl} />
+    <script is:inline>
+      (function () {
+        try {
+          var saved = localStorage.getItem('ecom-space-theme');
+          if (saved === 'dark' || saved === 'light') {
+            document.documentElement.setAttribute('data-theme', saved);
+          }
+        } catch (_) {}
+      })();
+    </script>
   </head>
   <body>
     <header class="v1s-header">
       <div class="v1s-container v1s-header-inner">
         <a href={withBase('/')} class="v1s-brand" aria-label="趣策库首页">
           <span class="v1s-brand-zh">趣策库</span>
-          <span class="v1s-brand-en">QUCEKU.APP</span>
+          <span class="v1s-brand-en">QUCEKU</span>
         </a>
 
         <nav class="v1s-nav" aria-label="主导航">
@@ -52,11 +58,17 @@ const fullTitle = title.includes('趣策库') ? title : `${title} · 趣策库 q
             href={withBase('/')}
             class:list={['v1s-nav-link', { 'is-active': activeNav === 'home' }]}
           >
-            今日内参
+            长文
+          </a>
+          <a
+            href={withBase('/tools/')}
+            class:list={['v1s-nav-link', { 'is-active': activeNav === 'tools' }]}
+          >
+            小工具
           </a>
           <a
             href={withBase('/arsenal/')}
-            class:list={['v1s-nav-link', { 'is-active': activeNav === 'arsenal' }]}
+            class:list={['v1s-nav-link', { 'is-active': activeNav === 'arsenal' || activeNav === 'try' }]}
           >
             工具库
           </a>
@@ -64,16 +76,16 @@ const fullTitle = title.includes('趣策库') ? title : `${title} · 趣策库 q
             href={withBase('/cli/')}
             class:list={['v1s-nav-link', { 'is-active': activeNav === 'cli' }]}
           >
-            CLI 与安装
+            本机 CLI
           </a>
           <button
             type="button"
             class="v1s-vault-btn"
-            data-v1s-open-vault
-            aria-controls="v1s-vault-drawer"
+            data-open-vault
+            aria-controls="v1-vault-drawer"
           >
             <span>我的工具夹</span>
-            <span class="v1s-vault-count" data-v1s-vault-count>0</span>
+            <span class="v1s-vault-count" data-v1-vault-count>0</span>
           </button>
           <a
             href="https://shop.quceku.app/"
@@ -93,227 +105,31 @@ const fullTitle = title.includes('趣策库') ? title : `${title} · 趣策库 q
 
     <footer class="v1s-footer">
       <div class="v1s-container v1s-footer-inner">
-        <span>趣策库 quceku.app · 试玩数据全部为虚构脱敏样本</span>
+        <span>趣策库 quceku.app · {V2_PRIVACY_STATEMENT}</span>
         <div class="v1s-footer-links">
-          <a href={withBase('/')}>今日内参</a>
+          <a href={withBase('/')}>长文</a>
+          <a href={withBase('/tools/')}>小工具</a>
           <a href={withBase('/arsenal/')}>工具库</a>
-          <a href={withBase('/cli/')}>CLI 与安装</a>
+          <a href={withBase('/cli/')}>本机 CLI</a>
           <a href={withBase('/unlock/')}>卡密验证</a>
           <a href="https://shop.quceku.app/" target="_blank" rel="noopener noreferrer">独立商店 ↗</a>
         </div>
       </div>
     </footer>
 
-    <!-- 我的工具夹轻抽屉 -->
-    <div class="v1s-backdrop" data-v1s-backdrop aria-hidden="true"></div>
-    <aside
-      id="v1s-vault-drawer"
-      class="v1s-drawer"
-      aria-label="我的工具夹"
-      aria-hidden="true"
-    >
-      <div class="v1s-drawer-head">
-        <div>
-          <span class="v1s-kicker">MY TOOLKIT · 本地保存</span>
-          <h2 class="v1s-drawer-title">我的工具夹</h2>
-        </div>
-        <button
-          type="button"
-          class="v1s-drawer-close"
-          data-v1s-close-vault
-          aria-label="关闭我的工具夹"
-        >
-          ×
-        </button>
-      </div>
-
-      <div class="v1s-drawer-body">
-        <div class="v1s-drawer-stat">
-          <div class="v1s-stat-cell">
-            <div class="v1s-stat-num" data-v1s-stat-weapons>0</div>
-            <div class="v1s-stat-lbl">已藏工具</div>
-          </div>
-          <div class="v1s-stat-cell">
-            <div class="v1s-stat-num" data-v1s-stat-filtered>0</div>
-            <div class="v1s-stat-lbl">已滤噪音</div>
-          </div>
-          <div class="v1s-stat-cell">
-            <div class="v1s-stat-num" data-v1s-stat-cases>0</div>
-            <div class="v1s-stat-lbl">备选方向</div>
-          </div>
-        </div>
-
-        <div data-v1s-vault-list></div>
-      </div>
-
-      <div class="v1s-drawer-foot">
-        状态保存在当前浏览器本机（<span class="v1s-mono">quceku_v1_state</span>），无需登录、到期不删档。
-        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-          <a href={withBase('/arsenal/')} class="v1s-btn v1s-btn-sm">去工具库挑件 →</a>
-          <a href={withBase('/unlock/')} class="v1s-btn v1s-btn-sm v1s-btn-primary">卡密验证 Pro</a>
-        </div>
-      </div>
-    </aside>
-
+    <VaultDrawer />
     <div class="v1s-toast" data-v1s-toast role="status" aria-live="polite"></div>
 
-    <script is:inline define:vars={{ weaponManifest }}>
+    <script is:inline>
       (function () {
-        const STORAGE_KEY = 'quceku_v1_state';
-        const DEFAULT_STATE = {
-          perspective: 'taotian',
-          ignoredBriefIds: [],
-          usefulBriefIds: [],
-          savedWeaponIds: [],
-          savedCaseIds: [],
-        };
-
-        const weaponById = Object.create(null);
-        for (const w of weaponManifest) {
-          weaponById[w.id] = w;
-        }
-
-        function filterAllowedIds(list, allowedMap) {
-          if (!Array.isArray(list)) return [];
-          const out = [];
-          for (const item of list) {
-            if (typeof item === 'string' && Object.prototype.hasOwnProperty.call(allowedMap, item) && !out.includes(item)) {
-              out.push(item);
-            }
-          }
-          return out;
-        }
-
-        function readState() {
-          try {
-            const raw = window.localStorage.getItem(STORAGE_KEY);
-            if (!raw) return { ...DEFAULT_STATE };
-            const parsed = JSON.parse(raw);
-            return {
-              perspective: typeof parsed.perspective === 'string' ? parsed.perspective : 'taotian',
-              ignoredBriefIds: Array.isArray(parsed.ignoredBriefIds) ? parsed.ignoredBriefIds.filter((x) => typeof x === 'string') : [],
-              usefulBriefIds: Array.isArray(parsed.usefulBriefIds) ? parsed.usefulBriefIds.filter((x) => typeof x === 'string') : [],
-              savedWeaponIds: filterAllowedIds(parsed.savedWeaponIds, weaponById),
-              savedCaseIds: Array.isArray(parsed.savedCaseIds) ? parsed.savedCaseIds.filter((x) => typeof x === 'string') : [],
-            };
-          } catch {
-            return { ...DEFAULT_STATE };
-          }
-        }
-
-        function writeState(state) {
-          try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-          } catch {
-            // ignore quota errors
-          }
-          syncUI();
-        }
-
         let toastTimer;
         function showToast(msg) {
           const el = document.querySelector('[data-v1s-toast]');
-          if (!el) return;
+          if (!el || !msg) return;
           el.textContent = msg;
           el.classList.add('is-show');
           window.clearTimeout(toastTimer);
           toastTimer = window.setTimeout(() => el.classList.remove('is-show'), 2000);
-        }
-
-        function toggleWeapon(id) {
-          if (!Object.prototype.hasOwnProperty.call(weaponById, id)) return;
-          const state = readState();
-          const idx = state.savedWeaponIds.indexOf(id);
-          if (idx >= 0) {
-            state.savedWeaponIds.splice(idx, 1);
-            writeState(state);
-            showToast('已从我的工具夹移出');
-          } else {
-            state.savedWeaponIds.push(id);
-            writeState(state);
-            showToast('已收藏到我的工具夹');
-          }
-        }
-
-        function syncUI() {
-          const state = readState();
-          const validSaved = filterAllowedIds(state.savedWeaponIds, weaponById);
-          const count = validSaved.length;
-          document.querySelectorAll('[data-v1s-vault-count]').forEach((el) => {
-            el.textContent = String(count);
-          });
-          document.querySelectorAll('[data-v1s-stat-weapons]').forEach((el) => {
-            el.textContent = String(count);
-          });
-          document.querySelectorAll('[data-v1s-stat-filtered]').forEach((el) => {
-            el.textContent = String(state.ignoredBriefIds.length);
-          });
-          document.querySelectorAll('[data-v1s-stat-cases]').forEach((el) => {
-            el.textContent = String(state.savedCaseIds.length);
-          });
-
-          document.querySelectorAll('[data-v1s-save-weapon]').forEach((btn) => {
-            const id = btn.getAttribute('data-v1s-save-weapon');
-            const saved = Boolean(id && validSaved.includes(id));
-            btn.classList.toggle('is-saved', saved);
-            btn.setAttribute('aria-pressed', saved ? 'true' : 'false');
-            const label = btn.getAttribute(saved ? 'data-label-saved' : 'data-label-default');
-            btn.textContent = label || (saved ? '已收藏' : '收藏工具');
-          });
-
-          const listEl = document.querySelector('[data-v1s-vault-list]');
-          if (!listEl) return;
-          if (!count) {
-            const emptyCard = document.createElement('div');
-            emptyCard.className = 'v1s-card v1s-card-surface';
-            const emptyP = document.createElement('p');
-            emptyP.className = 'v1s-card-text';
-            emptyP.textContent =
-              '还没有收藏的工具。点任意工具卡片或试玩页里的「收藏工具」，下次直接从这里打开。';
-            emptyCard.appendChild(emptyP);
-            listEl.replaceChildren(emptyCard);
-            return;
-          }
-
-          const nodes = validSaved.map((id) => {
-            const w = weaponById[id];
-            const item = document.createElement('div');
-            item.className = 'v1s-drawer-item';
-
-            const info = document.createElement('div');
-            const kicker = document.createElement('span');
-            kicker.className = 'v1s-kicker';
-            kicker.textContent = `暗号 ${w.id}`;
-
-            const link = document.createElement('a');
-            link.className = 'v1s-drawer-item-title';
-            link.setAttribute('href', w.route);
-            link.textContent = w.name;
-
-            info.appendChild(kicker);
-            info.appendChild(link);
-
-            const rmBtn = document.createElement('button');
-            rmBtn.type = 'button';
-            rmBtn.className = 'v1s-btn v1s-btn-sm';
-            rmBtn.dataset.v1sRemoveWeapon = w.id;
-            rmBtn.textContent = '移除';
-
-            item.appendChild(info);
-            item.appendChild(rmBtn);
-            return item;
-          });
-          listEl.replaceChildren(...nodes);
-        }
-
-        function setDrawer(open) {
-          const drawer = document.getElementById('v1s-vault-drawer');
-          const backdrop = document.querySelector('[data-v1s-backdrop]');
-          if (!drawer || !backdrop) return;
-          drawer.classList.toggle('is-open', open);
-          backdrop.classList.toggle('is-open', open);
-          drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
-          backdrop.setAttribute('aria-hidden', open ? 'false' : 'true');
         }
 
         function copyText(text, okMsg) {
@@ -342,49 +158,29 @@ const fullTitle = title.includes('趣策库') ? title : `${title} · 趣策库 q
           }
         }
 
-        window.qucekuV1Sub = { showToast, copyText, readState, toggleWeapon, syncUI };
+        window.__qucekuToast = showToast;
+        window.__qucekuCopy = copyText;
+        window.qucekuV1Sub = Object.assign(window.qucekuV1Sub || {}, {
+          showToast,
+          copyText,
+        });
 
         document.addEventListener('click', (e) => {
           const target = e.target;
           if (!(target instanceof Element)) return;
-
-          if (target.closest('[data-v1s-open-vault]')) {
-            setDrawer(true);
-            return;
-          }
-          if (target.closest('[data-v1s-close-vault]') || target.closest('[data-v1s-backdrop]')) {
-            setDrawer(false);
-            return;
-          }
-          const saveBtn = target.closest('[data-v1s-save-weapon]');
-          if (saveBtn) {
-            const id = saveBtn.getAttribute('data-v1s-save-weapon');
-            if (id) toggleWeapon(id);
-            return;
-          }
-          const removeBtn = target.closest('[data-v1s-remove-weapon]');
-          if (removeBtn) {
-            const id = removeBtn.getAttribute('data-v1s-remove-weapon');
-            if (id) toggleWeapon(id);
-            return;
-          }
-          const copyBtn = target.closest('[data-v1s-copy]');
+          const copyBtn = target.closest('[data-v1s-copy], [data-copy-text]');
           if (copyBtn) {
-            const text = copyBtn.getAttribute('data-v1s-copy') || '';
-            const msg = copyBtn.getAttribute('data-v1s-copy-msg') || '已复制';
-            copyText(text, msg);
+            const text =
+              copyBtn.getAttribute('data-v1s-copy') ||
+              copyBtn.getAttribute('data-copy-text') ||
+              '';
+            const msg =
+              copyBtn.getAttribute('data-v1s-copy-msg') ||
+              copyBtn.getAttribute('data-copy-msg') ||
+              '已复制';
+            if (text) copyText(text, msg);
           }
         });
-
-        document.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape') setDrawer(false);
-        });
-
-        window.addEventListener('storage', (e) => {
-          if (e.key === STORAGE_KEY) syncUI();
-        });
-
-        syncUI();
       })();
     </script>
   </body>

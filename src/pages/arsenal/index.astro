@@ -2,60 +2,96 @@
 import { getCollection } from 'astro:content';
 import SubLayout from '../../components/v1-sub/SubLayout.astro';
 import { weapons } from '../../data/v1';
+import { FRONTEND_TOOLS, V2_PRIVACY_STATEMENT } from '../../data/v2';
 import { ROLES } from '../../data/roles';
 import { withBase } from '../../lib/site';
 
-const NON_ECOM_SLUGS = new Set(['job-hunter-ops', 'personal-memory', 'career-job-hunt-loop']);
+const EXCLUDED_SLUGS = new Set(['job-hunter-ops', 'career-job-hunt-loop']);
 
 const liveSkills = (await getCollection('skills'))
-  .filter((s) => s.data.readiness === 'live' && s.data.scene !== '求职提效' && !NON_ECOM_SLUGS.has(s.id))
-  .sort((a, b) => (a.data.featuredRank ?? 99) - (b.data.featuredRank ?? 99))
-  .map((sk) => ({
-    ...sk,
-    displayTitle: sk.id === 'ec-ops-diagnosis' ? '电商运营全链路诊断 Skill v1.8.0' : sk.data.title,
-    displaySummary:
-      sk.id === 'ec-ops-diagnosis'
-        ? '一条工作流走完主图 → 详情页 → 人群 → 数据 → 运营策略五段全链路诊断；无真实数据不硬给结论、不编百分比、不预测业绩，输出六槽位决策卡。'
-        : sk.data.summary,
-  }));
+  .filter((s) => s.data.readiness === 'live' && !EXCLUDED_SLUGS.has(s.id))
+  .sort((a, b) => (a.data.featuredRank ?? 99) - (b.data.featuredRank ?? 99));
 
 const playbooks = (await getCollection('playbooks'))
-  .filter((pb) => pb.data.scene !== '求职提效' && !NON_ECOM_SLUGS.has(pb.id))
+  .filter((pb) => pb.data.scene !== '求职提效' && !EXCLUDED_SLUGS.has(pb.id))
   .sort((a, b) => (a.data.order ?? 99) - (b.data.order ?? 99));
 
-const articles = (await getCollection('articles'))
-  .filter((art) => art.data.scene !== '求职提效')
+const liveArticles = (await getCollection('articles'))
+  .filter((art) => art.data.readiness === 'live')
   .sort((a, b) => (a.data.featuredRank ?? 99) - (b.data.featuredRank ?? 99));
 ---
 
 <SubLayout
-  title="实战工具库"
-  description="趣策库首批 7 件实战工具（暗号 108–114）、5 大岗位工作台、电商运营独立打法、免费保本 ROI 计算器、电商实战开源 Skill 与 6 篇实操文章。"
+  title="工具库 · 纯前端小工具、实战样板与开源技能"
+  description="汇总 6 个浏览器即开即用小工具、7 件脱敏交互实战样板（暗号 108–114）、开源技能、打法清单与完整深度长文。"
   activeNav="arsenal"
 >
   <div class="v1s-container">
     <nav class="v1s-crumbs" aria-label="面包屑">
-      <a href={withBase('/')}>今日内参</a>
+      <a href={withBase('/')}>长文</a>
       <span>/</span>
       <span>工具库</span>
     </nav>
 
     <header class="v1s-hero">
-      <span class="v1s-kicker">TOOLKIT · 实战工具库</span>
-      <h1 class="v1s-title">专抓「最贵」与「最烦」的现成工具，先试玩再带走</h1>
+      <span class="v1s-kicker">TOOLKIT · 趣策库全量目录</span>
+      <h1 class="v1s-title">实用小工具、交互样板与开源实战技能</h1>
       <p class="v1s-lead">
-        所有工具均先提供 30 秒脱敏在线试玩，数据 100% 留在本机；觉得顺手再收进我的工具夹。下方同步收纳五大岗位工作台、电商独立打法、ROI 计算器与现成公开资产。
+        所有纯前端工具与交互样板均在浏览器本机运行，顺手的条目可直接收进「我的工具夹」。{V2_PRIVACY_STATEMENT}。
       </p>
     </header>
 
-    <!-- 1. 首批 7 件实战工具（暗号 108–114） -->
-    <section class="v1s-section" id="core-weapons" aria-label="首批 7 件实战工具">
+    <!-- 1. 6 个纯前端实用小工具 -->
+    <section class="v1s-section" id="browser-tools" aria-label="6 个纯前端小工具">
       <div class="v1s-section-head">
         <div>
-          <span class="v1s-kicker">FLAGSHIP 07 · 暗号 108–114</span>
-          <h2 class="v1s-section-title">首批 7 件实战工具</h2>
+          <span class="v1s-kicker">BROWSER TOOLS · 06</span>
+          <h2 class="v1s-section-title">纯前端即开即用小工具</h2>
           <p class="v1s-section-desc">
-            按真实卡住的痛点瞬间轻筛选；前 3 件（108 / 109 / 110）自带 CLI 本地离线实战引擎。
+            无需安装与注册，覆盖 ROI 速算、SKU 利润体检、清仓止损、表格清洗脱敏、网页转 Markdown/PDF 与文案核验。
+          </p>
+        </div>
+        <a href={withBase('/tools/')} class="v1s-btn v1s-btn-sm">
+          打开小工具中心与开源目录 →
+        </a>
+      </div>
+
+      <div class="v1s-grid-3">
+        {FRONTEND_TOOLS.map((tool) => (
+          <article class="v1s-card v1s-card-surface">
+            <div class="v1s-card-meta">
+              <span class="v1s-badge v1s-badge-clay">{tool.category}</span>
+              <span class="v1s-badge v1s-badge-pos">本地运行</span>
+            </div>
+            <h3 class="v1s-card-title">{tool.title}</h3>
+            <p class="v1s-card-text">{tool.oneLiner}</p>
+            <div class="v1s-card-actions">
+              <a href={withBase(tool.route)} class="v1s-btn v1s-btn-sm v1s-btn-primary">
+                立即使用 →
+              </a>
+              <button
+                type="button"
+                class="v1s-btn v1s-btn-sm"
+                data-save-tool={tool.id}
+                data-label-default="收藏"
+                data-label-saved="已收藏"
+              >
+                收藏
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- 2. 7 件交互实战样板（暗号 108–114） -->
+    <section class="v1s-section" id="core-weapons" aria-label="7 件脱敏交互实战样板">
+      <div class="v1s-section-head">
+        <div>
+          <span class="v1s-kicker">INTERACTIVE SAMPLES · 暗号 108–114</span>
+          <h2 class="v1s-section-title">7 件电商实战交互样板</h2>
+          <p class="v1s-section-desc">
+            内置虚构脱敏数据，30 秒在线体验真实经营场景；108 / 109 / 110 配套本机离线 CLI 实战引擎。
           </p>
         </div>
         <a href={withBase('/cli/')} class="v1s-btn v1s-btn-sm">
@@ -74,7 +110,7 @@ const articles = (await getCollection('articles'))
           最烦的脏活
         </button>
         <button type="button" class="v1s-chip" data-arsenal-filter="cli" role="tab" aria-selected="false">
-          支持 CLI 本地引擎
+          支持本机 CLI
         </button>
       </div>
 
@@ -97,15 +133,9 @@ const articles = (await getCollection('articles'))
             </div>
 
             <h3 class="v1s-card-title">{w.name}</h3>
-            <p class="v1s-card-text">
-              <strong>触发场景：</strong>{w.trigger}
-            </p>
-            <p class="v1s-card-text">
-              <strong>30 秒试玩亮点：</strong>{w.trial}
-            </p>
+            <p class="v1s-card-text">{w.trigger}</p>
             <div class="v1s-card-meta">
               <span class="v1s-badge v1s-badge-solid">{w.format}</span>
-              <span class="v1s-badge v1s-num">试玩免费 · 年费早鸟 ¥{w.pricing.earlyAnnual}</span>
             </div>
 
             <div class="v1s-card-actions">
@@ -127,15 +157,13 @@ const articles = (await getCollection('articles'))
       </div>
     </section>
 
-    <!-- 2. #roles 五大岗位工作台入口 -->
+    <!-- 3. #roles 五大岗位工作台 -->
     <section class="v1s-section" id="roles" aria-label="五大岗位工作台">
       <div class="v1s-section-head">
         <div>
           <span class="v1s-kicker">ROLES · 05</span>
-          <h2 class="v1s-section-title">五大岗位工作台入口</h2>
-          <p class="v1s-section-desc">
-            按电商一线岗位归档日常核对口径、指标定义与对应工具入口。
-          </p>
+          <h2 class="v1s-section-title">五大岗位工作台</h2>
+          <p class="v1s-section-desc">按岗位视角快速查找对应的核账口径、方法论与实操入口。</p>
         </div>
       </div>
 
@@ -156,33 +184,17 @@ const articles = (await getCollection('articles'))
       </div>
     </section>
 
-    <!-- 3. #playbooks 独立打法与 ROI 计算器 -->
-    <section class="v1s-section" id="playbooks" aria-label="独立打法与在线工具">
+    <!-- 4. #playbooks 独立打法 -->
+    <section class="v1s-section" id="playbooks" aria-label="实战打法清单">
       <div class="v1s-section-head">
         <div>
-          <span class="v1s-kicker">PLAYBOOKS &amp; TOOL</span>
-          <h2 class="v1s-section-title">电商运营独立打法与单品保本 ROI 计算器</h2>
-          <p class="v1s-section-desc">
-            把高频经营问题打包成照着走的闭环清单，打开就能核账。
-          </p>
+          <span class="v1s-kicker">PLAYBOOKS · 实战打法</span>
+          <h2 class="v1s-section-title">高频经营闭环打法</h2>
+          <p class="v1s-section-desc">按步骤串联复盘、测款与止损动作，打开即可照着核对。</p>
         </div>
       </div>
 
       <div class="v1s-grid-2">
-        <a href={withBase('/tools/roi-calculator/')} class="v1s-card v1s-card-clay">
-          <div class="v1s-card-meta">
-            <span class="v1s-badge v1s-badge-solid">免费在线计算器</span>
-            <span class="v1s-badge">即时出结果</span>
-          </div>
-          <h3 class="v1s-card-title">单品保本 ROI 计算器</h3>
-          <p class="v1s-card-text" style="color: var(--clay-ink-muted);">
-            把售价、拿货成本、退货率、运费险、平台扣点与税负一次算清，自动反推扣退货真实保本 ROI，并保留本机测算历史。
-          </p>
-          <div class="v1s-card-actions">
-            <span class="v1s-btn v1s-btn-sm v1s-btn-primary">打开计算器 →</span>
-          </div>
-        </a>
-
         {playbooks.map((pb) => (
           <a href={withBase(`/playbooks/${pb.id}/`)} class="v1s-card">
             <div class="v1s-card-meta">
@@ -202,15 +214,13 @@ const articles = (await getCollection('articles'))
       </div>
     </section>
 
-    <!-- 4. 电商实战开源 Skill -->
-    <section class="v1s-section" id="live-skills" aria-label="电商实战开源 Skill">
+    <!-- 5. 开源实战技能（仅 live） -->
+    <section class="v1s-section" id="live-skills" aria-label="开源实战技能">
       <div class="v1s-section-head">
         <div>
-          <span class="v1s-kicker">LIVE SKILLS · 电商实战</span>
-          <h2 class="v1s-section-title">开源电商实战 Skill</h2>
-          <p class="v1s-section-desc">
-            聚焦店铺经营诊断，可直接投入日常复盘与排查使用。
-          </p>
+          <span class="v1s-kicker">OPEN SKILLS · 开源技能</span>
+          <h2 class="v1s-section-title">可直接装入本机助手的开源 Skill</h2>
+          <p class="v1s-section-desc">覆盖店铺经营全链路诊断与个人本机记忆引擎，代码公开可审计。</p>
         </div>
       </div>
 
@@ -218,49 +228,54 @@ const articles = (await getCollection('articles'))
         {liveSkills.map((sk) => (
           <a href={withBase(`/skills/${sk.id}/`)} class="v1s-card v1s-card-surface">
             <div class="v1s-card-meta">
-              <span class="v1s-badge v1s-badge-pos">可用</span>
-              <span class:list={['v1s-badge', sk.data.tier === 'pro' ? 'v1s-badge-clay' : '']}>
-                {sk.data.tier === 'pro' ? 'Pro' : '开源免费'}
-              </span>
+              <span class="v1s-badge v1s-badge-pos">{sk.data.license}</span>
+              <span class="v1s-badge">{sk.data.scene}</span>
             </div>
-            <h3 class="v1s-card-title">{sk.displayTitle}</h3>
-            <p class="v1s-card-text">{sk.displaySummary}</p>
+            <h3 class="v1s-card-title">{sk.data.title}</h3>
+            <p class="v1s-card-text">{sk.data.summary}</p>
             <div class="v1s-card-actions">
-              <span class="v1s-btn v1s-btn-sm">查看详情 →</span>
+              <span class="v1s-btn v1s-btn-sm">查看说明与安装命令 →</span>
             </div>
           </a>
         ))}
       </div>
     </section>
 
-    <!-- 5. 6 篇已发布实操文章 -->
-    <section class="v1s-section" id="articles" aria-label="精选实操文章">
+    <!-- 6. 完整深度长文（仅 live） -->
+    <section class="v1s-section" id="articles" aria-label="深度长文目录">
       <div class="v1s-section-head">
         <div>
-          <span class="v1s-kicker">FIELD NOTES · 06</span>
-          <h2 class="v1s-section-title">6 篇精选实操文章</h2>
-          <p class="v1s-section-desc">
-            覆盖测款、高退货止血、库存现金流、详情页前三屏、私域复购与投流日复盘的完整方法论。
-          </p>
+          <span class="v1s-kicker">ARTICLES · {String(liveArticles.length).padStart(2, '0')} 篇</span>
+          <h2 class="v1s-section-title">全部完整深度长文</h2>
+          <p class="v1s-section-desc">覆盖利润与决策、效率与增长、流量与转化、工具与方法四大主题。</p>
         </div>
+        <a href={withBase('/')} class="v1s-btn v1s-btn-sm">回到长文首页 →</a>
       </div>
 
       <div class="v1s-grid-2">
-        {articles.map((art) => (
-          <a href={withBase(`/articles/${art.id}/`)} class="v1s-card">
+        {liveArticles.map((art) => (
+          <article class="v1s-card">
             <div class="v1s-card-meta">
-              <span class="v1s-badge">{art.data.scene}</span>
+              <span class="v1s-badge v1s-badge-clay">{art.data.category ?? art.data.scene}</span>
               <span class="v1s-badge v1s-num">{art.data.readingTime}</span>
-              <span class:list={['v1s-badge', art.data.tier === 'pro' ? 'v1s-badge-clay' : 'v1s-badge-pos']}>
-                {art.data.tier === 'pro' ? '会员专享' : '免费阅读'}
-              </span>
             </div>
-            <h3 class="v1s-card-title">{art.data.title}</h3>
-            <p class="v1s-card-text">{art.data.summary}</p>
+            <h3 class="v1s-card-title">
+              <a href={withBase(`/articles/${art.id}/`)}>{art.data.title}</a>
+            </h3>
+            <p class="v1s-card-text">{art.data.oneLiner ?? art.data.summary}</p>
             <div class="v1s-card-actions">
-              <span class="v1s-btn v1s-btn-sm">阅读全文 →</span>
+              <a href={withBase(`/articles/${art.id}/`)} class="v1s-btn v1s-btn-sm">阅读全文 →</a>
+              <button
+                type="button"
+                class="v1s-btn v1s-btn-sm"
+                data-save-article={art.id}
+                data-label-default="收藏"
+                data-label-saved="已收藏"
+              >
+                收藏
+              </button>
             </div>
-          </a>
+          </article>
         ))}
       </div>
     </section>

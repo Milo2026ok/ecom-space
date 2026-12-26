@@ -1,0 +1,582 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { V2_PRIVACY_STATEMENT } from '../../data/v2';
+import { withBase } from '../../lib/site';
+---
+
+<BaseLayout
+  title="网页转 Markdown / PDF · 离线暖纸排版与封面"
+  description="粘贴网页 HTML 源码或正文，一键去除脚本样式与广告噪音转纯净 Markdown，生成 0-Token 确定性暖纸封面并支持一键打印另存离线 PDF 与下载 .md。"
+  activeNav="tools"
+>
+  <div class="container wmp-page">
+    <nav class="breadcrumbs wmp-no-print" aria-label="面包屑导航">
+      <a href={withBase('/tools/')}>小工具</a>
+      <span>/</span>
+      <span>网页转 Markdown / PDF</span>
+    </nav>
+
+    <header class="wmp-head wmp-no-print">
+      <div class="wmp-head-row">
+        <div>
+          <span class="kicker">OFFLINE ARCHIVER · 纯前端离线排版</span>
+          <h1 class="wmp-title">网页转 Markdown / PDF</h1>
+          <p class="wmp-lead">
+            粘贴另存的网页 HTML 源码或长文正文，自动去除脚本、样式与广告噪音转为纯净 Markdown，并配暖纸确定性封面，支持一键打印另存离线 PDF 或下载 <code>.md</code>。{V2_PRIVACY_STATEMENT}。
+          </p>
+        </div>
+        <div class="wmp-head-actions">
+          <button
+            type="button"
+            class="v1-btn v1-btn-sm"
+            data-save-tool="web-to-md-pdf"
+            data-label-default="收藏到工具夹"
+            data-label-saved="已收藏到工具夹"
+            aria-pressed="false"
+          >
+            收藏到工具夹
+          </button>
+          <a href={withBase('/tools/')} class="v1-btn v1-btn-sm v1-btn-subtle">全部小工具</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- 输入与元数据设置 -->
+    <section class="wmp-workbench wmp-no-print">
+      <div class="wmp-grid-2">
+        <div class="wmp-panel">
+          <div class="wmp-panel-head">
+            <span class="kicker">SOURCE · 粘贴 HTML 源码 / 正文</span>
+            <div class="wmp-inline-btns">
+              <label class="v1-btn v1-btn-sm" style="cursor:pointer;">
+                导入本地 .html/.md
+                <input type="file" id="wmp-file-input" accept=".html,.htm,.md,.txt" hidden />
+              </label>
+              <button type="button" id="wmp-load-sample" class="v1-btn v1-btn-sm v1-btn-subtle">载入示例</button>
+            </div>
+          </div>
+
+          <div class="wmp-meta-inputs">
+            <label class="wmp-mini">
+              <span>自定义标题（留空自动提取）</span>
+              <input id="wmp-title-in" type="text" placeholder="自动识别 <title> 或 <h1>" />
+            </label>
+            <label class="wmp-mini">
+              <span>来源标注</span>
+              <input id="wmp-source-in" type="text" value="本机离线存档" />
+            </label>
+          </div>
+
+          <textarea
+            id="wmp-raw-in"
+            class="wmp-textarea mono"
+            rows="12"
+            placeholder="粘贴网页 HTML 源码或正文..."
+          ></textarea>
+        </div>
+
+        <div class="wmp-panel">
+          <div class="wmp-panel-head">
+            <span class="kicker">MARKDOWN · 净化结果</span>
+            <div class="wmp-inline-btns">
+              <span id="wmp-stats" class="v1-tag mono">0 字</span>
+              <button type="button" id="wmp-copy-md" class="v1-btn v1-btn-sm">复制 Markdown</button>
+              <button type="button" id="wmp-dl-md" class="v1-btn v1-btn-sm">下载 .md ↓</button>
+              <button type="button" id="wmp-print-pdf" class="v1-btn v1-btn-sm v1-btn-primary">另存 PDF (打印)</button>
+            </div>
+          </div>
+          <textarea
+            id="wmp-md-out"
+            class="wmp-textarea mono"
+            rows="15"
+            aria-label="生成的纯净 Markdown"
+          ></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- 暖纸排版与确定性封面预览（打印即为此区域） -->
+    <section class="wmp-preview-section" aria-label="暖纸排版与封面预览">
+      <div class="wmp-preview-bar wmp-no-print">
+        <span class="kicker">EDITORIAL PREVIEW · 0-Token 确定性封面 + 暖纸排版（打印即为离线 PDF）</span>
+        <button type="button" id="wmp-dl-svg" class="v1-btn v1-btn-sm">下载封面 SVG ↓</button>
+      </div>
+
+      <article class="wmp-paper" id="wmp-paper">
+        <div class="wmp-cover-wrap">
+          <img id="wmp-cover-img" class="wmp-cover-img" alt="离线文档封面" />
+        </div>
+        <div id="wmp-rendered-body" class="prose wmp-rendered-body"></div>
+      </article>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .wmp-page {
+    padding-top: 28px;
+    padding-bottom: 64px;
+  }
+
+  .wmp-head {
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 22px;
+  }
+
+  .wmp-head-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .wmp-title {
+    margin: 8px 0 8px;
+    font-family: var(--font-serif);
+    font-size: clamp(24px, 3vw, 34px);
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .wmp-lead {
+    margin: 0;
+    max-width: 72ch;
+    font-size: 14.5px;
+    color: var(--ink-2);
+    line-height: 1.66;
+  }
+
+  .wmp-head-actions,
+  .wmp-inline-btns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .wmp-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .wmp-panel {
+    padding: 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .wmp-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .wmp-meta-inputs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .wmp-mini {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .wmp-mini input {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .wmp-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12.5px;
+    line-height: 1.6;
+    resize: vertical;
+  }
+
+  .wmp-preview-section {
+    margin-top: 26px;
+  }
+
+  .wmp-preview-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .wmp-paper {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 36px 40px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .wmp-cover-wrap {
+    margin-bottom: 28px;
+  }
+
+  .wmp-cover-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+  }
+
+  .wmp-rendered-body {
+    font-size: 15.5px;
+    line-height: 1.82;
+  }
+
+  @media (max-width: 820px) {
+    .wmp-grid-2,
+    .wmp-meta-inputs {
+      grid-template-columns: 1fr;
+    }
+
+    .wmp-paper {
+      padding: 20px 16px;
+    }
+  }
+
+  @media print {
+    .wmp-no-print {
+      display: none !important;
+    }
+
+    .wmp-page {
+      padding: 0;
+      max-width: 100%;
+    }
+
+    .wmp-preview-section {
+      margin: 0;
+    }
+
+    .wmp-paper {
+      max-width: 100%;
+      padding: 0;
+      border: none;
+      background: #FFFFFF !important;
+    }
+
+    .wmp-cover-img {
+      border: none;
+      break-after: avoid;
+    }
+  }
+</style>
+
+<script>
+  import { generateDeterministicCoverSvg, htmlToCleanMarkdown } from '../../lib/tools/web-to-md';
+
+  const SAMPLE_HTML = [
+    '<!doctype html>',
+    '<html>',
+    '<head><title>建立个人可检索知识库的三步做法</title><style>.ad{display:block}</style></head>',
+    '<body>',
+    '  <nav>站点导航链接</nav>',
+    '  <div class="ad-banner">限时推广横幅噪音</div>',
+    '  <article>',
+    '    <h1>建立个人可检索知识库的三步做法</h1>',
+    '    <p>多数人收藏了几百篇好文章，真要用时却一篇也找不到。把网页变成长期复用的个人资产，只需要三个克制动作。</p>',
+    '    <h2>一、只留完整正文，不留页面噪音</h2>',
+    '    <p>保存资料时去除弹窗、侧边栏与推荐流，统一转成纯文本 <strong>Markdown</strong>，五年后依然能被任意编辑器打开。</p>',
+    '    <h2>二、按问题场景归档，而不是按平台归档</h2>',
+    '    <ul>',
+    '      <li>利润与定价：沉淀核价口径与逆向成本公式</li>',
+    '      <li>流量与转化：保留测款记录与复盘结论</li>',
+    '      <li>工具与方法：收集常用的本机命令行与模板</li>',
+    '    </ul>',
+    '    <blockquote>真正省时间的不是收藏数量，而是遇到问题时三秒内能翻出验证过的判断。</blockquote>',
+    '  </article>',
+    '  <' + 'script>console.log("tracking");</' + 'script>',
+    '</body>',
+    '</html>',
+  ].join('\n');
+
+  const rawIn = document.getElementById('wmp-raw-in') as HTMLTextAreaElement | null;
+  const mdOut = document.getElementById('wmp-md-out') as HTMLTextAreaElement | null;
+  const titleIn = document.getElementById('wmp-title-in') as HTMLInputElement | null;
+  const sourceIn = document.getElementById('wmp-source-in') as HTMLInputElement | null;
+  const statsEl = document.getElementById('wmp-stats');
+  const coverImg = document.getElementById('wmp-cover-img') as HTMLImageElement | null;
+  const bodyEl = document.getElementById('wmp-rendered-body');
+  const fileIn = document.getElementById('wmp-file-input') as HTMLInputElement | null;
+
+  let currentSvg = '';
+  let currentTitle = '未命名离线存档';
+
+  function toast(msg: string) {
+    const w = window as unknown as { __qucekuToast?: (m: string) => void };
+    if (typeof w.__qucekuToast === 'function') w.__qucekuToast(msg);
+  }
+
+  /**
+   * Renders clean Markdown safely using pure DOM APIs (zero innerHTML).
+   */
+  function renderSafeMarkdownDom(markdown: string, container: HTMLElement) {
+    const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+    const frag = document.createDocumentFragment();
+
+    const appendInline = (parent: HTMLElement, text: string) => {
+      const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
+      let last = 0;
+      let m: RegExpExecArray | null;
+      while ((m = tokenRe.exec(text)) !== null) {
+        if (m.index > last) {
+          parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+        }
+        const tok = m[0];
+        if (tok.startsWith('**') && tok.endsWith('**')) {
+          const strong = document.createElement('strong');
+          strong.textContent = tok.slice(2, -2);
+          parent.appendChild(strong);
+        } else if (tok.startsWith('`') && tok.endsWith('`')) {
+          const code = document.createElement('code');
+          code.textContent = tok.slice(1, -1);
+          parent.appendChild(code);
+        } else if (tok.startsWith('[')) {
+          const lm = tok.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+          if (lm) {
+            const a = document.createElement('a');
+            a.href = lm[2];
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = lm[1];
+            parent.appendChild(a);
+          } else {
+            parent.appendChild(document.createTextNode(tok));
+          }
+        }
+        last = m.index + tok.length;
+      }
+      if (last < text.length) {
+        parent.appendChild(document.createTextNode(text.slice(last)));
+      }
+    };
+
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i].trim();
+      if (!line) {
+        i += 1;
+        continue;
+      }
+
+      if (line.startsWith('```')) {
+        const buf: string[] = [];
+        i += 1;
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          buf.push(lines[i]);
+          i += 1;
+        }
+        i += 1;
+        const pre = document.createElement('pre');
+        const code = document.createElement('code');
+        code.textContent = buf.join('\n');
+        pre.appendChild(code);
+        frag.appendChild(pre);
+        continue;
+      }
+
+      const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
+      if (hMatch) {
+        const lvl = Math.min(4, Math.max(1, hMatch[1].length));
+        const h = document.createElement(`h${lvl}`);
+        h.textContent = hMatch[2].trim();
+        frag.appendChild(h);
+        i += 1;
+        continue;
+      }
+
+      if (line.startsWith('> ')) {
+        const bq = document.createElement('blockquote');
+        const p = document.createElement('p');
+        appendInline(p, line.replace(/^>\s*/, ''));
+        bq.appendChild(p);
+        frag.appendChild(bq);
+        i += 1;
+        continue;
+      }
+
+      if (line === '---') {
+        frag.appendChild(document.createElement('hr'));
+        i += 1;
+        continue;
+      }
+
+      if (/^[-*]\s+/.test(line)) {
+        const ul = document.createElement('ul');
+        while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
+          const li = document.createElement('li');
+          appendInline(li, lines[i].trim().replace(/^[-*]\s+/, ''));
+          ul.appendChild(li);
+          i += 1;
+        }
+        frag.appendChild(ul);
+        continue;
+      }
+
+      if (/^\d+\.\s+/.test(line)) {
+        const ol = document.createElement('ol');
+        while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+          const li = document.createElement('li');
+          appendInline(li, lines[i].trim().replace(/^\d+\.\s+/, ''));
+          ol.appendChild(li);
+          i += 1;
+        }
+        frag.appendChild(ol);
+        continue;
+      }
+
+      const p = document.createElement('p');
+      appendInline(p, line);
+      frag.appendChild(p);
+      i += 1;
+    }
+
+    container.replaceChildren(frag);
+  }
+
+  function updatePreviewFromMarkdown(md: string, title: string, wordCount: number, readingMinutes: number) {
+    currentTitle = title || '未命名离线存档';
+    if (statsEl) {
+      statsEl.textContent = `约 ${wordCount} 汉字 · 阅读 ${readingMinutes} 分钟`;
+    }
+
+    currentSvg = generateDeterministicCoverSvg({
+      title: currentTitle,
+      source: sourceIn?.value.trim() || '本机离线存档',
+      date: new Date().toISOString().slice(0, 10),
+      category: 'OFFLINE ARCHIVE',
+      wordCount,
+    });
+
+    if (coverImg) {
+      coverImg.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(currentSvg)}`;
+      coverImg.alt = currentTitle;
+    }
+
+    if (bodyEl) {
+      renderSafeMarkdownDom(md, bodyEl);
+    }
+  }
+
+  function convertFromSource() {
+    const res = htmlToCleanMarkdown(rawIn?.value || '', '未命名离线存档');
+    const finalTitle = titleIn?.value.trim() || res.title;
+    if (mdOut) mdOut.value = res.markdown;
+    updatePreviewFromMarkdown(res.markdown, finalTitle, res.cjkChars, res.readingMinutes);
+  }
+
+  function syncFromEditedMd() {
+    const md = mdOut?.value || '';
+    const cjk = (md.match(/[\u4e00-\u9fff]/g) || []).length;
+    const mins = Math.max(1, Math.ceil(cjk / 450));
+    const headingMatch = md.match(/^#\s+(.+)$/m);
+    const title = titleIn?.value.trim() || headingMatch?.[1]?.trim() || currentTitle;
+    updatePreviewFromMarkdown(md, title, cjk, mins);
+  }
+
+  rawIn?.addEventListener('input', convertFromSource);
+  titleIn?.addEventListener('input', syncFromEditedMd);
+  sourceIn?.addEventListener('input', syncFromEditedMd);
+  mdOut?.addEventListener('input', syncFromEditedMd);
+
+  fileIn?.addEventListener('change', () => {
+    const file = fileIn.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (rawIn && typeof reader.result === 'string') {
+        rawIn.value = reader.result;
+        convertFromSource();
+        toast(`已载入本地文件：${file.name}`);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+
+  document.getElementById('wmp-load-sample')?.addEventListener('click', () => {
+    if (rawIn) rawIn.value = SAMPLE_HTML;
+    if (titleIn) titleIn.value = '';
+    convertFromSource();
+  });
+
+  document.getElementById('wmp-copy-md')?.addEventListener('click', () => {
+    const md = mdOut?.value || '';
+    if (!md) return;
+    const w = window as unknown as { __qucekuCopy?: (t: string, m: string) => void };
+    if (typeof w.__qucekuCopy === 'function') w.__qucekuCopy(md, '已复制纯净 Markdown');
+  });
+
+  document.getElementById('wmp-dl-md')?.addEventListener('click', () => {
+    const md = mdOut?.value || '';
+    if (!md) {
+      toast('请先输入正文或 HTML');
+      return;
+    }
+    const safeName = currentTitle.replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 48) || 'archive';
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast('已下载 .md 文件');
+  });
+
+  document.getElementById('wmp-dl-svg')?.addEventListener('click', () => {
+    if (!currentSvg) return;
+    const safeName = currentTitle.replace(/[\\/:*?"<>|\s]+/g, '-').slice(0, 48) || 'cover';
+    const blob = new Blob([currentSvg], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${safeName}-cover.svg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast('已下载确定性 SVG 封面');
+  });
+
+  document.getElementById('wmp-print-pdf')?.addEventListener('click', () => {
+    window.print();
+  });
+
+  if (rawIn) rawIn.value = SAMPLE_HTML;
+  convertFromSource();
+</script>

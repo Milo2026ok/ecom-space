@@ -1,0 +1,464 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import {
+  AGENT_OSS_TOOLS,
+  FRONTEND_TOOLS,
+  V2_PRIVACY_STATEMENT,
+} from '../../data/v2';
+import { withBase } from '../../lib/site';
+---
+
+<BaseLayout
+  title="小工具中心 · 浏览器零算力与本机开源工具目录"
+  description="6 个浏览器即开即用的零算力实用小工具，以及面向本机 AI 办公助手的声明式开源命令行工具白名单目录。"
+  activeNav="tools"
+>
+  <div class="container tools-hub">
+    <header class="th-hero">
+      <span class="kicker">TOOLS · 纯前端零算力 &amp; 本机开源目录</span>
+      <h1 class="th-title">实用小工具中心</h1>
+      <p class="th-lead">
+        打开浏览器就能直接算账、清洗表格、离线存档与核验文案。{V2_PRIVACY_STATEMENT}。
+      </p>
+    </header>
+
+    <!-- 1. 6 个纯浏览器零算力实用小工具 -->
+    <section class="th-section" id="browser-tools" aria-labelledby="th-browser-heading">
+      <div class="th-sec-head">
+        <div>
+          <span class="kicker">BROWSER TOOLS · 06</span>
+          <h2 id="th-browser-heading" class="th-sec-title">浏览器即开即用小工具</h2>
+          <p class="th-sec-desc">无需安装、无需登录、纯本机运行，顺手的工具可随手收进「我的工具夹」。</p>
+        </div>
+      </div>
+
+      <div class="th-grid-3">
+        {FRONTEND_TOOLS.map((tool) => (
+          <article class="th-card">
+            <div class="th-card-top">
+              <span class="th-cat">{tool.category}</span>
+              <span class="th-offline">本地运行</span>
+            </div>
+            <h3 class="th-card-title">
+              <a href={withBase(tool.route)}>{tool.title}</a>
+            </h3>
+            <p class="th-card-desc">{tool.oneLiner}</p>
+            <div class="th-tags">
+              {tool.tags.map((tag) => (
+                <span class="th-tag">{tag}</span>
+              ))}
+            </div>
+            <div class="th-card-actions">
+              <a href={withBase(tool.route)} class="v1-btn v1-btn-sm v1-btn-primary">
+                立即使用 →
+              </a>
+              <button
+                type="button"
+                class="v1-btn v1-btn-sm"
+                data-save-tool={tool.id}
+                data-label-default="收藏"
+                data-label-saved="已收藏"
+                aria-pressed="false"
+              >
+                收藏
+              </button>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- 2. 本机 Agent 声明式开源小工具白名单目录 -->
+    <section class="th-section" id="agent-oss-tools" aria-labelledby="th-oss-heading">
+      <div class="th-sec-head">
+        <div>
+          <span class="kicker">AGENT OSS DIRECTORY · 声明式白名单</span>
+          <h2 id="th-oss-heading" class="th-sec-title">面向本机 AI 助手的开源命令行工具</h2>
+          <p class="th-sec-desc">
+            均为成熟开源项目，附官方仓库外链、标准包管理器安装命令与校验指令；按需安装到本机后，可直接交给 WorkBuddy / Claude Code / Codex 调用。
+          </p>
+        </div>
+        <a href={withBase('/cli/')} class="v1-btn v1-btn-sm">
+          查看本机 CLI / MCP 指南 →
+        </a>
+      </div>
+
+      <div class="th-grid-2">
+        {AGENT_OSS_TOOLS.map((oss) => (
+          <article class="th-oss-card">
+            <div class="th-oss-head">
+              <div>
+                <div class="th-oss-title-row">
+                  <h3 class="th-oss-name mono">{oss.name}</h3>
+                  <span class="th-tag">{oss.license}</span>
+                  <span class="th-cat">{oss.category}</span>
+                </div>
+                <p class="th-oss-oneliner">{oss.oneLiner}</p>
+              </div>
+              <a
+                href={oss.officialUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="th-ext-link"
+              >
+                官方主页 ↗
+              </a>
+            </div>
+
+            <ul class="th-scenarios">
+              {oss.scenarios.map((s) => (
+                <li>{s}</li>
+              ))}
+            </ul>
+
+            <div class="th-cmd-block">
+              <div class="th-cmd-row">
+                <span class="th-cmd-label">安装命令</span>
+                <button
+                  type="button"
+                  class="th-copy-mini"
+                  data-copy-text={oss.installCmd}
+                  data-copy-msg={`已复制 ${oss.name} 安装命令`}
+                >
+                  复制
+                </button>
+              </div>
+              <pre class="th-pre"><code>{oss.installCmd}</code></pre>
+              {oss.installAlt && (
+                <div class="th-cmd-alt">
+                  <span>macOS / Homebrew：</span>
+                  <code class="mono">{oss.installAlt}</code>
+                  <button
+                    type="button"
+                    class="th-copy-inline"
+                    data-copy-text={oss.installAlt}
+                    data-copy-msg={`已复制 ${oss.name} Homebrew 命令`}
+                  >
+                    复制
+                  </button>
+                </div>
+              )}
+              <div class="th-cmd-foot">
+                <span>校验：<code class="mono">{oss.verifyCmd}</code></span>
+                <span>{oss.platforms.join(' / ')}</span>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .tools-hub {
+    padding-top: 34px;
+    padding-bottom: 64px;
+  }
+
+  .th-hero {
+    padding-bottom: 26px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 36px;
+  }
+
+  .th-title {
+    margin: 10px 0 10px;
+    font-family: var(--font-serif);
+    font-size: clamp(26px, 3.2vw, 36px);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .th-lead {
+    margin: 0;
+    max-width: 66ch;
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--ink-2);
+  }
+
+  .th-section {
+    padding-bottom: 44px;
+  }
+
+  .th-section + .th-section {
+    padding-top: 40px;
+    border-top: 1px solid var(--line);
+  }
+
+  .th-sec-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+  }
+
+  .th-sec-title {
+    margin: 6px 0 6px;
+    font-family: var(--font-serif);
+    font-size: clamp(20px, 2.3vw, 24px);
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .th-sec-desc {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink-2);
+    max-width: 68ch;
+  }
+
+  .th-grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .th-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .th-card {
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .th-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .th-cat {
+    color: var(--clay-accent);
+    font-weight: 500;
+    font-size: 12px;
+  }
+
+  .th-offline {
+    color: var(--positive);
+    font-size: 11.5px;
+  }
+
+  .th-card-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1.35;
+  }
+
+  .th-card-title a:hover {
+    color: var(--clay-accent);
+  }
+
+  .th-card-desc {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.62;
+    flex: 1 1 auto;
+  }
+
+  .th-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .th-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink-2);
+    font-size: 11.5px;
+  }
+
+  .th-card-actions {
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* OSS Cards */
+  .th-oss-card {
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .th-oss-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .th-oss-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .th-oss-name {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .th-oss-oneliner {
+    margin: 6px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.55;
+  }
+
+  .th-ext-link {
+    flex-shrink: 0;
+    font-size: 12.5px;
+    color: var(--clay-accent);
+    white-space: nowrap;
+  }
+
+  .th-ext-link:hover {
+    text-decoration: underline;
+  }
+
+  .th-scenarios {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.6;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 auto;
+  }
+
+  .th-cmd-block {
+    padding: 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .th-cmd-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .th-cmd-label {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .th-copy-mini,
+  .th-copy-inline {
+    padding: 2px 8px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+
+  .th-copy-mini:hover,
+  .th-copy-inline:hover {
+    border-color: var(--ink);
+  }
+
+  .th-pre {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: var(--r-xs);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink);
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .th-cmd-alt {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .th-cmd-alt code {
+    padding: 1px 6px;
+    border-radius: var(--r-xs);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    font-size: 11.5px;
+  }
+
+  .th-cmd-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 11.5px;
+    color: var(--ink-3);
+    padding-top: 6px;
+    border-top: 1px solid var(--line);
+  }
+
+  @media (max-width: 960px) {
+    .th-grid-3 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 720px) {
+    .th-grid-3,
+    .th-grid-2 {
+      grid-template-columns: 1fr;
+    }
+
+    .th-oss-head {
+      flex-direction: column;
+      gap: 6px;
+    }
+  }
+</style>

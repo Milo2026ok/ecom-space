@@ -1,10 +1,11 @@
 ---
+import { V2_PRIVACY_STATEMENT } from '../../data/v2';
 import { withBase } from '../../lib/site';
 
 const SHOP_URL = 'https://shop.quceku.app/';
 ---
 
-<footer class="v1-footer">
+<footer class="v1-footer" id="pricing">
   <div class="v1-container v1-footer-inner">
     <div class="v1-footer-brand">
       <div class="v1-footer-title">
@@ -12,22 +13,23 @@ const SHOP_URL = 'https://shop.quceku.app/';
         <span class="v1-footer-en">QUCEKU.APP</span>
       </div>
       <p class="v1-footer-desc">
-        面向一线电商运营的个人防掉队内参：每周降噪判定、30 秒脱敏试玩工具、同类破局切片与本机可带走私人资产。
+        省时发现完整长文、实用小工具与本机 AI 工作流。免费即用，Pro 会员可解锁完整本地工具包与全年更新。
       </p>
     </div>
 
     <nav class="v1-footer-nav" aria-label="页脚导航">
-      <a href={withBase('/')}>今日内参</a>
+      <a href={withBase('/')}>长文</a>
+      <a href={withBase('/tools/')}>小工具</a>
       <a href={withBase('/arsenal/')}>工具库</a>
-      <a href={withBase('/cli/')}>CLI 与安装</a>
-      <a href={withBase('/#pricing')}>免费与 Pro</a>
+      <a href={withBase('/cli/')}>本机 CLI</a>
       <a href={withBase('/unlock/')}>卡密验证</a>
+      <button type="button" class="v1-footer-pro-btn" data-open-pro="108">Pro 工具包</button>
       <a href={SHOP_URL} target="_blank" rel="noopener noreferrer">独立商店 ↗</a>
     </nav>
   </div>
 
   <div class="v1-container v1-footer-bottom">
-    <span>趣策库 quceku.app · 试玩数据全部虚构脱敏，正式版数据留在本机</span>
+    <span>趣策库 quceku.app · {V2_PRIVACY_STATEMENT}</span>
     <span class="v1-mono">quceku.app</span>
   </div>
 </footer>
@@ -40,8 +42,8 @@ const SHOP_URL = 'https://shop.quceku.app/';
   }
 
   .v1-footer-inner {
-    padding-top: 38px;
-    padding-bottom: 26px;
+    padding-top: 34px;
+    padding-bottom: 24px;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -71,10 +73,10 @@ const SHOP_URL = 'https://shop.quceku.app/';
 
   .v1-footer-desc {
     margin: 9px 0 0;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--ink-2);
-    max-width: 50ch;
-    line-height: 1.66;
+    max-width: 52ch;
+    line-height: 1.65;
   }
 
   .v1-footer-nav {
@@ -86,17 +88,27 @@ const SHOP_URL = 'https://shop.quceku.app/';
     color: var(--ink-2);
   }
 
-  .v1-footer-nav a {
+  .v1-footer-nav a,
+  .v1-footer-pro-btn {
     transition: color var(--t-fast);
   }
 
-  .v1-footer-nav a:hover {
+  .v1-footer-pro-btn {
+    padding: 0;
+    border: none;
+    background: transparent;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  .v1-footer-nav a:hover,
+  .v1-footer-pro-btn:hover {
     color: var(--ink);
   }
 
   .v1-footer-bottom {
     padding-top: 16px;
-    padding-bottom: 30px;
+    padding-bottom: 28px;
     border-top: 1px solid var(--line);
     display: flex;
     align-items: center;

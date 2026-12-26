@@ -1,30 +1,35 @@
 ---
-import { briefs, cases, weapons } from '../../data/v1';
+import { getCollection } from 'astro:content';
+import { weapons } from '../../data/v1';
+import { FRONTEND_TOOLS, V2_PRIVACY_STATEMENT } from '../../data/v2';
 import { safeJsonForScript } from '../../lib/safe-json';
 import { withBase } from '../../lib/site';
 
+const liveArticles = (await getCollection('articles'))
+  .filter((entry) => entry.data.readiness === 'live')
+  .sort((a, b) => (a.data.featuredRank ?? 99) - (b.data.featuredRank ?? 99));
+
 const vaultCatalog = {
+  articles: liveArticles.map((art) => ({
+    id: art.id,
+    title: art.data.title,
+    category: art.data.category ?? art.data.scene,
+    readingTime: art.data.readingTime,
+    route: withBase(`/articles/${art.id}/`),
+  })),
+  tools: FRONTEND_TOOLS.map((t) => ({
+    id: t.id,
+    title: t.title,
+    oneLiner: t.oneLiner,
+    category: t.category,
+    route: withBase(t.route),
+  })),
   weapons: weapons.map((w) => ({
     id: w.id,
     cipher: w.cipher,
     name: w.name,
     route: withBase(w.route),
     format: w.format,
-    painTags: w.painTags,
-  })),
-  cases: cases.map((c) => ({
-    id: c.id,
-    background: c.background,
-    tools: c.tools,
-    path: c.path,
-    avoidIf: c.avoidIf,
-  })),
-  briefs: briefs.map((b) => ({
-    id: b.id,
-    level: b.level,
-    label: b.label,
-    title: b.title,
-    verdict: b.verdict,
   })),
 };
 ---
@@ -35,7 +40,7 @@ const vaultCatalog = {
   <aside class="v1-drawer-panel" role="dialog" aria-modal="true" aria-labelledby="v1-vault-title">
     <div class="v1-drawer-head">
       <div>
-        <span class="v1-kicker">MY TOOLKIT · 本机资产</span>
+        <span class="v1-kicker">MY TOOLKIT · 本机收藏</span>
         <h2 id="v1-vault-title" class="v1-drawer-title">我的工具夹</h2>
       </div>
       <button type="button" class="v1-drawer-close" data-close-vault aria-label="关闭我的工具夹">
@@ -46,46 +51,46 @@ const vaultCatalog = {
     </div>
 
     <div class="v1-drawer-summary v1-num">
-      <span>已藏工具 <strong id="v1-vault-weapons-n">0</strong> 件</span>
+      <span>长文 <strong id="v1-vault-articles-n">0</strong> 篇</span>
       <span class="v1-status-dot">·</span>
-      <span>备选方向 <strong id="v1-vault-cases-n">0</strong> 条</span>
+      <span>小工具 <strong id="v1-vault-tools-n">0</strong> 个</span>
       <span class="v1-status-dot">·</span>
-      <span>标记有用 <strong id="v1-vault-briefs-n">0</strong> 条</span>
+      <span>实战工具 <strong id="v1-vault-weapons-n">0</strong> 件</span>
     </div>
 
     <div class="v1-drawer-body">
+      <section class="v1-drawer-sec" aria-labelledby="vault-sec-articles">
+        <div class="v1-drawer-sec-head">
+          <h3 id="vault-sec-articles">已收藏长文</h3>
+          <a href={withBase('/')} class="v1-drawer-link">浏览全部长文 →</a>
+        </div>
+        <div id="v1-vault-articles-list" class="v1-drawer-list"></div>
+      </section>
+
+      <section class="v1-drawer-sec" aria-labelledby="vault-sec-tools">
+        <div class="v1-drawer-sec-head">
+          <h3 id="vault-sec-tools">已收藏小工具</h3>
+          <a href={withBase('/tools/')} class="v1-drawer-link">浏览小工具 →</a>
+        </div>
+        <div id="v1-vault-tools-list" class="v1-drawer-list"></div>
+      </section>
+
       <section class="v1-drawer-sec" aria-labelledby="vault-sec-weapons">
         <div class="v1-drawer-sec-head">
-          <h3 id="vault-sec-weapons">已藏工具</h3>
-          <a href={withBase('/arsenal/')} class="v1-drawer-link">浏览全部 7 件 →</a>
+          <h3 id="vault-sec-weapons">已收藏实战工具</h3>
+          <a href={withBase('/arsenal/')} class="v1-drawer-link">前往工具库 →</a>
         </div>
         <div id="v1-vault-weapons-list" class="v1-drawer-list"></div>
-      </section>
-
-      <section class="v1-drawer-sec" aria-labelledby="vault-sec-cases">
-        <div class="v1-drawer-sec-head">
-          <h3 id="vault-sec-cases">已留备选方向</h3>
-        </div>
-        <div id="v1-vault-cases-list" class="v1-drawer-list"></div>
-      </section>
-
-      <section class="v1-drawer-sec" aria-labelledby="vault-sec-briefs">
-        <div class="v1-drawer-sec-head">
-          <h3 id="vault-sec-briefs">标记「跟我有关」的降噪条目</h3>
-        </div>
-        <div id="v1-vault-briefs-list" class="v1-drawer-list"></div>
       </section>
     </div>
 
     <div class="v1-drawer-foot">
       <p class="v1-drawer-note">
-        所有收藏保存在当前浏览器本机，不上传云端。搭配 <a href={withBase('/cli/')} class="v1-inline-anchor">quceku CLI</a> 可把红线与快照沉淀到本机 <span class="v1-mono">~/.quceku/</span>。
+        {V2_PRIVACY_STATEMENT}。搭配 <a href={withBase('/cli/')} class="v1-inline-anchor">本机 CLI / MCP</a> 可同步建立离线资料归档。
       </p>
       <div class="v1-drawer-foot-actions">
-        <button type="button" class="v1-btn v1-btn-sm v1-btn-primary" data-open-pro="108">
-          带走 Pro 完整包
-        </button>
-        <a href={withBase('/cli/')} class="v1-btn v1-btn-sm">CLI 安装说明</a>
+        <a href={withBase('/tools/')} class="v1-btn v1-btn-sm v1-btn-primary">打开小工具中心</a>
+        <a href={withBase('/cli/')} class="v1-btn v1-btn-sm">本机 CLI / MCP</a>
       </div>
     </div>
   </aside>
@@ -111,7 +116,7 @@ const vaultCatalog = {
   .v1-drawer-panel {
     position: relative;
     z-index: 1;
-    width: min(460px, 100vw);
+    width: min(440px, 100vw);
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -130,7 +135,7 @@ const vaultCatalog = {
 
   .v1-drawer-title {
     margin: 4px 0 0;
-    font-size: 21px;
+    font-size: 20px;
     font-weight: 500;
     color: var(--ink);
   }
@@ -145,6 +150,7 @@ const vaultCatalog = {
     border: 1px solid var(--line);
     background: transparent;
     color: var(--ink-2);
+    cursor: pointer;
   }
 
   .v1-drawer-close:hover {
@@ -191,7 +197,7 @@ const vaultCatalog = {
 
   .v1-drawer-sec-head h3 {
     margin: 0;
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 500;
     color: var(--ink);
   }
@@ -213,7 +219,7 @@ const vaultCatalog = {
 
   :global(.v1-vault-empty) {
     margin: 0;
-    padding: 13px 14px;
+    padding: 12px 14px;
     border-radius: var(--r-md);
     border: 1px dashed var(--line-strong);
     background: var(--surface);
@@ -229,7 +235,7 @@ const vaultCatalog = {
     background: var(--surface);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
   }
 
   :global(.v1-vault-item-top) {
@@ -242,27 +248,21 @@ const vaultCatalog = {
   :global(.v1-vault-item-title) {
     margin: 0;
     font-family: var(--font-serif);
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 500;
     color: var(--ink);
-    line-height: 1.36;
+    line-height: 1.38;
+  }
+
+  :global(.v1-vault-item-title:hover) {
+    color: var(--clay-accent);
   }
 
   :global(.v1-vault-item-sub) {
     margin: 0;
-    font-size: 12.5px;
-    color: var(--ink-2);
-    line-height: 1.55;
-  }
-
-  :global(.v1-vault-avoid) {
-    margin: 0;
-    padding: 7px 10px;
-    border-left: 2px solid var(--clay-accent);
-    background: var(--bg);
     font-size: 12px;
     color: var(--ink-2);
-    line-height: 1.5;
+    line-height: 1.52;
   }
 
   :global(.v1-vault-item-actions) {
@@ -271,7 +271,7 @@ const vaultCatalog = {
     justify-content: space-between;
     gap: 8px;
     flex-wrap: wrap;
-    padding-top: 4px;
+    padding-top: 2px;
   }
 
   :global(.v1-vault-remove) {
@@ -280,6 +280,7 @@ const vaultCatalog = {
     padding: 2px 4px;
     font-size: 12px;
     color: var(--ink-3);
+    cursor: pointer;
   }
 
   :global(.v1-vault-remove:hover) {
@@ -318,26 +319,74 @@ const vaultCatalog = {
 </style>
 
 <script>
-  import { readV1State, updateV1State } from './state';
+  import {
+    V1_STATE_KEY,
+    readV1State,
+    toggleArticleSaved,
+    toggleToolSaved,
+    toggleWeaponSaved,
+    updateV1State,
+  } from './state';
+
+  interface VaultArticle {
+    id: string;
+    title: string;
+    category: string;
+    readingTime: string;
+    route: string;
+  }
+
+  interface VaultTool {
+    id: string;
+    title: string;
+    oneLiner: string;
+    category: string;
+    route: string;
+  }
+
+  interface VaultWeapon {
+    id: string;
+    cipher: string;
+    name: string;
+    route: string;
+    format: string;
+  }
 
   interface VaultCatalog {
-    weapons: { id: string; cipher: string; name: string; route: string; format: string; painTags: string[] }[];
-    cases: { id: string; background: string; tools: string; path: string; avoidIf: string }[];
-    briefs: { id: string; level: string; label: string; title: string; verdict: string }[];
+    articles: VaultArticle[];
+    tools: VaultTool[];
+    weapons: VaultWeapon[];
   }
 
   const root = document.getElementById('v1-vault-drawer');
   const catalogEl = document.getElementById('v1-vault-catalog');
+  const articlesList = document.getElementById('v1-vault-articles-list');
+  const toolsList = document.getElementById('v1-vault-tools-list');
   const weaponsList = document.getElementById('v1-vault-weapons-list');
-  const casesList = document.getElementById('v1-vault-cases-list');
-  const briefsList = document.getElementById('v1-vault-briefs-list');
+  const articlesN = document.getElementById('v1-vault-articles-n');
+  const toolsN = document.getElementById('v1-vault-tools-n');
   const weaponsN = document.getElementById('v1-vault-weapons-n');
-  const casesN = document.getElementById('v1-vault-cases-n');
-  const briefsN = document.getElementById('v1-vault-briefs-n');
 
   const catalog: VaultCatalog = catalogEl?.textContent
     ? JSON.parse(catalogEl.textContent)
-    : { weapons: [], cases: [], briefs: [] };
+    : { articles: [], tools: [], weapons: [] };
+
+  const articleById = new Map<string, VaultArticle>(catalog.articles.map((a) => [a.id, a]));
+  const toolById = new Map<string, VaultTool>(catalog.tools.map((t) => [t.id, t]));
+  const weaponById = new Map<string, VaultWeapon>(catalog.weapons.map((w) => [w.id, w]));
+
+  function notify(msg: string) {
+    const win = window as unknown as {
+      __qucekuToast?: (m: string) => void;
+      __ecomToast?: (m: string) => void;
+      qucekuV1Sub?: { showToast?: (m: string) => void };
+    };
+    if (typeof win.__qucekuToast === 'function') win.__qucekuToast(msg);
+    else if (typeof win.__ecomToast === 'function') win.__ecomToast(msg);
+    else if (win.qucekuV1Sub && typeof win.qucekuV1Sub.showToast === 'function') {
+      win.qucekuV1Sub.showToast(msg);
+    }
+  }
 
   function makeEmpty(text: string): HTMLParagraphElement {
     const p = document.createElement('p');
@@ -346,51 +395,196 @@ const vaultCatalog = {
     return p;
   }
 
+  function syncSaveButtons() {
+    const state = readV1State();
+
+    document.querySelectorAll<HTMLElement>('[data-save-article]').forEach((btn) => {
+      const id = btn.getAttribute('data-save-article') || '';
+      const saved = articleById.has(id) && state.savedArticleIds.includes(id);
+      btn.classList.toggle('is-saved', saved);
+      btn.setAttribute('aria-pressed', String(saved));
+      const label = btn.getAttribute(saved ? 'data-label-saved' : 'data-label-default');
+      if (label) {
+        btn.textContent = label;
+      } else {
+        btn.textContent = saved ? '已收藏' : '收藏';
+      }
+    });
+
+    document.querySelectorAll<HTMLElement>('[data-save-tool]').forEach((btn) => {
+      const id = btn.getAttribute('data-save-tool') || '';
+      const saved = toolById.has(id) && state.savedToolIds.includes(id);
+      btn.classList.toggle('is-saved', saved);
+      btn.setAttribute('aria-pressed', String(saved));
+      const label = btn.getAttribute(saved ? 'data-label-saved' : 'data-label-default');
+      if (label) {
+        btn.textContent = label;
+      } else {
+        btn.textContent = saved ? '已收藏' : '收藏工具';
+      }
+    });
+
+    document.querySelectorAll<HTMLElement>('[data-save-weapon], [data-v1s-save-weapon]').forEach((btn) => {
+      const id =
+        btn.getAttribute('data-save-weapon') || btn.getAttribute('data-v1s-save-weapon') || '';
+      const saved = weaponById.has(id) && state.savedWeaponIds.includes(id);
+      btn.classList.toggle('is-saved', saved);
+      btn.setAttribute('aria-pressed', String(saved));
+      const label = btn.getAttribute(saved ? 'data-label-saved' : 'data-label-default');
+      if (label) {
+        btn.textContent = label;
+      } else {
+        btn.textContent = saved ? '已收藏' : '收藏工具';
+      }
+    });
+  }
+
   function renderVault() {
     const state = readV1State();
 
+    const savedArticles = state.savedArticleIds
+      .map((id) => articleById.get(id))
+      .filter((x): x is VaultArticle => Boolean(x));
+
+    const savedTools = state.savedToolIds
+      .map((id) => toolById.get(id))
+      .filter((x): x is VaultTool => Boolean(x));
+
     const savedWeapons = state.savedWeaponIds
-      .map((id) => catalog.weapons.find((w) => w.id === id))
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+      .map((id) => weaponById.get(id))
+      .filter((x): x is VaultWeapon => Boolean(x));
 
-    const savedCases = state.savedCaseIds
-      .map((id) => catalog.cases.find((c) => c.id === id))
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
+    const totalCount = savedArticles.length + savedTools.length + savedWeapons.length;
 
-    const usefulBriefs = state.usefulBriefIds
-      .map((id) => catalog.briefs.find((b) => b.id === id))
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
-
-    const totalCount = savedWeapons.length + savedCases.length + usefulBriefs.length;
-
-    document.querySelectorAll('[data-v1-vault-count]').forEach((el) => {
+    document.querySelectorAll('[data-v1-vault-count], [data-v1s-vault-count]').forEach((el) => {
       el.textContent = String(totalCount);
     });
 
+    if (articlesN) articlesN.textContent = String(savedArticles.length);
+    if (toolsN) toolsN.textContent = String(savedTools.length);
     if (weaponsN) weaponsN.textContent = String(savedWeapons.length);
-    if (casesN) casesN.textContent = String(savedCases.length);
-    if (briefsN) briefsN.textContent = String(usefulBriefs.length);
+
+    if (articlesList) {
+      if (!savedArticles.length) {
+        articlesList.replaceChildren(
+          makeEmpty('还没有收藏长文。阅读时轻点「收藏」，随时可以从这里回看。')
+        );
+      } else {
+        articlesList.replaceChildren(
+          ...savedArticles.map((art) => {
+            const card = document.createElement('article');
+            card.className = 'v1-vault-item';
+
+            const top = document.createElement('div');
+            top.className = 'v1-vault-item-top';
+
+            const link = document.createElement('a');
+            link.className = 'v1-vault-item-title';
+            link.setAttribute('href', art.route);
+            link.textContent = art.title;
+
+            const tag = document.createElement('span');
+            tag.className = 'v1-tag';
+            tag.textContent = art.category;
+
+            top.append(link, tag);
+
+            const actions = document.createElement('div');
+            actions.className = 'v1-vault-item-actions';
+
+            const meta = document.createElement('span');
+            meta.className = 'v1-vault-item-sub';
+            meta.textContent = `阅读约 ${art.readingTime}`;
+
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'v1-vault-remove';
+            rmBtn.dataset.vaultRmArticle = art.id;
+            rmBtn.textContent = '移除';
+
+            actions.append(meta, rmBtn);
+            card.append(top, actions);
+            return card;
+          })
+        );
+      }
+    }
+
+    if (toolsList) {
+      if (!savedTools.length) {
+        toolsList.replaceChildren(
+          makeEmpty('还没有收藏小工具。在小工具页点「收藏」，下次顺手打开。')
+        );
+      } else {
+        toolsList.replaceChildren(
+          ...savedTools.map((tool) => {
+            const card = document.createElement('article');
+            card.className = 'v1-vault-item';
+
+            const top = document.createElement('div');
+            top.className = 'v1-vault-item-top';
+
+            const link = document.createElement('a');
+            link.className = 'v1-vault-item-title';
+            link.setAttribute('href', tool.route);
+            link.textContent = tool.title;
+
+            const tag = document.createElement('span');
+            tag.className = 'v1-tag';
+            tag.textContent = tool.category;
+
+            top.append(link, tag);
+
+            const sub = document.createElement('p');
+            sub.className = 'v1-vault-item-sub';
+            sub.textContent = tool.oneLiner;
+
+            const actions = document.createElement('div');
+            actions.className = 'v1-vault-item-actions';
+
+            const openLink = document.createElement('a');
+            openLink.className = 'v1-btn v1-btn-sm v1-btn-primary';
+            openLink.setAttribute('href', tool.route);
+            openLink.textContent = '打开使用 →';
+
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'v1-vault-remove';
+            rmBtn.dataset.vaultRmTool = tool.id;
+            rmBtn.textContent = '移除';
+
+            actions.append(openLink, rmBtn);
+            card.append(top, sub, actions);
+            return card;
+          })
+        );
+      }
+    }
 
     if (weaponsList) {
       if (!savedWeapons.length) {
         weaponsList.replaceChildren(
-          makeEmpty('还没有收藏工具。去首页或工具库挑一件顺手的，点「收藏工具」就能留在这里。')
+          makeEmpty('还没有收藏实战工具。去工具库挑一件顺手的，点「收藏工具」留在这里。')
         );
       } else {
         weaponsList.replaceChildren(
           ...savedWeapons.map((w) => {
-            const art = document.createElement('article');
-            art.className = 'v1-vault-item';
+            const card = document.createElement('article');
+            card.className = 'v1-vault-item';
 
             const top = document.createElement('div');
             top.className = 'v1-vault-item-top';
-            const h4 = document.createElement('h4');
-            h4.className = 'v1-vault-item-title';
-            h4.textContent = w.name;
+
+            const link = document.createElement('a');
+            link.className = 'v1-vault-item-title';
+            link.setAttribute('href', w.route);
+            link.textContent = w.name;
+
             const tag = document.createElement('span');
             tag.className = 'v1-tag v1-mono';
             tag.textContent = `暗号 ${w.cipher}`;
-            top.append(h4, tag);
+
+            top.append(link, tag);
 
             const sub = document.createElement('p');
             sub.className = 'v1-vault-item-sub';
@@ -399,23 +593,10 @@ const vaultCatalog = {
             const actions = document.createElement('div');
             actions.className = 'v1-vault-item-actions';
 
-            const leftBtns = document.createElement('div');
-            leftBtns.style.display = 'flex';
-            leftBtns.style.gap = '8px';
-            leftBtns.style.flexWrap = 'wrap';
-
             const tryLink = document.createElement('a');
             tryLink.className = 'v1-btn v1-btn-sm v1-btn-primary';
             tryLink.setAttribute('href', w.route);
-            tryLink.textContent = '30 秒试玩 →';
-
-            const proBtn = document.createElement('button');
-            proBtn.type = 'button';
-            proBtn.className = 'v1-btn v1-btn-sm';
-            proBtn.dataset.openPro = w.id;
-            proBtn.textContent = 'Pro 完整工具包';
-
-            leftBtns.append(tryLink, proBtn);
+            tryLink.textContent = '打开试玩 →';
 
             const rmBtn = document.createElement('button');
             rmBtn.type = 'button';
@@ -423,107 +604,15 @@ const vaultCatalog = {
             rmBtn.dataset.vaultRmWeapon = w.id;
             rmBtn.textContent = '移除';
 
-            actions.append(leftBtns, rmBtn);
-            art.append(top, sub, actions);
-            return art;
+            actions.append(tryLink, rmBtn);
+            card.append(top, sub, actions);
+            return card;
           })
         );
       }
     }
 
-    if (casesList) {
-      if (!savedCases.length) {
-        casesList.replaceChildren(
-          makeEmpty('还没有留存备选方向。看到同路人的合适路径，可以点「留作备选方向」慢慢攒着。')
-        );
-      } else {
-        casesList.replaceChildren(
-          ...savedCases.map((c) => {
-            const art = document.createElement('article');
-            art.className = 'v1-vault-item';
-
-            const top = document.createElement('div');
-            top.className = 'v1-vault-item-top';
-            const h4 = document.createElement('h4');
-            h4.className = 'v1-vault-item-title';
-            h4.textContent = c.background;
-            const tag = document.createElement('span');
-            tag.className = 'v1-tag';
-            tag.textContent = c.tools;
-            top.append(h4, tag);
-
-            const sub = document.createElement('p');
-            sub.className = 'v1-vault-item-sub';
-            sub.textContent = c.path;
-
-            const avoid = document.createElement('p');
-            avoid.className = 'v1-vault-avoid';
-            const avoidStrong = document.createElement('strong');
-            avoidStrong.textContent = '哪类人别碰：';
-            avoid.append(avoidStrong, document.createTextNode(c.avoidIf));
-
-            const actions = document.createElement('div');
-            actions.className = 'v1-vault-item-actions';
-            const kicker = document.createElement('span');
-            kicker.className = 'v1-kicker';
-            kicker.textContent = '备选方向';
-            const rmBtn = document.createElement('button');
-            rmBtn.type = 'button';
-            rmBtn.className = 'v1-vault-remove';
-            rmBtn.dataset.vaultRmCase = c.id;
-            rmBtn.textContent = '移除';
-            actions.append(kicker, rmBtn);
-
-            art.append(top, sub, avoid, actions);
-            return art;
-          })
-        );
-      }
-    }
-
-    if (briefsList) {
-      if (!usefulBriefs.length) {
-        briefsList.replaceChildren(
-          makeEmpty('在今日内参点击「跟我有关」的判定条目会集中留在这里，方便开会或复盘前翻看。')
-        );
-      } else {
-        briefsList.replaceChildren(
-          ...usefulBriefs.map((b) => {
-            const art = document.createElement('article');
-            art.className = 'v1-vault-item';
-
-            const top = document.createElement('div');
-            top.className = 'v1-vault-item-top';
-            const h4 = document.createElement('h4');
-            h4.className = 'v1-vault-item-title';
-            h4.textContent = b.title;
-            const tag = document.createElement('span');
-            tag.className = 'v1-tag';
-            tag.textContent = b.label;
-            top.append(h4, tag);
-
-            const sub = document.createElement('p');
-            sub.className = 'v1-vault-item-sub';
-            sub.textContent = b.verdict;
-
-            const actions = document.createElement('div');
-            actions.className = 'v1-vault-item-actions';
-            const kicker = document.createElement('span');
-            kicker.className = 'v1-kicker';
-            kicker.textContent = '已标记跟我有关';
-            const rmBtn = document.createElement('button');
-            rmBtn.type = 'button';
-            rmBtn.className = 'v1-vault-remove';
-            rmBtn.dataset.vaultRmBrief = b.id;
-            rmBtn.textContent = '移除';
-            actions.append(kicker, rmBtn);
-
-            art.append(top, sub, actions);
-            return art;
-          })
-        );
-      }
-    }
+    syncSaveButtons();
   }
 
   function openVault() {
@@ -545,15 +634,67 @@ const vaultCatalog = {
     const target = e.target;
     if (!(target instanceof Element)) return;
 
-    if (target.closest('[data-open-vault]')) {
+    if (target.closest('[data-open-vault], [data-v1s-open-vault]')) {
       e.preventDefault();
       openVault();
       return;
     }
 
-    if (target.closest('[data-close-vault]')) {
+    if (target.closest('[data-close-vault], [data-v1s-close-vault]')) {
       e.preventDefault();
       closeVault();
+      return;
+    }
+
+    const saveArticleBtn = target.closest('[data-save-article]');
+    if (saveArticleBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = saveArticleBtn.getAttribute('data-save-article') || '';
+      if (!articleById.has(id)) return;
+      const { saved } = toggleArticleSaved(id);
+      notify(saved ? '已收藏这篇文章到我的工具夹' : '已从我的工具夹移出');
+      return;
+    }
+
+    const saveToolBtn = target.closest('[data-save-tool]');
+    if (saveToolBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = saveToolBtn.getAttribute('data-save-tool') || '';
+      if (!toolById.has(id)) return;
+      const { saved } = toggleToolSaved(id);
+      notify(saved ? '已收藏小工具到我的工具夹' : '已从我的工具夹移出');
+      return;
+    }
+
+    const saveWeaponBtn = target.closest('[data-v1s-save-weapon]');
+    if (saveWeaponBtn) {
+      e.preventDefault();
+      const id = saveWeaponBtn.getAttribute('data-v1s-save-weapon') || '';
+      if (!weaponById.has(id)) return;
+      const { saved } = toggleWeaponSaved(id);
+      notify(saved ? '已收藏到我的工具夹' : '已从我的工具夹移出');
+      return;
+    }
+
+    const rmArticle = target.closest('[data-vault-rm-article]');
+    if (rmArticle) {
+      const id = rmArticle.getAttribute('data-vault-rm-article') || '';
+      updateV1State((prev) => ({
+        ...prev,
+        savedArticleIds: prev.savedArticleIds.filter((x) => x !== id),
+      }));
+      return;
+    }
+
+    const rmTool = target.closest('[data-vault-rm-tool]');
+    if (rmTool) {
+      const id = rmTool.getAttribute('data-vault-rm-tool') || '';
+      updateV1State((prev) => ({
+        ...prev,
+        savedToolIds: prev.savedToolIds.filter((x) => x !== id),
+      }));
       return;
     }
 
@@ -563,26 +704,6 @@ const vaultCatalog = {
       updateV1State((prev) => ({
         ...prev,
         savedWeaponIds: prev.savedWeaponIds.filter((x) => x !== id),
-      }));
-      return;
-    }
-
-    const rmCase = target.closest('[data-vault-rm-case]');
-    if (rmCase) {
-      const id = rmCase.getAttribute('data-vault-rm-case') || '';
-      updateV1State((prev) => ({
-        ...prev,
-        savedCaseIds: prev.savedCaseIds.filter((x) => x !== id),
-      }));
-      return;
-    }
-
-    const rmBrief = target.closest('[data-vault-rm-brief]');
-    if (rmBrief) {
-      const id = rmBrief.getAttribute('data-vault-rm-brief') || '';
-      updateV1State((prev) => ({
-        ...prev,
-        usefulBriefIds: prev.usefulBriefIds.filter((x) => x !== id),
       }));
     }
   });
@@ -594,5 +715,23 @@ const vaultCatalog = {
   });
 
   window.addEventListener('quceku:state-change', renderVault);
+  window.addEventListener('storage', (e) => {
+    if (e.key === V1_STATE_KEY) renderVault();
+  });
+
+  // Expose lightweight compatibility hook for SubLayout legacy callers
+  const win = window as unknown as {
+    qucekuV1Sub?: Record<string, unknown>;
+  };
+  win.qucekuV1Sub = {
+    ...(win.qucekuV1Sub || {}),
+    readState: readV1State,
+    toggleWeapon: (id: string) => {
+      if (!weaponById.has(id)) return;
+      toggleWeaponSaved(id);
+    },
+    syncUI: renderVault,
+  };
+
   renderVault();
 </script>

@@ -1,5 +1,6 @@
 ---
 import { STORE_URL } from '../data/site-config';
+import { V2_PRIVACY_STATEMENT } from '../data/v2';
 import { SITE_NAME, withBase } from '../lib/site';
 ---
 
@@ -11,15 +12,15 @@ import { SITE_NAME, withBase } from '../lib/site';
         <span class="footer-slug">QUCEKU.APP</span>
       </div>
       <p class="footer-desc">
-        面向一线电商运营的个人防掉队内参：每周降噪判定、30 秒脱敏试玩工具、五大岗位工作台与本机离线 CLI 套件。
+        省时发现完整长文、实用小工具与本机 AI 工作流。
       </p>
     </div>
 
     <nav class="footer-links" aria-label="页脚导航">
-      <a href={withBase('/')}>今日内参</a>
+      <a href={withBase('/')}>长文</a>
+      <a href={withBase('/tools/')}>小工具</a>
       <a href={withBase('/arsenal/')}>工具库</a>
-      <a href={withBase('/cli/')}>CLI 与安装</a>
-      <a href={withBase('/tools/roi-calculator/')}>ROI 计算器</a>
+      <a href={withBase('/cli/')}>本机 CLI</a>
       <a href={withBase('/unlock/')}>卡密验证</a>
       <a href={withBase('/pay/result/')}>订单记录</a>
       <a href={STORE_URL} target="_blank" rel="noopener noreferrer">独立商店 ↗</a>
@@ -27,7 +28,7 @@ import { SITE_NAME, withBase } from '../lib/site';
   </div>
 
   <div class="container footer-bottom">
-    <span>趣策库 quceku.app · 试玩数据全部虚构脱敏，正式版数据留在本机</span>
+    <span>趣策库 quceku.app · {V2_PRIVACY_STATEMENT}</span>
     <span class="mono">quceku.app</span>
   </div>
 </footer>
@@ -40,12 +41,12 @@ import { SITE_NAME, withBase } from '../lib/site';
   }
 
   .footer-inner {
-    padding-top: 40px;
-    padding-bottom: 28px;
+    padding-top: 36px;
+    padding-bottom: 24px;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 28px;
+    gap: 24px;
     flex-wrap: wrap;
   }
 
@@ -70,7 +71,7 @@ import { SITE_NAME, withBase } from '../lib/site';
   }
 
   .footer-desc {
-    margin: 10px 0 0;
+    margin: 9px 0 0;
     font-size: 13.5px;
     color: var(--ink-2);
     max-width: 52ch;
@@ -81,7 +82,7 @@ import { SITE_NAME, withBase } from '../lib/site';
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 20px;
+    gap: 18px;
     font-size: 13.5px;
     color: var(--ink-2);
     padding-top: 2px;
@@ -96,8 +97,8 @@ import { SITE_NAME, withBase } from '../lib/site';
   }
 
   .footer-bottom {
-    padding-top: 18px;
-    padding-bottom: 32px;
+    padding-top: 16px;
+    padding-bottom: 28px;
     border-top: 1px solid var(--line);
     display: flex;
     align-items: center;
@@ -106,5 +107,11 @@ import { SITE_NAME, withBase } from '../lib/site';
     flex-wrap: wrap;
     font-size: 12px;
     color: var(--ink-3);
+  }
+
+  @media print {
+    .site-footer {
+      display: none !important;
+    }
   }
 </style>

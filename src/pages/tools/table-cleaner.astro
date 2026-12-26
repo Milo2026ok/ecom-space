@@ -1,0 +1,663 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { V2_PRIVACY_STATEMENT } from '../../data/v2';
+import { withBase } from '../../lib/site';
+---
+
+<BaseLayout
+  title="表格清洗与对比器 · CSV / TSV / JSON / Markdown 互转与脱敏"
+  description="浏览器本地粘贴 Excel、TSV、CSV、JSON 或 Markdown 表格一键互转，支持按列去重、批量脱敏中国手机号与收货地址、两表差异核对及下载 CSV。"
+  activeNav="tools"
+>
+  <div class="container tc-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/tools/')}>小工具</a>
+      <span>/</span>
+      <span>表格清洗与对比器</span>
+    </nav>
+
+    <header class="tc-head">
+      <div class="tc-head-row">
+        <div>
+          <span class="kicker">TABLE CLEANER &amp; DIFF · 浏览器本机运算</span>
+          <h1 class="tc-title">表格清洗与对比器</h1>
+          <p class="tc-lead">
+            粘贴 Excel / TSV / CSV / JSON / Markdown 表格一键互转，支持按列去重、批量脱敏中国手机号（含全角/半角连字符与空格）及收货地址，并支持两表差异核对。{V2_PRIVACY_STATEMENT}。
+          </p>
+        </div>
+        <div class="tc-head-actions">
+          <button
+            type="button"
+            class="v1-btn v1-btn-sm"
+            data-save-tool="table-cleaner"
+            data-label-default="收藏到工具夹"
+            data-label-saved="已收藏到工具夹"
+            aria-pressed="false"
+          >
+            收藏到工具夹
+          </button>
+          <a href={withBase('/tools/')} class="v1-btn v1-btn-sm v1-btn-subtle">全部小工具</a>
+        </div>
+      </div>
+
+      <div class="tc-mode-tabs" role="tablist" aria-label="切换工具模式">
+        <button type="button" class="v1-btn v1-btn-sm is-active" role="tab" aria-selected="true" data-tc-mode="clean">
+          清洗、脱敏与格式互转
+        </button>
+        <button type="button" class="v1-btn v1-btn-sm" role="tab" aria-selected="false" data-tc-mode="diff">
+          两表差异行核对
+        </button>
+      </div>
+    </header>
+
+    <!-- MODE 1: 清洗与互转 -->
+    <section id="tc-panel-clean" class="tc-workspace">
+      <div class="tc-grid-2">
+        <div class="tc-box">
+          <div class="tc-box-head">
+            <span class="kicker">INPUT · 粘贴原始表格</span>
+            <div class="tc-inline-actions">
+              <span id="tc-detected" class="v1-tag mono">自动识别：TSV</span>
+              <button type="button" id="tc-load-sample" class="v1-btn v1-btn-sm">载入脱敏示例</button>
+              <button type="button" id="tc-clear-input" class="v1-btn v1-btn-sm v1-btn-subtle">清空</button>
+            </div>
+          </div>
+          <textarea
+            id="tc-raw-input"
+            class="tc-textarea mono"
+            rows="10"
+            placeholder="直接从 Excel 复制粘贴，或粘贴 CSV / JSON / Markdown 表格..."
+          ></textarea>
+        </div>
+
+        <div class="tc-box">
+          <div class="tc-box-head">
+            <span class="kicker">OUTPUT · 转换与清洗结果</span>
+            <div class="tc-inline-actions">
+              <select id="tc-out-format" class="tc-select" aria-label="输出格式">
+                <option value="csv">输出 CSV</option>
+                <option value="tsv">输出 TSV (Excel)</option>
+                <option value="markdown">输出 Markdown 表格</option>
+                <option value="json">输出 JSON</option>
+              </select>
+              <button type="button" id="tc-copy-out" class="v1-btn v1-btn-sm v1-btn-primary">一键复制</button>
+              <button type="button" id="tc-dl-csv" class="v1-btn v1-btn-sm">下载 CSV ↓</button>
+            </div>
+          </div>
+          <textarea
+            id="tc-output"
+            class="tc-textarea mono"
+            rows="10"
+            readonly
+            aria-label="清洗后输出内容"
+          ></textarea>
+        </div>
+      </div>
+
+      <!-- 清洗选项条 -->
+      <div class="tc-controls">
+        <label class="tc-check">
+          <input type="checkbox" id="tc-opt-dedupe" checked />
+          <span>按列去重</span>
+        </label>
+        <select id="tc-dedupe-col" class="tc-select" aria-label="去重依据列">
+          <option value="all">整行完全一致去重</option>
+        </select>
+
+        <label class="tc-check">
+          <input type="checkbox" id="tc-opt-phone" checked />
+          <span>脱敏中国手机号（含全角/连字符/空格）</span>
+        </label>
+
+        <label class="tc-check">
+          <input type="checkbox" id="tc-opt-addr" checked />
+          <span>脱敏收货地址（保留省市区）</span>
+        </label>
+
+        <span id="tc-stats" class="tc-stats mono tabular-nums">0 行 · 0 列</span>
+      </div>
+
+      <!-- 实时结果预览表 -->
+      <div class="tc-preview-wrap">
+        <table class="tc-table tabular-nums">
+          <thead id="tc-preview-head"></thead>
+          <tbody id="tc-preview-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- MODE 2: 两表差异核对 -->
+    <section id="tc-panel-diff" class="tc-workspace" hidden>
+      <div class="tc-grid-2">
+        <div class="tc-box">
+          <div class="tc-box-head">
+            <span class="kicker">TABLE A · 基准表（旧版）</span>
+            <button type="button" id="tc-diff-sample" class="v1-btn v1-btn-sm">载入对比示例</button>
+          </div>
+          <textarea id="tc-diff-a" class="tc-textarea mono" rows="8" placeholder="粘贴基准表（CSV / TSV / Markdown / JSON）"></textarea>
+        </div>
+        <div class="tc-box">
+          <div class="tc-box-head">
+            <span class="kicker">TABLE B · 新表（新版）</span>
+            <label class="tc-diff-key">
+              <span>主键列：</span>
+              <select id="tc-diff-key-col" class="tc-select"></select>
+            </label>
+          </div>
+          <textarea id="tc-diff-b" class="tc-textarea mono" rows="8" placeholder="粘贴新版表（CSV / TSV / Markdown / JSON）"></textarea>
+        </div>
+      </div>
+
+      <div id="tc-diff-summary" class="tc-controls mono tabular-nums"></div>
+      <div id="tc-diff-list" class="tc-diff-list"></div>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .tc-page {
+    padding-top: 28px;
+    padding-bottom: 64px;
+  }
+
+  .tc-head {
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 22px;
+  }
+
+  .tc-head-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .tc-title {
+    margin: 8px 0 8px;
+    font-family: var(--font-serif);
+    font-size: clamp(24px, 3vw, 34px);
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .tc-lead {
+    margin: 0;
+    max-width: 72ch;
+    font-size: 14.5px;
+    color: var(--ink-2);
+    line-height: 1.66;
+  }
+
+  .tc-head-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tc-mode-tabs {
+    margin-top: 16px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tc-mode-tabs .is-active {
+    background: var(--ink);
+    color: var(--ink-inverse);
+    border-color: var(--ink);
+  }
+
+  .tc-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .tc-box {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    min-width: 0;
+  }
+
+  .tc-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tc-inline-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .tc-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12.5px;
+    line-height: 1.58;
+    resize: vertical;
+  }
+
+  .tc-controls {
+    margin-top: 14px;
+    padding: 12px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  .tc-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+
+  .tc-select {
+    height: 30px;
+    padding: 0 8px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12.5px;
+  }
+
+  .tc-stats {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .tc-preview-wrap {
+    margin-top: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    overflow-x: auto;
+    background: var(--bg);
+  }
+
+  .tc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  .tc-table th,
+  .tc-table td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .tc-table th {
+    background: var(--surface);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .tc-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  .tc-diff-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .tc-diff-list {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  :global(.tc-diff-card) {
+    padding: 12px 14px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  :global(.tc-diff-card.is-added) {
+    border-left: 3px solid var(--positive);
+  }
+
+  :global(.tc-diff-card.is-removed) {
+    border-left: 3px solid var(--warn);
+  }
+
+  :global(.tc-diff-card.is-changed) {
+    border-left: 3px solid var(--clay-accent);
+  }
+
+  @media (max-width: 820px) {
+    .tc-grid-2 {
+      grid-template-columns: 1fr;
+    }
+
+    .tc-stats {
+      margin-left: 0;
+    }
+  }
+</style>
+
+<script>
+  import {
+    deduplicateRows,
+    diffTables,
+    maskTableData,
+    parseTableInput,
+    serializeTable,
+    type TableFormat,
+  } from '../../lib/tools/table-cleaner';
+
+  const SAMPLE_TABLE = [
+    '订单编号\t收件人\t联系手机\t收货地址\t实付金额',
+    'OD-20261201\t林女士\t138-0013-8000\t浙江省杭州市余杭区文一西路969号3栋201室\t199',
+    'OD-20261201\t林女士\t１３８　００１３　８０００\t浙江省杭州市余杭区文一西路969号3栋201室\t199',
+    'OD-20261202\t陈先生\t139 0013 9000\t广东省深圳市南山区科技园路88号A座12楼\t129',
+    'OD-20261203\t周女士\t136－0013－6000\t上海市浦东新区张杨路500号2单元802室\t268',
+  ].join('\n');
+
+  const SAMPLE_DIFF_A = '款号,商品名称,售价,库存\nSKU-01,纯棉短袖,69,120\nSKU-02,针织开衫,139,45\nSKU-03,防晒冰袖,29,300';
+  const SAMPLE_DIFF_B = '款号,商品名称,售价,库存\nSKU-01,纯棉短袖,59,120\nSKU-02,针织开衫,139,45\nSKU-04,通勤托特包,119,80';
+
+  const rawInput = document.getElementById('tc-raw-input') as HTMLTextAreaElement | null;
+  const outputEl = document.getElementById('tc-output') as HTMLTextAreaElement | null;
+  const detectedEl = document.getElementById('tc-detected');
+  const outFormatEl = document.getElementById('tc-out-format') as HTMLSelectElement | null;
+  const optDedupe = document.getElementById('tc-opt-dedupe') as HTMLInputElement | null;
+  const dedupeColEl = document.getElementById('tc-dedupe-col') as HTMLSelectElement | null;
+  const optPhone = document.getElementById('tc-opt-phone') as HTMLInputElement | null;
+  const optAddr = document.getElementById('tc-opt-addr') as HTMLInputElement | null;
+  const statsEl = document.getElementById('tc-stats');
+  const prevHead = document.getElementById('tc-preview-head');
+  const prevBody = document.getElementById('tc-preview-body');
+
+  const diffA = document.getElementById('tc-diff-a') as HTMLTextAreaElement | null;
+  const diffB = document.getElementById('tc-diff-b') as HTMLTextAreaElement | null;
+  const diffKeyCol = document.getElementById('tc-diff-key-col') as HTMLSelectElement | null;
+  const diffSummary = document.getElementById('tc-diff-summary');
+  const diffList = document.getElementById('tc-diff-list');
+
+  let lastHeaders: string[] = [];
+  let lastRows: string[][] = [];
+
+  function toast(msg: string) {
+    const w = window as unknown as { __qucekuToast?: (m: string) => void };
+    if (typeof w.__qucekuToast === 'function') w.__qucekuToast(msg);
+  }
+
+  function syncDedupeOptions(headers: string[]) {
+    if (!dedupeColEl) return;
+    const prev = dedupeColEl.value;
+    const opts: HTMLOptionElement[] = [];
+    const allOpt = document.createElement('option');
+    allOpt.value = 'all';
+    allOpt.textContent = '整行完全一致去重';
+    opts.push(allOpt);
+    headers.forEach((h, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = `按第 ${i + 1} 列「${h}」去重`;
+      opts.push(opt);
+    });
+    dedupeColEl.replaceChildren(...opts);
+    if (prev && Array.from(dedupeColEl.options).some((o) => o.value === prev)) {
+      dedupeColEl.value = prev;
+    } else if (headers.length > 0) {
+      dedupeColEl.value = '0';
+    }
+  }
+
+  function runClean() {
+    const raw = rawInput?.value || '';
+    if (!raw.trim()) {
+      lastHeaders = [];
+      lastRows = [];
+      if (outputEl) outputEl.value = '';
+      if (detectedEl) detectedEl.textContent = '等待粘贴';
+      if (statsEl) statsEl.textContent = '0 行 · 0 列';
+      if (prevHead) prevHead.replaceChildren();
+      if (prevBody) prevBody.replaceChildren();
+      return;
+    }
+
+    try {
+      const parsed = parseTableInput(raw, 'auto');
+      if (detectedEl) detectedEl.textContent = `已识别：${parsed.format.toUpperCase()}`;
+      if (parsed.headers.join('|') !== lastHeaders.join('|')) {
+        syncDedupeOptions(parsed.headers);
+      }
+
+      let currentRows = parsed.rows;
+      let removedCount = 0;
+
+      if (optDedupe?.checked) {
+        const colVal = dedupeColEl?.value || 'all';
+        const colSpec = colVal === 'all' ? 'all' : [Number(colVal)];
+        const deduped = deduplicateRows(currentRows, colSpec);
+        currentRows = deduped.rows;
+        removedCount = deduped.removedCount;
+      }
+
+      const masked = maskTableData(parsed.headers, currentRows, {
+        maskPhones: Boolean(optPhone?.checked),
+        maskAddresses: Boolean(optAddr?.checked),
+      });
+
+      lastHeaders = parsed.headers;
+      lastRows = masked.rows;
+
+      const format = (outFormatEl?.value as TableFormat) || 'csv';
+      if (outputEl) outputEl.value = serializeTable(lastHeaders, lastRows, format);
+
+      if (statsEl) {
+        statsEl.textContent = `${lastRows.length} 行 · ${lastHeaders.length} 列 · 去重 ${removedCount} 行 · 手机号脱敏 ${masked.phonesMasked} 处 · 地址脱敏 ${masked.addressesMasked} 处`;
+      }
+
+      if (prevHead && prevBody) {
+        const headTr = document.createElement('tr');
+        lastHeaders.forEach((h) => {
+          const th = document.createElement('th');
+          th.textContent = h;
+          headTr.appendChild(th);
+        });
+        prevHead.replaceChildren(headTr);
+
+        const bodyRows = lastRows.slice(0, 80).map((row) => {
+          const tr = document.createElement('tr');
+          lastHeaders.forEach((_, idx) => {
+            const td = document.createElement('td');
+            td.textContent = row[idx] ?? '';
+            tr.appendChild(td);
+          });
+          return tr;
+        });
+        prevBody.replaceChildren(...bodyRows);
+      }
+    } catch {
+      if (detectedEl) detectedEl.textContent = '解析失败，请检查格式';
+    }
+  }
+
+  function runDiff() {
+    if (!diffA || !diffB || !diffSummary || !diffList) return;
+    try {
+      const a = parseTableInput(diffA.value, 'auto');
+      const b = parseTableInput(diffB.value, 'auto');
+      const headers = b.headers.length >= a.headers.length ? b.headers : a.headers;
+
+      if (diffKeyCol) {
+        const prev = diffKeyCol.value;
+        const opts = headers.map((h, i) => {
+          const o = document.createElement('option');
+          o.value = String(i);
+          o.textContent = `${h} (第 ${i + 1} 列)`;
+          return o;
+        });
+        diffKeyCol.replaceChildren(...opts);
+        if (prev && Number(prev) < headers.length) diffKeyCol.value = prev;
+      }
+
+      const keyIdx = Number(diffKeyCol?.value || 0);
+      const res = diffTables(a.headers, a.rows, b.headers, b.rows, keyIdx);
+      diffSummary.textContent = `新增 ${res.added.length} 行 · 删除 ${res.removed.length} 行 · 变更 ${res.changed.length} 行 · 无变化 ${res.unchangedCount} 行`;
+
+      const nodes: HTMLElement[] = [];
+      const addCard = (cls: string, tagText: string, key: string, detail: string) => {
+        const card = document.createElement('div');
+        card.className = `tc-diff-card ${cls}`;
+        const top = document.createElement('div');
+        top.style.display = 'flex';
+        top.style.gap = '8px';
+        top.style.alignItems = 'center';
+        const tag = document.createElement('span');
+        tag.className = 'v1-tag';
+        tag.textContent = tagText;
+        const strong = document.createElement('strong');
+        strong.className = 'mono';
+        strong.textContent = key;
+        top.append(tag, strong);
+
+        const p = document.createElement('div');
+        p.style.color = 'var(--ink-2)';
+        p.textContent = detail;
+        card.append(top, p);
+        nodes.push(card);
+      };
+
+      res.changed.forEach((r) => {
+        addCard(
+          'is-changed',
+          `变更：${r.changedColumns.join(' / ')}`,
+          r.key,
+          `旧：${(r.before || []).join(' | ')}  →  新：${(r.after || []).join(' | ')}`
+        );
+      });
+      res.added.forEach((r) => {
+        addCard('is-added', '新增行', r.key, (r.after || []).join(' | '));
+      });
+      res.removed.forEach((r) => {
+        addCard('is-removed', '已删除行', r.key, (r.before || []).join(' | '));
+      });
+
+      if (!nodes.length) {
+        const empty = document.createElement('div');
+        empty.className = 'tc-diff-card';
+        empty.textContent = '两张表当前主键对齐后完全一致，没有差异行。';
+        nodes.push(empty);
+      }
+
+      diffList.replaceChildren(...nodes);
+    } catch {
+      diffSummary.textContent = '解析失败，请检查两张表格的格式';
+      diffList.replaceChildren();
+    }
+  }
+
+  // Mode tabs
+  document.querySelectorAll('[data-tc-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-tc-mode');
+      document.querySelectorAll('[data-tc-mode]').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      const pClean = document.getElementById('tc-panel-clean');
+      const pDiff = document.getElementById('tc-panel-diff');
+      if (pClean) pClean.hidden = mode !== 'clean';
+      if (pDiff) pDiff.hidden = mode !== 'diff';
+      if (mode === 'diff') runDiff();
+    });
+  });
+
+  [rawInput, outFormatEl, optDedupe, dedupeColEl, optPhone, optAddr].forEach((el) => {
+    el?.addEventListener('input', runClean);
+    el?.addEventListener('change', runClean);
+  });
+
+  document.getElementById('tc-load-sample')?.addEventListener('click', () => {
+    if (rawInput) rawInput.value = SAMPLE_TABLE;
+    runClean();
+  });
+
+  document.getElementById('tc-clear-input')?.addEventListener('click', () => {
+    if (rawInput) rawInput.value = '';
+    runClean();
+  });
+
+  document.getElementById('tc-copy-out')?.addEventListener('click', () => {
+    const val = outputEl?.value || '';
+    if (!val) return;
+    const w = window as unknown as { __qucekuCopy?: (t: string, m: string) => void };
+    if (typeof w.__qucekuCopy === 'function') w.__qucekuCopy(val, '已复制清洗结果');
+  });
+
+  document.getElementById('tc-dl-csv')?.addEventListener('click', () => {
+    if (!lastHeaders.length) {
+      toast('请先粘贴表格数据');
+      return;
+    }
+    const csv = '\uFEFF' + serializeTable(lastHeaders, lastRows, 'csv');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cleaned-table-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast('已下载清洗后的 CSV 文件');
+  });
+
+  [diffA, diffB, diffKeyCol].forEach((el) => {
+    el?.addEventListener('input', runDiff);
+    el?.addEventListener('change', runDiff);
+  });
+
+  document.getElementById('tc-diff-sample')?.addEventListener('click', () => {
+    if (diffA) diffA.value = SAMPLE_DIFF_A;
+    if (diffB) diffB.value = SAMPLE_DIFF_B;
+    runDiff();
+  });
+
+  // Initial sample
+  if (rawInput) rawInput.value = SAMPLE_TABLE;
+  if (diffA) diffA.value = SAMPLE_DIFF_A;
+  if (diffB) diffB.value = SAMPLE_DIFF_B;
+  runClean();
+</script>

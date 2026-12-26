@@ -1,0 +1,850 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { V2_PRIVACY_STATEMENT } from '../../data/v2';
+import { withBase } from '../../lib/site';
+---
+
+<BaseLayout
+  title="SKU 利润体检表 · 批量叠券毛利与破价红灯"
+  description="按款号自由编辑或粘贴 CSV/TSV，实时叠算满减、优惠券、达人佣金、运费险与退货率，自动标出倒贴与破价红灯并导出 CSV。"
+  activeNav="tools"
+>
+  <div class="container sku-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/tools/')}>小工具</a>
+      <span>/</span>
+      <span>SKU 利润体检表</span>
+    </nav>
+
+    <header class="sku-head">
+      <div class="sku-head-row">
+        <div>
+          <span class="kicker">SKU MARGIN AUDIT · 浏览器本机运算</span>
+          <h1 class="sku-title">SKU 利润体检表</h1>
+          <p class="sku-lead">
+            自由增删编辑多行 SKU 或直接粘贴 CSV / TSV，实时叠算满减、品类券、佣金、运费险与退货率，高亮倒贴与击穿底价款，并支持一键导出 CSV。{V2_PRIVACY_STATEMENT}。
+          </p>
+        </div>
+        <div class="sku-head-actions">
+          <button
+            type="button"
+            class="v1-btn v1-btn-sm"
+            data-save-tool="sku-margin"
+            data-label-default="收藏到工具夹"
+            data-label-saved="已收藏到工具夹"
+            aria-pressed="false"
+          >
+            收藏到工具夹
+          </button>
+          <a href={withBase('/tools/')} class="v1-btn v1-btn-sm v1-btn-subtle">全部小工具</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- 活动与损耗参数 -->
+    <section class="sku-panel" aria-label="活动与损耗参数">
+      <div class="sku-panel-head">
+        <div>
+          <span class="kicker">PROMO &amp; LOSS · 全局叠券与逆向参数</span>
+          <p class="sku-formula">
+            单件实收净毛利 = (1 - 退货率) × [券后价 × (1 - 平台扣点 - 佣金率) - 货品成本] - 包材 - 运费险
+          </p>
+        </div>
+        <button type="button" id="sku-reset-params" class="v1-btn v1-btn-sm">恢复默认参数</button>
+      </div>
+
+      <div class="sku-params-grid tabular-nums">
+        <label class="sku-param">
+          <span>满减分摊 (¥)</span>
+          <input id="sku-p-full" type="number" min="0" max="500" step="1" value="10" />
+        </label>
+        <label class="sku-param">
+          <span>品类券 / 店铺券 (¥)</span>
+          <input id="sku-p-coupon" type="number" min="0" max="500" step="1" value="5" />
+        </label>
+        <label class="sku-param">
+          <span>达人佣金率 (%)</span>
+          <input id="sku-p-comm" type="number" min="0" max="60" step="0.5" value="5" />
+        </label>
+        <label class="sku-param">
+          <span>运费险 (¥/单)</span>
+          <input id="sku-p-ins" type="number" min="0" max="30" step="0.5" value="1" />
+        </label>
+        <label class="sku-param">
+          <span>预估退货率 (%)</span>
+          <input id="sku-p-ret" type="number" min="0" max="85" step="1" value="8" />
+        </label>
+        <label class="sku-param">
+          <span>默认平台扣点 (%)</span>
+          <input id="sku-p-plat" type="number" min="0" max="30" step="0.5" value="5" />
+        </label>
+      </div>
+    </section>
+
+    <!-- 汇总 KPI -->
+    <section class="sku-kpi-grid tabular-nums" aria-live="polite" aria-label="批量体检汇总">
+      <article class="sku-kpi">
+        <span class="sku-kpi-k">倒贴亏钱 SKU</span>
+        <strong id="sku-k-loss" class="sku-kpi-v mono">0 / 0 款</strong>
+        <span class="sku-kpi-sub">单件真实净毛利 &lt; ¥0</span>
+      </article>
+      <article class="sku-kpi">
+        <span class="sku-kpi-k">破价越线 SKU</span>
+        <strong id="sku-k-floor" class="sku-kpi-v mono">0 / 0 款</strong>
+        <span class="sku-kpi-sub">券后到手价低于控价底线</span>
+      </article>
+      <article class="sku-kpi">
+        <span class="sku-kpi-k">平均真实毛利率</span>
+        <strong id="sku-k-avg" class="sku-kpi-v mono">0.0%</strong>
+        <span class="sku-kpi-sub">已扣平台、佣金、运费险与退货</span>
+      </article>
+      <article class="sku-kpi is-accent">
+        <span class="sku-kpi-k">每千单预计止损</span>
+        <strong id="sku-k-stop" class="sku-kpi-v mono">¥0</strong>
+        <span id="sku-k-stop-note" class="sku-kpi-sub">停报红灯倒贴款可减少亏损</span>
+      </article>
+    </section>
+
+    <!-- CSV / TSV 批量导入区 -->
+    <details class="sku-import-box">
+      <summary class="sku-import-summary">批量粘贴导入 CSV / TSV（支持从 Excel 直接复制粘贴）</summary>
+      <div class="sku-import-body">
+        <p class="sku-import-hint">
+          列顺序：<code>款号, 商品名称, 标价, 货品成本, 控价底线, 包材</code>（逗号或制表符分隔均可，首行表头会自动识别跳过）。
+        </p>
+        <textarea
+          id="sku-paste-input"
+          class="sku-textarea mono"
+          rows="4"
+          placeholder="SKU-11	纯棉长袖T恤	89	35	75	2&#10;SKU-12	连帽卫衣	159	68	129	2.5"
+        ></textarea>
+        <div class="sku-import-actions">
+          <button type="button" id="sku-import-replace" class="v1-btn v1-btn-sm v1-btn-primary">
+            替换当前清单
+          </button>
+          <button type="button" id="sku-import-append" class="v1-btn v1-btn-sm">
+            追加到清单末尾
+          </button>
+        </div>
+      </div>
+    </details>
+
+    <!-- 交互式 SKU 体检表 -->
+    <section class="sku-table-card" aria-label="SKU 逐款体检表">
+      <div class="sku-table-head">
+        <div class="sku-filter-bar" role="group" aria-label="筛选状态">
+          <button type="button" class="v1-btn v1-btn-sm is-active" data-sku-filter="all">全部款号</button>
+          <button type="button" class="v1-btn v1-btn-sm" data-sku-filter="alert">仅看红灯预警</button>
+        </div>
+        <div class="sku-table-actions">
+          <button type="button" id="sku-add-row" class="v1-btn v1-btn-sm">+ 新增一行 SKU</button>
+          <button type="button" id="sku-load-sample" class="v1-btn v1-btn-sm v1-btn-subtle">载入示例</button>
+          <button type="button" id="sku-export-csv" class="v1-btn v1-btn-sm v1-btn-primary">导出体检 CSV ↓</button>
+        </div>
+      </div>
+
+      <div class="sku-table-wrap">
+        <table class="sku-table tabular-nums">
+          <thead>
+            <tr>
+              <th>款号</th>
+              <th>商品名称</th>
+              <th>标价 (¥)</th>
+              <th>货本 (¥)</th>
+              <th>控价底线 (¥)</th>
+              <th>包材 (¥)</th>
+              <th>券后价</th>
+              <th>真实毛利</th>
+              <th>毛利率</th>
+              <th>红灯判定</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="sku-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .sku-page {
+    padding-top: 28px;
+    padding-bottom: 64px;
+  }
+
+  .sku-head {
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 22px;
+  }
+
+  .sku-head-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .sku-title {
+    margin: 8px 0 8px;
+    font-family: var(--font-serif);
+    font-size: clamp(24px, 3vw, 34px);
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .sku-lead {
+    margin: 0;
+    max-width: 68ch;
+    font-size: 14.5px;
+    color: var(--ink-2);
+    line-height: 1.66;
+  }
+
+  .sku-head-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sku-panel {
+    padding: 18px 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .sku-panel-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .sku-formula {
+    margin: 5px 0 0;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .sku-params-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .sku-param {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .sku-param input {
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sku-kpi-grid {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .sku-kpi {
+    padding: 15px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .sku-kpi.is-accent {
+    border-color: var(--clay-accent);
+    background: var(--surface);
+  }
+
+  .sku-kpi-k {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  .sku-kpi-v {
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .sku-kpi-v.is-warn {
+    color: var(--warn);
+  }
+
+  .sku-kpi-v.is-good {
+    color: var(--positive);
+  }
+
+  .sku-kpi-sub {
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .sku-import-box {
+    margin-top: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--bg);
+  }
+
+  .sku-import-summary {
+    padding: 12px 16px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .sku-import-body {
+    padding: 0 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .sku-import-hint {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .sku-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12.5px;
+    resize: vertical;
+  }
+
+  .sku-import-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sku-table-card {
+    margin-top: 16px;
+    padding: 18px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .sku-table-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+
+  .sku-filter-bar,
+  .sku-table-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sku-filter-bar .is-active {
+    background: var(--ink);
+    color: var(--ink-inverse);
+    border-color: var(--ink);
+  }
+
+  .sku-table-wrap {
+    overflow-x: auto;
+  }
+
+  .sku-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    min-width: 860px;
+  }
+
+  .sku-table th,
+  .sku-table td {
+    padding: 8px 6px;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: middle;
+  }
+
+  .sku-table th {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  :global(.sku-row-alert) {
+    background: rgba(158, 52, 34, 0.06);
+  }
+
+  :global(.sku-cell-input) {
+    width: 100%;
+    min-width: 64px;
+    height: 30px;
+    padding: 0 7px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12.5px;
+  }
+
+  :global(.sku-cell-input.is-num) {
+    width: 74px;
+    font-family: var(--font-mono);
+    text-align: right;
+  }
+
+  :global(.sku-cell-input.is-name) {
+    min-width: 140px;
+  }
+
+  :global(.sku-val-warn) {
+    color: var(--warn);
+    font-weight: 600;
+  }
+
+  :global(.sku-val-good) {
+    color: var(--positive);
+    font-weight: 500;
+  }
+
+  :global(.sku-del-btn) {
+    padding: 3px 8px;
+    border-radius: var(--r-xs);
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  :global(.sku-del-btn:hover) {
+    border-color: var(--warn);
+    color: var(--warn);
+  }
+
+  @media (max-width: 1020px) {
+    .sku-params-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .sku-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 640px) {
+    .sku-params-grid,
+    .sku-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .sku-table-wrap {
+      overflow: visible;
+    }
+
+    .sku-table {
+      min-width: 0;
+      display: block;
+    }
+
+    .sku-table thead {
+      display: none;
+    }
+
+    .sku-table tbody {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    :global(.sku-table tr) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 10px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--bg);
+    }
+
+    :global(.sku-table tr.sku-row-alert) {
+      border-color: var(--warn);
+    }
+
+    :global(.sku-table td) {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 0;
+      border: none;
+      min-width: 0;
+    }
+
+    :global(.sku-table td::before) {
+      content: attr(data-label);
+      font-size: 11px;
+      color: var(--ink-3);
+    }
+
+    :global(.sku-cell-input.is-num),
+    :global(.sku-cell-input.is-name) {
+      width: 100%;
+      min-width: 0;
+    }
+
+    :global(.sku-table td[data-span='full']) {
+      grid-column: 1 / -1;
+    }
+  }
+</style>
+
+<script>
+  import {
+    DEFAULT_SKU_PROMO_PARAMS,
+    SAMPLE_SKU_ROWS,
+    evaluateSkuBatch,
+    exportSkuResultsCsv,
+    parseSkuTableText,
+    type SkuMarginRow,
+    type SkuPromoParams,
+  } from '../../lib/tools/sku-margin';
+
+  const STORAGE_KEY = 'quceku_tool_sku_margin_v2';
+
+  let rows: SkuMarginRow[] = loadInitialRows();
+  let filterMode: 'all' | 'alert' = 'all';
+
+  const inFull = document.getElementById('sku-p-full') as HTMLInputElement | null;
+  const inCoupon = document.getElementById('sku-p-coupon') as HTMLInputElement | null;
+  const inComm = document.getElementById('sku-p-comm') as HTMLInputElement | null;
+  const inIns = document.getElementById('sku-p-ins') as HTMLInputElement | null;
+  const inRet = document.getElementById('sku-p-ret') as HTMLInputElement | null;
+  const inPlat = document.getElementById('sku-p-plat') as HTMLInputElement | null;
+  const tbody = document.getElementById('sku-tbody');
+  const pasteInput = document.getElementById('sku-paste-input') as HTMLTextAreaElement | null;
+
+  function toast(msg: string) {
+    const w = window as unknown as { __qucekuToast?: (m: string) => void };
+    if (typeof w.__qucekuToast === 'function') w.__qucekuToast(msg);
+  }
+
+  function loadInitialRows(): SkuMarginRow[] {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SkuMarginRow[];
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return SAMPLE_SKU_ROWS.map((r) => ({ ...r }));
+  }
+
+  function persistRows() {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+    } catch {
+      // ignore
+    }
+  }
+
+  function getParams(): SkuPromoParams {
+    return {
+      fullReduction: Number(inFull?.value ?? DEFAULT_SKU_PROMO_PARAMS.fullReduction),
+      categoryCoupon: Number(inCoupon?.value ?? DEFAULT_SKU_PROMO_PARAMS.categoryCoupon),
+      commissionPct: Number(inComm?.value ?? DEFAULT_SKU_PROMO_PARAMS.commissionPct),
+      shippingInsurance: Number(inIns?.value ?? DEFAULT_SKU_PROMO_PARAMS.shippingInsurance),
+      returnRatePct: Number(inRet?.value ?? DEFAULT_SKU_PROMO_PARAMS.returnRatePct),
+      defaultPlatformRatePct: Number(inPlat?.value ?? DEFAULT_SKU_PROMO_PARAMS.defaultPlatformRatePct),
+    };
+  }
+
+  function render() {
+    const params = getParams();
+    const batch = evaluateSkuBatch(rows, params);
+
+    const lossEl = document.getElementById('sku-k-loss');
+    if (lossEl) {
+      lossEl.textContent = `${batch.lossCount} / ${batch.totalCount} 款`;
+      lossEl.className = 'sku-kpi-v mono ' + (batch.lossCount > 0 ? 'is-warn' : 'is-good');
+    }
+
+    const floorEl = document.getElementById('sku-k-floor');
+    if (floorEl) {
+      floorEl.textContent = `${batch.floorBreachCount} / ${batch.totalCount} 款`;
+      floorEl.className = 'sku-kpi-v mono ' + (batch.floorBreachCount > 0 ? 'is-warn' : 'is-good');
+    }
+
+    const avgEl = document.getElementById('sku-k-avg');
+    if (avgEl) {
+      avgEl.textContent = `${batch.avgMarginPct.toFixed(1)}%`;
+      avgEl.className = 'sku-kpi-v mono ' + (batch.avgMarginPct < 10 ? 'is-warn' : 'is-good');
+    }
+
+    const stopEl = document.getElementById('sku-k-stop');
+    const stopNote = document.getElementById('sku-k-stop-note');
+    if (stopEl) {
+      stopEl.textContent = `¥${batch.stopLossPer1k.toLocaleString('zh-CN')}`;
+      stopEl.className = 'sku-kpi-v mono ' + (batch.stopLossPer1k > 0 ? 'is-warn' : 'is-good');
+    }
+    if (stopNote) {
+      stopNote.textContent =
+        batch.stopLossPer1k > 0
+          ? `最亏单款放量千单将倒贴 ¥${batch.worstLossPer1k.toLocaleString('zh-CN')}`
+          : '当前参数下无倒贴 SKU，仍建议核对底价红线';
+    }
+
+    if (!tbody) return;
+
+    const indexed = batch.items.map((item, idx) => ({ item, idx }));
+    const visible =
+      filterMode === 'alert'
+        ? indexed.filter(({ item }) => item.isLoss || item.isFloorBreach)
+        : indexed;
+
+    if (!visible.length) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 11;
+      td.style.textAlign = 'center';
+      td.style.color = 'var(--ink-3)';
+      td.style.padding = '22px';
+      td.textContent =
+        rows.length === 0 ? '当前清单为空，可点击「新增一行 SKU」或载入示例。' : '当前参数下暂无红灯预警 SKU。';
+      tr.appendChild(td);
+      tbody.replaceChildren(tr);
+      return;
+    }
+
+    const trNodes = visible.map(({ item, idx }) => {
+      const tr = document.createElement('tr');
+      const isAlert = item.isLoss || item.isFloorBreach;
+      if (isAlert) tr.className = 'sku-row-alert';
+
+      const makeInputCell = (
+        label: string,
+        field: keyof SkuMarginRow,
+        value: string | number,
+        isNum: boolean,
+        extraClass = '',
+        spanFull = false
+      ) => {
+        const td = document.createElement('td');
+        td.setAttribute('data-label', label);
+        if (spanFull) td.setAttribute('data-span', 'full');
+        const input = document.createElement('input');
+        input.type = isNum ? 'number' : 'text';
+        if (isNum) {
+          input.step = '0.5';
+          input.min = '0';
+        }
+        input.className = `sku-cell-input${isNum ? ' is-num' : ''}${extraClass ? ' ' + extraClass : ''}`;
+        input.value = String(value);
+        input.dataset.rowIdx = String(idx);
+        input.dataset.field = field;
+        td.appendChild(input);
+        return td;
+      };
+
+      const tdId = makeInputCell('款号', 'id', item.sku.id, false);
+      const tdName = makeInputCell('商品名称', 'name', item.sku.name, false, 'is-name', true);
+      const tdPrice = makeInputCell('标价 (¥)', 'price', item.sku.price, true);
+      const tdCost = makeInputCell('货本 (¥)', 'cost', item.sku.cost, true);
+      const tdFloor = makeInputCell('控价底线 (¥)', 'floorPrice', item.sku.floorPrice, true);
+      const tdPack = makeInputCell('包材 (¥)', 'packaging', item.sku.packaging, true);
+
+      const tdNet = document.createElement('td');
+      tdNet.setAttribute('data-label', '券后价');
+      tdNet.className = `mono ${item.isFloorBreach ? 'sku-val-warn' : ''}`;
+      tdNet.textContent = `¥${item.netPrice.toFixed(1)}`;
+
+      const tdProfit = document.createElement('td');
+      tdProfit.setAttribute('data-label', '真实毛利');
+      tdProfit.className = `mono ${item.isLoss ? 'sku-val-warn' : 'sku-val-good'}`;
+      tdProfit.textContent = `${item.profit >= 0 ? '+' : ''}¥${item.profit.toFixed(2)}`;
+
+      const tdMargin = document.createElement('td');
+      tdMargin.setAttribute('data-label', '毛利率');
+      tdMargin.className = `mono ${item.isLoss ? 'sku-val-warn' : item.isThin ? '' : 'sku-val-good'}`;
+      tdMargin.textContent = `${item.marginPct.toFixed(1)}%`;
+
+      const tdFlag = document.createElement('td');
+      tdFlag.setAttribute('data-label', '红灯判定');
+      const tag = document.createElement('span');
+      tag.className =
+        'v1-tag ' +
+        (isAlert ? 'v1-tag-warn' : item.isThin ? 'v1-tag-clay' : 'v1-tag-good');
+      tag.textContent = item.statusLabel;
+      tdFlag.appendChild(tag);
+
+      const tdOp = document.createElement('td');
+      tdOp.setAttribute('data-label', '操作');
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'sku-del-btn';
+      delBtn.dataset.delIdx = String(idx);
+      delBtn.textContent = '删除';
+      tdOp.appendChild(delBtn);
+
+      tr.append(
+        tdId,
+        tdName,
+        tdPrice,
+        tdCost,
+        tdFloor,
+        tdPack,
+        tdNet,
+        tdProfit,
+        tdMargin,
+        tdFlag,
+        tdOp
+      );
+      return tr;
+    });
+
+    tbody.replaceChildren(...trNodes);
+  }
+
+  [inFull, inCoupon, inComm, inIns, inRet, inPlat].forEach((el) => {
+    el?.addEventListener('input', render);
+  });
+
+  tbody?.addEventListener('change', (e) => {
+    const target = e.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    const idx = Number(target.dataset.rowIdx);
+    const field = target.dataset.field as keyof SkuMarginRow | undefined;
+    if (!Number.isInteger(idx) || !rows[idx] || !field) return;
+
+    if (field === 'id' || field === 'name') {
+      rows[idx] = { ...rows[idx], [field]: target.value.trim() };
+    } else {
+      const num = Number(target.value);
+      rows[idx] = { ...rows[idx], [field]: Number.isFinite(num) ? Math.max(0, num) : 0 };
+    }
+    persistRows();
+    render();
+  });
+
+  tbody?.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    const delBtn = target.closest('[data-del-idx]') as HTMLElement | null;
+    if (!delBtn) return;
+    const idx = Number(delBtn.dataset.delIdx);
+    if (!Number.isInteger(idx)) return;
+    rows.splice(idx, 1);
+    persistRows();
+    render();
+  });
+
+  document.getElementById('sku-reset-params')?.addEventListener('click', () => {
+    if (inFull) inFull.value = String(DEFAULT_SKU_PROMO_PARAMS.fullReduction);
+    if (inCoupon) inCoupon.value = String(DEFAULT_SKU_PROMO_PARAMS.categoryCoupon);
+    if (inComm) inComm.value = String(DEFAULT_SKU_PROMO_PARAMS.commissionPct);
+    if (inIns) inIns.value = String(DEFAULT_SKU_PROMO_PARAMS.shippingInsurance);
+    if (inRet) inRet.value = String(DEFAULT_SKU_PROMO_PARAMS.returnRatePct);
+    if (inPlat) inPlat.value = String(DEFAULT_SKU_PROMO_PARAMS.defaultPlatformRatePct ?? 5);
+    render();
+  });
+
+  document.getElementById('sku-add-row')?.addEventListener('click', () => {
+    const nextNo = rows.length + 1;
+    rows.push({
+      id: `SKU-${String(nextNo).padStart(2, '0')}`,
+      name: `新增款号 ${nextNo}`,
+      price: 99,
+      cost: 42,
+      packaging: 2,
+      floorPrice: 79,
+    });
+    persistRows();
+    render();
+  });
+
+  document.getElementById('sku-load-sample')?.addEventListener('click', () => {
+    rows = SAMPLE_SKU_ROWS.map((r) => ({ ...r }));
+    persistRows();
+    render();
+    toast('已载入 6 款示例 SKU');
+  });
+
+  function importPasted(mode: 'replace' | 'append') {
+    const raw = pasteInput?.value || '';
+    const parsed = parseSkuTableText(raw);
+    if (!parsed.length) {
+      toast('未识别到有效行，请检查每行至少包含名称、标价、成本');
+      return;
+    }
+    rows = mode === 'replace' ? parsed : [...rows, ...parsed];
+    persistRows();
+    render();
+    toast(`已${mode === 'replace' ? '替换并导入' : '追加'} ${parsed.length} 款 SKU`);
+  }
+
+  document.getElementById('sku-import-replace')?.addEventListener('click', () => importPasted('replace'));
+  document.getElementById('sku-import-append')?.addEventListener('click', () => importPasted('append'));
+
+  document.getElementById('sku-export-csv')?.addEventListener('click', () => {
+    const batch = evaluateSkuBatch(rows, getParams());
+    const csv = '\uFEFF' + exportSkuResultsCsv(batch.items);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sku-margin-audit-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast('已导出 SKU 体检 CSV');
+  });
+
+  document.querySelectorAll('[data-sku-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      filterMode = (btn.getAttribute('data-sku-filter') as 'all' | 'alert') || 'all';
+      document.querySelectorAll('[data-sku-filter]').forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+      render();
+    });
+  });
+
+  render();
+</script>

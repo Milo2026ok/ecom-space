@@ -1,0 +1,536 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { V2_PRIVACY_STATEMENT } from '../../data/v2';
+import { CLEARANCE_PRESETS } from '../../lib/tools/clearance';
+import { withBase } from '../../lib/site';
+---
+
+<BaseLayout
+  title="尾货清仓止损器 · 直降 / 满赠 / 加价购回款对比"
+  description="自由输入库存件数、单位成本、剩余效期与渠道限价，实时对比直降清仓、满赠搭售、加价换购三种打法的现金回笼与限价提醒。"
+  activeNav="tools"
+>
+  <div class="container cl-page">
+    <nav class="breadcrumbs" aria-label="面包屑导航">
+      <a href={withBase('/tools/')}>小工具</a>
+      <span>/</span>
+      <span>尾货清仓止损器</span>
+    </nav>
+
+    <header class="cl-head">
+      <div class="cl-head-row">
+        <div>
+          <span class="kicker">CLEARANCE CALCULATOR · 浏览器本机运算</span>
+          <h1 class="cl-title">尾货清仓止损器</h1>
+          <p class="cl-lead">
+            压仓尾货与临期货直接裸降容易踩穿渠道限价、拉垮价格力。填入库存、成本、效期与渠道限价，实时对比直降、满赠与加价换购三种回款方案。{V2_PRIVACY_STATEMENT}。
+          </p>
+        </div>
+        <div class="cl-head-actions">
+          <button
+            type="button"
+            class="v1-btn v1-btn-sm"
+            data-save-tool="clearance"
+            data-label-default="收藏到工具夹"
+            data-label-saved="已收藏到工具夹"
+            aria-pressed="false"
+          >
+            收藏到工具夹
+          </button>
+          <a href={withBase('/tools/')} class="v1-btn v1-btn-sm v1-btn-subtle">全部小工具</a>
+        </div>
+      </div>
+
+      <div class="cl-presets" role="group" aria-label="快速切换示例场景">
+        <span class="cl-preset-lbl">快速套用场景：</span>
+        {CLEARANCE_PRESETS.map((preset, idx) => (
+          <button
+            type="button"
+            class:list={['v1-btn v1-btn-sm', { 'is-active': idx === 0 }]}
+            data-cl-preset={preset.id}
+          >
+            {preset.label}
+          </button>
+        ))}
+      </div>
+    </header>
+
+    <!-- 参数输入板 -->
+    <section class="cl-panel tabular-nums" aria-label="库存与打法参数">
+      <div class="cl-grid-4">
+        <label class="cl-field">
+          <span>库存件数 (件)</span>
+          <input id="cl-stock" type="number" min="1" max="100000" step="10" value="800" />
+        </label>
+        <label class="cl-field">
+          <span>单位货品成本 (¥)</span>
+          <input id="cl-cost" type="number" min="0.5" max="10000" step="0.5" value="18" />
+        </label>
+        <label class="cl-field">
+          <span>剩余效期 / 处理窗口 (天)</span>
+          <input id="cl-days" type="number" min="5" max="365" step="5" value="90" />
+        </label>
+        <label class="cl-field">
+          <span>渠道控价限价 (¥)</span>
+          <input id="cl-floor" type="number" min="0" max="10000" step="1" value="22" />
+        </label>
+      </div>
+
+      <div class="cl-grid-5">
+        <label class="cl-field">
+          <span>直降清仓价 (¥)</span>
+          <input id="cl-direct" type="number" min="1" max="10000" step="1" value="16" />
+        </label>
+        <label class="cl-field">
+          <span>满赠主品单单毛利 (¥)</span>
+          <input id="cl-host" type="number" min="1" max="10000" step="1" value="23" />
+        </label>
+        <label class="cl-field">
+          <span>每单搭赠件数 (件)</span>
+          <input id="cl-gift" type="number" min="1" max="20" step="1" value="1" />
+        </label>
+        <label class="cl-field">
+          <span>加价换购价 (¥/件)</span>
+          <input id="cl-addon" type="number" min="1" max="10000" step="1" value="9" />
+        </label>
+        <label class="cl-field">
+          <span>月仓储资金占用 (¥/件)</span>
+          <input id="cl-storage" type="number" min="0" max="100" step="0.1" value="0.6" />
+        </label>
+      </div>
+    </section>
+
+    <!-- 结论横幅 -->
+    <section class="cl-verdict tabular-nums" id="cl-verdict" aria-live="polite">
+      <div class="cl-verdict-top">
+        <span class="kicker">RECOMMENDATION · 当前参数止损建议</span>
+        <span id="cl-holding-chip" class="v1-tag mono">周期仓储占用约 ¥0</span>
+      </div>
+      <p id="cl-verdict-text" class="cl-verdict-text"></p>
+    </section>
+
+    <!-- 3 打法对比卡片 -->
+    <section class="cl-cards tabular-nums" aria-label="三种清仓打法对比">
+      <article id="cl-card-direct" class="cl-card">
+        <div class="cl-card-top">
+          <div>
+            <span class="kicker">TACTIC 01 · 公开直降</span>
+            <h2>直降清仓</h2>
+          </div>
+          <span id="cl-badge-direct" class="v1-tag">—</span>
+        </div>
+        <div class="cl-metric">
+          <span class="cl-metric-k">预计净现金回笼</span>
+          <strong id="cl-cash-direct" class="mono">¥0</strong>
+        </div>
+        <dl class="cl-dl">
+          <div><dt>单件净回笼</dt><dd id="cl-unit-direct" class="mono">—</dd></div>
+          <div><dt>成本回收率</dt><dd id="cl-rec-direct" class="mono">—</dd></div>
+          <div><dt>限价提醒</dt><dd id="cl-risk-direct">—</dd></div>
+          <div><dt>清完节奏</dt><dd id="cl-pace-direct">—</dd></div>
+        </dl>
+      </article>
+
+      <article id="cl-card-gift" class="cl-card">
+        <div class="cl-card-top">
+          <div>
+            <span class="kicker">TACTIC 02 · 不破价带货</span>
+            <h2>满赠搭售</h2>
+          </div>
+          <span class="v1-tag v1-tag-good">不踩限价</span>
+        </div>
+        <div class="cl-metric">
+          <span class="cl-metric-k">主品净留存现金</span>
+          <strong id="cl-cash-gift" class="mono">¥0</strong>
+        </div>
+        <dl class="cl-dl">
+          <div><dt>需配合主品单量</dt><dd id="cl-unit-gift" class="mono">—</dd></div>
+          <div><dt>覆盖压货成本比例</dt><dd id="cl-rec-gift" class="mono">—</dd></div>
+          <div><dt>限价提醒</dt><dd>不改动单品公开标价，不触发价格力下滑与渠道投诉</dd></div>
+          <div><dt>清完节奏</dt><dd id="cl-pace-gift">—</dd></div>
+        </dl>
+      </article>
+
+      <article id="cl-card-addon" class="cl-card">
+        <div class="cl-card-top">
+          <div>
+            <span class="kicker">TACTIC 03 · 随单换购</span>
+            <h2>加价换购</h2>
+          </div>
+          <span id="cl-badge-addon" class="v1-tag v1-tag-good">隔离公域价</span>
+        </div>
+        <div class="cl-metric">
+          <span class="cl-metric-k">预计净现金回笼</span>
+          <strong id="cl-cash-addon" class="mono">¥0</strong>
+        </div>
+        <dl class="cl-dl">
+          <div><dt>单件换购净回笼</dt><dd id="cl-unit-addon" class="mono">—</dd></div>
+          <div><dt>成本回收率</dt><dd id="cl-rec-addon" class="mono">—</dd></div>
+          <div><dt>限价提醒</dt><dd id="cl-risk-addon">—</dd></div>
+          <div><dt>清完节奏</dt><dd id="cl-pace-addon">—</dd></div>
+        </dl>
+      </article>
+    </section>
+  </div>
+</BaseLayout>
+
+<style>
+  .cl-page {
+    padding-top: 28px;
+    padding-bottom: 64px;
+  }
+
+  .cl-head {
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 22px;
+  }
+
+  .cl-head-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .cl-title {
+    margin: 8px 0 8px;
+    font-family: var(--font-serif);
+    font-size: clamp(24px, 3vw, 34px);
+    font-weight: 500;
+    color: var(--ink);
+  }
+
+  .cl-lead {
+    margin: 0;
+    max-width: 68ch;
+    font-size: 14.5px;
+    color: var(--ink-2);
+    line-height: 1.66;
+  }
+
+  .cl-head-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .cl-presets {
+    margin-top: 16px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .cl-preset-lbl {
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .cl-presets .is-active {
+    background: var(--ink);
+    color: var(--ink-inverse);
+    border-color: var(--ink);
+  }
+
+  .cl-panel {
+    padding: 18px 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .cl-grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .cl-grid-5 {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .cl-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .cl-field input {
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .cl-verdict {
+    margin-top: 16px;
+    padding: 16px 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--clay-accent);
+    border-left: 3.5px solid var(--clay-accent);
+    background: var(--surface);
+  }
+
+  .cl-verdict-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+
+  .cl-verdict-text {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink);
+    line-height: 1.66;
+  }
+
+  .cl-cards {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .cl-card {
+    padding: 20px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .cl-card.is-recommended {
+    border-color: var(--positive);
+    background: var(--surface);
+  }
+
+  .cl-card.is-danger {
+    border-color: var(--warn);
+  }
+
+  .cl-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .cl-card-top h2 {
+    margin: 4px 0 0;
+    font-family: var(--font-serif);
+    font-size: 19px;
+    font-weight: 500;
+  }
+
+  .cl-metric {
+    padding: 12px 14px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .cl-card.is-recommended .cl-metric {
+    background: var(--bg);
+  }
+
+  .cl-metric-k {
+    display: block;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .cl-metric strong {
+    display: block;
+    margin-top: 3px;
+    font-size: 23px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .cl-dl {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .cl-dl div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+  }
+
+  .cl-dl dt {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .cl-dl dd {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.54;
+  }
+
+  @media (max-width: 960px) {
+    .cl-grid-4,
+    .cl-grid-5 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cl-cards {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .cl-grid-4,
+    .cl-grid-5 {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  import { CLEARANCE_PRESETS, evaluateClearance } from '../../lib/tools/clearance';
+
+  const inStock = document.getElementById('cl-stock') as HTMLInputElement | null;
+  const inCost = document.getElementById('cl-cost') as HTMLInputElement | null;
+  const inDays = document.getElementById('cl-days') as HTMLInputElement | null;
+  const inFloor = document.getElementById('cl-floor') as HTMLInputElement | null;
+  const inDirect = document.getElementById('cl-direct') as HTMLInputElement | null;
+  const inHost = document.getElementById('cl-host') as HTMLInputElement | null;
+  const inGift = document.getElementById('cl-gift') as HTMLInputElement | null;
+  const inAddon = document.getElementById('cl-addon') as HTMLInputElement | null;
+  const inStorage = document.getElementById('cl-storage') as HTMLInputElement | null;
+
+  function fmtYen(n: number): string {
+    return `${n < 0 ? '-' : ''}¥${Math.round(Math.abs(n)).toLocaleString('zh-CN')}`;
+  }
+
+  function setText(id: string, text: string) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+
+  function render() {
+    const directPrice = Number(inDirect?.value ?? 16);
+    const addOnPrice = Number(inAddon?.value ?? 9);
+    const res = evaluateClearance({
+      stock: Number(inStock?.value ?? 800),
+      cost: Number(inCost?.value ?? 18),
+      daysLeft: Number(inDays?.value ?? 90),
+      channelFloor: Number(inFloor?.value ?? 22),
+      directPrice,
+      hostMargin: Number(inHost?.value ?? 23),
+      giftPerOrder: Number(inGift?.value ?? 1),
+      addOnPrice,
+      monthlyStoragePerUnit: Number(inStorage?.value ?? 0.6),
+    });
+
+    setText('cl-holding-chip', `处理窗口仓储占用约 ${fmtYen(res.estimatedHoldingCost)}`);
+
+    setText('cl-cash-direct', fmtYen(res.direct.netCash));
+    setText('cl-unit-direct', `¥${res.direct.unitCash.toFixed(2)} / 件（直降价 ¥${directPrice}）`);
+    setText('cl-rec-direct', `${res.direct.recoveryPct.toFixed(1)}%（总压货成本 ${fmtYen(res.totalCost)}）`);
+    setText(
+      'cl-risk-direct',
+      res.direct.breachesFloor
+        ? `红灯预警：直降价 ¥${directPrice} 低于渠道限价 ¥${res.channelFloor}（低 ¥${(res.channelFloor - directPrice).toFixed(0)}）`
+        : `未低于渠道限价 ¥${res.channelFloor}，可公开执行直降`
+    );
+    setText('cl-pace-direct', `预留 7 天缓冲，需日均清 ${res.direct.dailyPace} 件`);
+
+    setText('cl-cash-gift', fmtYen(res.gift.netCash));
+    setText('cl-unit-gift', `约 ${res.gift.ordersNeeded} 单主品订单（每单赠 ${res.gift.giftPerOrder} 件）`);
+    setText('cl-rec-gift', `主品毛利净留存相当于滞销成本的 ${res.gift.recoveryPct.toFixed(1)}%`);
+    setText('cl-pace-gift', `主推品需日均稳定出 ${res.gift.dailyPace} 单即可带清库存`);
+
+    setText('cl-cash-addon', fmtYen(res.addon.netCash));
+    setText('cl-unit-addon', `¥${res.addon.unitCash.toFixed(2)} / 件（换购价 ¥${addOnPrice}，随主单免头程）`);
+    setText('cl-rec-addon', `${res.addon.recoveryPct.toFixed(1)}%（直接现金回笼）`);
+    setText(
+      'cl-risk-addon',
+      res.addon.belowPublicFloor
+        ? `低于公开限价 ¥${res.channelFloor}，仅限下单加价购或老客私域隔离展示`
+        : `高于渠道限价 ¥${res.channelFloor}，公私域均可挂换购`
+    );
+    setText('cl-pace-addon', `需日均带动 ${res.addon.dailyPace} 件加价换购`);
+
+    const badgeDirect = document.getElementById('cl-badge-direct');
+    if (badgeDirect) {
+      badgeDirect.textContent = res.direct.breachesFloor ? '红灯 · 踩穿限价' : '绿灯 · 未破限价';
+      badgeDirect.className = 'v1-tag ' + (res.direct.breachesFloor ? 'v1-tag-warn' : 'v1-tag-good');
+    }
+
+    document.getElementById('cl-card-direct')?.classList.toggle('is-danger', res.direct.breachesFloor);
+    document.getElementById('cl-card-direct')?.classList.toggle('is-recommended', res.recommended.id === 'direct');
+    document.getElementById('cl-card-gift')?.classList.toggle('is-recommended', res.recommended.id === 'gift');
+    document.getElementById('cl-card-addon')?.classList.toggle('is-recommended', res.recommended.id === 'addon');
+
+    const urgency = res.isUrgent
+      ? `仅剩 ${res.daysLeft} 天效期窗口，优先保出货速度；`
+      : `剩余 ${res.daysLeft} 天窗口期，优先保渠道控价与净现金回笼；`;
+    const breachNote = res.direct.breachesFloor
+      ? `直降价 ¥${directPrice} 踩穿限价 ¥${res.channelFloor}，不建议公域裸降。`
+      : '三种方案均未踩穿渠道限价。';
+
+    setText(
+      'cl-verdict-text',
+      `压货成本 ${fmtYen(res.totalCost)}（窗口仓储占用约 ${fmtYen(res.estimatedHoldingCost)}）：${urgency}${breachNote} 优先推荐「${res.recommended.label}」（预计净回笼/净留存 ${fmtYen(res.recommended.netCash)}）。`
+    );
+  }
+
+  document.querySelectorAll('[data-cl-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-cl-preset');
+      const preset = CLEARANCE_PRESETS.find((p) => p.id === id);
+      if (!preset) return;
+      if (inStock) inStock.value = String(preset.input.stock);
+      if (inCost) inCost.value = String(preset.input.cost);
+      if (inDays) inDays.value = String(preset.input.daysLeft);
+      if (inFloor) inFloor.value = String(preset.input.channelFloor);
+      if (inDirect) inDirect.value = String(preset.input.directPrice);
+      if (inHost) inHost.value = String(preset.input.hostMargin);
+      if (inGift) inGift.value = String(preset.input.giftPerOrder);
+      if (inAddon) inAddon.value = String(preset.input.addOnPrice);
+      if (inStorage) inStorage.value = String(preset.input.monthlyStoragePerUnit ?? 0.5);
+
+      document.querySelectorAll('[data-cl-preset]').forEach((b) => {
+        b.classList.toggle('is-active', b === btn);
+      });
+      render();
+    });
+  });
+
+  [inStock, inCost, inDays, inFloor, inDirect, inHost, inGift, inAddon, inStorage].forEach((el) => {
+    el?.addEventListener('input', render);
+  });
+
+  render();
+</script>

@@ -5,6 +5,7 @@ import '../styles/global.css';
 import '../styles/markdown.css';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import VaultDrawer from '../components/v1/VaultDrawer.astro';
 import ProUnlockModal from '../components/v1/ProUnlockModal.astro';
 import { SITE_DESCRIPTION, SITE_EN, SITE_NAME, withBase } from '../lib/site';
 
@@ -24,6 +25,8 @@ interface Props {
     | 'pricing'
     | 'submit'
     | 'roi'
+    | 'tools'
+    | 'cli'
     | 'store';
 }
 
@@ -35,7 +38,7 @@ const {
 
 const fullTitle = title
   ? `${title} · ${SITE_NAME} (${SITE_EN})`
-  : `${SITE_NAME} · ${SITE_EN} — 面向一线电商运营的个人防掉队内参与实战工具库`;
+  : `${SITE_NAME} · ${SITE_EN} — 省时发现完整长文、实用小工具与本机 AI 工作流`;
 const canonicalUrl = Astro.site
   ? new URL(withBase(Astro.url.pathname), Astro.site).toString()
   : Astro.url.href;
@@ -84,6 +87,7 @@ const canonicalUrl = Astro.site
       <slot />
     </main>
     <Footer />
+    <VaultDrawer />
     <ProUnlockModal />
     <div id="toast-root" class="toast-root" aria-live="polite"></div>
 

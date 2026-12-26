@@ -2,11 +2,12 @@
 import { withBase } from '../../lib/site';
 
 interface Props {
-  activeNav?: 'today' | 'arsenal' | 'cli' | 'try';
+  activeNav?: 'today' | 'articles' | 'tools' | 'arsenal' | 'cli' | 'try';
 }
 
 const { activeNav = 'today' } = Astro.props;
 const SHOP_URL = 'https://shop.quceku.app/';
+const isArticles = activeNav === 'today' || activeNav === 'articles';
 ---
 
 <header class="v1-header">
@@ -18,14 +19,17 @@ const SHOP_URL = 'https://shop.quceku.app/';
     </a>
 
     <nav class="v1-nav-desktop" aria-label="主导航">
-      <a href={withBase('/')} class:list={['v1-nav-link', { 'is-active': activeNav === 'today' }]}>
-        今日内参
+      <a href={withBase('/')} class:list={['v1-nav-link', { 'is-active': isArticles }]}>
+        长文
+      </a>
+      <a href={withBase('/tools/')} class:list={['v1-nav-link', { 'is-active': activeNav === 'tools' }]}>
+        小工具
       </a>
       <a href={withBase('/arsenal/')} class:list={['v1-nav-link', { 'is-active': activeNav === 'arsenal' || activeNav === 'try' }]}>
         工具库
       </a>
       <a href={withBase('/cli/')} class:list={['v1-nav-link', { 'is-active': activeNav === 'cli' }]}>
-        CLI 与安装
+        本机 CLI
       </a>
       <button type="button" class="v1-nav-vault" data-open-vault aria-label="打开我的工具夹">
         <span>我的工具夹</span>
@@ -80,14 +84,17 @@ const SHOP_URL = 'https://shop.quceku.app/';
 
   <nav id="v1-mobile-nav" class="v1-nav-mobile" hidden aria-label="移动端导航">
     <div class="v1-container v1-nav-mobile-inner">
-      <a href={withBase('/')} class:list={['v1-mobile-link', { 'is-active': activeNav === 'today' }]}>
-        今日内参
+      <a href={withBase('/')} class:list={['v1-mobile-link', { 'is-active': isArticles }]}>
+        长文
+      </a>
+      <a href={withBase('/tools/')} class:list={['v1-mobile-link', { 'is-active': activeNav === 'tools' }]}>
+        小工具
       </a>
       <a href={withBase('/arsenal/')} class:list={['v1-mobile-link', { 'is-active': activeNav === 'arsenal' || activeNav === 'try' }]}>
         工具库
       </a>
       <a href={withBase('/cli/')} class:list={['v1-mobile-link', { 'is-active': activeNav === 'cli' }]}>
-        CLI 与安装
+        本机 CLI
       </a>
       <button type="button" class="v1-mobile-link v1-mobile-btn" data-open-vault>
         <span>我的工具夹</span>
@@ -152,7 +159,7 @@ const SHOP_URL = 'https://shop.quceku.app/';
   .v1-nav-desktop {
     display: flex;
     align-items: center;
-    gap: 24px;
+    gap: 22px;
   }
 
   .v1-nav-link {
