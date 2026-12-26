@@ -9,12 +9,12 @@ description: 趣策库本地网页存档、导入转离线 PDF 与本机个人�
 
 ## 常用操作流程
 
-### 1. 归档公开网页链接（带 0-Token 离线暖纸排版与可选 PDF）
+### 1. 归档公开网页链接（带离线暖纸封面、排版与可选 PDF）
 ```bash
 quceku clip <url> --tags 电商,复盘 --category 深度阅读 --pdf
 ```
 - 仅抓取合法公开的 `http://` / `https://` 网页；遇登录墙、付费墙、验证码或 401/403/429 限制时直接合规降级，提示改用下方本机文件导入。
-- 自动清洗冗余脚本与侧边栏，生成带 YAML frontmatter 的 `article.md`、内嵌 0-Token 暖纸陶土 SVG 封面的 `article.html`，以及可选离线 `article.pdf`。
+- 自动清洗冗余脚本与侧边栏，生成带 YAML frontmatter 的 `article.md`、内嵌离线暖纸封面与排版的单文件 `article.html`，以及可选离线 `article.pdf`。
 
 ### 2. 本机文件或剪贴板正文导入（一等公民入口）
 ```bash

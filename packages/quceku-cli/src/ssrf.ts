@@ -1,4 +1,6 @@
 import { lookup as dnsLookup } from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import { isIP } from 'node:net';
 
 export const MAX_REDIRECTS = 5;
@@ -16,6 +18,22 @@ export interface LookupAddress {
 export interface SafeFetchDeps {
   lookup?: (hostname: string) => Promise<LookupAddress[]>;
   fetchImpl?: typeof fetch;
+  requestImpl?: (options: {
+    url: URL;
+    pinnedAddress: string;
+    pinnedFamily: 4 | 6;
+    headers: Record<string, string>;
+    deadlineMs: number;
+    maxBytes: number;
+  }) => Promise<PinnedHttpResponse>;
+}
+
+export interface PinnedHttpResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+  bytes: number;
+  bodyTooLarge?: boolean;
 }
 
 export interface SafeFetchSuccess {
@@ -170,10 +188,32 @@ export function isBlockedIp(rawIp: string): boolean {
   return false;
 }
 
+async function runWithDeadline<T>(promise: Promise<T>, deadlineMs?: number, label = '请求'): Promise<T> {
+  if (deadlineMs === undefined) return promise;
+  const remaining = deadlineMs - Date.now();
+  if (remaining <= 0) {
+    throw new Error(`${label}超时（超过总超时限制）`);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`${label}超时（超过总超时限制）`));
+        }, remaining);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export async function validateUrlForSsrf(
   rawUrl: string,
   deps?: SafeFetchDeps,
-): Promise<{ ok: true; url: URL } | SafeFetchError> {
+  deadlineMs?: number,
+): Promise<{ ok: true; url: URL; pinnedAddress: string; pinnedFamily: 4 | 6 } | SafeFetchError> {
   let parsed: URL;
   try {
     parsed = new URL(rawUrl.trim());
@@ -207,7 +247,8 @@ export async function validateUrlForSsrf(
   }
 
   // Direct IP literal check (WHATWG URL normalizes hex/octal/decimal IPv4 into dotted quad)
-  if (isIP(host) !== 0 || host.includes(':')) {
+  const ipKind = isIP(host);
+  if (ipKind !== 0 || host.includes(':')) {
     if (isBlockedIp(host)) {
       return {
         ok: false,
@@ -215,10 +256,15 @@ export async function validateUrlForSsrf(
         message: `SSRF 防护已拦截内网或保留 IP 地址：${host}`,
       };
     }
-    return { ok: true, url: parsed };
+    return {
+      ok: true,
+      url: parsed,
+      pinnedAddress: host,
+      pinnedFamily: ipKind === 6 ? 6 : 4,
+    };
   }
 
-  // Resolve DNS fail-closed
+  // Resolve DNS fail-closed within shared deadline
   const lookupFn =
     deps?.lookup ||
     (async (hostname: string): Promise<LookupAddress[]> => {
@@ -228,12 +274,21 @@ export async function validateUrlForSsrf(
 
   let addresses: LookupAddress[];
   try {
-    addresses = await lookupFn(host);
+    addresses = await runWithDeadline(lookupFn(host), deadlineMs, 'DNS 解析');
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('超时')) {
+      return {
+        ok: false,
+        code: 'NETWORK_ERROR',
+        message: `抓取超时：DNS 解析耗时超过总超时限制（${host}）`,
+        guidance: COMPLIANCE_GUIDANCE,
+      };
+    }
     return {
       ok: false,
       code: 'SSRF_BLOCKED',
-      message: `DNS 解析失败（Fail-Closed 已中止请求）：${host}（${err instanceof Error ? err.message : String(err)}）`,
+      message: `DNS 解析失败（Fail-Closed 已中止请求）：${host}（${msg}）`,
     };
   }
 
@@ -255,15 +310,35 @@ export async function validateUrlForSsrf(
     }
   }
 
-  return { ok: true, url: parsed };
+  const primary = addresses[0];
+  const pinnedFamily: 4 | 6 =
+    primary.family === 6 || isIP(primary.address) === 6 ? 6 : 4;
+
+  return {
+    ok: true,
+    url: parsed,
+    pinnedAddress: primary.address,
+    pinnedFamily,
+  };
 }
 
-const ANTI_SCRAPE_PATTERNS: Array<{ re: RegExp; label: string }> = [
+const INDEPENDENT_ACCESS_CONTROL_PATTERNS: Array<{ re: RegExp; label: string }> = [
   { re: /challenges\.cloudflare\.com|cf-challenge|cf-turnstile|turnstile/i, label: '人机验证' },
   { re: /hcaptcha|g-recaptcha|recaptcha/i, label: '验证码拦截' },
-  { re: /verify\s+you\s+are\s+human|checking\s+your\s+browser|enable\s+javascript\s+and\s+cookies/i, label: '人机校验' },
-  { re: /请完成安全验证|滑块验证|人机验证|安全验证中|访问过于频繁|环境异常/i, label: '安全验证/风控页' },
-  { re: /请在微信客户端打开|扫码登录|请登录后查看|登录后继续阅读|仅限会员查看/i, label: '登录墙/权限限制' },
+  { re: /verify\s+you\s+are\s+human|checking\s+your\s+browser|enable\s+javascript\s+and\s+cookies|attention\s+required/i, label: '人机校验' },
+  {
+    re: /请完成安全验证|请完成验证|滑块验证|滑动验证|拖动滑块|滑动拼图|人机验证|安全验证中|安全检测中|访问过于频繁|环境异常|请输入验证码|输入图形验证码|图形验证码|点击刷新验证码|验证码校验|验证后继续|行为验证|点选验证码/i,
+    label: '安全验证/验证码页',
+  },
+  {
+    re: /请在微信客户端打开|微信扫码登录|扫码登录|请登录后查看|登录后继续阅读|登录后查看全文|登录后可见|请先登录|需要登录才能|仅限会员查看|开通会员阅读全文|付费后阅读全文|购买后查看全文|登录\/注册以继续|立即登录查看/i,
+    label: '登录墙/权限限制',
+  },
+];
+
+const SHORT_INTERSTITIAL_PATTERNS: Array<{ re: RegExp; label: string }> = [
+  { re: /\bcaptcha\b|验证码|安全验证|just\s+a\s+moment|access\s+denied/i, label: '验证码/访问限制' },
+  { re: /请登录|立即登录|会员专享|sign\s+in\s+to\s+continue|log\s+in\s+to\s+continue/i, label: '登录墙/权限限制' },
 ];
 
 export function detectAccessControlPage(htmlOrText: string): { blocked: boolean; reason?: string } {
@@ -274,15 +349,23 @@ export function detectAccessControlPage(htmlOrText: string): { blocked: boolean;
     .replace(/\s+/g, ' ')
     .trim();
 
-  // Check strong gate signatures when visible content is short (interstitial / challenge page)
-  for (const sig of ANTI_SCRAPE_PATTERNS) {
-    if (sig.re.test(htmlOrText)) {
-      if (stripped.length < 1200) {
-        return { blocked: true, reason: sig.label };
-      }
-      // Even on longer HTML, title/early body gate indicates login wall or challenge
-      const headChunk = htmlOrText.slice(0, 2500);
-      if (/<title[^>]*>[^<]*(?:验证|登录|Access Denied|Just a moment|Attention Required|Security Check)/i.test(headChunk)) {
+  // Strong login walls and common Chinese/English CAPTCHA / security checks block independently of body length
+  for (const sig of INDEPENDENT_ACCESS_CONTROL_PATTERNS) {
+    if (sig.re.test(htmlOrText) || sig.re.test(stripped)) {
+      return { blocked: true, reason: sig.label };
+    }
+  }
+
+  // Title gate check regardless of length
+  const headChunk = htmlOrText.slice(0, 3000);
+  if (/<title[^>]*>[^<]*(?:安全验证|人机验证|验证码|请登录|扫码登录|Access Denied|Just a moment|Attention Required|Security Check|CAPTCHA)/i.test(headChunk)) {
+    return { blocked: true, reason: '安全验证/登录拦截页' };
+  }
+
+  // Secondary short-page interstitial check
+  if (stripped.length < 1200) {
+    for (const sig of SHORT_INTERSTITIAL_PATTERNS) {
+      if (sig.re.test(stripped) || sig.re.test(htmlOrText)) {
         return { blocked: true, reason: sig.label };
       }
     }
@@ -291,12 +374,17 @@ export function detectAccessControlPage(htmlOrText: string): { blocked: boolean;
   return { blocked: false };
 }
 
-async function readResponseWithLimit(res: Response, maxBytes: number): Promise<{ ok: true; text: string; bytes: number } | { ok: false }> {
+async function readResponseWithLimit(
+  res: Response,
+  maxBytes: number,
+  deadlineMs: number,
+): Promise<{ ok: true; text: string; bytes: number } | { ok: false; reason: 'too_large' | 'timeout' }> {
   const clHeader = res.headers.get('content-length');
   if (clHeader) {
     const declared = Number.parseInt(clHeader, 10);
     if (Number.isFinite(declared) && declared > maxBytes) {
-      return { ok: false };
+      await res.body?.cancel().catch(() => undefined);
+      return { ok: false, reason: 'too_large' };
     }
   }
 
@@ -306,17 +394,27 @@ async function readResponseWithLimit(res: Response, maxBytes: number): Promise<{
     let total = 0;
     try {
       while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          total += value.byteLength;
+        if (Date.now() >= deadlineMs) {
+          await reader.cancel().catch(() => undefined);
+          return { ok: false, reason: 'timeout' };
+        }
+        const readStep = await runWithDeadline(reader.read(), deadlineMs, '正文读取');
+        if (readStep.done) break;
+        if (readStep.value) {
+          total += readStep.value.byteLength;
           if (total > maxBytes) {
             await reader.cancel().catch(() => undefined);
-            return { ok: false };
+            return { ok: false, reason: 'too_large' };
           }
-          chunks.push(value);
+          chunks.push(readStep.value);
         }
       }
+    } catch (err) {
+      await reader.cancel().catch(() => undefined);
+      if (err instanceof Error && err.message.includes('超时')) {
+        return { ok: false, reason: 'timeout' };
+      }
+      throw err;
     } finally {
       reader.releaseLock();
     }
@@ -324,9 +422,151 @@ async function readResponseWithLimit(res: Response, maxBytes: number): Promise<{
     return { ok: true, text: merged.toString('utf8'), bytes: total };
   }
 
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.byteLength > maxBytes) return { ok: false };
+  const buf = Buffer.from(await runWithDeadline(res.arrayBuffer(), deadlineMs, '正文读取'));
+  if (buf.byteLength > maxBytes) return { ok: false, reason: 'too_large' };
   return { ok: true, text: buf.toString('utf8'), bytes: buf.byteLength };
+}
+
+function requestWithPinnedIp(options: {
+  url: URL;
+  pinnedAddress: string;
+  pinnedFamily: 4 | 6;
+  headers: Record<string, string>;
+  deadlineMs: number;
+  maxBytes: number;
+}): Promise<PinnedHttpResponse> {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const remaining = options.deadlineMs - Date.now();
+    if (remaining <= 0) {
+      rejectPromise(new Error('请求超时（超过总超时限制）'));
+      return;
+    }
+
+    const isHttps = options.url.protocol === 'https:';
+    const cleanHost = options.url.hostname.replace(/^\[|\]$/g, '');
+    const pinnedLookup = (
+      _hostname: string,
+      lookupOpts: unknown,
+      cb: (...args: unknown[]) => void,
+    ) => {
+      const callback = typeof lookupOpts === 'function' ? (lookupOpts as (...args: unknown[]) => void) : cb;
+      const wantAll =
+        typeof lookupOpts === 'object' &&
+        lookupOpts !== null &&
+        Boolean((lookupOpts as { all?: boolean }).all);
+      if (wantAll) {
+        callback(null, [{ address: options.pinnedAddress, family: options.pinnedFamily }]);
+      } else {
+        callback(null, options.pinnedAddress, options.pinnedFamily);
+      }
+    };
+
+    const reqOptions: https.RequestOptions = {
+      protocol: options.url.protocol,
+      hostname: cleanHost,
+      port: options.url.port ? Number(options.url.port) : isHttps ? 443 : 80,
+      path: `${options.url.pathname || '/'}${options.url.search || ''}`,
+      method: 'GET',
+      headers: {
+        ...options.headers,
+        host: options.url.host,
+      },
+      lookup: pinnedLookup as unknown as http.RequestOptions['lookup'],
+      ...(isHttps && isIP(cleanHost) === 0 ? { servername: cleanHost } : {}),
+    };
+
+    let settled = false;
+    let activeRes: http.IncomingMessage | null = null;
+    const finishOk = (val: PinnedHttpResponse) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolvePromise(val);
+    };
+    const finishErr = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      rejectPromise(err);
+    };
+
+    const req = (isHttps ? https : http).request(reqOptions, (res) => {
+      activeRes = res;
+      const status = res.statusCode ?? 0;
+      const normalizedHeaders: Record<string, string> = {};
+      for (const [k, v] of Object.entries(res.headers)) {
+        if (typeof v === 'string') normalizedHeaders[k.toLowerCase()] = v;
+        else if (Array.isArray(v)) normalizedHeaders[k.toLowerCase()] = v.join(', ');
+      }
+
+      // Discard body and release socket cleanly on redirects or non-2xx responses
+      if ((status >= 300 && status < 400) || status < 200 || status >= 400) {
+        res.resume();
+        res.destroy();
+        finishOk({ status, headers: normalizedHeaders, body: '', bytes: 0 });
+        return;
+      }
+
+      const declaredLen = normalizedHeaders['content-length']
+        ? Number.parseInt(normalizedHeaders['content-length'], 10)
+        : Number.NaN;
+      if (Number.isFinite(declaredLen) && declaredLen > options.maxBytes) {
+        res.resume();
+        res.destroy();
+        req.destroy();
+        finishOk({ status, headers: normalizedHeaders, body: '', bytes: declaredLen, bodyTooLarge: true });
+        return;
+      }
+
+      const chunks: Buffer[] = [];
+      let total = 0;
+
+      res.on('data', (chunk: Buffer | string) => {
+        if (settled) return;
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        total += buf.byteLength;
+        if (total > options.maxBytes) {
+          res.resume();
+          res.destroy();
+          req.destroy();
+          finishOk({ status, headers: normalizedHeaders, body: '', bytes: total, bodyTooLarge: true });
+          return;
+        }
+        chunks.push(buf);
+      });
+
+      res.on('end', () => {
+        if (settled) return;
+        const merged = Buffer.concat(chunks);
+        finishOk({
+          status,
+          headers: normalizedHeaders,
+          body: merged.toString('utf8'),
+          bytes: total,
+        });
+      });
+
+      res.on('error', (err) => {
+        if (settled) return;
+        finishErr(err instanceof Error ? err : new Error(String(err)));
+      });
+    });
+
+    const timer = setTimeout(() => {
+      if (activeRes) {
+        activeRes.resume();
+        activeRes.destroy();
+      }
+      req.destroy(new Error('请求超时（超过总超时限制）'));
+      finishErr(new Error('请求超时（超过总超时限制）'));
+    }, remaining);
+
+    req.on('error', (err) => {
+      finishErr(err instanceof Error ? err : new Error(String(err)));
+    });
+
+    req.end();
+  });
 }
 
 export async function safeFetchUrl(
@@ -341,43 +581,145 @@ export async function safeFetchUrl(
   const maxRedirects = options?.maxRedirects ?? MAX_REDIRECTS;
   const maxBytes = options?.maxBytes ?? MAX_RESPONSE_BYTES;
   const timeoutMs = options?.timeoutMs ?? FETCH_TIMEOUT_MS;
-  const fetchImpl = options?.deps?.fetchImpl || globalThis.fetch;
+  const deadlineMs = Date.now() + timeoutMs;
+  const customFetchImpl = options?.deps?.fetchImpl;
+  const requestImpl = options?.deps?.requestImpl || requestWithPinnedIp;
 
   let currentUrlStr = rawUrl.trim();
   let redirects = 0;
 
   while (true) {
-    const check = await validateUrlForSsrf(currentUrlStr, options?.deps);
-    if (!check.ok) return check;
-
-    let res: Response;
-    try {
-      res = await fetchImpl(check.url.href, {
-        method: 'GET',
-        redirect: 'manual',
-        headers: {
-          'user-agent': 'QucekuCLI/2.0 (Local Archiver; +https://quceku.app)',
-          accept: 'text/html,application/xhtml+xml,text/plain,text/markdown;q=0.9,*/*;q=0.5',
-        },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (err) {
+    if (Date.now() >= deadlineMs) {
       return {
         ok: false,
         code: 'NETWORK_ERROR',
-        message: `抓取失败：${err instanceof Error ? err.message : String(err)}`,
+        message: `抓取失败：总耗时超过上限（${timeoutMs}ms）。`,
         guidance: COMPLIANCE_GUIDANCE,
       };
     }
 
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get('location');
-      if (!location) {
+    const check = await validateUrlForSsrf(currentUrlStr, options?.deps, deadlineMs);
+    if (!check.ok) return check;
+
+    const reqHeaders = {
+      'user-agent': 'QucekuCLI/2.0 (Local Archiver; +https://quceku.app)',
+      accept: 'text/html,application/xhtml+xml,text/plain,text/markdown;q=0.9,*/*;q=0.5',
+    };
+
+    let status = 0;
+    let locationHeader: string | null = null;
+    let contentType = 'text/html';
+    let bodyText = '';
+    let bodyBytes = 0;
+    let bodyTooLarge = false;
+
+    if (customFetchImpl) {
+      const remaining = deadlineMs - Date.now();
+      if (remaining <= 0) {
         return {
           ok: false,
           code: 'NETWORK_ERROR',
-          status: res.status,
-          message: `收到 HTTP ${res.status} 重定向但缺少 Location 响应头。`,
+          message: `抓取失败：总耗时超过上限（${timeoutMs}ms）。`,
+          guidance: COMPLIANCE_GUIDANCE,
+        };
+      }
+      const controller = new AbortController();
+      const abortTimer = setTimeout(() => controller.abort(new Error('请求超时（超过总超时限制）')), remaining);
+      let res: Response;
+      try {
+        res = await runWithDeadline(
+          customFetchImpl(check.url.href, {
+            method: 'GET',
+            redirect: 'manual',
+            headers: reqHeaders,
+            signal: controller.signal,
+          }),
+          deadlineMs,
+          '网页请求',
+        );
+      } catch (err) {
+        clearTimeout(abortTimer);
+        return {
+          ok: false,
+          code: 'NETWORK_ERROR',
+          message: `抓取失败：${err instanceof Error ? err.message : String(err)}`,
+          guidance: COMPLIANCE_GUIDANCE,
+        };
+      }
+
+      status = res.status;
+      locationHeader = res.headers.get('location');
+      contentType = res.headers.get('content-type') || 'text/html';
+
+      if (status >= 300 && status < 400) {
+        clearTimeout(abortTimer);
+        await res.body?.cancel().catch(() => undefined);
+      } else if (status >= 200 && status < 300) {
+        try {
+          const readRes = await readResponseWithLimit(res, maxBytes, deadlineMs);
+          if (!readRes.ok) {
+            if (readRes.reason === 'timeout') {
+              return {
+                ok: false,
+                code: 'NETWORK_ERROR',
+                status,
+                message: `抓取失败：正文读取超过总超时上限（${timeoutMs}ms）。`,
+                guidance: COMPLIANCE_GUIDANCE,
+              };
+            }
+            bodyTooLarge = true;
+          } else {
+            bodyText = readRes.text;
+            bodyBytes = readRes.bytes;
+          }
+        } catch (err) {
+          return {
+            ok: false,
+            code: 'NETWORK_ERROR',
+            status,
+            message: `抓取失败：${err instanceof Error ? err.message : String(err)}`,
+            guidance: COMPLIANCE_GUIDANCE,
+          };
+        } finally {
+          clearTimeout(abortTimer);
+        }
+      } else {
+        clearTimeout(abortTimer);
+        await res.body?.cancel().catch(() => undefined);
+      }
+    } else {
+      try {
+        const res = await requestImpl({
+          url: check.url,
+          pinnedAddress: check.pinnedAddress,
+          pinnedFamily: check.pinnedFamily,
+          headers: reqHeaders,
+          deadlineMs,
+          maxBytes,
+        });
+        status = res.status;
+        locationHeader = res.headers.location || null;
+        contentType = res.headers['content-type'] || 'text/html';
+        bodyText = res.body;
+        bodyBytes = res.bytes;
+        bodyTooLarge = Boolean(res.bodyTooLarge);
+      } catch (err) {
+        return {
+          ok: false,
+          code: 'NETWORK_ERROR',
+          message: `抓取失败：${err instanceof Error ? err.message : String(err)}`,
+          guidance: COMPLIANCE_GUIDANCE,
+        };
+      }
+    }
+
+    if (status >= 300 && status < 400) {
+      if (!locationHeader) {
+        return {
+          ok: false,
+          code: 'NETWORK_ERROR',
+          status,
+          message: `收到 HTTP ${status} 重定向但缺少 Location 响应头。`,
           guidance: COMPLIANCE_GUIDANCE,
         };
       }
@@ -386,61 +728,60 @@ export async function safeFetchUrl(
         return {
           ok: false,
           code: 'TOO_MANY_REDIRECTS',
-          status: res.status,
+          status,
           message: `重定向次数超过上限（最多 ${maxRedirects} 跳），已中止抓取。`,
           guidance: COMPLIANCE_GUIDANCE,
         };
       }
       try {
-        currentUrlStr = new URL(location, check.url).href;
+        currentUrlStr = new URL(locationHeader, check.url).href;
       } catch {
         return {
           ok: false,
           code: 'INVALID_URL',
-          status: res.status,
-          message: `重定向目标地址无效：${location}`,
+          status,
+          message: `重定向目标地址无效：${locationHeader}`,
         };
       }
       continue;
     }
 
-    if (res.status === 401 || res.status === 403 || res.status === 429 || res.status === 451) {
+    if (status === 401 || status === 403 || status === 429 || status === 451) {
       return {
         ok: false,
         code: 'ACCESS_CONTROL',
-        status: res.status,
-        message: `该页面受访问限制或登录保护（HTTP ${res.status}），趣策库严格遵守网站规则，不绕过登录墙或反爬限制。${COMPLIANCE_GUIDANCE}`,
+        status,
+        message: `该页面受访问限制或登录保护（HTTP ${status}），趣策库严格遵守网站规则，不绕过登录墙或反爬限制。${COMPLIANCE_GUIDANCE}`,
         guidance: COMPLIANCE_GUIDANCE,
       };
     }
 
-    if (!res.ok) {
+    if (status < 200 || status >= 300) {
       return {
         ok: false,
         code: 'NETWORK_ERROR',
-        status: res.status,
-        message: `抓取失败（HTTP ${res.status}）。${COMPLIANCE_GUIDANCE}`,
+        status,
+        message: `抓取失败（HTTP ${status}）。${COMPLIANCE_GUIDANCE}`,
         guidance: COMPLIANCE_GUIDANCE,
       };
     }
 
-    const readRes = await readResponseWithLimit(res, maxBytes);
-    if (!readRes.ok) {
+    if (bodyTooLarge) {
       return {
         ok: false,
         code: 'BODY_TOO_LARGE',
-        status: res.status,
+        status,
         message: `页面体积超过上限（5 MiB），已中止下载。${COMPLIANCE_GUIDANCE}`,
         guidance: COMPLIANCE_GUIDANCE,
       };
     }
 
-    const gate = detectAccessControlPage(readRes.text);
+    const gate = detectAccessControlPage(bodyText);
     if (gate.blocked) {
       return {
         ok: false,
         code: 'ACCESS_CONTROL',
-        status: res.status,
+        status,
         message: `检测到目标页面返回「${gate.reason}」，趣策库严禁绕过登录墙或验证码。${COMPLIANCE_GUIDANCE}`,
         guidance: COMPLIANCE_GUIDANCE,
       };
@@ -449,10 +790,10 @@ export async function safeFetchUrl(
     return {
       ok: true,
       finalUrl: check.url.href,
-      status: res.status,
-      contentType: res.headers.get('content-type') || 'text/html',
-      body: readRes.text,
-      bytes: readRes.bytes,
+      status,
+      contentType,
+      body: bodyText,
+      bytes: bodyBytes,
       redirectCount: redirects,
     };
   }

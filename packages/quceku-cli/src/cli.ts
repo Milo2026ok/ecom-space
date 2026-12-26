@@ -102,7 +102,7 @@ function printHelp(): void {
       'MCP 服务与个人记忆图谱：',
       '  quceku mcp                                                 启动标准 stdio JSON-RPC 2.0 MCP 服务',
       '  quceku mcp --print-config [--target workbuddy|doubao|qwen|claude|codex]',
-      '  quceku graph [--weeks 12] [--out <path>] [--json]          生成 0 外部 CDN 交互式离线知识图谱',
+      '  quceku graph [--weeks 12] [--out <path>] [--json]          生成断网可开的单文件页面离线知识图谱',
       '  quceku pm import <file.json> | export --format json|md [--out <path>]',
       '',
       '实用小工具与白名单：',
@@ -394,7 +394,7 @@ export async function main(argv: string[]): Promise<number> {
         );
         return 0;
       }
-      console.log(`已生成个人知识积累与方向图谱（0 外部 CDN）：${res.outHtmlPath}`);
+      console.log(`已生成个人知识积累与方向图谱（断网可开的单文件页面）：${res.outHtmlPath}`);
       console.log(`累计沉淀：文章 ${res.analysis.totals.articles} 篇｜客观观察 ${res.analysis.totals.observations} 条｜显式偏好 ${res.analysis.totals.preferences} 条`);
       if (res.analysis.accumulated_topics.length > 0) {
         console.log(
@@ -469,7 +469,7 @@ export async function main(argv: string[]): Promise<number> {
           console.log(JSON.stringify(all, null, 2));
           return 0;
         }
-        console.log('内置纯计算工具（零外部依赖）：');
+        console.log('内置纯计算工具（断网可开、本机直算）：');
         for (const t of all.builtin) {
           console.log(`- ${t.name}：${t.description}`);
         }

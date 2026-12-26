@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { savePreferences } from '../dist/archive.js';
+import { ensureArchive, savePreferences, withFileLock } from '../dist/archive.js';
 import { generateOfflineGraph } from '../dist/graph.js';
 import { saveLocalContent } from '../dist/library.js';
 import {
@@ -90,6 +90,13 @@ test('PM engine rebuilds graph from events, distinguishes observations vs prefer
     assert.equal(html.includes('\\u003c/script\\u003e'), true, 'safeJsonForScript must escape closing script tag');
     assert.equal(html.includes('客观观察'), true);
     assert.equal(html.includes('显式偏好'), true);
+    assert.equal(html.includes('仅作参考'), false, 'subtitle must not contain 仅作参考');
+    assert.equal(html.includes('零外部 CDN'), false, 'footer must not contain 零外部 CDN');
+    assert.equal(html.includes('paint-order: stroke'), true, 'SVG labels must use warm paper stroke halo');
+    assert.equal(html.includes('条记录'), true, 'topic pills must display article + record counts');
+    assert.equal(graphRes.analysis.accumulated_topics.some((t) => t.topic === 'script'), false, 'HTML tag names must be stripped from topics');
+    const tiyanTopic = graphRes.analysis.accumulated_topics.find((t) => t.topic === '体验分');
+    assert.ok(tiyanTopic && tiyanTopic.article_count >= 2, 'topic backed by articles must report accurate article_count >= 2');
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -320,6 +327,88 @@ test('tools-whitelist runs all 5 built-in tools, rejects unconfirmed tools, and 
     // Rebuild graph to ensure tool_run events are recorded
     const analysis = rebuildGraphAnalysis({ qucekuHome });
     assert.ok(analysis.totals.tools_run >= 6);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('Security P0-4/P0-5/P1-1: corrupt PM fail-closed, invalid schema version, batch duplicate import, lock owner check, and tampered whitelist runtime validation', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'quceku-pm-sec-'));
+  const qucekuHome = join(work, '.quceku');
+  try {
+    const archive = ensureArchive(qucekuHome);
+    const pmPaths = getPmStorePaths(qucekuHome);
+
+    // P1-1: Same-batch duplicate IDs in pm import deduplicate exact duplicates and remap conflicting duplicates cleanly
+    const dupImportFile = join(work, 'dup-batch.json');
+    writeFileSync(
+      dupImportFile,
+      JSON.stringify({
+        format_version: 1,
+        sources: [
+          { id: 's1', type: 'library', ref: 'art_20261226_aaaa1111', title: '关联文章A' },
+          { id: 's1', type: 'library', ref: 'art_20261226_aaaa1111', title: '关联文章A' },
+        ],
+        memories: [
+          { id: 'dup1', kind: 'observation', title: '记录一', content: '同批重复内容', topics: ['货盘优化'], source_id: 's1' },
+          { id: 'dup1', kind: 'observation', title: '记录一', content: '同批重复内容', topics: ['货盘优化'], source_id: 's1' },
+          { id: 'dup1', kind: 'observation', title: '记录二', content: '同批同ID不同内容', topics: ['货盘优化'], source_id: 's1' },
+        ],
+      }),
+      'utf8',
+    );
+    const dupRes = importPmJsonFile(dupImportFile, qucekuHome);
+    assert.equal(dupRes.imported_sources, 1, 'exact duplicate source in same batch must be deduplicated');
+    assert.equal(dupRes.imported_memories, 2, 'exact duplicate memory deduplicated while distinct content remapped');
+    const graphAfterDup = rebuildGraphAnalysis({ qucekuHome });
+    const huopan = graphAfterDup.accumulated_topics.find((t) => t.topic === '货盘优化');
+    assert.ok(huopan && huopan.article_count === 1 && huopan.memory_count === 2, 'source_id backlink must map library ref to article_count=1 without contradiction');
+
+    // P1-1: Lock ownership check — if lock file content changes to another owner, unlock must NOT unlink it
+    const testLockPath = join(work, 'owner-test.lock');
+    withFileLock(testLockPath, () => {
+      writeFileSync(testLockPath, 'other-process:foreign-token', 'utf8');
+    });
+    assert.equal(existsSync(testLockPath), true, 'must not delete lock owned by another token');
+    rmSync(testLockPath, { force: true });
+
+    // P1-1: Non-numeric / unknown schema_version MUST be rejected
+    writeFileSync(pmPaths.memoriesFile, JSON.stringify({ schema_version: '1', format_version: 1, projects: [], sources: [], memories: [] }), 'utf8');
+    assert.throws(() => readPmMemories(qucekuHome), /版本号/);
+
+    // P0-4: Corrupted memories.json MUST fail closed and NEVER be overwritten
+    writeFileSync(pmPaths.memoriesFile, '{broken-json', 'utf8');
+    assert.throws(() => readPmMemories(qucekuHome), /JSON 已损坏/);
+    assert.throws(() => recordPmMemoryItem({ kind: 'observation', title: 'x', content: 'y', topics: ['z'] }, qucekuHome), /JSON 已损坏/);
+    assert.equal(readFileSync(pmPaths.memoriesFile, 'utf8'), '{broken-json');
+
+    // P0-5: Tampered tools-whitelist.json runtime checks (missing pattern, UNC path, per-arg full match)
+    writeFileSync(
+      archive.toolsWhitelistFile,
+      JSON.stringify({
+        schema_version: '1.0.0',
+        updated_at: '2026-12-26T00:00:00+08:00',
+        tools: [
+          { name: 'no-pat', command: process.execPath, confirmedByUser: true, readOnly: true },
+          { name: 'unc-tool', command: '\\\\evil-host\\share\\tool.exe', allowedArgsPattern: '^--ok$', confirmedByUser: true, readOnly: true },
+          { name: 'unanchored', command: process.execPath, allowedArgsPattern: '--version', confirmedByUser: true, readOnly: true },
+        ],
+      }),
+      'utf8',
+    );
+    const noPat = await runDeclaredTool('no-pat', { args: ['--version'], qucekuHome });
+    assert.equal(noPat.ok, false);
+    assert.equal(Boolean(noPat.error?.includes('allowedArgsPattern')), true);
+
+    const uncTool = await runDeclaredTool('unc-tool', { args: ['--ok'], qucekuHome });
+    assert.equal(uncTool.ok, false);
+    assert.equal(Boolean(uncTool.error?.includes('UNC')), true);
+
+    // Per-argument full-string match must reject smuggled extra arg even when pattern lacks ^...$
+    const smuggled1 = await runDeclaredTool('unanchored', { args: ['--version', '-e', 'console.log(1)'], qucekuHome });
+    assert.equal(smuggled1.ok, false);
+    const smuggled2 = await runDeclaredTool('unanchored', { args: ['--version -e 1'], qucekuHome });
+    assert.equal(smuggled2.ok, false);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

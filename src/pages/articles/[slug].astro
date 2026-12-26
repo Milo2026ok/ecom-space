@@ -465,6 +465,19 @@ const relatedArticles = [...explicitRelated, ...sameCategory, ...fallbackArticle
       });
     }
 
+    // Wrap article tables in horizontal scroll containers so wide tables never crush on mobile
+    var proseTables = Array.prototype.slice.call(document.querySelectorAll('.art-prose table'));
+    proseTables.forEach(function (tbl) {
+      if (tbl.parentElement && tbl.parentElement.classList.contains('table-scroll')) return;
+      var wrapper = document.createElement('div');
+      wrapper.className = 'table-scroll';
+      wrapper.setAttribute('tabindex', '0');
+      wrapper.setAttribute('role', 'region');
+      wrapper.setAttribute('aria-label', '可横向滚动表格');
+      tbl.parentNode && tbl.parentNode.insertBefore(wrapper, tbl);
+      wrapper.appendChild(tbl);
+    });
+
     var tocLinks = Array.prototype.slice.call(document.querySelectorAll('[data-toc-slug]'));
     if (!tocLinks.length || typeof IntersectionObserver === 'undefined') return;
 

@@ -1,8 +1,8 @@
 export const SITE_NAME = '趣策库';
 export const SITE_EN = 'QUCEKU';
-export const SITE_TAGLINE = '面向一线电商运营的个人防掉队内参与实战工具库';
+export const SITE_TAGLINE = '省时发现完整长文、实用小工具与本机 AI 工作流';
 export const SITE_DESCRIPTION =
-  '趣策库（quceku.app）面向一线电商运营提供每周降噪内参、30 秒脱敏试玩工具、五大岗位工作台、免费保本 ROI 计算器与本机离线 CLI 套件；独立商店支持年费会员与海外工具配套下单。';
+  '趣策库（quceku.app）提供精选深度长文、浏览器实用小工具、实战工具库与本机离线 CLI / MCP 工作流；独立商店支持年费会员与配套工具下单。';
 export const GITHUB_REPO_URL = 'https://github.com/Milo2026ok/ecom-space';
 export const GITHUB_NEW_ISSUE_URL = 'https://github.com/Milo2026ok/ecom-space/issues/new';
 

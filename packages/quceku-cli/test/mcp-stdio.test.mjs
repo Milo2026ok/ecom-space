@@ -176,6 +176,24 @@ test('quceku mcp stdio server handles full JSON-RPC lifecycle, all 6 tools, boun
       },
       { jsonrpc: '2.0', id: 13, method: 'resources/list' },
       { jsonrpc: '2.0', id: 14, method: 'resources/read', params: { uri: 'quceku://library/index' } },
+      {
+        jsonrpc: '2.0',
+        id: 16,
+        method: 'tools/call',
+        params: { name: 'quceku_read_article', arguments: { path: '\\\\evil-host\\share\\secret.md' } },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 17,
+        method: 'resources/read',
+        params: { uri: 'quceku://library/../../auth.json' },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 18,
+        method: 'resources/read',
+        params: { uri: 'quceku://library/\\\\evil-host\\share\\x' },
+      },
       ...(symlinkPath
         ? [
             {
@@ -199,7 +217,7 @@ test('quceku mcp stdio server handles full JSON-RPC lifecycle, all 6 tools, boun
     assert.equal(session.stderrRaw.includes('[quceku-mcp]'), true);
 
     const lines = session.stdoutRaw.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    const expectedCount = symlinkPath ? 15 : 14;
+    const expectedCount = symlinkPath ? 18 : 17;
     assert.equal(lines.length, expectedCount, `expected ${expectedCount} JSON-RPC lines, got ${lines.length}`);
 
     // Zero stdout pollution: every line MUST parse as valid JSON-RPC 2.0
@@ -269,6 +287,11 @@ test('quceku mcp stdio server handles full JSON-RPC lifecycle, all 6 tools, boun
     assert.ok(byId.get(13).result.resources.some((r) => r.uri === 'quceku://library/index'));
     const resRead = JSON.parse(byId.get(14).result.contents[0].text);
     assert.equal(resRead.count, 1);
+
+    // 16, 17, 18. Security P0-3: UNC path & traversal URIs rejected across tools/call and resources/read
+    assert.equal(byId.get(16).result.isError, true);
+    assert.ok(byId.get(17).error && byId.get(17).error.code === -32002);
+    assert.ok(byId.get(18).error && byId.get(18).error.code === -32002);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

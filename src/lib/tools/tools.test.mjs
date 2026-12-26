@@ -114,9 +114,35 @@ test('table-cleaner: parses CSV/TSV/JSON/Markdown, dedupes, masks phones/address
   assert.ok(phone1.text.includes('139****9000'));
   assert.ok(phone1.text.includes('2026122600001234'));
 
+  // P0-6: phones separated inside first 3 or last 4 digits, and tight country codes
+  const phoneEdge = maskChinaPhones('A: 13 81234 5678 / B: 1381234 56 78 / C: +8613812345678 / D: 0086 139-1234-56-78 / 订单 2026122600001234');
+  assert.equal(phoneEdge.count, 4);
+  assert.ok(!phoneEdge.text.includes('81234'));
+  assert.ok(!phoneEdge.text.includes('1381234'));
+  assert.ok(!phoneEdge.text.includes('139-1234'));
+  assert.ok(phoneEdge.text.includes('138****5678'));
+  assert.ok(phoneEdge.text.includes('+86 138****5678'));
+  assert.ok(phoneEdge.text.includes('+86 139****5678'));
+  assert.ok(phoneEdge.text.includes('2026122600001234'));
+
   const addr = maskChinaAddress('浙江省杭州市余杭区文一西路969号3栋201室');
   assert.equal(addr.masked, true);
   assert.equal(addr.text, '浙江省杭州市余杭区***');
+
+  // P0-6: recognized address column without explicit province/city/road/number keywords still gets conservatively masked
+  const addrNoKeywords = maskTableData(
+    ['订单号', '收货地址', '备注'],
+    [
+      ['001', '星河湾二期B2-1402', '加急发货'],
+      ['002', '万科南门代收点', '无'],
+    ],
+    { maskPhones: true, maskAddresses: true },
+  );
+  assert.equal(addrNoKeywords.addressesMasked, 2);
+  assert.ok(addrNoKeywords.rows[0][1].endsWith('***'));
+  assert.ok(!addrNoKeywords.rows[0][1].includes('1402'));
+  assert.ok(addrNoKeywords.rows[1][1].endsWith('***'));
+  assert.equal(addrNoKeywords.rows[0][2], '加急发货');
 
   const masked = maskTableData(parsed.headers, deduped.rows, { maskPhones: true, maskAddresses: true });
   assert.equal(masked.phonesMasked, 2);

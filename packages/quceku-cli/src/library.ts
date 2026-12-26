@@ -12,8 +12,9 @@ import { basename, extname, isAbsolute, join, relative, resolve } from 'node:pat
 import {
   ensureArchive,
   readConfig,
-  readJsonFile,
+  readJsonFileStrict,
   saveConfig,
+  withFileLock,
   writeFileAtomic,
   writeJsonFile,
 } from './archive.js';
@@ -24,7 +25,7 @@ import {
   renderArticleOfflineHtml,
   sanitizeHttpUrl,
 } from './html-clean.js';
-import { exportHtmlToPdf, type PdfExportResult } from './pdf.js';
+import { exportHtmlToPdf, PDF_FALLBACK_GUIDANCE, type PdfExportResult } from './pdf.js';
 import { appendPmEvent, rebuildGraphAnalysis, recordPmMemoryItem } from './pm.js';
 import { safeFetchUrl, type SafeFetchDeps } from './ssrf.js';
 import { extractKeywords } from './text-analyze.js';
@@ -40,7 +41,7 @@ const MAX_SCAN_DEPTH = 5;
 const MAX_SCAN_FILES = 2000;
 const ALLOWED_SCAN_EXTS = new Set(['.md', '.markdown', '.txt', '.html', '.htm']);
 const SKIP_DIR_NAMES = new Set(['node_modules', '.git', '.svn', '.hg', '.obsidian', '.trash', 'dist', 'build']);
-const SENSITIVE_FILENAMES = new Set(['auth.json', '.env', 'id_rsa', 'id_ed25519', 'credentials']);
+const SENSITIVE_FILENAMES = new Set(['auth.json', '.env', 'id_rsa', 'id_ed25519', 'credentials', '.npmrc', '.netrc']);
 const SENSITIVE_DIR_FRAGMENTS = [
   /[\\/]\.ssh(?:[\\/]|$)/i,
   /[\\/]\.aws(?:[\\/]|$)/i,
@@ -50,6 +51,170 @@ const SENSITIVE_DIR_FRAGMENTS = [
   /^\/sys(?:\/|$)/i,
   /^[A-Za-z]:\\Windows(?:\\|$)/i,
 ];
+
+export function isUncPath(rawPath: string): boolean {
+  const s = rawPath.trim();
+  return s.startsWith('\\\\') || s.startsWith('//') || /^\\\\\?\\UNC\\/i.test(s);
+}
+
+function normalizeForCompare(p: string): string {
+  return process.platform === 'win32' ? p.toLowerCase() : p;
+}
+
+function isPathInsideRoot(rootReal: string, candidateReal: string): boolean {
+  const rel = relative(normalizeForCompare(rootReal), normalizeForCompare(candidateReal));
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+function hasSensitiveSegment(rawOrRealPath: string): boolean {
+  const base = basename(rawOrRealPath).toLowerCase();
+  if (SENSITIVE_FILENAMES.has(base)) return true;
+  for (const re of SENSITIVE_DIR_FRAGMENTS) {
+    if (re.test(rawOrRealPath)) return true;
+  }
+  const segments = rawOrRealPath.split(/[\\/]+/).map((s) => s.toLowerCase());
+  if (segments.some((seg) => seg === '.ssh' || seg === '.aws' || seg === '.gnupg' || SENSITIVE_FILENAMES.has(seg))) {
+    return true;
+  }
+  return false;
+}
+
+export interface SafeOpenResult {
+  ok: true;
+  realPath: string;
+  matchedRootType: 'library' | 'folder';
+  matchedRoot: string;
+  ext: string;
+  content: string;
+}
+
+export interface SafeOpenError {
+  ok: false;
+  error: string;
+}
+
+/**
+ * Unified fail-closed safe file reader for all Library & MCP entry points.
+ * Pre-rejects UNC network paths, explicit `..` traversal, sensitive segments/files,
+ * non-whitelisted extensions, non-regular files, and symlinks escaping canonical roots.
+ */
+export function openAuthorizedFileSafe(
+  rawPath: string,
+  options: {
+    allowedRoots: Array<{ type: 'library' | 'folder'; root: string }>;
+    allowedExts?: Set<string>;
+    maxBytes?: number;
+  },
+): SafeOpenResult | SafeOpenError {
+  const trimmed = rawPath.trim();
+  if (!trimmed || trimmed.includes('\0')) {
+    return { ok: false, error: '路径为空或包含非法字符。' };
+  }
+  if (isUncPath(trimmed)) {
+    return { ok: false, error: '安全边界拒绝：禁止访问 UNC 网络共享路径。' };
+  }
+  const rawSegments = trimmed.split(/[\\/]+/);
+  if (rawSegments.includes('..')) {
+    return { ok: false, error: '安全边界拒绝：路径禁止包含 `..` 穿越片段。' };
+  }
+  if (hasSensitiveSegment(trimmed)) {
+    return { ok: false, error: '安全边界拒绝：禁止读取敏感凭据或系统目录文件。' };
+  }
+
+  const canonicalRoots: Array<{ type: 'library' | 'folder'; root: string }> = [];
+  for (const entry of options.allowedRoots) {
+    if (!entry.root || isUncPath(entry.root)) continue;
+    try {
+      if (existsSync(entry.root)) {
+        const realRoot = realpathSync(entry.root);
+        if (!isUncPath(realRoot)) {
+          canonicalRoots.push({ type: entry.type, root: realRoot });
+        }
+      }
+    } catch {
+      // skip invalid root
+    }
+  }
+  if (canonicalRoots.length === 0) {
+    return { ok: false, error: '安全边界拒绝：未找到可用的已授权根目录。' };
+  }
+
+  const absTarget = resolve(trimmed);
+  if (isUncPath(absTarget)) {
+    return { ok: false, error: '安全边界拒绝：解析后命中 UNC 网络共享路径。' };
+  }
+  if (!existsSync(absTarget)) {
+    return { ok: false, error: `未找到目标文件：${absTarget}` };
+  }
+
+  let realTarget: string;
+  try {
+    realTarget = realpathSync(absTarget);
+  } catch {
+    return { ok: false, error: `无法解析目标文件真实路径：${absTarget}` };
+  }
+  if (isUncPath(realTarget)) {
+    return { ok: false, error: '安全边界拒绝：真实路径指向 UNC 网络共享。' };
+  }
+  if (hasSensitiveSegment(realTarget)) {
+    return { ok: false, error: '安全边界拒绝：禁止读取敏感凭据或系统敏感目录文件。' };
+  }
+
+  const matchedRoot = canonicalRoots.find((r) => isPathInsideRoot(r.root, realTarget));
+  if (!matchedRoot) {
+    return {
+      ok: false,
+      error: '安全边界拒绝：目标文件不在 ~/.quceku/library/ 或已授权的本机文章目录内（含符号链接越界拦截）。',
+    };
+  }
+
+  let st;
+  try {
+    st = statSync(realTarget);
+  } catch {
+    return { ok: false, error: `无法读取文件元信息：${realTarget}` };
+  }
+  if (!st.isFile()) {
+    return { ok: false, error: '目标路径不是普通文件。' };
+  }
+
+  const allowedExts = options.allowedExts ?? ALLOWED_SCAN_EXTS;
+  const ext = extname(realTarget).toLowerCase();
+  if (!allowedExts.has(ext)) {
+    return { ok: false, error: `仅允许读取受支持的文本文章格式，已拒绝：${ext || '(无扩展名)'}` };
+  }
+
+  if (options.maxBytes !== undefined && st.size > options.maxBytes) {
+    return { ok: false, error: `文件体积超过读取上限（${options.maxBytes} B），已拒绝读取。` };
+  }
+
+  try {
+    const content = readFileSync(realTarget, 'utf8');
+    return {
+      ok: true,
+      realPath: realTarget,
+      matchedRootType: matchedRoot.type,
+      matchedRoot: matchedRoot.root,
+      ext,
+      content,
+    };
+  } catch (err) {
+    return { ok: false, error: `读取文件失败：${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
+function getAuthorizedRoots(qucekuHome?: string): Array<{ type: 'library' | 'folder'; root: string }> {
+  const archive = ensureArchive(qucekuHome);
+  const roots: Array<{ type: 'library' | 'folder'; root: string }> = [
+    { type: 'library', root: archive.libraryDir },
+  ];
+  for (const folder of listLocalFolders(qucekuHome)) {
+    if (folder.path && !isUncPath(folder.path)) {
+      roots.push({ type: 'folder', root: folder.path });
+    }
+  }
+  return roots;
+}
 
 function createArticleId(title: string, seed: string): string {
   const datePart = formatBeijingIso().slice(0, 10).replace(/-/g, '');
@@ -75,13 +240,16 @@ export function parseTagsFlag(raw?: string | string[]): string[] {
 
 export function readLibraryIndex(qucekuHome?: string): LibraryIndex {
   const paths = ensureArchive(qucekuHome);
-  const raw = readJsonFile<Partial<LibraryIndex>>(paths.libraryIndexFile);
-  if (!raw || !Array.isArray(raw.items)) {
+  const raw = readJsonFileStrict<Partial<LibraryIndex>>(paths.libraryIndexFile);
+  if (!raw) {
     return {
       schema_version: '1.0.0',
       updated_at: formatBeijingIso(),
       items: [],
     };
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.items)) {
+    throw new Error(`本机知识库索引结构已损坏，已停止读写并保留原件：${paths.libraryIndexFile}`);
   }
   return {
     schema_version: typeof raw.schema_version === 'string' ? raw.schema_version : '1.0.0',
@@ -173,18 +341,32 @@ export async function saveArticleRecord(options: {
 
   let pdfResult: PdfExportResult | undefined;
   if (options.pdf) {
-    pdfResult = await exportHtmlToPdf(htmlPath, pdfPath, { browserBin: options.browserBin });
-    if (pdfResult.ok && pdfResult.pdfPath) {
-      meta.files.pdf = pdfResult.pdfPath;
+    try {
+      pdfResult = await exportHtmlToPdf(htmlPath, pdfPath, { browserBin: options.browserBin });
+      if (pdfResult.ok && pdfResult.pdfPath) {
+        meta.files.pdf = pdfResult.pdfPath;
+      }
+    } catch (err) {
+      pdfResult = {
+        ok: false,
+        pdfPath: null,
+        fallbackHtmlPath: htmlPath,
+        browserUsed: null,
+        reason: `PDF 导出异常降级：${err instanceof Error ? err.message : String(err)}`,
+        guidance: PDF_FALLBACK_GUIDANCE,
+      };
     }
   }
 
   writeJsonFile(metaPath, meta);
 
-  // Atomically update library/index.json
-  const index = readLibraryIndex(options.qucekuHome);
-  index.items = [meta, ...index.items.filter((i) => i.id !== meta.id)];
-  writeLibraryIndexAtomic(index, options.qucekuHome);
+  // Atomically update library/index.json under file lock (fail-closed on corrupt index)
+  const indexLockPath = join(paths.libraryDir, '.index.lock');
+  withFileLock(indexLockPath, () => {
+    const index = readLibraryIndex(options.qucekuHome);
+    index.items = [meta, ...index.items.filter((i) => i.id !== meta.id)];
+    writeLibraryIndexAtomic(index, options.qucekuHome);
+  });
 
   // Copy outputs to --out directory if requested
   const copiedOutputs: string[] = [];
@@ -327,6 +509,9 @@ export async function saveLocalContent(options: {
   let fallbackTitle = options.title?.trim() || '';
 
   if (options.filePath) {
+    if (isUncPath(options.filePath)) {
+      throw new Error(`安全边界拒绝：禁止从 UNC 网络共享路径导入文件：${options.filePath}`);
+    }
     const abs = resolve(options.filePath);
     if (!existsSync(abs)) {
       throw new Error(`未找到待导入的文件：${abs}`);
@@ -380,17 +565,23 @@ export function getLibraryArticle(
   qucekuHome?: string,
 ): { meta: LibraryArticleMeta; markdown: string; htmlPath: string } | null {
   const cleanId = id.trim();
-  if (!cleanId || /[\\/]|\.\./.test(cleanId)) return null;
+  if (!cleanId || cleanId.includes('\0') || isUncPath(cleanId) || /[\\/]|\.\./.test(cleanId)) {
+    return null;
+  }
   const index = readLibraryIndex(qucekuHome);
   const meta = index.items.find((i) => i.id === cleanId);
   if (!meta) return null;
   const paths = ensureArchive(qucekuHome);
   const mdPath = join(paths.libraryDir, cleanId, 'article.md');
   const htmlPath = join(paths.libraryDir, cleanId, 'article.html');
-  if (!existsSync(mdPath)) return null;
+  const opened = openAuthorizedFileSafe(mdPath, {
+    allowedRoots: [{ type: 'library', root: paths.libraryDir }],
+    allowedExts: new Set(['.md']),
+  });
+  if (!opened.ok) return null;
   return {
     meta,
-    markdown: readFileSync(mdPath, 'utf8'),
+    markdown: opened.content,
     htmlPath,
   };
 }
@@ -468,14 +659,17 @@ export function addLocalFolder(
   dirPath: string,
   options?: { label?: string; qucekuHome?: string },
 ): LocalFolderEntry {
+  if (isUncPath(dirPath)) {
+    throw new Error(`出于安全边界保护，禁止挂载 UNC 网络共享目录：${dirPath}`);
+  }
   const archive = ensureArchive(options?.qucekuHome);
   const abs = resolve(dirPath);
   if (!existsSync(abs)) {
     throw new Error(`目录不存在：${abs}`);
   }
   const realDir = realpathSync(abs);
-  if (!statSync(realDir).isDirectory()) {
-    throw new Error(`指定路径不是目录：${realDir}`);
+  if (isUncPath(realDir) || !statSync(realDir).isDirectory()) {
+    throw new Error(`指定路径不是有效的本机目录：${realDir}`);
   }
   const qucekuRootReal = realpathSync(archive.root);
   if (isForbiddenFolderPath(realDir, qucekuRootReal)) {
@@ -503,6 +697,9 @@ export function addLocalFolder(
 }
 
 export function removeLocalFolder(dirPath: string, qucekuHome?: string): boolean {
+  if (isUncPath(dirPath)) {
+    throw new Error(`禁止操作 UNC 网络共享路径：${dirPath}`);
+  }
   const targetAbs = resolve(dirPath);
   let targetReal = targetAbs;
   try {
@@ -525,14 +722,9 @@ export function removeLocalFolder(dirPath: string, qucekuHome?: string): boolean
   return true;
 }
 
-function isPathInsideRoot(rootReal: string, candidateReal: string): boolean {
-  const rel = relative(rootReal, candidateReal);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-}
-
 /**
  * Read-only scan of all authorized local folders (.md / .txt / .html).
- * Strictly enforces realpath containment so symlinks pointing outside the mounted folder are skipped.
+ * Strictly enforces realpath containment, UNC rejection, and sensitive path filtering.
  */
 export function scanLocalFolders(qucekuHome?: string): {
   folders_scanned: number;
@@ -543,11 +735,11 @@ export function scanLocalFolders(qucekuHome?: string): {
   let foldersScanned = 0;
 
   for (const folder of folders) {
-    if (!existsSync(folder.path)) continue;
+    if (!folder.path || isUncPath(folder.path) || !existsSync(folder.path)) continue;
     let rootReal: string;
     try {
       rootReal = realpathSync(folder.path);
-      if (!statSync(rootReal).isDirectory()) continue;
+      if (isUncPath(rootReal) || hasSensitiveSegment(rootReal) || !statSync(rootReal).isDirectory()) continue;
     } catch {
       continue;
     }
@@ -571,8 +763,8 @@ export function scanLocalFolders(qucekuHome?: string): {
         } catch {
           continue;
         }
-        // Reject symlink escaping mounted folder
-        if (!isPathInsideRoot(rootReal, realFull)) continue;
+        // Reject UNC, sensitive paths, or symlink escaping mounted folder
+        if (isUncPath(realFull) || hasSensitiveSegment(realFull) || !isPathInsideRoot(rootReal, realFull)) continue;
 
         let st;
         try {
@@ -586,29 +778,27 @@ export function scanLocalFolders(qucekuHome?: string): {
         }
         if (!st.isFile()) continue;
 
-        const ext = extname(entry.name).toLowerCase();
-        if (!ALLOWED_SCAN_EXTS.has(ext)) continue;
-        if (SENSITIVE_FILENAMES.has(entry.name.toLowerCase())) continue;
-        if (st.size > 2 * 1024 * 1024) continue; // skip huge >2MiB text files
+        const opened = openAuthorizedFileSafe(full, {
+          allowedRoots: [{ type: 'folder', root: rootReal }],
+          allowedExts: ALLOWED_SCAN_EXTS,
+          maxBytes: 2 * 1024 * 1024,
+        });
+        if (!opened.ok) continue;
 
-        let raw = '';
-        try {
-          raw = readFileSync(realFull, 'utf8');
-        } catch {
-          continue;
-        }
+        const ext = opened.ext;
+        const raw = opened.content;
         const cleaned =
           ext === '.html' || ext === '.htm'
             ? cleanHtmlToArticle(raw, basename(entry.name, ext))
             : cleanPlainOrMarkdownToArticle(raw, basename(entry.name, ext));
 
-        const relPath = relative(rootReal, realFull).replace(/\\/g, '/');
-        const id = `loc_${createHash('sha1').update(realFull).digest('hex').slice(0, 10)}`;
+        const relPath = relative(rootReal, opened.realPath).replace(/\\/g, '/');
+        const id = `loc_${createHash('sha1').update(opened.realPath).digest('hex').slice(0, 10)}`;
         files.push({
           id,
           source: 'folder',
           folder_root: rootReal,
-          path: realFull,
+          path: opened.realPath,
           relative_path: relPath,
           title: cleaned.title,
           ext,
@@ -663,14 +853,20 @@ export function searchLibraryAndFolders(
   };
 
   if (sourceScope === 'all' || sourceScope === 'library') {
+    const archive = ensureArchive(options?.qucekuHome);
     const items = listLibraryItems(options?.qucekuHome);
     for (const item of items) {
       let bodySnippet = item.excerpt;
-      if (existsSync(item.files.markdown)) {
-        try {
-          bodySnippet = readFileSync(item.files.markdown, 'utf8').slice(0, 6000);
-        } catch {
-          // fallback to excerpt
+      const cleanId = typeof item.id === 'string' ? item.id.trim() : '';
+      if (cleanId && !cleanId.includes('\0') && !isUncPath(cleanId) && !/[\\/]|\.\./.test(cleanId)) {
+        const safeMdPath = join(archive.libraryDir, cleanId, 'article.md');
+        const opened = openAuthorizedFileSafe(safeMdPath, {
+          allowedRoots: [{ type: 'library', root: archive.libraryDir }],
+          allowedExts: new Set(['.md']),
+          maxBytes: 4 * 1024 * 1024,
+        });
+        if (opened.ok) {
+          bodySnippet = opened.content.slice(0, 6000);
         }
       }
       const s = scoreText(item.title, bodySnippet, [...item.tags, item.category, ...(item.keywords || [])]);
@@ -693,10 +889,13 @@ export function searchLibraryAndFolders(
     const scanned = scanLocalFolders(options?.qucekuHome);
     for (const f of scanned.files) {
       let bodySnippet = f.excerpt;
-      try {
-        bodySnippet = readFileSync(f.path, 'utf8').slice(0, 6000);
-      } catch {
-        // fallback
+      const opened = openAuthorizedFileSafe(f.path, {
+        allowedRoots: [{ type: 'folder', root: f.folder_root }],
+        allowedExts: ALLOWED_SCAN_EXTS,
+        maxBytes: 2 * 1024 * 1024,
+      });
+      if (opened.ok) {
+        bodySnippet = opened.content.slice(0, 6000);
       }
       const s = scoreText(f.title, bodySnippet, f.keywords);
       if (s > 0) {
@@ -747,19 +946,18 @@ export function readAuthorizedArticle(options: {
 
   if (options.id) {
     const cleanId = options.id.trim();
-    if (!cleanId || cleanId.includes('\0') || /[\\/]|\.\./.test(cleanId)) {
-      return { ok: false, error: '无效的文章 ID（禁止路径穿越字符）。' };
+    if (!cleanId || cleanId.includes('\0') || isUncPath(cleanId) || /[\\/]|\.\./.test(cleanId)) {
+      return { ok: false, error: '无效的文章 ID（禁止路径穿越与 UNC 字符）。' };
     }
-    const libReal = realpathSync(archive.libraryDir);
     const mdCandidate = join(archive.libraryDir, cleanId, 'article.md');
-    if (!existsSync(mdCandidate)) {
-      return { ok: false, error: `未找到本机知识库文章：${cleanId}` };
+    const opened = openAuthorizedFileSafe(mdCandidate, {
+      allowedRoots: [{ type: 'library', root: archive.libraryDir }],
+      allowedExts: new Set(['.md']),
+    });
+    if (!opened.ok) {
+      return { ok: false, error: opened.error.includes('未找到目标文件') ? `未找到本机知识库文章：${cleanId}` : opened.error };
     }
-    const mdReal = realpathSync(mdCandidate);
-    if (!isPathInsideRoot(libReal, mdReal)) {
-      return { ok: false, error: '安全边界拒绝：文章路径逃逸出本机知识库目录。' };
-    }
-    const content = readFileSync(mdReal, 'utf8');
+    const content = opened.content;
     const slice = content.slice(offset, offset + limit);
     const art = getLibraryArticle(cleanId, options.qucekuHome);
     return {
@@ -776,82 +974,27 @@ export function readAuthorizedArticle(options: {
   }
 
   if (options.filePath) {
-    const rawPath = options.filePath.trim();
-    if (!rawPath || rawPath.includes('\0')) {
-      return { ok: false, error: '路径为空或包含非法字符。' };
-    }
-    // Reject explicit parent traversal segments before resolving
-    const rawSegments = rawPath.split(/[\\/]+/);
-    if (rawSegments.includes('..')) {
-      return { ok: false, error: '安全边界拒绝：路径禁止包含 `..` 穿越片段。' };
-    }
-    if (SENSITIVE_FILENAMES.has(basename(rawPath).toLowerCase())) {
-      return { ok: false, error: '安全边界拒绝：禁止读取敏感凭据文件。' };
+    const opened = openAuthorizedFileSafe(options.filePath, {
+      allowedRoots: getAuthorizedRoots(options.qucekuHome),
+      allowedExts: ALLOWED_SCAN_EXTS,
+    });
+    if (!opened.ok) {
+      return { ok: false, error: opened.error };
     }
 
-    const absTarget = resolve(rawPath);
-    if (!existsSync(absTarget)) {
-      return { ok: false, error: `未找到目标文件：${absTarget}` };
-    }
-    let realTarget: string;
-    try {
-      realTarget = realpathSync(absTarget);
-    } catch {
-      return { ok: false, error: `无法解析目标文件真实路径：${absTarget}` };
-    }
-
-    if (SENSITIVE_FILENAMES.has(basename(realTarget).toLowerCase())) {
-      return { ok: false, error: '安全边界拒绝：禁止读取敏感凭据文件。' };
-    }
-    for (const re of SENSITIVE_DIR_FRAGMENTS) {
-      if (re.test(realTarget)) {
-        return { ok: false, error: '安全边界拒绝：禁止读取系统敏感目录文件。' };
-      }
-    }
-
-    // Must reside strictly inside ~/.quceku/library/ OR an authorized local_folder
-    const allowedRoots: Array<{ type: 'library' | 'folder'; root: string }> = [
-      { type: 'library', root: realpathSync(archive.libraryDir) },
-    ];
-    for (const folder of listLocalFolders(options.qucekuHome)) {
-      try {
-        if (existsSync(folder.path)) {
-          allowedRoots.push({ type: 'folder', root: realpathSync(folder.path) });
-        }
-      } catch {
-        // ignore missing folder
-      }
-    }
-
-    const matchedRoot = allowedRoots.find((r) => isPathInsideRoot(r.root, realTarget));
-    if (!matchedRoot) {
-      return {
-        ok: false,
-        error: '安全边界拒绝：目标文件不在 ~/.quceku/library/ 或已授权的本机文章目录内（含符号链接越界拦截）。',
-      };
-    }
-
-    if (!statSync(realTarget).isFile()) {
-      return { ok: false, error: '目标路径不是普通文件。' };
-    }
-    const ext = extname(realTarget).toLowerCase();
-    if (!ALLOWED_SCAN_EXTS.has(ext)) {
-      return { ok: false, error: `仅允许读取 .md / .txt / .html 文本文章，已拒绝：${ext || '(无扩展名)'}` };
-    }
-
-    const rawContent = readFileSync(realTarget, 'utf8');
+    const { realPath, matchedRootType, ext, content: rawContent } = opened;
     const cleaned =
       ext === '.html' || ext === '.htm'
-        ? cleanHtmlToArticle(rawContent, basename(realTarget, ext))
-        : cleanPlainOrMarkdownToArticle(rawContent, basename(realTarget, ext));
+        ? cleanHtmlToArticle(rawContent, basename(realPath, ext))
+        : cleanPlainOrMarkdownToArticle(rawContent, basename(realPath, ext));
     const text = ext === '.html' || ext === '.htm' ? cleaned.markdown : rawContent;
     const slice = text.slice(offset, offset + limit);
 
     return {
       ok: true,
       title: cleaned.title,
-      source: matchedRoot.type,
-      ref: realTarget,
+      source: matchedRootType,
+      ref: realPath,
       total_chars: text.length,
       offset,
       returned_chars: slice.length,

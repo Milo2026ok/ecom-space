@@ -12,7 +12,7 @@
     {
       "name": "quceku",
       "source": "./",
-      "description": "包含总调度 /quceku、本地存档与个人文章目录 /quceku-library、个人知识图谱 /quceku-graph、降噪内参 /quceku-brief，以及日销异常看板(108)、SKU 毛利体检(109)、退货与体验分归因(110)。",
+      "description": "包含总调度 /quceku、本地存档与个人文章目录 /quceku-library、个人知识图谱 /quceku-graph、周期精选与偏好记录 /quceku-brief，以及日销异常看板(108)、SKU 毛利体检(109)、退货与体验分归因(110)。",
       "version": "2.0.0",
       "category": "productivity-and-ecommerce",
       "skills": [

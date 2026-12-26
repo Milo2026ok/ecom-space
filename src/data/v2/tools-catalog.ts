@@ -5,7 +5,7 @@ import type {
 } from './types';
 
 export const V2_PRIVACY_STATEMENT =
-  '数据保存在你的本机目录，默认不上传至外部服务器';
+  '数据仅保存在当前浏览器本地，默认不上传至外部服务器';
 
 export const V2_ARTICLE_CATEGORIES: V2ArticleCategoryMeta[] = [
   {
@@ -124,7 +124,7 @@ export const AGENT_OSS_TOOLS: AgentOssToolMeta[] = [
       '离线管理本地知识条目，不强迫上传云端服务器',
     ],
     officialUrl: 'https://github.com/Milo2026ok/quceku-skills',
-    installCmd: 'npx -y skills add Milo2026ok/quceku-skills',
+    installCmd: 'npx -y skills add Milo2026ok/quceku-skills -g --all',
     verifyCmd: 'quceku --version',
     platforms: ['macOS', 'Linux', 'Windows'],
   },

@@ -8,53 +8,119 @@ interface PositionedNode extends GraphNode {
   x: number;
   y: number;
   r: number;
+  labelY: number;
+}
+
+function distributeRowX(count: number, minX: number, maxX: number): number[] {
+  if (count <= 0) return [];
+  if (count === 1) return [Math.round((minX + maxX) / 2)];
+  const step = (maxX - minX) / (count - 1);
+  return Array.from({ length: count }, (_, idx) => Math.round(minX + step * idx));
 }
 
 function layoutGraphNodes(analysis: GraphAnalysis): PositionedNode[] {
   const width = 880;
   const height = 460;
-  const cx = width / 2;
-  const cy = height / 2;
 
-  const topicNodes = analysis.nodes.filter((n) => n.node_type === 'topic');
-  const articleNodes = analysis.nodes.filter((n) => n.node_type === 'article');
-  const toolNodes = analysis.nodes.filter((n) => n.node_type === 'tool');
+  // Keep SVG uncluttered: prioritize highest-weight topics, articles, and tools
+  const topicNodes = analysis.nodes.filter((n) => n.node_type === 'topic').slice(0, 12);
+  const articleNodes = analysis.nodes.filter((n) => n.node_type === 'article').slice(0, 8);
+  const toolNodes = analysis.nodes.filter((n) => n.node_type === 'tool').slice(0, 5);
 
   const positioned: PositionedNode[] = [];
   const maxTopicW = Math.max(1, ...topicNodes.map((n) => n.weight));
 
-  topicNodes.forEach((n, idx) => {
-    const angle = (idx / Math.max(1, topicNodes.length)) * Math.PI * 2 - Math.PI / 2;
-    const ring = idx % 2 === 0 ? 115 : 165;
-    const r = Math.round(14 + (n.weight / maxTopicW) * 14);
-    positioned.push({
-      ...n,
-      x: Math.round(cx + Math.cos(angle) * ring * 1.45),
-      y: Math.round(cy + Math.sin(angle) * ring * 0.85),
-      r,
-    });
-  });
-
-  articleNodes.forEach((n, idx) => {
-    const angle = (idx / Math.max(1, articleNodes.length)) * Math.PI * 2 + 0.35;
-    positioned.push({
-      ...n,
-      x: Math.round(cx + Math.cos(angle) * 335),
-      y: Math.round(cy + Math.sin(angle) * 185),
-      r: 10,
-    });
-  });
-
+  // Band 1 (Top): Tool nodes
+  const toolXs = distributeRowX(toolNodes.length, 130, width - 130);
   toolNodes.forEach((n, idx) => {
-    const x = 110 + ((idx * 150) % 660);
-    const y = idx % 2 === 0 ? 44 : height - 44;
+    const r = 11;
+    const y = 44;
     positioned.push({
       ...n,
-      x,
+      x: toolXs[idx],
       y,
-      r: 12,
+      r,
+      labelY: y + r + 15,
     });
   });
+
+  // Band 2 (Middle): Topic nodes in 1 or 2 spacious staggered rows so labels never collide
+  const hasTools = toolNodes.length > 0;
+  const hasArticles = articleNodes.length > 0;
+  if (topicNodes.length <= 6) {
+    const xs = distributeRowX(topicNodes.length, 100, width - 100);
+    const baseY = hasTools && hasArticles ? 210 : hasArticles ? 165 : 225;
+    topicNodes.forEach((n, idx) => {
+      const r = Math.round(13 + (n.weight / maxTopicW) * 10);
+      const y = baseY + (idx % 2 === 0 ? -24 : 26);
+      positioned.push({
+        ...n,
+        x: xs[idx],
+        y,
+        r,
+        labelY: y + r + 15,
+      });
+    });
+  } else {
+    const topCount = Math.ceil(topicNodes.length / 2);
+    const topRow = topicNodes.slice(0, topCount);
+    const botRow = topicNodes.slice(topCount);
+    const topXs = distributeRowX(topRow.length, 92, width - 92);
+    const botXs = distributeRowX(botRow.length, 126, width - 126);
+    const yTop = hasTools ? 142 : 122;
+    const yBot = hasArticles ? 256 : 272;
+
+    topRow.forEach((n, idx) => {
+      const r = Math.round(12 + (n.weight / maxTopicW) * 9);
+      positioned.push({
+        ...n,
+        x: topXs[idx],
+        y: yTop,
+        r,
+        labelY: yTop + r + 15,
+      });
+    });
+    botRow.forEach((n, idx) => {
+      const r = Math.round(12 + (n.weight / maxTopicW) * 9);
+      positioned.push({
+        ...n,
+        x: botXs[idx],
+        y: yBot,
+        r,
+        labelY: yBot + r + 15,
+      });
+    });
+  }
+
+  // Band 3 (Bottom): Article nodes with clear vertical margin
+  if (articleNodes.length <= 4) {
+    const artXs = distributeRowX(articleNodes.length, 130, width - 130);
+    const y = 382;
+    articleNodes.forEach((n, idx) => {
+      const r = 10;
+      positioned.push({
+        ...n,
+        x: artXs[idx],
+        y,
+        r,
+        labelY: y + r + 16,
+      });
+    });
+  } else {
+    const artXs = distributeRowX(articleNodes.length, 96, width - 96);
+    articleNodes.forEach((n, idx) => {
+      const r = 9;
+      const isUpper = idx % 2 === 0;
+      const y = isUpper ? 356 : 410;
+      positioned.push({
+        ...n,
+        x: artXs[idx],
+        y,
+        r,
+        labelY: isUpper ? y + r + 14 : Math.min(height - 10, y + r + 15),
+      });
+    });
+  }
 
   return positioned;
 }
@@ -70,8 +136,8 @@ export function renderOfflineGraphHtml(analysis: GraphAnalysis): string {
       if (!a || !b) return '';
       const stroke =
         e.relation === 'cooccurs' ? '#D97757' : e.relation === 'used_tool' ? '#5E7A64' : '#C9C2B2';
-      const opacity = e.relation === 'cooccurs' ? '0.65' : '0.45';
-      const sw = Math.min(4, Math.max(1, Number((0.8 + e.weight * 0.45).toFixed(1))));
+      const opacity = e.relation === 'cooccurs' ? '0.48' : '0.36';
+      const sw = Math.min(3.2, Math.max(1, Number((0.8 + e.weight * 0.35).toFixed(1))));
       return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${stroke}" stroke-width="${sw}" stroke-opacity="${opacity}"/>`;
     })
     .join('\n    ');
@@ -87,10 +153,11 @@ export function renderOfflineGraphHtml(analysis: GraphAnalysis): string {
             ? '#5E7A64'
             : '#E6DFD3';
       const stroke = n.node_type === 'article' ? '#8E887B' : '#FAF9F5';
-      const shortLabel = n.label.length > 10 ? `${n.label.slice(0, 9)}…` : n.label;
+      const maxChars = n.node_type === 'article' ? 8 : 9;
+      const shortLabel = n.label.length > maxChars ? `${n.label.slice(0, maxChars - 1)}…` : n.label;
       return `<g class="g-node" data-id="${escapeHtml(n.id)}" tabindex="0" role="button" aria-label="${escapeHtml(n.label)}">
       <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>
-      <text x="${n.x}" y="${n.y + n.r + 14}" text-anchor="middle" fill="#141413" font-size="11">${escapeHtml(shortLabel)}</text>
+      <text class="g-label" x="${n.x}" y="${n.labelY}" text-anchor="middle" fill="#141413" font-size="11.5">${escapeHtml(shortLabel)}</text>
     </g>`;
     })
     .join('\n    ');
@@ -116,7 +183,7 @@ export function renderOfflineGraphHtml(analysis: GraphAnalysis): string {
               t.kind === 'preference' ? '显式偏好' : t.kind === 'mixed' ? '观察 + 偏好' : '客观观察';
             return `<button type="button" class="topic-pill" data-select-node="topic:${escapeHtml(t.topic)}">
               <strong>${escapeHtml(t.topic)}</strong>
-              <span>${escapeHtml(kindLabel)} · 关联 ${t.article_count} 篇</span>
+              <span>${escapeHtml(kindLabel)} · 关联 ${t.article_count} 篇 · ${t.memory_count} 条记录</span>
             </button>`;
           })
           .join('')
@@ -158,7 +225,7 @@ export function renderOfflineGraphHtml(analysis: GraphAnalysis): string {
           .reverse()
           .map((p) => `<li><strong>${escapeHtml(p.title)}</strong><span class="muted"> · ${escapeHtml(p.created_at.slice(0, 10))}</span></li>`)
           .join('')
-      : '<li>暂未声明显式偏好（可在降噪内参或笔记中随时补充）。</li>';
+      : '<li>暂未声明显式偏好（可在偏好记录或笔记中随时补充）。</li>';
 
   const payload = {
     nodes: analysis.nodes,
@@ -274,6 +341,13 @@ export function renderOfflineGraphHtml(analysis: GraphAnalysis): string {
   .svg-box svg { width: 100%; height: auto; display: block; }
   .g-node { cursor: pointer; }
   .g-node:hover circle, .g-node.active circle { stroke: #141413; stroke-width: 3; }
+  .g-label {
+    paint-order: stroke;
+    stroke: #FAF9F5;
+    stroke-width: 4px;
+    stroke-linejoin: round;
+    font-weight: 500;
+  }
   .legend {
     display: flex;
     flex-wrap: wrap;
@@ -338,7 +412,7 @@ export function renderOfflineGraphHtml(analysis: GraphAnalysis): string {
     <div>
       <span class="badge">本机离线记忆图谱 · 零云端上传</span>
       <h1>个人知识积累与方向图谱</h1>
-      <p class="subtitle">基于近 ${analysis.weeks} 周本机收藏、个人文章与工具使用轨迹自然沉淀 · 仅作参考，不打分、不催促</p>
+      <p class="subtitle">基于近 ${analysis.weeks} 周本机收藏与笔记自然整理，不打分、不催促</p>
     </div>
     <div class="no-print">
       <button class="btn" type="button" onclick="window.print()">打印 / 另存为 PDF</button>
@@ -403,7 +477,7 @@ export function renderOfflineGraphHtml(analysis: GraphAnalysis): string {
     </section>
   </div>
 
-  <footer class="footer">趣策库本机离线图谱（生成于 ${escapeHtml(analysis.generated_at)}）· 零外部 CDN · 数据永驻 ~/.quceku/pm/store/</footer>
+  <footer class="footer">离线单文件图谱 · 内容保存在你的电脑本机，断网可开（生成于 ${escapeHtml(analysis.generated_at)}）</footer>
 </div>
 <script id="quceku-graph-data" type="application/json">${safeJsonForScript(payload)}</script>
 <script>
@@ -433,8 +507,9 @@ export function renderOfflineGraphHtml(analysis: GraphAnalysis): string {
       .filter(Boolean);
 
     const typeName = node.node_type === 'topic' ? '主题节点' : node.node_type === 'article' ? '本机文章' : '常用工具';
+    const typeLabel = (t) => (t === 'article' ? '文章' : t === 'topic' ? '主题' : t === 'tool' ? '工具' : t);
     const itemsHtml = linked.length
-      ? '<ul>' + linked.map((l) => '<li>' + esc(l.label) + ' <span class="muted">(' + esc(l.type) + ')</span></li>').join('') + '</ul>'
+      ? '<ul>' + linked.map((l) => '<li>' + esc(l.label) + ' <span class="muted">（' + esc(typeLabel(l.type)) + '）</span></li>').join('') + '</ul>'
       : '<p class="muted">暂无直接连线节点。</p>';
 
     inspector.innerHTML =

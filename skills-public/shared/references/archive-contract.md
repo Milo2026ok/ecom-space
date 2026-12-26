@@ -10,10 +10,10 @@
 | `~/.quceku/auth.json` | Pro 短期访问令牌、到期时间与脱敏尾号 | 仅本机用户可读（权限 `0600`），不保存明文卡密，MCP 工具严禁访问 |
 | `~/.quceku/profile/column-maps.json` | 你保存过的表格列名映射记忆 | 安装、重装或升级 Skill 时绝不覆盖 |
 | `~/.quceku/profile/thresholds.json` | 毛利底线、退货红线、体验分提醒线、单 SKU 控价底线 | 安装、重装或升级 Skill 时绝不覆盖 |
-| `~/.quceku/profile/preferences.json` | 降噪取舍（跟我有关/对我没用）、我的工具夹收藏与备选方向 | 安装、重装或升级 Skill 时绝不覆盖 |
-| `~/.quceku/library/` | 本机网页/文档归档目录（`<id>/{meta.json,article.md,article.html,article.pdf}`）与原子索引 `index.json` | 0-Token 离线暖纸排版与封面，升级或到期绝不删除 |
+| `~/.quceku/profile/preferences.json` | 周期精选与偏好记录（跟我有关/对我没用）、我的工具夹收藏与备选方向 | 安装、重装或升级 Skill 时绝不覆盖 |
+| `~/.quceku/library/` | 本机网页/文档归档目录（`<id>/{meta.json,article.md,article.html,article.pdf}`）与原子索引 `index.json` | 离线暖纸封面与排版，升级或到期绝不删除 |
 | `~/.quceku/pm/store/` | 本机纯离线记忆引擎（`events.jsonl` 追加事件流、`memories.json` 与可重建 `graph-index.json`） | 原子写锁与高版本格式保护，升级或到期绝不覆盖 |
-| `~/.quceku/graphs/` | 离线单文件交互式个人知识积累与方向图谱 HTML 归档 | 零外部 CDN，双击断网可开 |
+| `~/.quceku/graphs/` | 离线单文件交互式个人知识积累与方向图谱 HTML 归档 | 断网双击可开的单文件 HTML |
 | `~/.quceku/tools-whitelist.json` | 经用户显式确认的本机只读开源小工具白名单 | 仅允许显式 `confirmedByUser: true` 且符合参数正则的工具 |
 | `~/.quceku/snapshots/` | 历史单文件离线 HTML 分析看板与脱敏摘要 JSON | 双击断网可开，升级或会员到期绝不删除 |
 | `~/.quceku/pro-packages/` | 已拉取的 Pro 扩展包本机缓存 | 到期后仅停止新同步，已保存内容不删 |

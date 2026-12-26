@@ -112,6 +112,18 @@
   border-bottom: 1px solid var(--line-strong);
 }
 
+.prose .table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 22px 0;
+}
+
+.prose .table-scroll > table {
+  margin: 0;
+}
+
 .prose th,
 .prose td {
   padding: 10px 12px;
@@ -129,6 +141,32 @@
 
 .prose tr:last-child td {
   border-bottom: none;
+}
+
+@media (max-width: 720px) {
+  .prose table {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .prose .table-scroll > table {
+    display: table;
+    min-width: 560px;
+  }
+
+  .prose th,
+  .prose td {
+    min-width: 96px;
+    padding: 9px 11px;
+    word-break: keep-all;
+  }
+
+  .prose th {
+    white-space: nowrap;
+  }
 }
 
 .prose hr {

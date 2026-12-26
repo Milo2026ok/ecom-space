@@ -1,14 +1,19 @@
 const STOPWORDS = new Set<string>([
-  // Chinese common stopwords
+  // Chinese common & low-information stopwords
   '的', '了', '在', '是', '我', '有', '和', '就', '不', '人', '都', '一', '一个', '上', '也', '很', '到', '说', '要', '去', '你',
   '会', '着', '没有', '看', '好', '自己', '这', '那', '中', '来', '为', '与', '及', '或', '被', '把', '让', '给', '从', '对',
   '向', '于', '而', '但', '但是', '如果', '因为', '所以', '可以', '可能', '需要', '进行', '通过', '使用', '以及', '我们', '他们',
   '它们', '这个', '那个', '这些', '那些', '什么', '怎么', '如何', '为什么', '已经', '还是', '只是', '就是', '然后', '或者', '并且',
   '其中', '这里', '那里', '一些', '所有', '更多', '相关', '文章', '内容', '笔记', '记录', '本地', '文件', '目录', '点击', '查看',
-  // English common stopwords
+  '阶段', '核对', '结合', '测试', '验证', '方式', '情况', '部分', '方面', '目前', '当前', '主要', '不同', '同时', '直接', '一般',
+  '时候', '结果', '问题', '操作', '处理', '整理', '分析', '数据', '信息', '本机', '个人', '默认', '支持', '继续', '保持', '建立',
+  // English common stopwords & HTML/DOM tag names
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'are', 'was', 'were', 'been', 'will', 'would', 'could', 'should',
   'into', 'about', 'over', 'after', 'before', 'between', 'under', 'above', 'your', 'our', 'their', 'they', 'them', 'then', 'than',
   'when', 'where', 'what', 'which', 'while', 'http', 'https', 'www', 'com', 'org', 'net', 'html', 'htm', 'markdown', 'json', 'pdf',
+  'script', 'style', 'div', 'span', 'body', 'head', 'meta', 'link', 'href', 'src', 'class', 'img', 'svg', 'table', 'tbody', 'thead',
+  'tr', 'td', 'th', 'button', 'input', 'form', 'section', 'article', 'header', 'footer', 'nav', 'main', 'aside', 'iframe', 'alert',
+  'xss', 'console', 'window', 'document', 'function', 'return', 'const', 'var', 'let',
 ]);
 
 let cachedZhSegmenter: Intl.Segmenter | null | undefined;
@@ -35,10 +40,14 @@ function isValidToken(token: string): boolean {
 }
 
 /**
- * 0-Token deterministic Chinese + Latin tokenizer using Intl.Segmenter('zh-CN') with CJK 2-gram fallback.
+ * Deterministic local Chinese + Latin tokenizer using Intl.Segmenter('zh-CN') with CJK 2-gram fallback.
+ * Strips HTML tags and script/style blocks prior to tokenization.
  */
 export function tokenizeText(text: string): string[] {
   const cleaned = text
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<\/?[a-z][a-z0-9:-]*(?:\s[^>]*)?>/gi, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/[^\u4e00-\u9fa5A-Za-z0-9_-]+/g, ' ')

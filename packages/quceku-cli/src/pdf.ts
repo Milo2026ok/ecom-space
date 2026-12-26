@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -25,10 +25,37 @@ export interface PdfExportResult {
 export const PDF_FALLBACK_GUIDANCE =
   '主归档（article.md 与暖纸离线排版页 article.html）已安全落盘。如需 PDF，可用浏览器打开 article.html 点击「打印 / 另存为 PDF」，或通过 QUCEKU_PDF_BROWSER / --browser-bin 指定本机 Edge/Chrome 可执行文件绝对路径。';
 
+const ALLOWED_BROWSER_BASENAMES = new Set([
+  'msedge.exe',
+  'msedge',
+  'microsoft-edge',
+  'microsoft-edge-stable',
+  'microsoft edge',
+  'chrome.exe',
+  'chrome',
+  'google-chrome',
+  'google-chrome-stable',
+  'google chrome',
+  'chromium',
+  'chromium.exe',
+  'chromium-browser',
+  'brave.exe',
+  'brave',
+  'brave-browser',
+]);
+
+function isUncPath(rawPath: string): boolean {
+  const s = rawPath.trim();
+  return s.startsWith('\\\\') || s.startsWith('//') || /^\\\\\?\\UNC\\/i.test(s);
+}
+
 function validateExplicitBrowserBin(rawBin: string): { ok: true; bin: string } | { ok: false; error: string } {
   const trimmed = rawBin.trim();
   if (!trimmed || trimmed.includes('\0')) {
     return { ok: false, error: '指定的浏览器路径为空或包含非法字符。' };
+  }
+  if (isUncPath(trimmed)) {
+    return { ok: false, error: `安全边界拒绝：禁止使用 UNC 网络共享路径作为 PDF 浏览器：${trimmed}` };
   }
   if (!isAbsolute(trimmed)) {
     return { ok: false, error: `浏览器路径必须为绝对路径：${trimmed}` };
@@ -36,14 +63,26 @@ function validateExplicitBrowserBin(rawBin: string): { ok: true; bin: string } |
   if (!existsSync(trimmed)) {
     return { ok: false, error: `指定的浏览器可执行文件不存在：${trimmed}` };
   }
+  let realBin: string;
   try {
-    if (!statSync(trimmed).isFile()) {
+    realBin = realpathSync(trimmed);
+    if (isUncPath(realBin)) {
+      return { ok: false, error: `安全边界拒绝：浏览器真实路径指向 UNC 网络共享：${trimmed}` };
+    }
+    if (!statSync(realBin).isFile()) {
       return { ok: false, error: `指定的浏览器路径不是可执行文件：${trimmed}` };
     }
   } catch {
     return { ok: false, error: `无法访问指定的浏览器路径：${trimmed}` };
   }
-  return { ok: true, bin: trimmed };
+  const baseName = basename(realBin).toLowerCase();
+  if (!ALLOWED_BROWSER_BASENAMES.has(baseName)) {
+    return {
+      ok: false,
+      error: `安全边界拒绝：指定的路径不是受支持的 Edge / Chrome / Chromium 浏览器可执行文件（${baseName}）。`,
+    };
+  }
+  return { ok: true, bin: realBin };
 }
 
 function defaultBrowserCandidates(platform: NodeJS.Platform = process.platform): string[] {
@@ -122,7 +161,7 @@ export function hasValidPdfHeader(filePath: string): boolean {
 export async function exportHtmlToPdf(
   htmlPath: string,
   pdfPath: string,
-  options?: { browserBin?: string; timeoutMs?: number },
+  options?: { browserBin?: string; timeoutMs?: number; tempBaseDir?: string },
 ): Promise<PdfExportResult> {
   const absHtml = resolve(htmlPath);
   const absPdf = resolve(pdfPath);
@@ -149,21 +188,22 @@ export async function exportHtmlToPdf(
     };
   }
 
-  mkdirSync(dirname(absPdf), { recursive: true });
-  const tmpProfileDir = mkdtempSync(join(tmpdir(), 'quceku-pdf-profile-'));
-  const fileUrl = pathToFileURL(absHtml).href;
-  const args = [
-    '--headless=new',
-    '--disable-gpu',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--no-pdf-header-footer',
-    `--user-data-dir=${tmpProfileDir}`,
-    `--print-to-pdf=${absPdf}`,
-    fileUrl,
-  ];
-
+  let tmpProfileDir: string | null = null;
   try {
+    mkdirSync(dirname(absPdf), { recursive: true });
+    tmpProfileDir = mkdtempSync(join(options?.tempBaseDir ?? tmpdir(), 'quceku-pdf-profile-'));
+    const fileUrl = pathToFileURL(absHtml).href;
+    const args = [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--no-pdf-header-footer',
+      `--user-data-dir=${tmpProfileDir}`,
+      `--print-to-pdf=${absPdf}`,
+      fileUrl,
+    ];
+
     await execFileAsync(probe.bin, args, {
       shell: false,
       timeout: options?.timeoutMs ?? 25_000,
@@ -180,10 +220,12 @@ export async function exportHtmlToPdf(
       guidance: PDF_FALLBACK_GUIDANCE,
     };
   } finally {
-    try {
-      rmSync(tmpProfileDir, { recursive: true, force: true });
-    } catch {
-      // ignore temp profile cleanup error on Windows if browser exited lazily
+    if (tmpProfileDir) {
+      try {
+        rmSync(tmpProfileDir, { recursive: true, force: true });
+      } catch {
+        // ignore temp profile cleanup error on Windows if browser exited lazily
+      }
     }
   }
 

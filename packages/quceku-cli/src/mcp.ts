@@ -1,6 +1,7 @@
 import { createInterface } from 'node:readline';
 import {
   getLibraryArticle,
+  isUncPath,
   listLibraryItems,
   readAuthorizedArticle,
   saveLocalContent,
@@ -384,13 +385,20 @@ export async function handleMcpRequest(
       };
     }
     if (uri.startsWith('quceku://library/')) {
-      const artId = uri.slice('quceku://library/'.length);
+      const artId = uri.slice('quceku://library/'.length).trim();
+      if (!artId || artId.includes('\0') || isUncPath(artId) || /[\\/]|\.\./.test(artId)) {
+        return {
+          jsonrpc: '2.0',
+          id,
+          error: { code: -32002, message: `安全边界拒绝：非法的资源标识：${uri}` },
+        };
+      }
       const art = getLibraryArticle(artId, qucekuHome);
       if (!art) {
         return {
           jsonrpc: '2.0',
           id,
-          error: { code: -32002, message: `未找到资源：${uri}` },
+          error: { code: -32002, message: `未找到或安全边界已拒绝访问资源：${uri}` },
         };
       }
       return {

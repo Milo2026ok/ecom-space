@@ -264,7 +264,7 @@ export function renderOfflineHtml(options: OfflineHtmlOptions): string {
     <div class="ts-card"><span class="ts-label">内容截止时间</span><span class="ts-val">${escapeHtml(options.timestamps.data_cutoff_at)}</span></div>
   </section>
   ${options.bodyHtml}
-  <footer class="footer">趣策库本地离线单文件快照 · 零外部依赖 · 原始表格未离开本机</footer>
+  <footer class="footer">趣策库本机离线快照 · 断网可开的单文件页面 · 原始表格未离开本机</footer>
 </div>
 <script id="quceku-payload" type="application/json">${safeJsonForScript(options.payload)}</script>
 <script>

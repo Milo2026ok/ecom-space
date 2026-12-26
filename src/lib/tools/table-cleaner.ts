@@ -44,19 +44,28 @@ function normalizeFullWidthDigits(text: string): string {
 
 /**
  * Masks Chinese mobile numbers (1[3-9]xxxxxxxxx), supporting half/full-width digits,
- * hyphens (-, －, –, —) and spaces (half/full-width).
+ * internal separators anywhere inside the 11 digits (including first 3 or last 4 digits),
+ * and tight or spaced country codes (+86, 0086, 86-).
  */
 export function maskChinaPhones(input: string): { text: string; count: number } {
   const source = String(input ?? '');
   let count = 0;
 
-  // Match 11-digit China mobile numbers with optional internal separators, not adjacent to another digit
+  // Match optional +86 / 0086 / 86 prefix + 11-digit China mobile number with arbitrary internal separators
   const phonePattern =
-    /(?<![0-9０-９])([1１][3-9３-９][0-9０-９])(?:[\s\u3000\-－—–]*)([0-9０-９])(?:[\s\u3000\-－—–]*)([0-9０-９])(?:[\s\u3000\-－—–]*)([0-9０-９])(?:[\s\u3000\-－—–]*)([0-9０-９])(?:[\s\u3000\-－—–]*)([0-9０-９]{4})(?![0-9０-９])/g;
+    /(?<![0-9０-９])((?:(?:\+|＋|00)[\s\u3000\-－—–·.]*[8８][6６]|(?:[8８][6６])[\s\u3000\-－—–·.]*)[\s\u3000\-－—–·.]*)?([1１](?:[\s\u3000\-－—–·.]*[3-9３-９])(?:[\s\u3000\-－—–·.]*[0-9０-９]){9})(?![0-9０-９])/g;
 
-  const text = source.replace(phonePattern, (_match, p1: string, _d4: string, _d5: string, _d6: string, _d7: string, p3: string) => {
+  const text = source.replace(phonePattern, (fullMatch, ccPrefix: string | undefined, rawMobile: string) => {
+    const digits = normalizeFullWidthDigits(rawMobile).replace(/[^0-9]/g, '');
+    if (digits.length !== 11 || !/^1[3-9]\d{9}$/.test(digits)) {
+      return fullMatch;
+    }
     count += 1;
-    return `${normalizeFullWidthDigits(p1)}****${normalizeFullWidthDigits(p3)}`;
+    const maskedMobile = `${digits.slice(0, 3)}****${digits.slice(7)}`;
+    if (ccPrefix && ccPrefix.trim().length > 0) {
+      return `+86 ${maskedMobile}`;
+    }
+    return maskedMobile;
   });
 
   return { text, count };
@@ -64,13 +73,22 @@ export function maskChinaPhones(input: string): { text: string; count: number } 
 
 const ADDRESS_HEADER_RE = /(?:地址|收货|寄送|收件|address|addr)/i;
 const ADDRESS_REGION_RE =
-  /((?:[\u4e00-\u9fa5]{2,7}(?:省|自治区|特别行政区))?(?:[\u4e00-\u9fa5]{2,7}(?:市|自治州|地区|盟))?(?:[\u4e00-\u9fa5]{2,7}(?:区|县|市|旗)))([\u4e00-\u9fa5A-Za-z0-9\-－#＃\s]{4,})/;
+  /((?:[\u4e00-\u9fa5]{2,7}(?:省|自治区|特别行政区))?(?:[\u4e00-\u9fa5]{2,7}(?:市|自治州|地区|盟))?(?:[\u4e00-\u9fa5]{2,7}(?:区|县|市|旗)))([\u4e00-\u9fa5A-Za-z0-9\-－#＃\s]{2,})/;
 const ADDRESS_DETAIL_HINT_RE =
   /(?:街道|镇|乡|路|街|道|巷|弄|号|栋|幢|座|楼|单元|室|小区|花园|大厦|广场|园区|村|组|公寓)/;
 
-export function maskChinaAddress(input: string): { text: string; masked: boolean } {
+export function maskChinaAddress(
+  input: string,
+  options?: { isAddressColumn?: boolean },
+): { text: string; masked: boolean } {
   const source = String(input ?? '').trim();
-  if (!source || !ADDRESS_DETAIL_HINT_RE.test(source)) {
+  const isAddressColumn = Boolean(options?.isAddressColumn);
+  if (!source) {
+    return { text: String(input ?? ''), masked: false };
+  }
+
+  const hasDetailHint = ADDRESS_DETAIL_HINT_RE.test(source);
+  if (!hasDetailHint && !isAddressColumn) {
     return { text: String(input ?? ''), masked: false };
   }
 
@@ -82,8 +100,12 @@ export function maskChinaAddress(input: string): { text: string; masked: boolean
     return { text: `${before}${prefix}***`, masked: true };
   }
 
-  // Fallback when no province/city/district prefix is present: keep first 3 chars + mask rest
-  const keep = source.slice(0, Math.min(3, source.length));
+  // Conservative fallback for address columns or detail-hint strings without explicit province/city/district
+  if (source.length <= 2) {
+    return { text: '***', masked: true };
+  }
+  const keepLen = source.length <= 4 ? 1 : Math.min(3, Math.floor(source.length / 2));
+  const keep = source.slice(0, keepLen);
   return { text: `${keep}***`, masked: true };
 }
 
@@ -292,6 +314,10 @@ export function maskTableData(
         phonesMasked += phoneRes.count;
       }
       if (maskAddresses) {
+        const isKnownAddressCol =
+          explicitAddrCols.size > 0
+            ? explicitAddrCols.has(colIdx)
+            : inferredAddrCols.has(colIdx);
         const shouldCheckAddress =
           explicitAddrCols.size > 0
             ? explicitAddrCols.has(colIdx)
@@ -299,7 +325,7 @@ export function maskTableData(
               ? inferredAddrCols.has(colIdx)
               : true;
         if (shouldCheckAddress) {
-          const addrRes = maskChinaAddress(val);
+          const addrRes = maskChinaAddress(val, { isAddressColumn: isKnownAddressCol });
           if (addrRes.masked) {
             val = addrRes.text;
             addressesMasked += 1;

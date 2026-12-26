@@ -277,6 +277,7 @@ button, input, textarea {
   color: var(--ink-2);
   background: var(--bg);
   white-space: nowrap;
+  max-width: 100%;
 }
 
 .v1s-badge-clay {
@@ -796,6 +797,11 @@ button, input, textarea {
 
   .v1s-nav::-webkit-scrollbar {
     display: none;
+  }
+
+  .v1s-badge {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .v1s-nav-link {

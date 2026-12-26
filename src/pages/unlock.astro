@@ -33,7 +33,7 @@ const publicWeapons = weapons.map((w) => ({
     data-shop-url={SHOP_URL}
   >
     <nav class="v1-breadcrumbs" aria-label="面包屑导航">
-      <a href={withBase('/')}>今日内参</a>
+      <a href={withBase('/')}>首页</a>
       <span>/</span>
       <span>卡密验证</span>
     </nav>
@@ -46,6 +46,9 @@ const publicWeapons = weapons.map((w) => ({
       <h1 class="v1-try-title">卡密验证与 Pro 完整工具包下载</h1>
       <p class="v1-try-sub">
         输入你在独立商店下单获取的趣策库主站 Pro 会员码，实时核验后即可下载全量 7 件本地离线工具包（.zip）。也可以直接在终端运行 <code class="v1-mono">quceku login</code> 隐藏输入登录。
+      </p>
+      <p class="ulk-scope-note">
+        权益区分：本页核验的是 <strong>quceku.app 主站 Pro 工具包年费权益</strong>（用于下载离线工具包与本机 CLI 更新），与 <a href={SHOP_URL} target="_blank" rel="noopener noreferrer">shop.quceku.app</a> 独立商店的商品会员权益相互独立。
       </p>
     </header>
 
@@ -111,7 +114,7 @@ const publicWeapons = weapons.map((w) => ({
       <div class="ulk-pkg-sec">
         <div class="ulk-pkg-head">
           <span class="v1-kicker">PRO PACKAGES · 全量 7 件本地离线工具包</span>
-          <span class="ulk-pkg-note">每次点击签发单次下载票据并校验完整响应体</span>
+          <span class="ulk-pkg-note">每次点击生成临时下载链接，确保文件完整可用</span>
         </div>
         <div id="ulk-pkg-list" class="ulk-pkg-list"></div>
       </div>
@@ -163,6 +166,19 @@ const publicWeapons = weapons.map((w) => ({
 <style>
   .ulk-page {
     padding: 32px 0 76px;
+  }
+
+  .ulk-scope-note {
+    margin: 10px 0 0;
+    font-size: 12.5px;
+    line-height: 1.62;
+    color: var(--ink-3);
+  }
+
+  .ulk-scope-note a {
+    color: var(--clay-accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   .ulk-box {
@@ -511,7 +527,7 @@ const publicWeapons = weapons.map((w) => ({
     }
     const prevText = btn.textContent || '下载压缩包 (.zip) ↓';
     btn.disabled = true;
-    btn.textContent = '签发下载票据...';
+    btn.textContent = '准备下载链接...';
     try {
       const ticketRes = await fetch(`${apiBase}/v1/pro/ticket/${encodeURIComponent(weaponId)}`, {
         method: 'POST',
@@ -523,13 +539,13 @@ const publicWeapons = weapons.map((w) => ({
         } else if (ticketRes.status === 429) {
           setFeedback('请求过于频繁，请 1 分钟后再试。', 'warn');
         } else {
-          setFeedback('未能签发单次下载票据，请稍后重试。', 'warn');
+          setFeedback('未能生成临时下载链接，请稍后重试。', 'warn');
         }
         return;
       }
       const ticketData = (await ticketRes.json()) as { ticket?: string };
       if (!ticketData.ticket) {
-        setFeedback('未能获取有效下载票据，请稍后再试。', 'warn');
+        setFeedback('未能获取有效临时下载链接，请稍后再试。', 'warn');
         return;
       }
 

@@ -52,7 +52,7 @@ const publicWeapons = weapons.map((w) => ({
       <div class="v1-pro-intro">
         <h2 id="v1-pro-title" class="v1-pro-title">带走 Pro 完整工具包</h2>
         <p id="v1-pro-subtitle" class="v1-pro-desc">
-          包含完整本地清洗、核价与归因技能包，数据只留在本机不上传；会员到期后不删除本机 <span class="v1-mono">~/.quceku/</span> 档案，仅停止同步新工具与每周 Pro 内参。
+          包含完整本地清洗、核价与归因技能包，数据只留在本机不上传；会员到期后不删除本机 <span class="v1-mono">~/.quceku/</span> 档案，仅停止同步新工具与周期精选更新。
         </p>
         <ul id="v1-pro-includes" class="v1-pro-includes"></ul>
       </div>
@@ -99,7 +99,7 @@ const publicWeapons = weapons.map((w) => ({
               <span>/ 年</span>
               <del class="v1-mono">常规 ¥199/年</del>
             </div>
-            <p>解锁全量 7 件 Pro 本地工具包 + 全年每周新工具与降噪同步</p>
+            <p>解锁全量 7 件 Pro 本地工具包 + 全年每周新工具与精选更新</p>
           </div>
           <div class="v1-pro-plan-item">
             <span class="v1-kicker">小店铺年费</span>
@@ -546,7 +546,7 @@ const publicWeapons = weapons.map((w) => ({
     }
     const prevText = btn.textContent || '下载压缩包 ↓';
     btn.disabled = true;
-    btn.textContent = '签发下载中...';
+    btn.textContent = '准备下载链接...';
     try {
       const ticketRes = await fetch(`${apiBase}/v1/pro/ticket/${encodeURIComponent(weaponId)}`, {
         method: 'POST',
@@ -558,7 +558,7 @@ const publicWeapons = weapons.map((w) => ({
         } else if (ticketRes.status === 429) {
           setFeedback('请求过于频繁，请 1 分钟后再试。', 'warn');
         } else {
-          setFeedback('当前未能签发单次下载票据，请稍后重试或前往卡密验证页操作。', 'warn');
+          setFeedback('当前未能生成临时下载链接，请稍后重试或前往卡密验证页操作。', 'warn');
         }
         return;
       }

@@ -9,13 +9,15 @@ import {
   exportLibraryItem,
   getLibraryArticle,
   listLibraryItems,
+  readAuthorizedArticle,
   removeLocalFolder,
   saveLocalContent,
   scanLocalFolders,
   searchLibraryAndFolders,
 } from '../dist/library.js';
-import { detectPdfBrowser, hasValidPdfHeader } from '../dist/pdf.js';
-import { isBlockedIp, safeFetchUrl } from '../dist/ssrf.js';
+import { ensureArchive, saveAuth, writeFileAtomic } from '../dist/archive.js';
+import { detectPdfBrowser, exportHtmlToPdf, hasValidPdfHeader } from '../dist/pdf.js';
+import { detectAccessControlPage, isBlockedIp, safeFetchUrl } from '../dist/ssrf.js';
 
 function assertZeroExternalAssets(html) {
   assert.equal(/<(?:script|link|img)[^>]+(?:src|href)=["']https?:\/\//i.test(html), false, 'found external http(s) asset');
@@ -276,6 +278,149 @@ test('folder mount performs read-only scan without mutating source files and ski
     // Remove folder
     assert.equal(removeLocalFolder(notesDir, qucekuHome), true);
     assert.equal(scanLocalFolders(qucekuHome).folders_scanned, 0);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('Security P0-1/P0-2: pinned IP request, shared deadline across redirects, and length-independent login/CAPTCHA rejection', async () => {
+  // 1. Pinned IP is passed to requestImpl (preventing DNS rebinding) and redirects share a single deadline
+  const seenPins = [];
+  const pinRes = await safeFetchUrl('https://public.example/a', {
+    timeoutMs: 2000,
+    deps: {
+      lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      requestImpl: async ({ url, pinnedAddress, pinnedFamily, deadlineMs }) => {
+        seenPins.push({ host: url.host, pinnedAddress, pinnedFamily, deadlineMs });
+        if (url.pathname === '/a') {
+          return { status: 302, headers: { location: '/b' }, body: '', bytes: 0 };
+        }
+        return { status: 200, headers: { 'content-type': 'text/html' }, body: '<html><body><p>正文内容</p></body></html>', bytes: 42 };
+      },
+    },
+  });
+  assert.equal(pinRes.ok, true);
+  assert.equal(seenPins.length, 2);
+  assert.equal(seenPins[0].pinnedAddress, '93.184.216.34');
+  assert.equal(seenPins[0].deadlineMs, seenPins[1].deadlineMs, 'redirects must share the exact same absolute deadline');
+
+  // 2. Shared total timeout expires across slow multi-hop redirects instead of resetting per hop
+  const slowTimeoutRes = await safeFetchUrl('https://public.example/hop1', {
+    timeoutMs: 120,
+    deps: {
+      lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      fetchImpl: async (url) => {
+        await new Promise((r) => setTimeout(r, 75));
+        const hop = String(url).endsWith('hop1') ? '/hop2' : '/hop3';
+        return new Response('redirect body', { status: 302, headers: { location: hop } });
+      },
+    },
+  });
+  assert.equal(slowTimeoutRes.ok, false);
+  assert.equal(slowTimeoutRes.code, 'NETWORK_ERROR');
+
+  // 3. P0-2: Long page (>2000 chars) with strong login wall or ordinary Chinese CAPTCHA MUST be blocked regardless of length
+  const padding = '这是一段很长的背景文案用于填充页面正文长度。'.repeat(120);
+  const longLoginHtml = `<html><head><title>普通标题</title></head><body><p>${padding}</p><div>请登录后查看全文，扫码登录继续</div></body></html>`;
+  const longCaptchaHtml = `<html><head><title>普通标题</title></head><body><p>${padding}</p><div>请输入验证码或拖动滑块完成验证</div></body></html>`;
+  assert.equal(detectAccessControlPage(longLoginHtml).blocked, true);
+  assert.equal(detectAccessControlPage(longCaptchaHtml).blocked, true);
+
+  const blockedLong = await safeFetchUrl('https://public.example/long-gate', {
+    deps: {
+      lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      requestImpl: async () => ({
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+        body: longCaptchaHtml,
+        bytes: Buffer.byteLength(longCaptchaHtml),
+      }),
+    },
+  });
+  assert.equal(blockedLong.ok, false);
+  assert.equal(blockedLong.code, 'ACCESS_CONTROL');
+  assert.equal(blockedLong.message.includes('quceku save --file'), true);
+});
+
+test('Security P0-3/P0-4/P1-2: UNC rejection, tampered index safety, atomic rename fail-closed, corrupt index guard, and PDF browser/tempdir hardening', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'quceku-sec-hardening-'));
+  const qucekuHome = join(work, '.quceku');
+  try {
+    const paths = ensureArchive(qucekuHome);
+    saveAuth(
+      {
+        token: 'tok_secret_unc_test_123',
+        token_type: 'Bearer',
+        api_base_url: 'https://cli.quceku.app',
+        tier: 'pro',
+        tail: '****9999',
+        expires_at: null,
+      },
+      qucekuHome,
+    );
+
+    // P0-3: UNC paths rejected across all library entry points
+    assert.equal(readAuthorizedArticle({ filePath: '\\\\evil-host\\share\\note.md', qucekuHome }).ok, false);
+    assert.equal(readAuthorizedArticle({ filePath: '//evil-host/share/note.md', qucekuHome }).ok, false);
+    assert.equal(readAuthorizedArticle({ id: '\\\\evil-host\\share', qucekuHome }).ok, false);
+    assert.throws(() => addLocalFolder('\\\\evil-host\\share', { qucekuHome }), /UNC/);
+    await assert.rejects(() => saveLocalContent({ filePath: '\\\\evil-host\\share\\a.md', qucekuHome }), /UNC/);
+
+    // P0-3: Tampered library index files.markdown pointing to auth.json must NEVER be read during search
+    const saved = await saveLocalContent({
+      stdinContent: '# 正常文章\n\n这是正常内容。',
+      title: '正常文章',
+      qucekuHome,
+    });
+    const idx = JSON.parse(readFileSync(paths.libraryIndexFile, 'utf8'));
+    idx.items[0].files.markdown = paths.authFile;
+    writeFileSync(paths.libraryIndexFile, JSON.stringify(idx, null, 2), 'utf8');
+    const secretHits = searchLibraryAndFolders('tok_secret_unc_test_123', { qucekuHome });
+    assert.equal(secretHits.length, 0, 'search must never follow untrusted files.markdown path to auth.json');
+
+    // P0-4: writeFileAtomic MUST NOT fall back to truncating target when rename fails
+    const targetFile = join(work, 'keep-original.json');
+    writeFileSync(targetFile, '{"keep":true}\n', 'utf8');
+    assert.throws(
+      () =>
+        writeFileAtomic(targetFile, '{"corrupted":false}\n', undefined, {
+          renameImpl: () => {
+            const err = new Error('Simulated EACCES rename failure');
+            err.code = 'EACCES';
+            throw err;
+          },
+        }),
+      /原子替换文件失败/,
+    );
+    assert.equal(readFileSync(targetFile, 'utf8'), '{"keep":true}\n', 'original file must remain untouched on rename failure');
+
+    // P0-4: Corrupted library/index.json MUST fail closed instead of overwriting with empty array
+    writeFileSync(paths.libraryIndexFile, '{corrupted json!!!', 'utf8');
+    assert.throws(() => listLibraryItems(qucekuHome), /JSON 已损坏/);
+    await assert.rejects(
+      () => saveLocalContent({ stdinContent: '# 新文章\n\n不应覆盖损坏索引', qucekuHome }),
+      /JSON 已损坏/,
+    );
+    assert.equal(readFileSync(paths.libraryIndexFile, 'utf8'), '{corrupted json!!!', 'corrupted index must not be overwritten');
+
+    // P1-2: PDF browser validation rejects UNC and non-browser executables (e.g. node.exe), and temp-dir errors degrade cleanly
+    const uncBrowser = detectPdfBrowser('\\\\evil-host\\share\\msedge.exe');
+    assert.equal(uncBrowser.bin, null);
+    assert.equal(Boolean(uncBrowser.error?.includes('UNC')), true);
+
+    const nonBrowser = detectPdfBrowser(process.execPath);
+    assert.equal(nonBrowser.bin, null);
+    assert.equal(Boolean(nonBrowser.error?.includes('浏览器可执行文件')), true);
+
+    const probe = detectPdfBrowser();
+    if (probe.bin) {
+      const badTmpPdf = await exportHtmlToPdf(saved.htmlPath, join(work, 'out.pdf'), {
+        browserBin: probe.bin,
+        tempBaseDir: join(work, 'non-existent-temp-root', 'nested'),
+      });
+      assert.equal(badTmpPdf.ok, false);
+      assert.equal(Boolean(badTmpPdf.guidance?.includes('article.html')), true);
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

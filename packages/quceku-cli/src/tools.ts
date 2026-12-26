@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
-import { basename, isAbsolute } from 'node:path';
+import { existsSync, realpathSync, statSync } from 'node:fs';
+import { basename, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
-import { ensureArchive, readJsonFile, writeJsonFile } from './archive.js';
+import { ensureArchive, readJsonFileStrict, withFileLock, writeJsonFile } from './archive.js';
 import { appendPmEvent } from './pm.js';
 import { extractKeywords } from './text-analyze.js';
 import { formatBeijingIso } from './time.js';
@@ -345,13 +345,16 @@ function runBuiltinTool(name: BuiltinToolName, input: Record<string, unknown>): 
 
 export function readToolsWhitelist(qucekuHome?: string): ToolsWhitelistStore {
   const archive = ensureArchive(qucekuHome);
-  const raw = readJsonFile<Partial<ToolsWhitelistStore>>(archive.toolsWhitelistFile);
-  if (!raw || !Array.isArray(raw.tools)) {
+  const raw = readJsonFileStrict<Partial<ToolsWhitelistStore>>(archive.toolsWhitelistFile);
+  if (!raw) {
     return {
       schema_version: '1.0.0',
       updated_at: formatBeijingIso(),
       tools: [],
     };
+  }
+  if (typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.tools)) {
+    throw new Error(`白名单配置文件结构异常，已拒绝覆盖：${archive.toolsWhitelistFile}`);
   }
   return {
     schema_version: typeof raw.schema_version === 'string' ? raw.schema_version : '1.0.0',
@@ -360,13 +363,24 @@ export function readToolsWhitelist(qucekuHome?: string): ToolsWhitelistStore {
   };
 }
 
-function validateExternalCommandPath(command: string): void {
+function isUncPath(rawPath: string): boolean {
+  const s = rawPath.trim();
+  return s.startsWith('\\\\') || s.startsWith('//') || /^\\\\\?\\UNC\\/i.test(s);
+}
+
+function validateExternalCommandPath(command: unknown): string {
+  if (typeof command !== 'string') {
+    throw new Error('白名单工具缺少有效的 command 字符串路径。');
+  }
   const trimmed = command.trim();
   if (!trimmed || SHELL_INJECTION_RE.test(trimmed)) {
     throw new Error('命令路径为空或包含非法字符。');
   }
   if (/^https?:\/\//i.test(trimmed)) {
     throw new Error('安全策略严禁将远程脚本 URL 注册为本机工具。');
+  }
+  if (isUncPath(trimmed)) {
+    throw new Error(`安全策略严禁使用 UNC 网络共享路径作为本机工具：${trimmed}`);
   }
   if (!isAbsolute(trimmed)) {
     throw new Error(`白名单命令必须为本机绝对路径：${trimmed}`);
@@ -375,9 +389,26 @@ function validateExternalCommandPath(command: string): void {
   if (FORBIDDEN_SHELL_BASENAMES.has(base)) {
     throw new Error(`安全策略禁止将通用 Shell 解释器（${base}）加入工具白名单。`);
   }
-  if (!existsSync(trimmed) || !statSync(trimmed).isFile()) {
+  if (!existsSync(trimmed)) {
     throw new Error(`指定的本机可执行文件不存在：${trimmed}`);
   }
+  let realCmd: string;
+  try {
+    realCmd = realpathSync(trimmed);
+  } catch {
+    throw new Error(`无法解析本机可执行文件真实路径：${trimmed}`);
+  }
+  if (isUncPath(realCmd)) {
+    throw new Error(`安全策略严禁工具真实路径指向 UNC 网络共享：${trimmed}`);
+  }
+  const realBase = basename(realCmd).toLowerCase();
+  if (FORBIDDEN_SHELL_BASENAMES.has(realBase)) {
+    throw new Error(`安全策略禁止将指向通用 Shell 解释器（${realBase}）的可执行文件加入白名单。`);
+  }
+  if (!statSync(realCmd).isFile()) {
+    throw new Error(`指定的本机可执行路径不是普通文件：${trimmed}`);
+  }
+  return realCmd;
 }
 
 export function allowLocalTool(options: {
@@ -399,36 +430,39 @@ export function allowLocalTool(options: {
     throw new Error(`工具名「${name}」与内置工具冲突，请换用其他名称。`);
   }
 
-  validateExternalCommandPath(options.command);
+  const realCmd = validateExternalCommandPath(options.command);
 
-  const pattern = options.allowedArgsPattern.trim();
+  const pattern = typeof options.allowedArgsPattern === 'string' ? options.allowedArgsPattern.trim() : '';
   if (!pattern) {
     throw new Error('必须提供 allowedArgsPattern 正则约束参数白名单。');
   }
   try {
-    new RegExp(pattern);
+    new RegExp(`^(?:${pattern})$`);
   } catch (err) {
     throw new Error(`allowedArgsPattern 正则无效：${err instanceof Error ? err.message : String(err)}`);
   }
 
   const archive = ensureArchive(options.qucekuHome);
-  const store = readToolsWhitelist(options.qucekuHome);
-  const entry: WhitelistedToolEntry = {
-    name,
-    command: options.command.trim(),
-    description: options.description?.trim() || `本机白名单工具：${name}`,
-    allowedArgsPattern: pattern,
-    confirmedByUser: Boolean(options.confirm),
-    readOnly: options.readOnly !== false,
-    timeoutMs: Math.max(1000, Math.min(60_000, options.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS)),
-    maxOutputBytes: Math.max(1024, Math.min(512 * 1024, options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES)),
-    added_at: formatBeijingIso(),
-  };
+  const lockPath = join(archive.root, '.tools-whitelist.lock');
+  return withFileLock(lockPath, () => {
+    const store = readToolsWhitelist(options.qucekuHome);
+    const entry: WhitelistedToolEntry = {
+      name,
+      command: realCmd,
+      description: options.description?.trim() || `本机白名单工具：${name}`,
+      allowedArgsPattern: pattern,
+      confirmedByUser: Boolean(options.confirm),
+      readOnly: options.readOnly !== false,
+      timeoutMs: Math.max(1000, Math.min(60_000, options.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS)),
+      maxOutputBytes: Math.max(1024, Math.min(512 * 1024, options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES)),
+      added_at: formatBeijingIso(),
+    };
 
-  store.tools = [...store.tools.filter((t) => t.name !== name), entry];
-  store.updated_at = formatBeijingIso();
-  writeJsonFile(archive.toolsWhitelistFile, store);
-  return entry;
+    store.tools = [...store.tools.filter((t) => t.name !== name), entry];
+    store.updated_at = formatBeijingIso();
+    writeJsonFile(archive.toolsWhitelistFile, store);
+    return entry;
+  });
 }
 
 export function listAllTools(qucekuHome?: string): {
@@ -515,8 +549,9 @@ export async function runDeclaredTool(
     };
   }
 
+  let realCommand: string;
   try {
-    validateExternalCommandPath(entry.command);
+    realCommand = validateExternalCommandPath(entry.command);
   } catch (err) {
     return {
       ok: false,
@@ -526,21 +561,19 @@ export async function runDeclaredTool(
     };
   }
 
-  const args = Array.isArray(options?.args) ? options.args.map(String) : [];
-  for (const arg of args) {
-    if (SHELL_INJECTION_RE.test(arg)) {
-      return {
-        ok: false,
-        tool: cleanName,
-        builtin: false,
-        error: `参数包含禁止的 Shell 注入元字符，已拒绝执行：${arg}`,
-      };
-    }
+  if (typeof entry.allowedArgsPattern !== 'string' || entry.allowedArgsPattern.trim().length === 0) {
+    return {
+      ok: false,
+      tool: cleanName,
+      builtin: false,
+      error: `工具「${cleanName}」缺少有效的 allowedArgsPattern 参数白名单配置，已拒绝执行。`,
+    };
   }
 
+  const trimmedPattern = entry.allowedArgsPattern.trim();
   let patternRe: RegExp;
   try {
-    patternRe = new RegExp(entry.allowedArgsPattern);
+    patternRe = new RegExp(`^(?:${trimmedPattern})$`);
   } catch {
     return {
       ok: false,
@@ -550,29 +583,55 @@ export async function runDeclaredTool(
     };
   }
 
-  const joinedArgs = args.join(' ');
-  if (!patternRe.test(joinedArgs)) {
-    return {
-      ok: false,
-      tool: cleanName,
-      builtin: false,
-      error: `参数「${joinedArgs}」未通过白名单模式校验（${entry.allowedArgsPattern}），已拒绝执行。`,
-    };
+  const args = Array.isArray(options?.args) ? options.args.map(String) : [];
+  if (args.length === 0) {
+    if (!patternRe.test('')) {
+      return {
+        ok: false,
+        tool: cleanName,
+        builtin: false,
+        error: `缺少参数且空参数未通过白名单模式校验（${trimmedPattern}），已拒绝执行。`,
+      };
+    }
+  } else {
+    for (const arg of args) {
+      if (SHELL_INJECTION_RE.test(arg)) {
+        return {
+          ok: false,
+          tool: cleanName,
+          builtin: false,
+          error: `参数包含禁止的 Shell 注入元字符，已拒绝执行：${arg}`,
+        };
+      }
+      if (!patternRe.test(arg)) {
+        return {
+          ok: false,
+          tool: cleanName,
+          builtin: false,
+          error: `参数「${arg}」未通过逐参数全串白名单校验（${trimmedPattern}），已拒绝执行。`,
+        };
+      }
+    }
   }
 
   const timeoutMs = Math.max(1000, Math.min(60_000, entry.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS));
   const maxBytes = Math.max(1024, Math.min(512 * 1024, entry.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES));
+  const maxStderrBytes = Math.min(maxBytes, 8 * 1024);
 
   try {
-    const { stdout, stderr } = await execFileAsync(entry.command, args, {
+    const { stdout, stderr } = await execFileAsync(realCommand, args, {
       shell: false,
       timeout: timeoutMs,
       maxBuffer: maxBytes * 2,
       windowsHide: true,
     });
     const outBuf = Buffer.from(stdout, 'utf8');
-    const truncated = outBuf.byteLength > maxBytes;
-    const safeStdout = truncated ? outBuf.subarray(0, maxBytes).toString('utf8') : stdout;
+    const outTruncated = outBuf.byteLength > maxBytes;
+    const safeStdout = outTruncated ? outBuf.subarray(0, maxBytes).toString('utf8') : stdout;
+
+    const errBuf = Buffer.from(stderr || '', 'utf8');
+    const errTruncated = errBuf.byteLength > maxStderrBytes;
+    const safeStderr = errTruncated ? errBuf.subarray(0, maxStderrBytes).toString('utf8') : (stderr || '');
 
     appendPmEvent(
       'tool_run',
@@ -585,8 +644,8 @@ export async function runDeclaredTool(
       tool: entry.name,
       builtin: false,
       stdout: safeStdout,
-      stderr: stderr ? stderr.slice(0, 4096) : '',
-      truncated,
+      stderr: safeStderr,
+      truncated: outTruncated || errTruncated,
     };
   } catch (err) {
     return {

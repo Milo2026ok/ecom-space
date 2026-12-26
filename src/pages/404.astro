@@ -12,12 +12,13 @@ import { withBase } from '../lib/site';
       <span class="kicker not-found-kicker">404 · NOT FOUND</span>
       <h1 class="not-found-title">当前页面不存在或地址已调整</h1>
       <p class="not-found-desc">
-        你访问的链接可能已迁回主站目录，或地址拼写有误。可以直接返回首页查看今日降噪内参、实战工具库与免费保本 ROI 计算器。
+        你访问的链接可能已调整或地址拼写有误，请返回首页查看精选长文、实用小工具与本机 AI 工作流。
       </p>
       <div class="not-found-actions">
         <a href={withBase('/')} class="btn btn-primary">返回趣策库首页 →</a>
-        <a href={withBase('/arsenal/')} class="btn">实战工具库</a>
-        <a href={withBase('/cli/')} class="btn">CLI 与安装</a>
+        <a href={withBase('/tools/')} class="btn">小工具</a>
+        <a href={withBase('/arsenal/')} class="btn">工具库</a>
+        <a href={withBase('/cli/')} class="btn">本机 CLI</a>
         <a href={withBase('/unlock/')} class="btn btn-subtle">卡密验证</a>
       </div>
     </div>

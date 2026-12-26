@@ -568,7 +568,7 @@ export function renderArticleOfflineHtml(meta: LibraryArticleMeta, bodyMarkdown:
   <section class="content">
     ${articleBodyHtml}
   </section>
-  <footer class="footer">本页由 quceku-cli 100% 本机离线生成 · 零外部依赖 · 文档永驻 ~/.quceku/library/</footer>
+  <footer class="footer">本页由 quceku-cli 本机离线生成 · 断网可开的单文件页面 · 文档保存在 ~/.quceku/library/</footer>
 </article>
 </body>
 </html>`;

@@ -1,19 +1,17 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
   appendFileSync,
-  closeSync,
   existsSync,
   mkdirSync,
-  openSync,
   readFileSync,
   statSync,
-  unlinkSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   ensureArchive,
-  readJsonFile,
+  readJsonFileStrict,
   readPreferences,
+  withFileLock,
   writeFileAtomic,
   writeJsonFile,
 } from './archive.js';
@@ -71,60 +69,38 @@ function defaultMemoriesStore(): PmMemoriesStore {
   };
 }
 
+function assertValidVersionField(value: unknown, fieldName: string, filePath: string): void {
+  if (value === undefined) return;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw new Error(
+      `检测到未知或无效的记忆库版本号（${fieldName}=${String(value)}），已拒绝读写以防破坏数据：${filePath}`,
+    );
+  }
+  if (value > CURRENT_PM_SCHEMA_VERSION) {
+    throw new Error(
+      `检测到更高版本的记忆库格式（${fieldName}=${value}），当前客户端仅支持 v${CURRENT_PM_SCHEMA_VERSION}，已拒绝覆盖写入：${filePath}`,
+    );
+  }
+}
+
 function assertCompatibleSchemaVersion(filePath: string): void {
   if (!existsSync(filePath)) return;
-  const raw = readJsonFile<Record<string, unknown>>(filePath);
-  if (!raw) return;
-  const schemaVer = typeof raw.schema_version === 'number' ? raw.schema_version : 1;
-  const formatVer = typeof raw.format_version === 'number' ? raw.format_version : 1;
-  const highest = Math.max(schemaVer, formatVer);
-  if (highest > CURRENT_PM_SCHEMA_VERSION) {
-    throw new Error(
-      `检测到更高版本的记忆库格式（schema_version=${highest}），当前客户端仅支持 v${CURRENT_PM_SCHEMA_VERSION}，已拒绝覆盖写入：${filePath}`,
-    );
+  const raw = readJsonFileStrict<unknown>(filePath);
+  if (raw === null) return;
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`记忆库存储文件格式已损坏（顶层非 JSON 对象），已拒绝覆盖：${filePath}`);
+  }
+  const rec = raw as Record<string, unknown>;
+  assertValidVersionField(rec.schema_version, 'schema_version', filePath);
+  assertValidVersionField(rec.format_version, 'format_version', filePath);
+  if (rec.schema_version === undefined && rec.format_version === undefined) {
+    throw new Error(`记忆库存储文件缺少 schema_version / format_version，已拒绝读写：${filePath}`);
   }
 }
 
 function withStoreLock<T>(storePaths: PmStorePaths, fn: () => T): T {
   mkdirSync(storePaths.storeDir, { recursive: true });
-  let fd: number | null = null;
-  for (let attempt = 0; attempt < 25; attempt += 1) {
-    try {
-      fd = openSync(storePaths.lockFile, 'wx');
-      break;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException)?.code;
-      if (code !== 'EEXIST') throw err;
-      // Clean stale lock older than 15 seconds
-      try {
-        const st = statSync(storePaths.lockFile);
-        if (Date.now() - st.mtimeMs > 15_000) {
-          unlinkSync(storePaths.lockFile);
-          continue;
-        }
-      } catch {
-        continue;
-      }
-      // Brief synchronous wait
-      const end = Date.now() + 12;
-      while (Date.now() < end) {
-        // spin briefly
-      }
-    }
-  }
-  if (fd === null) {
-    throw new Error(`无法获取本机记忆库写锁（${storePaths.lockFile}），请稍后重试。`);
-  }
-  try {
-    closeSync(fd);
-    return fn();
-  } finally {
-    try {
-      if (existsSync(storePaths.lockFile)) unlinkSync(storePaths.lockFile);
-    } catch {
-      // ignore
-    }
-  }
+  return withFileLock(storePaths.lockFile, fn);
 }
 
 export function readPmEvents(qucekuHome?: string): PmEvent[] {
@@ -167,11 +143,14 @@ export function appendPmEvent(
 export function readPmMemories(qucekuHome?: string): PmMemoriesStore {
   const paths = getPmStorePaths(qucekuHome);
   if (!existsSync(paths.memoriesFile)) return defaultMemoriesStore();
-  const raw = readJsonFile<Partial<PmMemoriesStore>>(paths.memoriesFile);
-  if (!raw) return defaultMemoriesStore();
+  assertCompatibleSchemaVersion(paths.memoriesFile);
+  const raw = readJsonFileStrict<Partial<PmMemoriesStore>>(paths.memoriesFile);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`本机记忆存储结构异常，已拒绝读取与覆盖：${paths.memoriesFile}`);
+  }
   return {
-    schema_version: typeof raw.schema_version === 'number' ? raw.schema_version : CURRENT_PM_SCHEMA_VERSION,
-    format_version: typeof raw.format_version === 'number' ? raw.format_version : CURRENT_PM_SCHEMA_VERSION,
+    schema_version: CURRENT_PM_SCHEMA_VERSION,
+    format_version: CURRENT_PM_SCHEMA_VERSION,
     subset: PM_SUBSET_NAME,
     updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : formatBeijingIso(),
     projects: Array.isArray(raw.projects) ? raw.projects : [],
@@ -317,11 +296,21 @@ export function rebuildGraphAnalysis(options?: {
   const events = readPmEvents(options?.qucekuHome);
   const memStore = readPmMemories(options?.qucekuHome);
   const prefs = readPreferences(options?.qucekuHome);
-  const libIndex = readJsonFile<LibraryIndex>(archive.libraryIndexFile) || {
-    schema_version: '1.0.0',
-    updated_at: formatBeijingIso(),
-    items: [],
-  };
+  const rawLibIndex = readJsonFileStrict<Partial<LibraryIndex>>(archive.libraryIndexFile);
+  if (rawLibIndex && (typeof rawLibIndex !== 'object' || Array.isArray(rawLibIndex) || !Array.isArray(rawLibIndex.items))) {
+    throw new Error(`本机知识库索引已损坏，已拒绝重建图谱：${archive.libraryIndexFile}`);
+  }
+  const libIndex: LibraryIndex = rawLibIndex
+    ? {
+        schema_version: typeof rawLibIndex.schema_version === 'string' ? rawLibIndex.schema_version : '1.0.0',
+        updated_at: typeof rawLibIndex.updated_at === 'string' ? rawLibIndex.updated_at : formatBeijingIso(),
+        items: rawLibIndex.items!,
+      }
+    : {
+        schema_version: '1.0.0',
+        updated_at: formatBeijingIso(),
+        items: [],
+      };
 
   // Combine corpus documents from library articles + PM memories for TF-IDF
   const corpusDocs: Array<{ id: string; text: string; boostTerms?: string[] }> = [];
@@ -343,7 +332,17 @@ export function rebuildGraphAnalysis(options?: {
 
   const tfidf = computeCorpusTfIdf(corpusDocs, 8);
 
-  // Track topic stats, kinds, related articles, co-occurrence, and recency
+  // Track topic stats, kinds, related articles, co-occurrence, and recency (case-insensitive merge, preserving preferred casing)
+  const canonicalTopicLabel = new Map<string, string>();
+  const resolveTopic = (raw: string): string => {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length < 2) return '';
+    const key = trimmed.toLowerCase();
+    const existing = canonicalTopicLabel.get(key);
+    if (existing) return existing;
+    canonicalTopicLabel.set(key, trimmed);
+    return trimmed;
+  };
   const topicWeight = new Map<string, number>();
   const topicArticles = new Map<string, Set<string>>();
   const topicMemCount = new Map<string, number>();
@@ -368,6 +367,7 @@ export function rebuildGraphAnalysis(options?: {
   const windowMs = weeks * 7 * 86_400_000;
   const halfWindowMs = windowMs / 2;
   const nowMs = now.getTime();
+  const seenRecencyKeys = new Set<string>();
 
   const bumpTopic = (
     rawTopic: string,
@@ -376,9 +376,10 @@ export function rebuildGraphAnalysis(options?: {
     tsIso?: string,
     articleId?: string,
     isMemory = false,
-  ) => {
-    const t = rawTopic.trim();
-    if (!t || t.length < 2) return;
+    recencyDedupKey?: string,
+  ): string => {
+    const t = resolveTopic(rawTopic);
+    if (!t) return '';
     topicWeight.set(t, Number(((topicWeight.get(t) || 0) + weightDelta).toFixed(2)));
     if (!topicKinds.has(t)) topicKinds.set(t, new Set());
     topicKinds.get(t)!.add(kind);
@@ -390,6 +391,9 @@ export function rebuildGraphAnalysis(options?: {
       topicMemCount.set(t, (topicMemCount.get(t) || 0) + 1);
     }
     if (tsIso) {
+      const dedupKey = recencyDedupKey ? `${t.toLowerCase()}::${recencyDedupKey}` : undefined;
+      if (dedupKey && seenRecencyKeys.has(dedupKey)) return t;
+      if (dedupKey) seenRecencyKeys.add(dedupKey);
       const ms = Date.parse(tsIso);
       if (Number.isFinite(ms)) {
         const age = nowMs - ms;
@@ -401,10 +405,11 @@ export function rebuildGraphAnalysis(options?: {
         }
       }
     }
+    return t;
   };
 
   const bumpCooccurrence = (topics: string[]) => {
-    const uniq = Array.from(new Set(topics.map((x) => x.trim()).filter((x) => x.length >= 2))).slice(0, 8);
+    const uniq = Array.from(new Set(topics.map((x) => resolveTopic(x)).filter(Boolean))).slice(0, 8);
     for (let i = 0; i < uniq.length; i += 1) {
       for (let j = i + 1; j < uniq.length; j += 1) {
         const [a, b] = uniq[i] < uniq[j] ? [uniq[i], uniq[j]] : [uniq[j], uniq[i]];
@@ -414,22 +419,27 @@ export function rebuildGraphAnalysis(options?: {
     }
   };
 
+  const sourceById = new Map(memStore.sources.map((s) => [s.id, s]));
+  const libArticleIdSet = new Set(libIndex.items.map((a) => a.id));
+
   // Library articles -> objective observations
   for (const art of libIndex.items) {
     const docKey = `article:${art.id}`;
     const extracted = (tfidf.perDoc.get(docKey) || []).slice(0, 5).map((x) => x.term);
-    const artTopics = Array.from(new Set([...art.tags, art.category, ...extracted])).filter(
-      (t) => t && t !== '未分类',
+    const artTopics = Array.from(
+      new Set([...art.tags, art.category, ...extracted].map((t) => resolveTopic(t)).filter((t) => t && t !== '未分类')),
     );
+    const tagLowerSet = new Set(art.tags.map((x) => x.trim().toLowerCase()));
+    const catLower = art.category.trim().toLowerCase();
     for (const t of artTopics) {
-      const boost = art.tags.includes(t) ? 2.2 : art.category === t ? 1.6 : 1.0;
-      bumpTopic(t, boost, 'observation', art.saved_at, art.id, false);
-      addEdge(`article:${art.id}`, `topic:${t}`, boost, 'mentions');
+      const boost = tagLowerSet.has(t.toLowerCase()) ? 2.2 : catLower === t.toLowerCase() ? 1.6 : 1.0;
+      const canonical = bumpTopic(t, boost, 'observation', art.saved_at, art.id, false, `article:${art.id}`);
+      if (canonical) addEdge(`article:${art.id}`, `topic:${canonical}`, boost, 'mentions');
     }
     bumpCooccurrence(artTopics);
   }
 
-  // Active PM memories
+  // Active PM memories (back-link source_id -> library article when applicable & deduplicate recency)
   const observations: PmMemoryItem[] = [];
   const preferences: PmMemoryItem[] = [];
 
@@ -438,33 +448,44 @@ export function rebuildGraphAnalysis(options?: {
     if (mem.kind === 'preference') preferences.push(mem);
     else observations.push(mem);
 
+    const linkedSource = mem.source_id ? sourceById.get(mem.source_id) : undefined;
+    const linkedArticleId =
+      linkedSource && linkedSource.type === 'library' && linkedSource.ref
+        ? linkedSource.ref
+        : undefined;
+    const isRealLibraryArticle = Boolean(linkedArticleId && libArticleIdSet.has(linkedArticleId));
+
     const docKey = `memory:${mem.id}`;
     const extracted = (tfidf.perDoc.get(docKey) || []).slice(0, 4).map((x) => x.term);
-    const memTopics = Array.from(new Set([...mem.topics, ...extracted]));
+    const memTopics = Array.from(new Set([...mem.topics, ...extracted].map((t) => resolveTopic(t)).filter(Boolean)));
     for (const t of memTopics) {
       const w = mem.kind === 'preference' ? 2.5 : 1.4;
-      bumpTopic(t, w, mem.kind, mem.created_at, undefined, true);
+      const dedupKey = linkedArticleId ? `article:${linkedArticleId}` : `memory:${mem.id}`;
+      const canonical = bumpTopic(t, w, mem.kind, mem.created_at, linkedArticleId, true, dedupKey);
+      if (isRealLibraryArticle && linkedArticleId && canonical) {
+        addEdge(`article:${linkedArticleId}`, `topic:${canonical}`, 0.8, 'mentions');
+      }
     }
     bumpCooccurrence(memTopics);
   }
 
   // Explicit preferences from profile/preferences.json
   for (const topic of prefs.useful_topics) {
-    bumpTopic(topic, 2.5, 'preference', prefs.updated_at);
+    bumpTopic(topic, 2.5, 'preference', prefs.updated_at, undefined, true, `pref:${topic}`);
     if (!preferences.some((p) => p.topics.includes(topic))) {
       preferences.push({
         id: `pref_topic_${createHash('sha1').update(topic).digest('hex').slice(0, 8)}`,
         kind: 'preference',
         privacy: 'private',
         title: `显式关注主题：${topic}`,
-        content: `你在降噪内参或设置中将「${topic}」标记为跟我有关。`,
+        content: `你在偏好记录或设置中将「${topic}」标记为重点关注。`,
         topics: [topic],
         created_at: prefs.updated_at,
       });
     }
   }
   for (const dir of prefs.alt_directions) {
-    bumpTopic(dir, 2.2, 'preference', prefs.updated_at);
+    bumpTopic(dir, 2.2, 'preference', prefs.updated_at, undefined, true, `alt:${dir}`);
     if (!preferences.some((p) => p.title.includes(dir))) {
       preferences.push({
         id: `pref_dir_${createHash('sha1').update(dir).digest('hex').slice(0, 8)}`,
@@ -569,18 +590,40 @@ export function rebuildGraphAnalysis(options?: {
     .sort((a, b) => b.delta - a.delta || b.recent_count - a.recent_count || a.topic.localeCompare(b.topic))
     .slice(0, 8);
 
-  // Suggested extensions based on co-occurrence bridges
+  // Suggested extensions based on co-occurrence features (varied, non-repetitive copy)
   const suggestedExtensions: GraphAnalysis['suggested_extensions'] = [];
   const sortedPairs = Array.from(cooccurrence.entries()).sort((a, b) => b[1] - a[1]);
+  const usedPairs = new Set<string>();
   for (const [pair, count] of sortedPairs) {
     const [a, b] = pair.split('|||');
+    if (usedPairs.has(pair)) continue;
+    usedPairs.add(pair);
     const wa = topicWeight.get(a) || 0;
     const wb = topicWeight.get(b) || 0;
     const [fromTopic, relatedTopic] = wa >= wb ? [a, b] : [b, a];
+    const fromArts = topicArticles.get(fromTopic)?.size || 0;
+    const relArts = topicArticles.get(relatedTopic)?.size || 0;
+    const hasPref =
+      topicKinds.get(fromTopic)?.has('preference') || topicKinds.get(relatedTopic)?.has('preference');
+    const idx = suggestedExtensions.length;
+
+    let reason: string;
+    if (hasPref) {
+      reason = `你重点关注的「${fromTopic}」常与「${relatedTopic}」一并出现（共现 ${count} 次），可围绕两者补齐常见误区与复核步骤。`;
+    } else if (count >= 3) {
+      reason = `「${fromTopic}」与「${relatedTopic}」高频共振 ${count} 次（覆盖 ${Math.max(fromArts, relArts)} 篇资料），适合沉淀为可复用的检查清单。`;
+    } else if (idx % 3 === 0) {
+      reason = `在「${fromTopic}」相关资料中多次带出「${relatedTopic}」（${count} 次），下次整理可把两者的决策指标放在同一页对照。`;
+    } else if (idx % 3 === 1) {
+      reason = `「${fromTopic}」偏主线积累，「${relatedTopic}」偏配套细节（共现 ${count} 次），适合顺手补记 1–2 个反面案例。`;
+    } else {
+      reason = `「${fromTopic}」与「${relatedTopic}」在本机记录中产生 ${count} 次交集，后续检索时建议合并标签一起回看。`;
+    }
+
     suggestedExtensions.push({
       from_topic: fromTopic,
       related_topic: relatedTopic,
-      reason: `你沉淀的「${fromTopic}」与「${relatedTopic}」在本机资料中共同出现 ${count} 次，适合顺手串联成一份实操清单。`,
+      reason,
       weight: count,
     });
     if (suggestedExtensions.length >= 6) break;
@@ -746,15 +789,26 @@ export function importPmJsonFile(filePath: string, qucekuHome?: string): PmImpor
 
     const rawProjects = Array.isArray(rec.projects) ? rec.projects : [];
     const newProjects: PmProject[] = [];
+    const batchProjectFingerprints = new Map<string, string>();
     for (const item of rawProjects) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
       const p = item as Record<string, unknown>;
       const origId = sanitizeString(p.id, 128);
       const name = sanitizeString(p.name, 200);
       if (!origId || !name) continue;
+      const fp = `${origId}::${name}`;
+      if (batchProjectFingerprints.has(fp)) continue; // exact same-batch duplicate -> deduplicate
       const mapped = makeUniqueId(origId, existingProjectIds, seed);
-      projectIdMap.set(origId, mapped.id);
-      if (mapped.remapped) remappedIds[origId] = mapped.id;
+      batchProjectFingerprints.set(fp, mapped.id);
+      if (!projectIdMap.has(origId)) {
+        projectIdMap.set(origId, mapped.id);
+      }
+      if (mapped.remapped) {
+        const remapKey = Object.prototype.hasOwnProperty.call(remappedIds, origId)
+          ? `${origId}#${newProjects.length + 1}`
+          : origId;
+        remappedIds[remapKey] = mapped.id;
+      }
       newProjects.push({
         id: mapped.id,
         name,
@@ -765,6 +819,7 @@ export function importPmJsonFile(filePath: string, qucekuHome?: string): PmImpor
 
     const rawSources = Array.isArray(rec.sources) ? rec.sources : [];
     const newSources: PmSource[] = [];
+    const batchSourceFingerprints = new Map<string, string>();
     const allowedSourceTypes = new Set<PmSource['type']>(['library', 'folder', 'tool', 'brief', 'import']);
     for (const item of rawSources) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
@@ -772,9 +827,19 @@ export function importPmJsonFile(filePath: string, qucekuHome?: string): PmImpor
       const origId = sanitizeString(s.id, 128);
       const ref = sanitizeString(s.ref, 512);
       if (!origId || !ref) continue;
+      const fp = `${origId}::${ref}`;
+      if (batchSourceFingerprints.has(fp)) continue; // exact same-batch duplicate -> deduplicate
       const mapped = makeUniqueId(origId, existingSourceIds, seed);
-      sourceIdMap.set(origId, mapped.id);
-      if (mapped.remapped) remappedIds[origId] = mapped.id;
+      batchSourceFingerprints.set(fp, mapped.id);
+      if (!sourceIdMap.has(origId)) {
+        sourceIdMap.set(origId, mapped.id);
+      }
+      if (mapped.remapped) {
+        const remapKey = Object.prototype.hasOwnProperty.call(remappedIds, origId)
+          ? `${origId}#${newSources.length + 1}`
+          : origId;
+        remappedIds[remapKey] = mapped.id;
+      }
       const rawType = sanitizeString(s.type, 32) as PmSource['type'];
       newSources.push({
         id: mapped.id,
@@ -785,9 +850,10 @@ export function importPmJsonFile(filePath: string, qucekuHome?: string): PmImpor
       });
     }
 
-    // Pass 1: allocate remapped memory IDs first so forward superseded_by references also remap cleanly
+    // Pass 1: deduplicate exact same-batch duplicates & allocate unique IDs without clobbering first mapping
     const rawMemories = Array.isArray(rec.memories) ? rec.memories : [];
     const validatedRawMemories: Array<{ origId: string; newId: string; rec: Record<string, unknown> }> = [];
+    const batchMemoryFingerprints = new Set<string>();
     for (const item of rawMemories) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
       const m = item as Record<string, unknown>;
@@ -795,9 +861,19 @@ export function importPmJsonFile(filePath: string, qucekuHome?: string): PmImpor
       const title = sanitizeString(m.title, 300);
       const content = sanitizeString(m.content, 8000);
       if (!origId || (!title && !content)) continue;
+      const fp = `${origId}::${title}::${content}`;
+      if (batchMemoryFingerprints.has(fp)) continue; // exact same-batch duplicate -> deduplicate
+      batchMemoryFingerprints.add(fp);
       const mapped = makeUniqueId(origId, existingMemoryIds, seed);
-      memoryIdMap.set(origId, mapped.id);
-      if (mapped.remapped) remappedIds[origId] = mapped.id;
+      if (!memoryIdMap.has(origId)) {
+        memoryIdMap.set(origId, mapped.id);
+      }
+      if (mapped.remapped) {
+        const remapKey = Object.prototype.hasOwnProperty.call(remappedIds, origId)
+          ? `${origId}#${validatedRawMemories.length + 1}`
+          : origId;
+        remappedIds[remapKey] = mapped.id;
+      }
       validatedRawMemories.push({ origId, newId: mapped.id, rec: m });
     }
 
@@ -891,7 +967,7 @@ export function exportPmData(options: {
       '',
       '## 已沉淀主题',
       ...(analysis.accumulated_topics.length > 0
-        ? analysis.accumulated_topics.slice(0, 12).map((t) => `- **${t.topic}**（权重 ${t.weight}｜关联文章 ${t.article_count} 篇｜性质：${t.kind === 'preference' ? '显式偏好' : t.kind === 'mixed' ? '观察+偏好' : '客观观察'}）`)
+        ? analysis.accumulated_topics.slice(0, 12).map((t) => `- **${t.topic}**（权重 ${t.weight}｜关联 ${t.article_count} 篇 · ${t.memory_count} 条记录｜性质：${t.kind === 'preference' ? '显式偏好' : t.kind === 'mixed' ? '观察+偏好' : '客观观察'}）`)
         : ['- 暂无已沉淀主题。']),
       '',
       '## 客观观察',

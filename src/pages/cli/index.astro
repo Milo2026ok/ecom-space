@@ -1,7 +1,6 @@
 ---
 import SubLayout from '../../components/v1-sub/SubLayout.astro';
 import { ciphers } from '../../data/v1';
-import { V2_PRIVACY_STATEMENT } from '../../data/v2';
 import { withBase } from '../../lib/site';
 
 const autoInstallPrompt =
@@ -54,7 +53,7 @@ const localCapabilities = [
     idx: '01',
     kicker: 'LOCAL ARCHIVE',
     title: '网页本机存档转 Markdown / PDF',
-    desc: '支持合法公开网页与本机另存 HTML/Markdown 导入，自动结构化归档至 ~/.quceku/library/，配 0-Token 确定性暖纸封面与离线 PDF 排版。',
+    desc: '支持合法公开网页与本机另存 HTML/Markdown 导入，自动结构化归档至 ~/.quceku/library/，自动生成统一暖纸封面与离线 PDF 排版。',
   },
   {
     idx: '02',
@@ -72,7 +71,7 @@ const localCapabilities = [
     idx: '04',
     kicker: 'OSS WHITELIST',
     title: '声明式白名单开源小工具调用',
-    desc: '按公开清单调用 ripgrep、jq、pandoc、duckdb、marp-cli 等成熟开源命令行工具，拒绝静默执行未声明远程脚本。',
+    desc: '按公开清单调用 ripgrep、jq、pandoc、duckdb、marp-cli 等成熟开源命令行工具，不会自动运行未经你确认的外部程序。',
   },
 ];
 ---
@@ -84,7 +83,7 @@ const localCapabilities = [
 >
   <div class="v1s-container">
     <nav class="v1s-crumbs" aria-label="面包屑">
-      <a href={withBase('/')}>长文</a>
+      <a href={withBase('/')}>首页</a>
       <span>/</span>
       <span>本机 CLI &amp; MCP</span>
     </nav>
@@ -93,7 +92,7 @@ const localCapabilities = [
       <span class="v1s-kicker">LOCAL-FIRST CLI &amp; MCP · 本机隐私优先</span>
       <h1 class="v1s-title">把个人长文、存档与实用工具接进你的 AI 办公助手</h1>
       <p class="v1s-lead">
-        {V2_PRIVACY_STATEMENT}。<span class="v1s-mono">~/.quceku/</span> 本机资料库升级绝不覆盖，年费到期绝不删档，随时可离线带走。
+        本机 CLI 与 MCP 相关文章归档及记忆记录均保存在你的电脑 <span class="v1s-mono">~/.quceku/</span> 目录，默认不上传至外部服务器；升级绝不覆盖，年费到期绝不删档，随时可离线带走。
       </p>
     </header>
 
@@ -102,7 +101,11 @@ const localCapabilities = [
       <div class="v1s-card v1s-card-clay">
         <div class="v1s-card-meta">
           <span class="v1s-badge v1s-badge-solid">置顶推荐 · 零命令行门槛</span>
-          <span class="v1s-badge">支持 WorkBuddy / 豆包办公 / 千问办公 / Claude Code / Codex</span>
+          <span class="v1s-badge">WorkBuddy</span>
+          <span class="v1s-badge">豆包办公</span>
+          <span class="v1s-badge">千问办公</span>
+          <span class="v1s-badge">Claude Code</span>
+          <span class="v1s-badge">Codex</span>
         </div>
         <h2 class="v1s-section-title" style="margin: 2px 0 4px;">
           复制一句话，发给你的 AI 办公助手自动装

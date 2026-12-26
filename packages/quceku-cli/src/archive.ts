@@ -1,12 +1,16 @@
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -79,6 +83,84 @@ function nowIso(): string {
   return formatBeijingIso();
 }
 
+const LOCK_SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
+
+function sleepSyncMs(ms: number): void {
+  try {
+    Atomics.wait(LOCK_SLEEP_BUF, 0, 0, Math.max(1, ms));
+  } catch {
+    const end = Date.now() + Math.max(1, ms);
+    while (Date.now() < end) {
+      // fallback wait
+    }
+  }
+}
+
+export function withFileLock<T>(
+  lockFilePath: string,
+  fn: () => T,
+  options?: { staleMs?: number; maxAttempts?: number; retryDelayMs?: number },
+): T {
+  const staleMs = options?.staleMs ?? 15_000;
+  const maxAttempts = options?.maxAttempts ?? 40;
+  const retryDelayMs = options?.retryDelayMs ?? 15;
+  mkdirSync(dirname(lockFilePath), { recursive: true });
+
+  const ownerToken = `${process.pid}:${Date.now()}:${randomBytes(8).toString('hex')}`;
+  let acquired = false;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    let fd: number | null = null;
+    try {
+      fd = openSync(lockFilePath, 'wx');
+      writeSync(fd, ownerToken, 0, 'utf8');
+      closeSync(fd);
+      fd = null;
+      acquired = true;
+      break;
+    } catch (err) {
+      if (fd !== null) {
+        try {
+          closeSync(fd);
+        } catch {
+          // ignore
+        }
+      }
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code !== 'EEXIST') throw err;
+      try {
+        const st = statSync(lockFilePath);
+        if (Date.now() - st.mtimeMs > staleMs) {
+          unlinkSync(lockFilePath);
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      sleepSyncMs(retryDelayMs);
+    }
+  }
+
+  if (!acquired) {
+    throw new Error(`无法获取本机文件写锁（${lockFilePath}），请稍后重试。`);
+  }
+
+  try {
+    return fn();
+  } finally {
+    try {
+      if (existsSync(lockFilePath)) {
+        const currentOwner = readFileSync(lockFilePath, 'utf8').trim();
+        if (currentOwner === ownerToken) {
+          unlinkSync(lockFilePath);
+        }
+      }
+    } catch {
+      // ignore unlock races
+    }
+  }
+}
+
 export function readJsonFile<T>(filePath: string): T | null {
   if (!existsSync(filePath)) return null;
   try {
@@ -88,10 +170,29 @@ export function readJsonFile<T>(filePath: string): T | null {
   }
 }
 
-export function writeFileAtomic(filePath: string, content: string, mode?: number): void {
+export function readJsonFileStrict<T>(filePath: string): T | null {
+  if (!existsSync(filePath)) return null;
+  const rawText = readFileSync(filePath, 'utf8');
+  try {
+    return JSON.parse(rawText) as T;
+  } catch (err) {
+    throw new Error(
+      `本机数据文件 JSON 已损坏，已停止读写并保留原件以防覆盖破坏历史数据：${filePath}（${err instanceof Error ? err.message : String(err)}）`,
+    );
+  }
+}
+
+export function writeFileAtomic(
+  filePath: string,
+  content: string,
+  mode?: number,
+  deps?: { renameImpl?: (oldPath: string, newPath: string) => void },
+): void {
   const dir = dirname(filePath);
   mkdirSync(dir, { recursive: true });
   const tmpPath = join(dir, `.tmp-${process.pid}-${randomBytes(6).toString('hex')}`);
+  const doRename = deps?.renameImpl || renameSync;
+
   try {
     writeFileSync(tmpPath, content, 'utf8');
     if (mode !== undefined) {
@@ -101,17 +202,32 @@ export function writeFileAtomic(filePath: string, content: string, mode?: number
         // Windows NTFS may ignore POSIX mode bits; best effort only.
       }
     }
-    try {
-      renameSync(tmpPath, filePath);
-    } catch {
-      // Fallback on Windows if destination is briefly locked
-      writeFileSync(filePath, content, 'utf8');
+
+    let lastErr: unknown;
+    let renamed = false;
+    const maxRenameAttempts = deps?.renameImpl ? 1 : 5;
+    for (let attempt = 0; attempt < maxRenameAttempts; attempt += 1) {
       try {
-        unlinkSync(tmpPath);
-      } catch {
-        // ignore
+        doRename(tmpPath, filePath);
+        renamed = true;
+        break;
+      } catch (err) {
+        lastErr = err;
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (attempt + 1 < maxRenameAttempts && (code === 'EPERM' || code === 'EBUSY' || code === 'EACCES')) {
+          sleepSyncMs(20 * (attempt + 1));
+          continue;
+        }
+        break;
       }
     }
+
+    if (!renamed) {
+      throw new Error(
+        `原子替换文件失败，已保留原文件未做截断覆盖：${filePath}（${lastErr instanceof Error ? lastErr.message : String(lastErr)}）`,
+      );
+    }
+
     if (mode !== undefined) {
       try {
         chmodSync(filePath, mode);
@@ -222,15 +338,22 @@ export function readConfig(overrideRoot?: string): QucekuConfig {
 
 export function saveConfig(next: Partial<QucekuConfig>, overrideRoot?: string): QucekuConfig {
   const paths = ensureArchive(overrideRoot);
-  const current = readConfig(overrideRoot);
-  const merged: QucekuConfig = {
-    ...current,
-    ...next,
-    schema_version: ARCHIVE_SCHEMA_VERSION,
-    updated_at: nowIso(),
-  };
-  writeJsonFile(paths.configFile, merged);
-  return merged;
+  return withFileLock(join(paths.root, '.config.lock'), () => {
+    const raw = readJsonFileStrict<Partial<QucekuConfig>>(paths.configFile) || {};
+    const current: QucekuConfig = {
+      ...defaultConfig(),
+      ...raw,
+      local_folders: Array.isArray(raw.local_folders) ? raw.local_folders : [],
+    };
+    const merged: QucekuConfig = {
+      ...current,
+      ...next,
+      schema_version: ARCHIVE_SCHEMA_VERSION,
+      updated_at: nowIso(),
+    };
+    writeJsonFile(paths.configFile, merged);
+    return merged;
+  });
 }
 
 export function readAuth(overrideRoot?: string): QucekuAuth | null {
@@ -276,11 +399,13 @@ export function readColumnMaps(overrideRoot?: string): ColumnMapsStore {
 
 export function saveColumnMap(engine: string, map: Record<string, string>, overrideRoot?: string): ColumnMapsStore {
   const paths = ensureArchive(overrideRoot);
-  const store = readColumnMaps(overrideRoot);
-  store.maps[engine] = { ...(store.maps[engine] || {}), ...map };
-  store.updated_at = nowIso();
-  writeJsonFile(paths.columnMapsFile, store);
-  return store;
+  return withFileLock(join(paths.profileDir, '.column-maps.lock'), () => {
+    const store = readJsonFileStrict<ColumnMapsStore>(paths.columnMapsFile) || defaultColumnMaps();
+    store.maps[engine] = { ...(store.maps[engine] || {}), ...map };
+    store.updated_at = nowIso();
+    writeJsonFile(paths.columnMapsFile, store);
+    return store;
+  });
 }
 
 export function readThresholds(overrideRoot?: string): ThresholdsStore {
@@ -299,16 +424,27 @@ export function readThresholds(overrideRoot?: string): ThresholdsStore {
 
 export function saveThresholds(next: Partial<ThresholdsStore>, overrideRoot?: string): ThresholdsStore {
   const paths = ensureArchive(overrideRoot);
-  const current = readThresholds(overrideRoot);
-  const merged: ThresholdsStore = {
-    ...current,
-    ...next,
-    sku_min_price: { ...current.sku_min_price, ...(next.sku_min_price || {}) },
-    schema_version: ARCHIVE_SCHEMA_VERSION,
-    updated_at: nowIso(),
-  };
-  writeJsonFile(paths.thresholdsFile, merged);
-  return merged;
+  return withFileLock(join(paths.profileDir, '.thresholds.lock'), () => {
+    const raw = readJsonFileStrict<Partial<ThresholdsStore>>(paths.thresholdsFile) || {};
+    const defaults = defaultThresholds();
+    const current: ThresholdsStore = {
+      schema_version: ARCHIVE_SCHEMA_VERSION,
+      min_margin_rate: typeof raw.min_margin_rate === 'number' ? raw.min_margin_rate : defaults.min_margin_rate,
+      max_return_rate: typeof raw.max_return_rate === 'number' ? raw.max_return_rate : defaults.max_return_rate,
+      min_pxi_score: typeof raw.min_pxi_score === 'number' ? raw.min_pxi_score : defaults.min_pxi_score,
+      sku_min_price: raw.sku_min_price && typeof raw.sku_min_price === 'object' ? raw.sku_min_price : {},
+      updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : defaults.updated_at,
+    };
+    const merged: ThresholdsStore = {
+      ...current,
+      ...next,
+      sku_min_price: { ...current.sku_min_price, ...(next.sku_min_price || {}) },
+      schema_version: ARCHIVE_SCHEMA_VERSION,
+      updated_at: nowIso(),
+    };
+    writeJsonFile(paths.thresholdsFile, merged);
+    return merged;
+  });
 }
 
 export function readPreferences(overrideRoot?: string): PreferencesStore {
@@ -328,9 +464,13 @@ export function readPreferences(overrideRoot?: string): PreferencesStore {
 
 export function savePreferences(store: PreferencesStore, overrideRoot?: string): PreferencesStore {
   const paths = ensureArchive(overrideRoot);
-  const next: PreferencesStore = { ...store, schema_version: ARCHIVE_SCHEMA_VERSION, updated_at: nowIso() };
-  writeJsonFile(paths.preferencesFile, next);
-  return next;
+  return withFileLock(join(paths.profileDir, '.preferences.lock'), () => {
+    // Fail-closed if existing preferences file is corrupted JSON
+    readJsonFileStrict<Partial<PreferencesStore>>(paths.preferencesFile);
+    const next: PreferencesStore = { ...store, schema_version: ARCHIVE_SCHEMA_VERSION, updated_at: nowIso() };
+    writeJsonFile(paths.preferencesFile, next);
+    return next;
+  });
 }
 
 export function saveSnapshot(
