@@ -1,9 +1,20 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { formatBeijingCompact, formatBeijingIso } from './time.js';
 import type {
   ColumnMapsStore,
+  LocalFolderEntry,
   PreferencesStore,
   QucekuAuth,
   QucekuConfig,
@@ -26,6 +37,12 @@ export interface ArchivePaths {
   preferencesFile: string;
   snapshotsDir: string;
   proPackagesDir: string;
+  libraryDir: string;
+  libraryIndexFile: string;
+  pmDir: string;
+  pmStoreDir: string;
+  graphsDir: string;
+  toolsWhitelistFile: string;
 }
 
 export function resolveHomeDir(): string {
@@ -36,6 +53,8 @@ export function getArchivePaths(overrideRoot?: string): ArchivePaths {
   const homeDir = resolveHomeDir();
   const root = resolve(overrideRoot || process.env.QUCEKU_HOME || join(homeDir, '.quceku'));
   const profileDir = join(root, 'profile');
+  const libraryDir = join(root, 'library');
+  const pmDir = join(root, 'pm');
   return {
     homeDir,
     root,
@@ -47,6 +66,12 @@ export function getArchivePaths(overrideRoot?: string): ArchivePaths {
     preferencesFile: join(profileDir, 'preferences.json'),
     snapshotsDir: join(root, 'snapshots'),
     proPackagesDir: join(root, 'pro-packages'),
+    libraryDir,
+    libraryIndexFile: join(libraryDir, 'index.json'),
+    pmDir,
+    pmStoreDir: join(pmDir, 'store'),
+    graphsDir: join(root, 'graphs'),
+    toolsWhitelistFile: join(root, 'tools-whitelist.json'),
   };
 }
 
@@ -54,7 +79,7 @@ function nowIso(): string {
   return formatBeijingIso();
 }
 
-function readJsonFile<T>(filePath: string): T | null {
+export function readJsonFile<T>(filePath: string): T | null {
   if (!existsSync(filePath)) return null;
   try {
     return JSON.parse(readFileSync(filePath, 'utf8')) as T;
@@ -63,15 +88,49 @@ function readJsonFile<T>(filePath: string): T | null {
   }
 }
 
-function writeJsonFile(filePath: string, data: unknown, mode?: number): void {
-  writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
-  if (mode !== undefined) {
-    try {
-      chmodSync(filePath, mode);
-    } catch {
-      // Windows NTFS may ignore POSIX mode bits; best effort only.
+export function writeFileAtomic(filePath: string, content: string, mode?: number): void {
+  const dir = dirname(filePath);
+  mkdirSync(dir, { recursive: true });
+  const tmpPath = join(dir, `.tmp-${process.pid}-${randomBytes(6).toString('hex')}`);
+  try {
+    writeFileSync(tmpPath, content, 'utf8');
+    if (mode !== undefined) {
+      try {
+        chmodSync(tmpPath, mode);
+      } catch {
+        // Windows NTFS may ignore POSIX mode bits; best effort only.
+      }
     }
+    try {
+      renameSync(tmpPath, filePath);
+    } catch {
+      // Fallback on Windows if destination is briefly locked
+      writeFileSync(filePath, content, 'utf8');
+      try {
+        unlinkSync(tmpPath);
+      } catch {
+        // ignore
+      }
+    }
+    if (mode !== undefined) {
+      try {
+        chmodSync(filePath, mode);
+      } catch {
+        // best effort
+      }
+    }
+  } catch (err) {
+    try {
+      if (existsSync(tmpPath)) unlinkSync(tmpPath);
+    } catch {
+      // ignore
+    }
+    throw err;
   }
+}
+
+export function writeJsonFile(filePath: string, data: unknown, mode?: number): void {
+  writeFileAtomic(filePath, `${JSON.stringify(data, null, 2)}\n`, mode);
 }
 
 export function defaultConfig(): QucekuConfig {
@@ -80,6 +139,7 @@ export function defaultConfig(): QucekuConfig {
     default_view: '淘天日常经营',
     brief_source_url: DEFAULT_BRIEF_SOURCE_URL,
     api_base_url: DEFAULT_API_BASE_URL,
+    local_folders: [],
     updated_at: nowIso(),
   };
 }
@@ -117,7 +177,7 @@ export function defaultPreferences(): PreferencesStore {
 }
 
 /**
- * Ensures ~/.quceku/ structure exists WITHOUT overwriting any existing user profile or snapshot.
+ * Ensures ~/.quceku/ structure exists WITHOUT overwriting any existing user profile, snapshot, library, or pm store.
  */
 export function ensureArchive(overrideRoot?: string): ArchivePaths {
   const paths = getArchivePaths(overrideRoot);
@@ -125,6 +185,9 @@ export function ensureArchive(overrideRoot?: string): ArchivePaths {
   mkdirSync(paths.profileDir, { recursive: true });
   mkdirSync(paths.snapshotsDir, { recursive: true });
   mkdirSync(paths.proPackagesDir, { recursive: true });
+  mkdirSync(paths.libraryDir, { recursive: true });
+  mkdirSync(paths.pmStoreDir, { recursive: true });
+  mkdirSync(paths.graphsDir, { recursive: true });
 
   if (!existsSync(paths.configFile)) {
     writeJsonFile(paths.configFile, defaultConfig());
@@ -143,7 +206,18 @@ export function ensureArchive(overrideRoot?: string): ArchivePaths {
 
 export function readConfig(overrideRoot?: string): QucekuConfig {
   const paths = ensureArchive(overrideRoot);
-  return { ...defaultConfig(), ...(readJsonFile<Partial<QucekuConfig>>(paths.configFile) || {}) };
+  const raw = readJsonFile<Partial<QucekuConfig>>(paths.configFile) || {};
+  const localFolders: LocalFolderEntry[] = Array.isArray(raw.local_folders)
+    ? raw.local_folders.filter(
+        (entry): entry is LocalFolderEntry =>
+          Boolean(entry && typeof entry === 'object' && typeof entry.path === 'string' && entry.path.trim().length > 0),
+      )
+    : [];
+  return {
+    ...defaultConfig(),
+    ...raw,
+    local_folders: localFolders,
+  };
 }
 
 export function saveConfig(next: Partial<QucekuConfig>, overrideRoot?: string): QucekuConfig {

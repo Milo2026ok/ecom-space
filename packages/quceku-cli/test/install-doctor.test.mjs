@@ -28,7 +28,7 @@ function withTempEnv(fn) {
   }
 }
 
-test('install writes skills to workbuddy, doubao, qwen, and claude targets in isolated HOME', () => {
+test('install writes all 7 skills to workbuddy, doubao, qwen, and claude targets in isolated HOME', () => {
   withTempEnv(({ tempHome, qucekuHome }) => {
     const res = installSkills('all', { homeDir: tempHome, qucekuHome });
     assert.equal(res.results.length, 4);
@@ -45,6 +45,8 @@ test('install writes skills to workbuddy, doubao, qwen, and claude targets in is
       assert.equal(existsSync(join(dir, 'quceku-ops-board', 'SKILL.md')), true);
       assert.equal(existsSync(join(dir, 'quceku-sku-margin', 'SKILL.md')), true);
       assert.equal(existsSync(join(dir, 'quceku-return-pxi', 'SKILL.md')), true);
+      assert.equal(existsSync(join(dir, 'quceku-library', 'SKILL.md')), true);
+      assert.equal(existsSync(join(dir, 'quceku-graph', 'SKILL.md')), true);
     }
 
     saveAuth(
@@ -66,12 +68,12 @@ test('install writes skills to workbuddy, doubao, qwen, and claude targets in is
     assert.equal(doctor.pro_auth.key_tail, '****9A2B');
     assert.equal(JSON.stringify(doctor).includes('tok_short_lived_secret'), false);
     for (const t of doctor.targets) {
-      assert.equal(t.installed_count, 5);
+      assert.equal(t.installed_count, 7);
     }
   });
 });
 
-test('reinstall/upgrade never overwrites ~/.quceku/profile/ or snapshots/', () => {
+test('reinstall/upgrade never overwrites ~/.quceku/profile/, snapshots/, library/, or pm/', () => {
   withTempEnv(({ tempHome, qucekuHome }) => {
     const paths = ensureArchive(qucekuHome);
     const customThreshold = JSON.stringify({
@@ -85,6 +87,10 @@ test('reinstall/upgrade never overwrites ~/.quceku/profile/ or snapshots/', () =
     writeFileSync(paths.thresholdsFile, customThreshold, 'utf8');
     const snapFile = join(paths.snapshotsDir, 'keep-me.html');
     writeFileSync(snapFile, '<html><body>历史快照不可覆盖</body></html>', 'utf8');
+    const libIndex = JSON.stringify({ schema_version: '1.0.0', updated_at: '2026-12-26T00:00:00+08:00', items: [{ id: 'keep-art' }] });
+    writeFileSync(paths.libraryIndexFile, libIndex, 'utf8');
+    const pmEventsFile = join(paths.pmStoreDir, 'events.jsonl');
+    writeFileSync(pmEventsFile, '{"id":"evt_keep","type":"note_saved"}\n', 'utf8');
 
     installSkills('all', { homeDir: tempHome, qucekuHome });
     installSkills('workbuddy', { homeDir: tempHome, qucekuHome });
@@ -92,5 +98,7 @@ test('reinstall/upgrade never overwrites ~/.quceku/profile/ or snapshots/', () =
     assert.equal(readFileSync(paths.thresholdsFile, 'utf8'), customThreshold);
     assert.equal(existsSync(snapFile), true);
     assert.equal(readFileSync(snapFile, 'utf8').includes('历史快照不可覆盖'), true);
+    assert.equal(readFileSync(paths.libraryIndexFile, 'utf8'), libIndex);
+    assert.equal(readFileSync(pmEventsFile, 'utf8').includes('evt_keep'), true);
   });
 });

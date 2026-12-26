@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readPreferences, savePreferences } from './archive.js';
 import { CODE_CATALOG, OFFLINE_BRIEFS_FALLBACK } from './fixtures.js';
+import { formatBeijingIso } from './time.js';
 import type { BriefFeed, BriefItem, CodeEntry } from './types.js';
 
 export interface BriefOptions {
@@ -24,6 +25,138 @@ function addUnique(list: string[], value: string): string[] {
   const trimmed = value.trim();
   if (!trimmed) return list;
   return list.includes(trimmed) ? list : [...list, trimmed];
+}
+
+function normalizeLevel(raw: unknown): BriefItem['level'] {
+  const val = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (val === 'ignore') return 'ignore';
+  if (val === 'watch') return 'watch';
+  if (val === 'act' || val === 'action') return 'act';
+  return 'watch';
+}
+
+function defaultLevelLabel(level: BriefItem['level']): string {
+  if (level === 'ignore') return '🟢 放心忽略';
+  if (level === 'act') return '🔴 立刻可用';
+  return '🟡 先留个眼';
+}
+
+function normalizeBriefItem(raw: unknown, idx: number): BriefItem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  const title = typeof rec.title === 'string' ? rec.title.trim() : '';
+  if (!title) return null;
+
+  const level = normalizeLevel(rec.level);
+  const levelLabel =
+    typeof rec.level_label === 'string' && rec.level_label.trim()
+      ? rec.level_label.trim()
+      : typeof rec.label === 'string' && rec.label.trim()
+        ? rec.label.trim()
+        : defaultLevelLabel(level);
+
+  const tags = Array.isArray(rec.tags)
+    ? rec.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+    : [];
+  const topic =
+    typeof rec.topic === 'string' && rec.topic.trim()
+      ? rec.topic.trim()
+      : tags[0] || '经营参考';
+
+  const date =
+    typeof rec.date === 'string' && rec.date.trim()
+      ? rec.date.trim()
+      : typeof rec.publishedAt === 'string' && rec.publishedAt.trim().length >= 10
+        ? rec.publishedAt.trim().slice(0, 10)
+        : formatBeijingIso().slice(0, 10);
+
+  const summary =
+    typeof rec.summary === 'string' && rec.summary.trim()
+      ? rec.summary.trim()
+      : typeof rec.reason === 'string' && rec.reason.trim()
+        ? rec.reason.trim()
+        : '';
+
+  const action =
+    typeof rec.action === 'string' && rec.action.trim()
+      ? rec.action.trim()
+      : typeof rec.verdict === 'string' && rec.verdict.trim()
+        ? rec.verdict.trim()
+        : '';
+
+  const id =
+    typeof rec.id === 'string' && rec.id.trim()
+      ? rec.id.trim()
+      : `b-item-${idx + 1}`;
+
+  const relatedCode =
+    typeof rec.related_code === 'string' && rec.related_code.trim()
+      ? rec.related_code.trim()
+      : typeof rec.relatedCode === 'string' && rec.relatedCode.trim()
+        ? rec.relatedCode.trim()
+        : undefined;
+
+  return {
+    id,
+    date,
+    level,
+    level_label: levelLabel,
+    topic,
+    title,
+    summary,
+    action,
+    ...(relatedCode ? { related_code: relatedCode } : {}),
+  };
+}
+
+/**
+ * Supports both top-level JSON array (public/data/briefs.json format) and `{ items: [...] }` object format.
+ */
+export function parseBriefFeedPayload(raw: unknown): BriefFeed | null {
+  let rawItems: unknown[] | null = null;
+  let schemaVersion = '1.0.0';
+  let updatedAt = formatBeijingIso();
+
+  if (Array.isArray(raw)) {
+    rawItems = raw;
+    const first = raw[0];
+    if (first && typeof first === 'object') {
+      const rec = first as Record<string, unknown>;
+      if (typeof rec.version === 'string' && rec.version.trim()) {
+        schemaVersion = rec.version.trim();
+      }
+      if (typeof rec.executedAt === 'string' && rec.executedAt.trim()) {
+        updatedAt = rec.executedAt.trim();
+      } else if (typeof rec.publishedAt === 'string' && rec.publishedAt.trim()) {
+        updatedAt = rec.publishedAt.trim();
+      }
+    }
+  } else if (raw && typeof raw === 'object') {
+    const rec = raw as Record<string, unknown>;
+    if (Array.isArray(rec.items)) {
+      rawItems = rec.items;
+      if (typeof rec.schema_version === 'string' && rec.schema_version.trim()) {
+        schemaVersion = rec.schema_version.trim();
+      }
+      if (typeof rec.updated_at === 'string' && rec.updated_at.trim()) {
+        updatedAt = rec.updated_at.trim();
+      }
+    }
+  }
+
+  if (!rawItems) return null;
+
+  const items: BriefItem[] = [];
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const normalized = normalizeBriefItem(rawItems[i], i);
+    if (normalized) items.push(normalized);
+  }
+
+  return {
+    schema_version: schemaVersion,
+    updated_at: updatedAt,
+    items,
+  };
 }
 
 export async function loadBriefs(options: BriefOptions): Promise<BriefResult> {
@@ -63,9 +196,9 @@ export async function loadBriefs(options: BriefOptions): Promise<BriefResult> {
       try {
         const res = await fetch(options.source, { signal: AbortSignal.timeout(4000) });
         if (res.ok) {
-          const json = (await res.json()) as BriefFeed;
-          if (Array.isArray(json.items)) {
-            feed = json;
+          const parsed = parseBriefFeedPayload(await res.json());
+          if (parsed) {
+            feed = parsed;
             sourceUsed = options.source;
             offlineFallback = false;
           }
@@ -76,11 +209,15 @@ export async function loadBriefs(options: BriefOptions): Promise<BriefResult> {
     } else {
       const abs = resolve(options.source);
       if (existsSync(abs)) {
-        const json = JSON.parse(readFileSync(abs, 'utf8')) as BriefFeed;
-        if (Array.isArray(json.items)) {
-          feed = json;
-          sourceUsed = abs;
-          offlineFallback = false;
+        try {
+          const parsed = parseBriefFeedPayload(JSON.parse(readFileSync(abs, 'utf8')));
+          if (parsed) {
+            feed = parsed;
+            sourceUsed = abs;
+            offlineFallback = false;
+          }
+        } catch {
+          // Fallback silently to built-in offline feed
         }
       }
     }
@@ -114,7 +251,7 @@ export function formatCodeResponse(entry: CodeEntry): string {
         ? 'quceku run sku-margin --input <SKU核价表>'
         : entry.engine === 'return-pxi'
           ? 'quceku run return-pxi --input <退货明细表>'
-          : `（编号 ${entry.code} 属后续上新弹药，可先查看脱敏样板口径）`;
+          : `（编号 ${entry.code} 属后续上新工具，可先查看脱敏样板口径）`;
 
   const sampleCmd = entry.engine
     ? `quceku run ${entry.engine} --sample`
