@@ -18,7 +18,7 @@
     "cli": "node ./bin/quceku.mjs",
     "prepack": "npm run build && node ./scripts/stage-skills.mjs",
     "postpack": "node ./scripts/stage-skills.mjs --clean",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test --test-concurrency=1 test/*.test.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

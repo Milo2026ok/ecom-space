@@ -103,11 +103,15 @@ const categories = [...V2_ARTICLE_CATEGORIES].sort((a, b) => a.order - b.order);
 
         <div class="v2-tools-grid">
           {FRONTEND_TOOLS.map((tool) => (
-            <a href={withBase(tool.route)} class="v2-tool-card">
-              <h3 class="v2-tool-title">{tool.title}</h3>
+            <div class="v2-tool-card">
+              <h3 class="v2-tool-title"><a href={withBase(tool.route)}>{tool.title}</a></h3>
               <p class="v2-tool-oneliner">{tool.oneLiner}</p>
-              <span class="v2-tool-go">立即使用 →</span>
-            </a>
+              <div class="v2-tool-actions">
+                <span class="v2-tool-go">立即使用 →</span>
+                <button type="button" class="v2-save-quiet" data-save-tool={tool.id}
+                  data-label-default="收藏" data-label-saved="已收藏" aria-pressed="false">收藏</button>
+              </div>
+            </div>
           ))}
         </div>
 
@@ -321,6 +325,7 @@ const categories = [...V2_ARTICLE_CATEGORIES].sort((a, b) => a.order - b.order);
   }
 
   .v2-tool-card {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -329,6 +334,23 @@ const categories = [...V2_ARTICLE_CATEGORIES].sort((a, b) => a.order - b.order);
     border: 1px solid var(--line);
     background: var(--surface);
     transition: border-color var(--t-fast), background-color var(--t-fast);
+  }
+
+  .v2-tool-title a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .v2-tool-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: auto;
+  }
+
+  .v2-tool-actions button {
+    position: relative;
   }
 
   .v2-tool-card:hover {

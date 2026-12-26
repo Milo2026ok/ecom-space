@@ -93,6 +93,19 @@ const relatedArticles = [...explicitRelated, ...sameCategory, ...fallbackArticle
           <p class="art-takeaway-text">{entry.data.takeaway}</p>
         </blockquote>
 
+        {tocItems.length > 0 && (
+          <details class="art-mobile-toc art-no-print">
+            <summary>文章目录</summary>
+            <ol class="art-toc-list">
+              {tocItems.map((h) => (
+                <li class:list={['art-toc-item', { 'is-sub': h.depth === 3 }]}>
+                  <a href={`#${h.slug}`} class="art-toc-link">{h.text}</a>
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
+
         <article class="prose art-prose">
           <Content />
         </article>
@@ -376,7 +389,26 @@ const relatedArticles = [...explicitRelated, ...sameCategory, ...fallbackArticle
     font-weight: 500;
   }
 
+  .art-mobile-toc {
+    display: none;
+  }
+
   @media (max-width: 1020px) {
+    .art-mobile-toc {
+      display: block;
+      margin-bottom: 24px;
+      color: var(--clay-accent);
+    }
+
+    .art-mobile-toc summary {
+      cursor: pointer;
+      padding-block: 10px;
+    }
+
+    .art-mobile-toc a {
+      padding-block: 6px;
+    }
+
     .art-grid {
       grid-template-columns: minmax(0, 68ch);
       justify-content: center;
