@@ -1,0 +1,326 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { savePreferences } from '../dist/archive.js';
+import { generateOfflineGraph } from '../dist/graph.js';
+import { saveLocalContent } from '../dist/library.js';
+import {
+  exportPmData,
+  getPmStorePaths,
+  importPmJsonFile,
+  readPmMemories,
+  rebuildGraphAnalysis,
+  recordPmMemoryItem,
+  validateOptInPmBridge,
+} from '../dist/pm.js';
+import { allowLocalTool, runDeclaredTool } from '../dist/tools.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const distDir = resolve(__dirname, '..', 'dist');
+
+function assertZeroExternalAssets(html) {
+  assert.equal(/<(?:script|link|img)[^>]+(?:src|href)=["']https?:\/\//i.test(html), false, 'found external http(s) asset');
+  assert.equal(/@import\s+url\(["']?https?:\/\//i.test(html), false, 'found external CSS @import');
+}
+
+test('PM engine rebuilds graph from events, distinguishes observations vs preferences, and generates safe 0-CDN offline HTML graph', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'quceku-pm-graph-'));
+  const qucekuHome = join(work, '.quceku');
+  try {
+    // Save two articles including XSS payload in title to verify safe escaping in HTML graph
+    await saveLocalContent({
+      stdinContent: '围绕体验分与退货归因建立每周复盘机制，先排查仓库破损和色差。',
+      title: '退货归因方法 </script><script>alert("xss")</script>',
+      tags: ['体验分', '退货归因'],
+      category: '电商复盘',
+      qucekuHome,
+    });
+    await saveLocalContent({
+      stdinContent: '大促报品前先核对 SKU 毛利底线与体验分拖分项。',
+      title: '大促报品核价清单',
+      tags: ['体验分', 'SKU核价'],
+      category: '电商复盘',
+      qucekuHome,
+    });
+
+    // Add explicit preference
+    savePreferences(
+      {
+        schema_version: '1.0.0',
+        useful_topics: ['跨境独立站'],
+        ignored_topics: ['批量混剪'],
+        useful_brief_ids: [],
+        ignored_brief_ids: [],
+        saved_weapons: [],
+        alt_directions: ['工具型内容'],
+        updated_at: '2026-12-26T09:00:00+08:00',
+      },
+      qucekuHome,
+    );
+
+    // Run a built-in tool to generate a tool_run event
+    await runDeclaredTool('roi-calculator', {
+      input: { price: 120, cost: 45, feeRate: 0.05 },
+      qucekuHome,
+    });
+
+    const graphRes = generateOfflineGraph({
+      weeks: 12,
+      outPath: join(work, 'my-graph.html'),
+      qucekuHome,
+    });
+
+    assert.equal(graphRes.analysis.totals.articles, 2);
+    assert.ok(graphRes.analysis.totals.observations >= 2);
+    assert.ok(graphRes.analysis.totals.preferences >= 2);
+    assert.equal(graphRes.analysis.totals.tools_run, 1);
+    assert.ok(graphRes.analysis.accumulated_topics.some((t) => t.topic === '体验分'));
+    assert.ok(graphRes.analysis.weekly_trends.length >= 2);
+
+    assert.equal(existsSync(graphRes.archiveHtmlPath), true);
+    assert.equal(existsSync(graphRes.outHtmlPath), true);
+
+    const html = readFileSync(graphRes.outHtmlPath, 'utf8');
+    assertZeroExternalAssets(html);
+    assert.equal(html.includes('<svg viewBox="0 0 880 460"'), true);
+    assert.equal(html.includes('alert("xss")'), false, 'raw XSS script must be escaped');
+    assert.equal(html.includes('\\u003c/script\\u003e'), true, 'safeJsonForScript must escape closing script tag');
+    assert.equal(html.includes('客观观察'), true);
+    assert.equal(html.includes('显式偏好'), true);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('PM v1 JSON import validates version, remaps conflicting IDs & superseded_by, marks private, and guards future schemaVersion', () => {
+  const work = mkdtempSync(join(tmpdir(), 'quceku-pm-import-'));
+  const qucekuHome = join(work, '.quceku');
+  try {
+    // Seed existing memory with id "m1" to trigger conflict remapping
+    recordPmMemoryItem(
+      {
+        id: 'm1',
+        kind: 'observation',
+        title: '原有本地观察',
+        content: '这是原本已存在的记录。',
+        topics: ['原有主题'],
+      },
+      qucekuHome,
+    );
+
+    // Reject invalid format_version
+    const badFile = join(work, 'bad-pm.json');
+    writeFileSync(badFile, JSON.stringify({ format_version: 2, memories: [] }), 'utf8');
+    assert.throws(() => importPmJsonFile(badFile, qucekuHome), /format_version === 1/);
+
+    // Valid import with conflicting id m1 and superseded_by pointing to m2 -> m1
+    const importFile = join(work, 'import-pm.json');
+    writeFileSync(
+      importFile,
+      JSON.stringify({
+        format_version: 1,
+        projects: [{ id: 'p1', name: '知识整理', evilField: 'strip-me' }],
+        sources: [{ id: 's1', type: 'library', ref: 'art_demo', title: '参考来源' }],
+        memories: [
+          {
+            id: 'm1',
+            kind: 'observation',
+            privacy: 'public', // must be forced to private!
+            title: '导入的新版记录',
+            content: '取代旧记录的新结论。',
+            topics: ['增长方法'],
+            project_id: 'p1',
+            source_id: 's1',
+            __proto__: { polluted: true },
+          },
+          {
+            id: 'm2',
+            kind: 'preference',
+            privacy: 'public',
+            title: '导入的旧版偏好',
+            content: '旧偏好被 m1 取代。',
+            topics: ['增长方法'],
+            project_id: 'p1',
+            superseded_by: 'm1',
+          },
+        ],
+      }),
+      'utf8',
+    );
+
+    const imp = importPmJsonFile(importFile, qucekuHome);
+    assert.equal(imp.imported_projects, 1);
+    assert.equal(imp.imported_sources, 1);
+    assert.equal(imp.imported_memories, 2);
+    assert.ok(imp.remapped_ids.m1, 'conflicting ID m1 must be remapped');
+    assert.notEqual(imp.remapped_ids.m1, 'm1');
+
+    const store = readPmMemories(qucekuHome);
+    const importedM2 = store.memories.find((m) => m.id === 'm2');
+    assert.ok(importedM2);
+    assert.equal(importedM2.superseded_by, imp.remapped_ids.m1, 'superseded_by must follow remapped ID');
+    assert.equal(importedM2.privacy, 'private', 'imported memories must default to private');
+    const remappedM1 = store.memories.find((m) => m.id === imp.remapped_ids.m1);
+    assert.ok(remappedM1);
+    assert.equal(remappedM1.privacy, 'private');
+
+    // Export JSON & MD
+    const expJson = exportPmData({ format: 'json', qucekuHome });
+    const parsedExp = JSON.parse(expJson.content);
+    assert.equal(parsedExp.subset, 'quceku-pm-v1');
+    assert.equal(parsedExp.format_version, 1);
+
+    const expMd = exportPmData({ format: 'md', qucekuHome });
+    assert.equal(expMd.content.includes('quceku-pm-v1'), true);
+
+    // Future schemaVersion guard: refuse overwrite if memories.json has schema_version > 1
+    const pmPaths = getPmStorePaths(qucekuHome);
+    const futurePayload = JSON.stringify({
+      schema_version: 99,
+      format_version: 99,
+      subset: 'quceku-pm-v1',
+      updated_at: '2026-12-26T00:00:00+08:00',
+      projects: [],
+      sources: [],
+      memories: [],
+    });
+    writeFileSync(pmPaths.memoriesFile, futurePayload, 'utf8');
+    assert.throws(
+      () =>
+        recordPmMemoryItem(
+          { kind: 'observation', title: '不应覆盖', content: 'x', topics: ['t'] },
+          qucekuHome,
+        ),
+      /更高版本/,
+    );
+    assert.equal(readFileSync(pmPaths.memoriesFile, 'utf8'), futurePayload);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
+test('sentinel checks: opt-in PM bridge refuses port 8765 and PersonalMemoryData, and dist has zero active access to them', () => {
+  // Default OFF
+  const off = validateOptInPmBridge({});
+  assert.equal(off.enabled, false);
+  assert.equal(off.fallbackToLocal, true);
+
+  // Explicit opt-in targeting 8765 -> immediately refused
+  const port8765 = validateOptInPmBridge({ optIn: true, bridgeUrl: 'http://127.0.0.1:8765/api' });
+  assert.equal(port8765.enabled, false);
+  assert.equal(port8765.rejected, true);
+  assert.equal(port8765.fallbackToLocal, true);
+
+  // Explicit opt-in referencing PersonalMemoryData or PersonalMemoryShare -> immediately refused
+  const pmData = validateOptInPmBridge({ optIn: true, bridgeUrl: 'file:///D:/document/codex/PersonalMemoryData' });
+  assert.equal(pmData.rejected, true);
+  const pmShare = validateOptInPmBridge({ optIn: true, bridgeUrl: 'http://127.0.0.1:9123/PersonalMemoryShare/Data' });
+  assert.equal(pmShare.rejected, true);
+
+  // Non-8765 explicit endpoint passes validation
+  const customOk = validateOptInPmBridge({ optIn: true, bridgeUrl: 'http://127.0.0.1:9444/readonly' });
+  assert.equal(customOk.enabled, true);
+  assert.equal(customOk.rejected, false);
+
+  // Static sentinel check over compiled dist/ files: no hardcoded 127.0.0.1:8765 connection anywhere
+  const jsFiles = [];
+  const walk = (d) => {
+    for (const entry of readdirSync(d, { withFileTypes: true })) {
+      const full = join(d, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.js')) jsFiles.push(full);
+    }
+  };
+  walk(distDir);
+  for (const f of jsFiles) {
+    const code = readFileSync(f, 'utf8');
+    assert.equal(code.includes('127.0.0.1:8765'), false, `dist file must not reference 127.0.0.1:8765: ${f}`);
+    assert.equal(code.includes('localhost:8765'), false, `dist file must not reference localhost:8765: ${f}`);
+    assert.equal(code.includes('D:/document/codex/PersonalMemoryData'), false, `dist file must not reference external PM path: ${f}`);
+  }
+});
+
+test('tools-whitelist runs all 5 built-in tools, rejects unconfirmed tools, and blocks shell injection', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'quceku-tools-'));
+  const qucekuHome = join(work, '.quceku');
+  try {
+    // Built-in 5 pure-compute tools
+    const roi = await runDeclaredTool('roi-calculator', {
+      input: { price: 100, cost: 40, feeRate: 0.05, commissionRate: 0.1, shipping: 5 },
+      qucekuHome,
+    });
+    assert.equal(roi.ok, true);
+    assert.equal(roi.result.unit_net_margin, 40);
+
+    const margin = await runDeclaredTool('sku-margin', {
+      input: { sku: 'S1', price: 48, cost: 35, feeRate: 0.05, commissionRate: 0.15, freightInsurance: 3, returnLoss: 4, packaging: 3, minPrice: 52 },
+      qucekuHome,
+    });
+    assert.equal(margin.ok, true);
+    assert.equal(margin.result.price_break, true);
+    assert.equal(margin.result.loss_making, true);
+
+    const clear = await runDeclaredTool('clearance', {
+      input: { stock: 200, unitCost: 25, retailPrice: 60 },
+      qucekuHome,
+    });
+    assert.equal(clear.ok, true);
+    assert.equal(clear.result.plans.length, 3);
+
+    const cleaned = await runDeclaredTool('table-cleaner', {
+      input: { text: 'SKU，价格\nA1，１００\nA1，１００\n\nB2，２００' },
+      qucekuHome,
+    });
+    assert.equal(cleaned.ok, true);
+    assert.equal(cleaned.result.duplicates_removed, 1);
+    assert.equal(cleaned.result.output_rows, 3);
+
+    const inspected = await runDeclaredTool('text-inspector', {
+      input: { text: '这是一段电商复盘笔记，联系人电话 13800138000 请注意脱敏。' },
+      qucekuHome,
+    });
+    assert.equal(inspected.ok, true);
+    assert.equal(inspected.result.has_pii_warning, true);
+
+    // Unconfirmed external tool -> MUST be refused
+    allowLocalTool({
+      name: 'node-unconfirmed',
+      command: process.execPath,
+      allowedArgsPattern: '^--version$',
+      confirm: false,
+      qucekuHome,
+    });
+    const unconfRes = await runDeclaredTool('node-unconfirmed', { args: ['--version'], qucekuHome });
+    assert.equal(unconfRes.ok, false);
+    assert.equal(unconfRes.error.includes('confirmedByUser'), true);
+
+    // Confirmed external tool -> succeeds on valid arg, rejects shell injection & mismatched args
+    allowLocalTool({
+      name: 'node-ver',
+      command: process.execPath,
+      allowedArgsPattern: '^--version$',
+      confirm: true,
+      readOnly: true,
+      qucekuHome,
+    });
+    const okRun = await runDeclaredTool('node-ver', { args: ['--version'], qucekuHome });
+    assert.equal(okRun.ok, true);
+    assert.equal(okRun.stdout.trim().startsWith('v'), true);
+
+    const inject1 = await runDeclaredTool('node-ver', { args: ['--version; echo pwned'], qucekuHome });
+    assert.equal(inject1.ok, false);
+    assert.equal(inject1.error.includes('Shell 注入'), true);
+
+    const inject2 = await runDeclaredTool('node-ver', { args: ['-e', 'console.log(1)'], qucekuHome });
+    assert.equal(inject2.ok, false);
+
+    // Rebuild graph to ensure tool_run events are recorded
+    const analysis = rebuildGraphAnalysis({ qucekuHome });
+    assert.ok(analysis.totals.tools_run >= 6);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});

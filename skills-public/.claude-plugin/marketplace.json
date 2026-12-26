@@ -5,22 +5,24 @@
     "url": "https://quceku.app"
   },
   "metadata": {
-    "description": "面向电商运营与普通职场人的本机离线工具与降噪内参 Skill 套件。原始店铺表格留在本机，更新绝不覆盖个人档案。",
-    "version": "1.0.0"
+    "description": "面向职场人与电商运营的本机优先知识存档、离线记忆图谱、实用工具库与 Agent Skills 套件。原始文章与表格留在本机，更新绝不覆盖个人档案。",
+    "version": "2.0.0"
   },
   "plugins": [
     {
       "name": "quceku",
       "source": "./",
-      "description": "包含总调度 /quceku、降噪内参 /quceku-brief，以及日销异常看板(108)、SKU 毛利体检(109)、退货与体验分归因(110)。",
-      "version": "1.0.0",
-      "category": "ecommerce-operations",
+      "description": "包含总调度 /quceku、本地存档与个人文章目录 /quceku-library、个人知识图谱 /quceku-graph、降噪内参 /quceku-brief，以及日销异常看板(108)、SKU 毛利体检(109)、退货与体验分归因(110)。",
+      "version": "2.0.0",
+      "category": "productivity-and-ecommerce",
       "skills": [
         "./skills/quceku",
         "./skills/quceku-brief",
         "./skills/quceku-ops-board",
         "./skills/quceku-sku-margin",
-        "./skills/quceku-return-pxi"
+        "./skills/quceku-return-pxi",
+        "./skills/quceku-library",
+        "./skills/quceku-graph"
       ]
     }
   ]

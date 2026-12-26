@@ -1,7 +1,7 @@
 {
   "name": "quceku-cli",
-  "version": "1.0.0",
-  "description": "趣策库（quceku.app）本地离线电商运营工具与多 Agent Skills 安装器",
+  "version": "2.0.0",
+  "description": "趣策库（quceku.app）本机优先 CLI、MCP 本地文章服务、离线知识图谱与实用工具套件",
   "type": "module",
   "bin": {
     "quceku": "./bin/quceku.mjs"
