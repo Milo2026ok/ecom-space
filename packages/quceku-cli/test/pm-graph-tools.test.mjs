@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -93,10 +93,21 @@ test('PM engine rebuilds graph from events, distinguishes observations vs prefer
     assert.equal(html.includes('仅作参考'), false, 'subtitle must not contain 仅作参考');
     assert.equal(html.includes('零外部 CDN'), false, 'footer must not contain 零外部 CDN');
     assert.equal(html.includes('paint-order: stroke'), true, 'SVG labels must use warm paper stroke halo');
+    assert.equal(html.includes('.g-node:focus { outline: none; }'), true, 'SVG node focus must not draw rectangular outline');
+    assert.equal(html.includes('.g-node:focus-visible circle'), true, 'keyboard focus must use circular ring');
     assert.equal(html.includes('条记录'), true, 'topic pills must display article + record counts');
     assert.equal(graphRes.analysis.accumulated_topics.some((t) => t.topic === 'script'), false, 'HTML tag names must be stripped from topics');
     const tiyanTopic = graphRes.analysis.accumulated_topics.find((t) => t.topic === '体验分');
     assert.ok(tiyanTopic && tiyanTopic.article_count >= 2, 'topic backed by articles must report accurate article_count >= 2');
+
+    // Co-occurrence must be deduplicated per unique article (2 articles sharing 体验分 + 电商复盘 => weight 2, NOT 4!)
+    const pairExt = graphRes.analysis.suggested_extensions.find(
+      (s) =>
+        (s.from_topic === '体验分' && s.related_topic === '电商复盘') ||
+        (s.from_topic === '电商复盘' && s.related_topic === '体验分'),
+    );
+    assert.ok(pairExt, 'expected co-occurrence between 体验分 and 电商复盘');
+    assert.equal(pairExt.weight, 2, `co-occurrence across 2 articles must be 2, not doubled: got ${pairExt.weight}`);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -364,7 +375,7 @@ test('Security P0-4/P0-5/P1-1: corrupt PM fail-closed, invalid schema version, b
     const huopan = graphAfterDup.accumulated_topics.find((t) => t.topic === '货盘优化');
     assert.ok(huopan && huopan.article_count === 1 && huopan.memory_count === 2, 'source_id backlink must map library ref to article_count=1 without contradiction');
 
-    // P1-1: Lock ownership check — if lock file content changes to another owner, unlock must NOT unlink it
+    // P1-1: Lock ownership & live-PID check — expired lock held by live PID MUST NOT be deleted; dead PID lock IS reclaimed
     const testLockPath = join(work, 'owner-test.lock');
     withFileLock(testLockPath, () => {
       writeFileSync(testLockPath, 'other-process:foreign-token', 'utf8');
@@ -372,9 +383,38 @@ test('Security P0-4/P0-5/P1-1: corrupt PM fail-closed, invalid schema version, b
     assert.equal(existsSync(testLockPath), true, 'must not delete lock owned by another token');
     rmSync(testLockPath, { force: true });
 
+    const liveLockPath = join(work, 'live-pid.lock');
+    writeFileSync(liveLockPath, `${process.pid}:1000:live-token`, 'utf8');
+    const oldDate = new Date(Date.now() - 60_000);
+    utimesSync(liveLockPath, oldDate, oldDate);
+    assert.throws(
+      () => withFileLock(liveLockPath, () => 'should-not-run', { staleMs: 1000, maxAttempts: 2, retryDelayMs: 5 }),
+      /无法获取本机文件写锁/,
+    );
+    assert.equal(existsSync(liveLockPath), true, 'expired lock held by live PID must remain untouched');
+    rmSync(liveLockPath, { force: true });
+
+    const deadLockPath = join(work, 'dead-pid.lock');
+    writeFileSync(deadLockPath, '99999999:1000:dead-token', 'utf8');
+    utimesSync(deadLockPath, oldDate, oldDate);
+    const reclaimed = withFileLock(deadLockPath, () => 'reclaimed-ok', { staleMs: 1000, maxAttempts: 3, retryDelayMs: 5 });
+    assert.equal(reclaimed, 'reclaimed-ok');
+
     // P1-1: Non-numeric / unknown schema_version MUST be rejected
     writeFileSync(pmPaths.memoriesFile, JSON.stringify({ schema_version: '1', format_version: 1, projects: [], sources: [], memories: [] }), 'utf8');
     assert.throws(() => readPmMemories(qucekuHome), /版本号/);
+
+    // P0-2 (round 2): JSON null root & non-array memories MUST fail closed and NEVER be overwritten
+    writeFileSync(pmPaths.memoriesFile, 'null', 'utf8');
+    assert.throws(() => readPmMemories(qucekuHome), /格式已损坏|结构异常/);
+    assert.throws(() => recordPmMemoryItem({ kind: 'observation', title: 'x', content: 'y', topics: ['z'] }, qucekuHome), /格式已损坏|结构异常/);
+    assert.equal(readFileSync(pmPaths.memoriesFile, 'utf8'), 'null');
+
+    const badMemStruct = JSON.stringify({ schema_version: 1, format_version: 1, projects: [], sources: [], memories: 'not-an-array' });
+    writeFileSync(pmPaths.memoriesFile, badMemStruct, 'utf8');
+    assert.throws(() => readPmMemories(qucekuHome), /结构异常/);
+    assert.throws(() => recordPmMemoryItem({ kind: 'observation', title: 'x', content: 'y', topics: ['z'] }, qucekuHome), /结构异常/);
+    assert.equal(readFileSync(pmPaths.memoriesFile, 'utf8'), badMemStruct);
 
     // P0-4: Corrupted memories.json MUST fail closed and NEVER be overwritten
     writeFileSync(pmPaths.memoriesFile, '{broken-json', 'utf8');
@@ -382,7 +422,9 @@ test('Security P0-4/P0-5/P1-1: corrupt PM fail-closed, invalid schema version, b
     assert.throws(() => recordPmMemoryItem({ kind: 'observation', title: 'x', content: 'y', topics: ['z'] }, qucekuHome), /JSON 已损坏/);
     assert.equal(readFileSync(pmPaths.memoriesFile, 'utf8'), '{broken-json');
 
-    // P0-5: Tampered tools-whitelist.json runtime checks (missing pattern, UNC path, per-arg full match)
+    // P0-5 & P0-3 (round 2): Tampered tools-whitelist.json runtime checks + failure-branch stderr/error byte cap
+    const noisyScript = join(work, 'noisy-fail.mjs');
+    writeFileSync(noisyScript, "process.stderr.write('X'.repeat(20000)); process.exit(1);\n", 'utf8');
     writeFileSync(
       archive.toolsWhitelistFile,
       JSON.stringify({
@@ -392,6 +434,7 @@ test('Security P0-4/P0-5/P1-1: corrupt PM fail-closed, invalid schema version, b
           { name: 'no-pat', command: process.execPath, confirmedByUser: true, readOnly: true },
           { name: 'unc-tool', command: '\\\\evil-host\\share\\tool.exe', allowedArgsPattern: '^--ok$', confirmedByUser: true, readOnly: true },
           { name: 'unanchored', command: process.execPath, allowedArgsPattern: '--version', confirmedByUser: true, readOnly: true },
+          { name: 'noisy-fail', command: process.execPath, allowedArgsPattern: '^.+noisy-fail\\.mjs$', confirmedByUser: true, readOnly: true, maxOutputBytes: 4096 },
         ],
       }),
       'utf8',
@@ -409,6 +452,13 @@ test('Security P0-4/P0-5/P1-1: corrupt PM fail-closed, invalid schema version, b
     assert.equal(smuggled1.ok, false);
     const smuggled2 = await runDeclaredTool('unanchored', { args: ['--version -e 1'], qucekuHome });
     assert.equal(smuggled2.ok, false);
+
+    // Failure branch MUST cap error & stderr bytes strictly within maxStderrBytes (<= 4096)
+    const noisyFailRes = await runDeclaredTool('noisy-fail', { args: [noisyScript], qucekuHome });
+    assert.equal(noisyFailRes.ok, false);
+    assert.equal(noisyFailRes.truncated, true);
+    assert.ok(Buffer.byteLength(noisyFailRes.error || '', 'utf8') <= 4096, `error exceeded cap: ${Buffer.byteLength(noisyFailRes.error || '', 'utf8')}`);
+    assert.ok(Buffer.byteLength(noisyFailRes.stderr || '', 'utf8') <= 4096, `stderr exceeded cap: ${Buffer.byteLength(noisyFailRes.stderr || '', 'utf8')}`);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

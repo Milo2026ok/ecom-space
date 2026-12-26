@@ -110,7 +110,7 @@ function printHelp(): void {
       '  quceku tools allow <name> --command <absPath> --pattern <regex> [--desc <text>] --confirm',
       '  quceku tools run <name> [--input <json>] [--args a,b] [--json]',
       '',
-      'Skills 安装、降噪内参与电商离线引擎：',
+      'Skills 安装、周期精选与偏好记录及电商离线引擎：',
       '  quceku install --target workbuddy|doubao|qwen|claude|all   安装/同步 Agent Skill（绝不覆盖 ~/.quceku/ 档案）',
       '  quceku doctor [--json]                                     体检安装目录、环境与 ~/.quceku/ 健康度',
       '  quceku brief [--source <url|file>] [--useful <t>] [--ignore <t>]',
@@ -623,7 +623,7 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       }
       if (res.feedback_saved) console.log(res.feedback_saved);
-      console.log(`降噪内参（来源：${res.source_used}｜已按偏好过滤 ${res.filtered_out_count} 条）`);
+      console.log(`周期精选与偏好记录（来源：${res.source_used}｜已按偏好过滤 ${res.filtered_out_count} 条）`);
       for (const item of res.items) {
         console.log(`\n${item.level_label}｜[${item.topic}] ${item.title}`);
         console.log(`  ${item.summary}`);

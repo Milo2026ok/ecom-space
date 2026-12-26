@@ -12,7 +12,7 @@ import { basename, extname, isAbsolute, join, relative, resolve } from 'node:pat
 import {
   ensureArchive,
   readConfig,
-  readJsonFileStrict,
+  readJsonFileStrictChecked,
   saveConfig,
   withFileLock,
   writeFileAtomic,
@@ -240,16 +240,17 @@ export function parseTagsFlag(raw?: string | string[]): string[] {
 
 export function readLibraryIndex(qucekuHome?: string): LibraryIndex {
   const paths = ensureArchive(qucekuHome);
-  const raw = readJsonFileStrict<Partial<LibraryIndex>>(paths.libraryIndexFile);
-  if (!raw) {
+  const res = readJsonFileStrictChecked<unknown>(paths.libraryIndexFile);
+  if (!res.exists) {
     return {
       schema_version: '1.0.0',
       updated_at: formatBeijingIso(),
       items: [],
     };
   }
-  if (typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.items)) {
-    throw new Error(`本机知识库索引结构已损坏，已停止读写并保留原件：${paths.libraryIndexFile}`);
+  const raw = res.data as Partial<LibraryIndex> | null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.items)) {
+    throw new Error(`本机知识库索引结构已损坏（非合法对象或缺少 items 数组），已停止读写并保留原件：${paths.libraryIndexFile}`);
   }
   return {
     schema_version: typeof raw.schema_version === 'string' ? raw.schema_version : '1.0.0',

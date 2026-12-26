@@ -96,6 +96,19 @@ function sleepSyncMs(ms: number): void {
   }
 }
 
+function isPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ESRCH') return false;
+    // EPERM or other non-ESRCH error means the process exists or cannot be confirmed dead
+    return true;
+  }
+}
+
 export function withFileLock<T>(
   lockFilePath: string,
   fn: () => T,
@@ -131,8 +144,18 @@ export function withFileLock<T>(
       try {
         const st = statSync(lockFilePath);
         if (Date.now() - st.mtimeMs > staleMs) {
-          unlinkSync(lockFilePath);
-          continue;
+          const staleOwner = readFileSync(lockFilePath, 'utf8').trim();
+          const pidMatch = /^(\d+):/.exec(staleOwner);
+          const holderPid = pidMatch ? Number.parseInt(pidMatch[1], 10) : Number.NaN;
+          // Never unlink an expired lock while its holder PID is still alive
+          if (!Number.isInteger(holderPid) || !isPidAlive(holderPid)) {
+            // Re-verify lock content hasn't changed before unlinking
+            const currentCheck = readFileSync(lockFilePath, 'utf8').trim();
+            if (currentCheck === staleOwner) {
+              unlinkSync(lockFilePath);
+              continue;
+            }
+          }
         }
       } catch {
         continue;
@@ -170,16 +193,30 @@ export function readJsonFile<T>(filePath: string): T | null {
   }
 }
 
-export function readJsonFileStrict<T>(filePath: string): T | null {
-  if (!existsSync(filePath)) return null;
-  const rawText = readFileSync(filePath, 'utf8');
+export function readJsonFileStrictChecked<T>(
+  filePath: string,
+): { exists: false } | { exists: true; data: T } {
+  let rawText: string;
   try {
-    return JSON.parse(rawText) as T;
+    rawText = readFileSync(filePath, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return { exists: false };
+    }
+    throw err;
+  }
+  try {
+    return { exists: true, data: JSON.parse(rawText) as T };
   } catch (err) {
     throw new Error(
       `本机数据文件 JSON 已损坏，已停止读写并保留原件以防覆盖破坏历史数据：${filePath}（${err instanceof Error ? err.message : String(err)}）`,
     );
   }
+}
+
+export function readJsonFileStrict<T>(filePath: string): T | null {
+  const res = readJsonFileStrictChecked<T>(filePath);
+  return res.exists ? res.data : null;
 }
 
 export function writeFileAtomic(

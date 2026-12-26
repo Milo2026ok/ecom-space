@@ -7,6 +7,7 @@ const STOPWORDS = new Set<string>([
   '其中', '这里', '那里', '一些', '所有', '更多', '相关', '文章', '内容', '笔记', '记录', '本地', '文件', '目录', '点击', '查看',
   '阶段', '核对', '结合', '测试', '验证', '方式', '情况', '部分', '方面', '目前', '当前', '主要', '不同', '同时', '直接', '一般',
   '时候', '结果', '问题', '操作', '处理', '整理', '分析', '数据', '信息', '本机', '个人', '默认', '支持', '继续', '保持', '建立',
+  '清单', '预算', '方案', '模板', '步骤', '流程', '要点', '核心', '方法', '技巧', '总结', '参考', '说明', '建议', '指标', '工具',
   // English common stopwords & HTML/DOM tag names
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'are', 'was', 'were', 'been', 'will', 'would', 'could', 'should',
   'into', 'about', 'over', 'after', 'before', 'between', 'under', 'above', 'your', 'our', 'their', 'they', 'them', 'then', 'than',

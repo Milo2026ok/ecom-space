@@ -9,7 +9,7 @@ import {
 import { join, resolve } from 'node:path';
 import {
   ensureArchive,
-  readJsonFileStrict,
+  readJsonFileStrictChecked,
   readPreferences,
   withFileLock,
   writeFileAtomic,
@@ -84,10 +84,10 @@ function assertValidVersionField(value: unknown, fieldName: string, filePath: st
 }
 
 function assertCompatibleSchemaVersion(filePath: string): void {
-  if (!existsSync(filePath)) return;
-  const raw = readJsonFileStrict<unknown>(filePath);
-  if (raw === null) return;
-  if (typeof raw !== 'object' || Array.isArray(raw)) {
+  const res = readJsonFileStrictChecked<unknown>(filePath);
+  if (!res.exists) return;
+  const raw = res.data;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error(`记忆库存储文件格式已损坏（顶层非 JSON 对象），已拒绝覆盖：${filePath}`);
   }
   const rec = raw as Record<string, unknown>;
@@ -142,20 +142,28 @@ export function appendPmEvent(
 
 export function readPmMemories(qucekuHome?: string): PmMemoriesStore {
   const paths = getPmStorePaths(qucekuHome);
-  if (!existsSync(paths.memoriesFile)) return defaultMemoriesStore();
+  const res = readJsonFileStrictChecked<unknown>(paths.memoriesFile);
+  if (!res.exists) return defaultMemoriesStore();
   assertCompatibleSchemaVersion(paths.memoriesFile);
-  const raw = readJsonFileStrict<Partial<PmMemoriesStore>>(paths.memoriesFile);
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new Error(`本机记忆存储结构异常，已拒绝读取与覆盖：${paths.memoriesFile}`);
+  const raw = res.data as Partial<PmMemoriesStore> | null;
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    Array.isArray(raw) ||
+    !Array.isArray(raw.projects) ||
+    !Array.isArray(raw.sources) ||
+    !Array.isArray(raw.memories)
+  ) {
+    throw new Error(`本机记忆存储结构异常（projects/sources/memories 必须为数组），已拒绝读取与覆盖：${paths.memoriesFile}`);
   }
   return {
     schema_version: CURRENT_PM_SCHEMA_VERSION,
     format_version: CURRENT_PM_SCHEMA_VERSION,
     subset: PM_SUBSET_NAME,
     updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : formatBeijingIso(),
-    projects: Array.isArray(raw.projects) ? raw.projects : [],
-    sources: Array.isArray(raw.sources) ? raw.sources : [],
-    memories: Array.isArray(raw.memories) ? raw.memories : [],
+    projects: raw.projects,
+    sources: raw.sources,
+    memories: raw.memories,
   };
 }
 
@@ -296,10 +304,14 @@ export function rebuildGraphAnalysis(options?: {
   const events = readPmEvents(options?.qucekuHome);
   const memStore = readPmMemories(options?.qucekuHome);
   const prefs = readPreferences(options?.qucekuHome);
-  const rawLibIndex = readJsonFileStrict<Partial<LibraryIndex>>(archive.libraryIndexFile);
-  if (rawLibIndex && (typeof rawLibIndex !== 'object' || Array.isArray(rawLibIndex) || !Array.isArray(rawLibIndex.items))) {
-    throw new Error(`本机知识库索引已损坏，已拒绝重建图谱：${archive.libraryIndexFile}`);
+  const libIndexRes = readJsonFileStrictChecked<unknown>(archive.libraryIndexFile);
+  if (libIndexRes.exists) {
+    const rawLib = libIndexRes.data as Partial<LibraryIndex> | null;
+    if (!rawLib || typeof rawLib !== 'object' || Array.isArray(rawLib) || !Array.isArray(rawLib.items)) {
+      throw new Error(`本机知识库索引已损坏，已拒绝重建图谱：${archive.libraryIndexFile}`);
+    }
   }
+  const rawLibIndex = libIndexRes.exists ? (libIndexRes.data as Partial<LibraryIndex>) : null;
   const libIndex: LibraryIndex = rawLibIndex
     ? {
         schema_version: typeof rawLibIndex.schema_version === 'string' ? rawLibIndex.schema_version : '1.0.0',
@@ -332,22 +344,62 @@ export function rebuildGraphAnalysis(options?: {
 
   const tfidf = computeCorpusTfIdf(corpusDocs, 8);
 
-  // Track topic stats, kinds, related articles, co-occurrence, and recency (case-insensitive merge, preserving preferred casing)
+  // Track topic stats, kinds, related articles, co-occurrence, and recency (case-insensitive & sub-term dedup)
   const canonicalTopicLabel = new Map<string, string>();
-  const resolveTopic = (raw: string): string => {
+  const explicitTopicKeys = new Set<string>();
+  const registerExplicit = (raw: string): string => {
     const trimmed = raw.trim();
-    if (!trimmed || trimmed.length < 2) return '';
+    if (!trimmed || trimmed.length < 2 || trimmed === '未分类') return '';
+    const key = trimmed.toLowerCase();
+    explicitTopicKeys.add(key);
+    if (!canonicalTopicLabel.has(key)) {
+      canonicalTopicLabel.set(key, trimmed);
+    }
+    return canonicalTopicLabel.get(key)!;
+  };
+
+  // Pre-register true explicit tags, categories, standalone memory topics, and preferences
+  // (auto-generated mem_art_* topics contain extracted keywords and should resolve against explicit tags)
+  for (const art of libIndex.items) {
+    for (const tag of art.tags) registerExplicit(tag);
+    registerExplicit(art.category);
+  }
+  for (const mem of memStore.memories) {
+    if (mem.superseded_by) continue;
+    if (mem.id.startsWith('mem_art_')) continue;
+    for (const t of mem.topics) registerExplicit(t);
+  }
+  for (const t of prefs.useful_topics) registerExplicit(t);
+  for (const d of prefs.alt_directions) registerExplicit(d);
+
+  const explicitLabelsList = Array.from(canonicalTopicLabel.values()).sort((a, b) => b.length - a.length);
+
+  const resolveTopic = (raw: string, preferredContainers?: string[]): string => {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length < 2 || trimmed === '未分类') return '';
     const key = trimmed.toLowerCase();
     const existing = canonicalTopicLabel.get(key);
     if (existing) return existing;
+
+    // Merge weaker sub-tokens (e.g. "roi" -> "保本ROI", "毛利" -> "毛利底线") into an explicit compound topic
+    const containers = preferredContainers && preferredContainers.length > 0 ? preferredContainers : explicitLabelsList;
+    const containerMatch = containers.find(
+      (label) => label.length > trimmed.length && label.toLowerCase().includes(key),
+    );
+    if (containerMatch) {
+      return containerMatch;
+    }
+
     canonicalTopicLabel.set(key, trimmed);
     return trimmed;
   };
+
   const topicWeight = new Map<string, number>();
   const topicArticles = new Map<string, Set<string>>();
   const topicMemCount = new Map<string, number>();
   const topicKinds = new Map<string, Set<'observation' | 'preference'>>();
   const topicRecency = new Map<string, { recent: number; previous: number }>();
+  const topicDocUnits = new Map<string, Set<string>>();
   const cooccurrence = new Map<string, number>();
   const edges: GraphEdge[] = [];
   const edgeMap = new Map<string, GraphEdge>();
@@ -377,6 +429,7 @@ export function rebuildGraphAnalysis(options?: {
     articleId?: string,
     isMemory = false,
     recencyDedupKey?: string,
+    docUnitKey?: string,
   ): string => {
     const t = resolveTopic(rawTopic);
     if (!t) return '';
@@ -386,6 +439,10 @@ export function rebuildGraphAnalysis(options?: {
     if (articleId) {
       if (!topicArticles.has(t)) topicArticles.set(t, new Set());
       topicArticles.get(t)!.add(articleId);
+    }
+    if (docUnitKey) {
+      if (!topicDocUnits.has(t)) topicDocUnits.set(t, new Set());
+      topicDocUnits.get(t)!.add(docUnitKey);
     }
     if (isMemory) {
       topicMemCount.set(t, (topicMemCount.get(t) || 0) + 1);
@@ -419,27 +476,46 @@ export function rebuildGraphAnalysis(options?: {
     }
   };
 
+  // Deduplicate co-occurrence by unique document unit (article:<id> or standalone memory:<id>)
+  const unitTopicsMap = new Map<string, Set<string>>();
+  const recordUnitTopics = (unitKey: string, topics: string[]) => {
+    let bucket = unitTopicsMap.get(unitKey);
+    if (!bucket) {
+      bucket = new Set<string>();
+      unitTopicsMap.set(unitKey, bucket);
+    }
+    for (const t of topics) {
+      if (t) bucket.add(t);
+    }
+  };
+
   const sourceById = new Map(memStore.sources.map((s) => [s.id, s]));
   const libArticleIdSet = new Set(libIndex.items.map((a) => a.id));
 
   // Library articles -> objective observations
   for (const art of libIndex.items) {
     const docKey = `article:${art.id}`;
+    const explicitOnDoc = Array.from(
+      new Set([...art.tags, art.category].map((t) => registerExplicit(t)).filter(Boolean)),
+    );
     const extracted = (tfidf.perDoc.get(docKey) || []).slice(0, 5).map((x) => x.term);
     const artTopics = Array.from(
-      new Set([...art.tags, art.category, ...extracted].map((t) => resolveTopic(t)).filter((t) => t && t !== '未分类')),
+      new Set([
+        ...explicitOnDoc,
+        ...extracted.map((t) => resolveTopic(t, explicitOnDoc)).filter(Boolean),
+      ]),
     );
     const tagLowerSet = new Set(art.tags.map((x) => x.trim().toLowerCase()));
     const catLower = art.category.trim().toLowerCase();
     for (const t of artTopics) {
       const boost = tagLowerSet.has(t.toLowerCase()) ? 2.2 : catLower === t.toLowerCase() ? 1.6 : 1.0;
-      const canonical = bumpTopic(t, boost, 'observation', art.saved_at, art.id, false, `article:${art.id}`);
-      if (canonical) addEdge(`article:${art.id}`, `topic:${canonical}`, boost, 'mentions');
+      const canonical = bumpTopic(t, boost, 'observation', art.saved_at, art.id, false, docKey, docKey);
+      if (canonical) addEdge(docKey, `topic:${canonical}`, boost, 'mentions');
     }
-    bumpCooccurrence(artTopics);
+    recordUnitTopics(docKey, artTopics);
   }
 
-  // Active PM memories (back-link source_id -> library article when applicable & deduplicate recency)
+  // Active PM memories (back-link source_id -> library article & deduplicate recency + co-occurrence unit)
   const observations: PmMemoryItem[] = [];
   const preferences: PmMemoryItem[] = [];
 
@@ -454,19 +530,37 @@ export function rebuildGraphAnalysis(options?: {
         ? linkedSource.ref
         : undefined;
     const isRealLibraryArticle = Boolean(linkedArticleId && libArticleIdSet.has(linkedArticleId));
+    const unitKey = linkedArticleId ? `article:${linkedArticleId}` : `memory:${mem.id}`;
 
     const docKey = `memory:${mem.id}`;
+    const isAutoArtMem = mem.id.startsWith('mem_art_');
+    const explicitOnMem = isAutoArtMem
+      ? []
+      : Array.from(new Set(mem.topics.map((t) => registerExplicit(t)).filter(Boolean)));
+    const memContainers = isAutoArtMem
+      ? Array.from(unitTopicsMap.get(unitKey) || []).sort((a, b) => b.length - a.length)
+      : explicitOnMem;
     const extracted = (tfidf.perDoc.get(docKey) || []).slice(0, 4).map((x) => x.term);
-    const memTopics = Array.from(new Set([...mem.topics, ...extracted].map((t) => resolveTopic(t)).filter(Boolean)));
+    const memTopics = Array.from(
+      new Set([
+        ...explicitOnMem,
+        ...(isAutoArtMem ? mem.topics : []).map((t) => resolveTopic(t, memContainers)).filter(Boolean),
+        ...extracted.map((t) => resolveTopic(t, memContainers)).filter(Boolean),
+      ]),
+    );
     for (const t of memTopics) {
       const w = mem.kind === 'preference' ? 2.5 : 1.4;
-      const dedupKey = linkedArticleId ? `article:${linkedArticleId}` : `memory:${mem.id}`;
-      const canonical = bumpTopic(t, w, mem.kind, mem.created_at, linkedArticleId, true, dedupKey);
+      const canonical = bumpTopic(t, w, mem.kind, mem.created_at, linkedArticleId, true, unitKey, unitKey);
       if (isRealLibraryArticle && linkedArticleId && canonical) {
         addEdge(`article:${linkedArticleId}`, `topic:${canonical}`, 0.8, 'mentions');
       }
     }
-    bumpCooccurrence(memTopics);
+    recordUnitTopics(unitKey, memTopics);
+  }
+
+  // Compute co-occurrence strictly once per unique document unit (article or standalone note)
+  for (const unitTopics of unitTopicsMap.values()) {
+    bumpCooccurrence(Array.from(unitTopics));
   }
 
   // Explicit preferences from profile/preferences.json
@@ -537,8 +631,8 @@ export function rebuildGraphAnalysis(options?: {
     }
   }
 
-  // Build accumulated_topics sorted by weight
-  let accumulatedTopics = Array.from(topicWeight.entries())
+  // Build accumulated_topics sorted by weight, filtering weak single-doc auto-extracted noise when explicit topics exist
+  const rawAccumulated = Array.from(topicWeight.entries())
     .map(([topic, weight]) => {
       const kinds = topicKinds.get(topic);
       const kind: 'observation' | 'preference' | 'mixed' =
@@ -548,6 +642,8 @@ export function rebuildGraphAnalysis(options?: {
             ? 'preference'
             : 'observation';
       const relIds = Array.from(topicArticles.get(topic) || []);
+      const isExplicit = explicitTopicKeys.has(topic.toLowerCase());
+      const unitCount = topicDocUnits.get(topic)?.size || relIds.length;
       return {
         topic,
         weight,
@@ -555,9 +651,16 @@ export function rebuildGraphAnalysis(options?: {
         memory_count: topicMemCount.get(topic) || 0,
         kind,
         related_article_ids: relIds,
+        _isExplicit: isExplicit,
+        _unitCount: unitCount,
       };
     })
     .sort((a, b) => b.weight - a.weight || a.topic.localeCompare(b.topic));
+
+  const strongCount = rawAccumulated.filter((t) => t._isExplicit || t._unitCount >= 2).length;
+  let accumulatedTopics = rawAccumulated
+    .filter((t) => strongCount < 4 || t._isExplicit || t._unitCount >= 2 || t.weight >= 2.2)
+    .map(({ _isExplicit: _e, _unitCount: _u, ...rest }) => rest);
 
   if (options?.topic?.trim()) {
     const q = options.topic.trim().toLowerCase();
@@ -578,8 +681,9 @@ export function rebuildGraphAnalysis(options?: {
     }
   }
 
-  // Rising directions
+  // Rising directions (only include active retained topics)
   const risingDirections = Array.from(topicRecency.entries())
+    .filter(([topic]) => topTopicSet.has(topic))
     .map(([topic, r]) => ({
       topic,
       recent_count: r.recent,
@@ -590,9 +694,14 @@ export function rebuildGraphAnalysis(options?: {
     .sort((a, b) => b.delta - a.delta || b.recent_count - a.recent_count || a.topic.localeCompare(b.topic))
     .slice(0, 8);
 
-  // Suggested extensions based on co-occurrence features (varied, non-repetitive copy)
+  // Suggested extensions based on deduplicated co-occurrence features (varied, non-repetitive copy)
   const suggestedExtensions: GraphAnalysis['suggested_extensions'] = [];
-  const sortedPairs = Array.from(cooccurrence.entries()).sort((a, b) => b[1] - a[1]);
+  const sortedPairs = Array.from(cooccurrence.entries())
+    .filter(([pair]) => {
+      const [a, b] = pair.split('|||');
+      return topTopicSet.has(a) && topTopicSet.has(b);
+    })
+    .sort((a, b) => b[1] - a[1]);
   const usedPairs = new Set<string>();
   for (const [pair, count] of sortedPairs) {
     const [a, b] = pair.split('|||');

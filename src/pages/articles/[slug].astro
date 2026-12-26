@@ -465,16 +465,23 @@ const relatedArticles = [...explicitRelated, ...sameCategory, ...fallbackArticle
       });
     }
 
-    // Wrap article tables in horizontal scroll containers so wide tables never crush on mobile
+    // Wrap article tables in horizontal scroll containers with a narrow-screen scroll hint
     var proseTables = Array.prototype.slice.call(document.querySelectorAll('.art-prose table'));
     proseTables.forEach(function (tbl) {
       if (tbl.parentElement && tbl.parentElement.classList.contains('table-scroll')) return;
+      var hint = document.createElement('p');
+      hint.className = 'table-scroll-hint art-no-print';
+      hint.setAttribute('aria-hidden', 'true');
+      hint.textContent = '↔ 左右滑动查看完整表格';
       var wrapper = document.createElement('div');
       wrapper.className = 'table-scroll';
       wrapper.setAttribute('tabindex', '0');
       wrapper.setAttribute('role', 'region');
       wrapper.setAttribute('aria-label', '可横向滚动表格');
-      tbl.parentNode && tbl.parentNode.insertBefore(wrapper, tbl);
+      if (tbl.parentNode) {
+        tbl.parentNode.insertBefore(hint, tbl);
+        tbl.parentNode.insertBefore(wrapper, tbl);
+      }
       wrapper.appendChild(tbl);
     });
 

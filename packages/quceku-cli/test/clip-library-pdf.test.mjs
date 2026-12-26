@@ -319,27 +319,33 @@ test('Security P0-1/P0-2: pinned IP request, shared deadline across redirects, a
   assert.equal(slowTimeoutRes.ok, false);
   assert.equal(slowTimeoutRes.code, 'NETWORK_ERROR');
 
-  // 3. P0-2: Long page (>2000 chars) with strong login wall or ordinary Chinese CAPTCHA MUST be blocked regardless of length
+  // 3. P0-2: Long page (>2000 chars) with strong login wall or ordinary Chinese/English CAPTCHA MUST be blocked regardless of length
   const padding = '这是一段很长的背景文案用于填充页面正文长度。'.repeat(120);
   const longLoginHtml = `<html><head><title>普通标题</title></head><body><p>${padding}</p><div>请登录后查看全文，扫码登录继续</div></body></html>`;
   const longCaptchaHtml = `<html><head><title>普通标题</title></head><body><p>${padding}</p><div>请输入验证码或拖动滑块完成验证</div></body></html>`;
+  const longSignInHtml = `<html><head><title>Article Preview</title></head><body><p>${padding}</p><div>Sign in to continue reading this member post.</div></body></html>`;
+  const longSmsCaptchaHtml = `<html><head><title>普通标题</title></head><body><p>${padding}</p><div>请输入短信验证码以验证您的身份</div></body></html>`;
   assert.equal(detectAccessControlPage(longLoginHtml).blocked, true);
   assert.equal(detectAccessControlPage(longCaptchaHtml).blocked, true);
+  assert.equal(detectAccessControlPage(longSignInHtml).blocked, true);
+  assert.equal(detectAccessControlPage(longSmsCaptchaHtml).blocked, true);
 
-  const blockedLong = await safeFetchUrl('https://public.example/long-gate', {
-    deps: {
-      lookup: async () => [{ address: '93.184.216.34', family: 4 }],
-      requestImpl: async () => ({
-        status: 200,
-        headers: { 'content-type': 'text/html' },
-        body: longCaptchaHtml,
-        bytes: Buffer.byteLength(longCaptchaHtml),
-      }),
-    },
-  });
-  assert.equal(blockedLong.ok, false);
-  assert.equal(blockedLong.code, 'ACCESS_CONTROL');
-  assert.equal(blockedLong.message.includes('quceku save --file'), true);
+  for (const gateBody of [longCaptchaHtml, longSignInHtml, longSmsCaptchaHtml]) {
+    const blockedLong = await safeFetchUrl('https://public.example/long-gate', {
+      deps: {
+        lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+        requestImpl: async () => ({
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+          body: gateBody,
+          bytes: Buffer.byteLength(gateBody),
+        }),
+      },
+    });
+    assert.equal(blockedLong.ok, false);
+    assert.equal(blockedLong.code, 'ACCESS_CONTROL');
+    assert.equal(blockedLong.message.includes('quceku save --file'), true);
+  }
 });
 
 test('Security P0-3/P0-4/P1-2: UNC rejection, tampered index safety, atomic rename fail-closed, corrupt index guard, and PDF browser/tempdir hardening', async () => {
@@ -394,7 +400,15 @@ test('Security P0-3/P0-4/P1-2: UNC rejection, tampered index safety, atomic rena
     );
     assert.equal(readFileSync(targetFile, 'utf8'), '{"keep":true}\n', 'original file must remain untouched on rename failure');
 
-    // P0-4: Corrupted library/index.json MUST fail closed instead of overwriting with empty array
+    // P0-4: Corrupted or invalid-root (null) library/index.json MUST fail closed instead of overwriting with empty array
+    writeFileSync(paths.libraryIndexFile, 'null', 'utf8');
+    assert.throws(() => listLibraryItems(qucekuHome), /索引结构已损坏/);
+    await assert.rejects(
+      () => saveLocalContent({ stdinContent: '# 新文章\n\n不应覆盖 null 索引', qucekuHome }),
+      /索引结构已损坏/,
+    );
+    assert.equal(readFileSync(paths.libraryIndexFile, 'utf8'), 'null', 'null index must not be overwritten');
+
     writeFileSync(paths.libraryIndexFile, '{corrupted json!!!', 'utf8');
     assert.throws(() => listLibraryItems(qucekuHome), /JSON 已损坏/);
     await assert.rejects(

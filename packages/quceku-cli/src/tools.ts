@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
-import { ensureArchive, readJsonFileStrict, withFileLock, writeJsonFile } from './archive.js';
+import { ensureArchive, readJsonFileStrictChecked, withFileLock, writeJsonFile } from './archive.js';
 import { appendPmEvent } from './pm.js';
 import { extractKeywords } from './text-analyze.js';
 import { formatBeijingIso } from './time.js';
@@ -345,15 +345,16 @@ function runBuiltinTool(name: BuiltinToolName, input: Record<string, unknown>): 
 
 export function readToolsWhitelist(qucekuHome?: string): ToolsWhitelistStore {
   const archive = ensureArchive(qucekuHome);
-  const raw = readJsonFileStrict<Partial<ToolsWhitelistStore>>(archive.toolsWhitelistFile);
-  if (!raw) {
+  const res = readJsonFileStrictChecked<unknown>(archive.toolsWhitelistFile);
+  if (!res.exists) {
     return {
       schema_version: '1.0.0',
       updated_at: formatBeijingIso(),
       tools: [],
     };
   }
-  if (typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.tools)) {
+  const raw = res.data as Partial<ToolsWhitelistStore> | null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.tools)) {
     throw new Error(`白名单配置文件结构异常，已拒绝覆盖：${archive.toolsWhitelistFile}`);
   }
   return {
@@ -614,6 +615,15 @@ export async function runDeclaredTool(
     }
   }
 
+function truncateUtf8Bytes(text: string, maxBytes: number): { text: string; truncated: boolean } {
+  const buf = Buffer.from(text, 'utf8');
+  if (buf.byteLength <= maxBytes) {
+    return { text, truncated: false };
+  }
+  const sliced = buf.subarray(0, maxBytes).toString('utf8').replace(/\uFFFD+$/, '');
+  return { text: sliced, truncated: true };
+}
+
   const timeoutMs = Math.max(1000, Math.min(60_000, entry.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS));
   const maxBytes = Math.max(1024, Math.min(512 * 1024, entry.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES));
   const maxStderrBytes = Math.min(maxBytes, 8 * 1024);
@@ -625,13 +635,8 @@ export async function runDeclaredTool(
       maxBuffer: maxBytes * 2,
       windowsHide: true,
     });
-    const outBuf = Buffer.from(stdout, 'utf8');
-    const outTruncated = outBuf.byteLength > maxBytes;
-    const safeStdout = outTruncated ? outBuf.subarray(0, maxBytes).toString('utf8') : stdout;
-
-    const errBuf = Buffer.from(stderr || '', 'utf8');
-    const errTruncated = errBuf.byteLength > maxStderrBytes;
-    const safeStderr = errTruncated ? errBuf.subarray(0, maxStderrBytes).toString('utf8') : (stderr || '');
+    const outCap = truncateUtf8Bytes(stdout, maxBytes);
+    const errCap = truncateUtf8Bytes(stderr || '', maxStderrBytes);
 
     appendPmEvent(
       'tool_run',
@@ -643,16 +648,25 @@ export async function runDeclaredTool(
       ok: true,
       tool: entry.name,
       builtin: false,
-      stdout: safeStdout,
-      stderr: safeStderr,
-      truncated: outTruncated || errTruncated,
+      stdout: outCap.text,
+      stderr: errCap.text,
+      truncated: outCap.truncated || errCap.truncated,
     };
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const rawErrStderr =
+      err && typeof err === 'object' && 'stderr' in err && typeof (err as { stderr?: unknown }).stderr === 'string'
+        ? (err as { stderr: string }).stderr
+        : '';
+    const msgCap = truncateUtf8Bytes(`执行本机工具失败：${rawMsg}`, maxStderrBytes);
+    const stderrCap = rawErrStderr ? truncateUtf8Bytes(rawErrStderr, maxStderrBytes) : { text: '', truncated: false };
     return {
       ok: false,
       tool: entry.name,
       builtin: false,
-      error: `执行本机工具失败：${err instanceof Error ? err.message : String(err)}`,
+      error: msgCap.text,
+      ...(stderrCap.text ? { stderr: stderrCap.text } : {}),
+      truncated: msgCap.truncated || stderrCap.truncated,
     };
   }
 }

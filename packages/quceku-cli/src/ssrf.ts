@@ -325,20 +325,23 @@ export async function validateUrlForSsrf(
 const INDEPENDENT_ACCESS_CONTROL_PATTERNS: Array<{ re: RegExp; label: string }> = [
   { re: /challenges\.cloudflare\.com|cf-challenge|cf-turnstile|turnstile/i, label: '人机验证' },
   { re: /hcaptcha|g-recaptcha|recaptcha/i, label: '验证码拦截' },
-  { re: /verify\s+you\s+are\s+human|checking\s+your\s+browser|enable\s+javascript\s+and\s+cookies|attention\s+required/i, label: '人机校验' },
   {
-    re: /请完成安全验证|请完成验证|滑块验证|滑动验证|拖动滑块|滑动拼图|人机验证|安全验证中|安全检测中|访问过于频繁|环境异常|请输入验证码|输入图形验证码|图形验证码|点击刷新验证码|验证码校验|验证后继续|行为验证|点选验证码/i,
+    re: /verify\s+you\s+are\s+human|checking\s+your\s+browser|enable\s+javascript\s+and\s+cookies|attention\s+required|just\s+a\s+moment/i,
+    label: '人机校验',
+  },
+  {
+    re: /请完成安全验证|请完成验证|滑块验证|滑动验证|滑动验证码|拖动滑块|滑动拼图|人机验证|人机校验|安全验证中|安全检测中|访问过于频繁|环境异常|请输入短信验证码|短信验证码|手机验证码|邮箱验证码|动态验证码|请输入验证码|输入图形验证码|图形验证码|点击刷新验证码|验证码校验|验证后继续|行为验证|点选验证码|安全验证已拦截|验证身份以继续|enter\s+(?:the\s+)?captcha|complete\s+(?:the\s+)?captcha|solve\s+(?:the\s+)?captcha/i,
     label: '安全验证/验证码页',
   },
   {
-    re: /请在微信客户端打开|微信扫码登录|扫码登录|请登录后查看|登录后继续阅读|登录后查看全文|登录后可见|请先登录|需要登录才能|仅限会员查看|开通会员阅读全文|付费后阅读全文|购买后查看全文|登录\/注册以继续|立即登录查看/i,
+    re: /请在微信客户端打开|微信扫码登录|扫码登录|请登录后查看|登录后继续阅读|登录后查看全文|登录后可见|请先登录|需要登录才能|仅限会员查看|开通会员阅读全文|付费后阅读全文|购买后查看全文|登录\/注册以继续|立即登录查看|立即登录阅读|sign\s+in\s+to\s+continue|log\s+in\s+to\s+continue|please\s+sign\s+in\s+to|please\s+log\s+in\s+to|login\s+required|sign\s+in\s+required/i,
     label: '登录墙/权限限制',
   },
 ];
 
 const SHORT_INTERSTITIAL_PATTERNS: Array<{ re: RegExp; label: string }> = [
-  { re: /\bcaptcha\b|验证码|安全验证|just\s+a\s+moment|access\s+denied/i, label: '验证码/访问限制' },
-  { re: /请登录|立即登录|会员专享|sign\s+in\s+to\s+continue|log\s+in\s+to\s+continue/i, label: '登录墙/权限限制' },
+  { re: /\bcaptcha\b|验证码|安全验证|access\s+denied/i, label: '验证码/访问限制' },
+  { re: /请登录|立即登录|会员专享/i, label: '登录墙/权限限制' },
 ];
 
 export function detectAccessControlPage(htmlOrText: string): { blocked: boolean; reason?: string } {

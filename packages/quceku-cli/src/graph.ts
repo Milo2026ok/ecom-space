@@ -339,7 +339,9 @@ export function renderOfflineGraphHtml(analysis: GraphAnalysis): string {
     overflow: hidden;
   }
   .svg-box svg { width: 100%; height: auto; display: block; }
-  .g-node { cursor: pointer; }
+  .g-node { cursor: pointer; outline: none; }
+  .g-node:focus { outline: none; }
+  .g-node:focus-visible circle { stroke: #141413; stroke-width: 3.5; filter: drop-shadow(0 0 4px rgba(184, 75, 42, 0.45)); }
   .g-node:hover circle, .g-node.active circle { stroke: #141413; stroke-width: 3; }
   .g-label {
     paint-order: stroke;
